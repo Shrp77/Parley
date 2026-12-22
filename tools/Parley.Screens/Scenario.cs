@@ -273,6 +273,13 @@ internal static class StepKind
     /// with <c>text</c>, the merge's opening words, so the coordinator is sent the answers once all are in.
     /// </summary>
     public const string Check = "check";
+
+    /// <summary>The person spinning a new conversation off another (SPEC.md §5.7): <c>conversation</c> the one it came from,
+    /// <c>name</c> the new one, which must not exist yet.</summary>
+    public const string SpinOff = "spinoff";
+
+    /// <summary>An agent searching the history (parley_search_history), which the person is shown as a search (SPEC.md §5.8).</summary>
+    public const string Search = "search";
 }
 
 /// <summary>One participant besides the person.</summary>
@@ -368,6 +375,8 @@ internal sealed record ScenarioStep(
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
             StepKind.Coordinate => [Need(Agent, "agent")],
             StepKind.Check => [Need(Proposal, "proposal"), Need(Conversation, "conversation")],
+            StepKind.SpinOff => [Need(Conversation, "conversation"), Need(Name, "name")],
+            StepKind.Search => [Need(Agent, "agent"), Need(Text, "text")],
             _ => [$"'{Do}' is not a step this tool knows"],
         };
 

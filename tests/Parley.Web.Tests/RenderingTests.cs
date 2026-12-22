@@ -47,7 +47,11 @@ public sealed class RenderingTests : IClassFixture<WebApplicationFactory<Program
         var body = await client.GetStringAsync(new Uri("/", UriKind.Relative), TestContext.Current.CancellationToken);
 
         Assert.Matches(@"^\d+\.\d+\.\d+", Parley.Web.WebBuild.Version);
-        Assert.Contains($"parley-web-ui {Parley.Web.WebBuild.Version}", body, StringComparison.Ordinal);
+        // In full, and on a phone shortly (feature 070); the stylesheet shows one.
+        Assert.Contains(
+            $"<span class=\"long-label\">parley-web-ui</span><span class=\"short-label\">Web</span> {Parley.Web.WebBuild.Version}",
+            body,
+            StringComparison.Ordinal);
     }
 
     [Fact]

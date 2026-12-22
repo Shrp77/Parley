@@ -109,10 +109,10 @@ public sealed class WhereAPagePutsItsCommandsTests
         Assert.Contains($":not(.filter-bar > *):not(.pc-pinned-strip){twoOrMore}::after,", styles, StringComparison.Ordinal);
 
         // With the filters, a conversation's Find and Show only some are soft filled and Open the panel is an icon
-        // (c-filters.js); on a phone the filters go last so Waiting on you is in view.
+        // (c-filters.js). On a phone a conversation has no strip (its sheets take the commands), so nothing reorders it.
         Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop=\"find\"], [data-pop=\"filter\"]) { border-color: transparent; background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
         Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open .rail-label { position: absolute; left: -100rem; }", styles, StringComparison.Ordinal);
-        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop=\"find\"] { order: 20; }", styles, StringComparison.Ordinal);
+        Assert.DoesNotContain(".pc-filters .panel-strip [data-pop=\"find\"] { order: 20", styles, StringComparison.Ordinal);
 
         // A moved section keeps no section's bottom margin, so its commands sit level with the title or Filter row
         // (d-main-more.css), and only the bottom, so margin-left: auto still pushes them to the row's end.

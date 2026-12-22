@@ -11,6 +11,8 @@
     // Framed, the page has no rail, so it draws its own commands; otherwise the rail does. The strip carries fixed ids, so
     // it is drawn in exactly one of the two places.
     var framed = Parley.Web.ConsoleHost.Embedded(ViewContext.HttpContext);
+    // On a phone Find is a magnifier in the top bar, which turns into the search field (feature 070).
+    ViewData["TopBarFind"] = true;
 }
 
 @{
@@ -20,7 +22,7 @@
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> strip = @<div class="panel-strip">
         <button type="button" id="panel-open" class="strip-button" title="Open the panel" aria-label="Open the panel"><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label" aria-hidden="true">Open the panel</span></button>
         <button type="button" class="strip-button" data-pop="about" aria-controls="panel-body" aria-expanded="false" title="This conversation: its name, files, export, spin off and move" aria-label="This conversation"><span class="icon" aria-hidden="true">info</span><span class="rail-label" aria-hidden="true">This conversation</span></button>
-        <button type="button" class="strip-button" data-pop="find" aria-controls="panel-body" aria-expanded="false" title="Find in this conversation" aria-label="Find in this conversation" hidden>@* Drawn, because the console's cut-down icon font has no magnifier. *@<svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="rail-label" aria-hidden="true">Find</span></button>
+        <button type="button" class="strip-button" data-pop="find" aria-controls="panel-body" aria-expanded="false" title="Find in this conversation" aria-label="Find in this conversation" hidden>@* Drawn, the same as the top bar's magnifier and the recipients filter's (the icon font's `search` would do as well). *@<svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="rail-label" aria-hidden="true">Find</span></button>
         <button type="button" class="strip-button" data-pop="filter" aria-controls="panel-body" aria-expanded="false" title="Show only some of the conversation" aria-label="Show only some of the conversation" hidden><span class="icon" aria-hidden="true">tune</span><span class="rail-label" aria-hidden="true">Show only some</span></button>
         <button type="button" class="strip-button" id="strip-waiting" data-pop="waiting" data-waiting-step="1" aria-controls="panel-body" aria-expanded="false" title="Go to the next message waiting on you" aria-label="Go to the next message waiting on you" hidden>
             <span class="icon" aria-hidden="true">inbox</span>
@@ -40,11 +42,18 @@
     @* Closed or open is remembered in this browser, once for a wide window and once for a narrow one, and set before the
        panel is drawn so a closed panel does not flash open. Every window starts with it closed: its boxes are this page's
        commands, reached where every page's are (features 042, 050), and the panel is a column a person chooses to
-       keep open. The width is the page script's `narrow` too. *@
+       keep open. The width is the page script's `narrow` too. A phone never opens it, whatever is remembered: its boxes are
+       the sheets the buttons above the message box bring up (feature 070). *@
     <script>
         try {
             (function () {
                 var narrow = window.matchMedia("(max-width: 90rem)").matches;
+                // A framed page, inside a roadmap, has no sheets, so it keeps its panel as it always did.
+                if (!document.body.classList.contains("embed") && window.matchMedia("(max-width: 37.49rem)").matches) {
+                    document.getElementById("convo-page").classList.add("panel-closed");
+                    return;
+                }
+
                 var chosen = window.localStorage.getItem(narrow ? "parley-convo-panel-narrow" : "parley-convo-panel");
 
                 if (chosen !== "open") {
@@ -65,8 +74,15 @@
     }
 
     @* Laid out as if it were not there while the panel is open. With the panel closed it is the box an icon brings out,
-       holding only that icon's part of the panel. *@
+       holding only that icon's part of the panel. On a phone that box is a sheet from the bottom of the screen, over the
+       dimmed page, headed by a handle to swipe it down, its name and a close button (feature 070). *@
+    <div class="sheet-scrim" id="sheet-scrim" aria-hidden="true"></div>
     <div class="panel-body" id="panel-body">
+    <div class="sheet-head" id="sheet-head">
+        <span class="sheet-handle" aria-hidden="true"></span>
+        <h2 class="sheet-title" id="sheet-title"></h2>
+        <button type="button" class="icon-btn sheet-close" id="sheet-close" aria-label="Close" title="Close"><span class="icon" aria-hidden="true">close</span></button>
+    </div>
     <div class="panel-tools">
         @* Opening it shows what the conversation is. Ordering is said once, plainly: it is the broker's record and not a
            wall clock, because the agents run on different machines and a timeline sorted on their clocks would misorder
@@ -101,20 +117,26 @@
 
             <div class="convo-actions">
                 @* The project's Files page, already narrowed to this conversation. *@
+                @* On a phone each is a row of the Details sheet, with its name and a line saying what it holds (feature 070).
+                   The short label shows at a phone's width wherever the panel is, framed or with no script too. *@
                 <a class="file-button" target="_top" href="@Url.Page("/Projects/Files", new { project = Model.Project, conversation = Model.Id })" title="Files placed in this conversation" aria-label="Files placed in this conversation">
                     <span class="icon" aria-hidden="true">description</span>
+                    <span class="short-label">Files</span>
+                    <small class="sheet-sub">Placed in this conversation</small>
                 </a>
                 @* Its images as a grid and its other files as a list, newest first (SPEC.md §9.5). *@
                 <a class="file-button" target="_top" href="@Url.Page("/Conversations/Media", new { project = Model.Project, id = Model.Id })" title="Images and files in this conversation">
                     <span class="icon" aria-hidden="true">attach_file</span>
-                    Media
+                    <span>Media</span>
+                    <small class="sheet-sub">Images and files, newest first</small>
                 </a>
                 @* Two ways to keep the conversation outside the console: the readable one carries the annotations of who saw what,
                    and the other is the broker's own records, for another program to read. *@
                 <details class="export-menu">
                     <summary class="file-button" title="Export this conversation">
                         <span class="icon" aria-hidden="true">download</span>
-                        Export
+                        <span>Export</span>
+                        <small class="sheet-sub">As text with times, or as JSON</small>
                     </summary>
                     <div class="export-list">
                         @* Built by the page's URL helper, so a value is encoded and cannot add a parameter of its own. *@
@@ -137,9 +159,9 @@
                         <a href="@Url.Page("/Conversations/Detail", "Raw", new { project = Model.Project, id = Model.Id })" download title="The messages and exchanges as the broker holds them, the destroyed record and the roadmap item, as JSON for another program">Export JSON</a>
                     </div>
                 </details>
-                <a class="file-button" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id })" title="Start a new conversation linked to this one">Spin off</a>
+                <a class="file-button" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id })" title="Start a new conversation linked to this one"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"/></svg><span>Spin off</span><small class="sheet-sub">A new conversation linked to this one</small></a>
                 @* With a script this picks entries in place. Without one, the page it leads to lists them. *@
-                <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation">Move entries</a>
+                <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg><span>Move entries</span><small class="sheet-sub">Tick messages and move them to another conversation</small></a>
                 @* Only with a script, which is what can close it and remember that. *@
                 <button type="button" id="panel-close" class="file-button" title="Close the panel" aria-label="Close the panel" hidden><span class="icon" aria-hidden="true">chevron_left</span></button>
             </div>
@@ -158,11 +180,20 @@
                the page, so a round trip would be slower and would page results that are all in front of
                the reader anyway. Enhancement only — with no script the transcript is simply a
                transcript, and the browser's own find still works on it. *@
+            @* On a phone it lies over the top bar, so the keyboard never covers it, with a way back, the filter beside it and
+               a step through what it found; those three are drawn only there (feature 070). *@
             <div class="find" role="search">
+                <button type="button" class="icon-btn find-close" id="find-close" aria-label="Close find" title="Close find"><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
                 <label for="find">Find in this conversation</label>
                 <input id="find" type="search" autocomplete="off" spellcheck="false"
                        placeholder="a word, an agent, a phrase" />
+                <button type="button" class="icon-btn find-filter" id="find-filter" aria-controls="filter" aria-expanded="false" aria-label="Show only some of the conversation" title="Show only some"><span class="icon" aria-hidden="true">tune</span></button>
                 <p id="found" class="found" role="status"></p>
+                <span class="find-step" id="find-step" hidden>
+                    <span class="find-at" id="find-at"></span>
+                    <button type="button" class="icon-btn" data-find-step="-1" aria-label="The match before" title="The match before"><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></button>
+                    <button type="button" class="icon-btn" data-find-step="1" aria-label="The next match" title="The next match"><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button>
+                </span>
             </div>
 
             @* Narrows the transcript to the messages that involve somebody. Client-side for the reason find is: the
@@ -186,6 +217,8 @@
     {
         <partial name="_FollowedSide" model="Model" />
     }
+    @* The foot of a phone's Details sheet: which build this is, in Settings' words (feature 070). *@
+    <p class="sheet-foot">parley-web-ui @Parley.Web.WebBuild.Version, speaking protocol @Parley.Core.ProtocolVersion.Current</p>
     </div>
 </aside>
 
@@ -207,6 +240,24 @@ else
 {
     <partial name="_Followed" model="Model" />
 }
+
+@{
+    var waitingHere = Model.Destroyed is null ? Model.WaitingOnYou.Sum(on => on.Questions.Count) : 0;
+    var linkedHere = (Model.Links.Parent is null ? 0 : 1) + Model.Links.Children.Count;
+}
+@* A phone's way into the panel (feature 070): three buttons just above the message box, by the thumb, each bringing up its
+   part of the panel as a sheet. They are the panel's pops, worked by the one script that works the strip's. Shown by that
+   script, and by the stylesheet only on a phone: with no script a phone has the panel's sections under the transcript.
+   Their counts are drawn here and kept by the script as the page follows the conversation. A destroyed conversation has
+   nothing left to wait on the person. *@
+<div class="phone-dock" id="phone-dock" role="group" aria-label="This conversation" hidden>
+    @if (Model.Destroyed is null)
+    {
+        <button type="button" class="dock-button" data-pop="waiting" data-sheet-title="Waiting on you" aria-controls="panel-body" aria-expanded="false"><span class="icon" aria-hidden="true">inbox</span><span class="dock-label">Waiting<span class="dock-more"> on you</span></span><span class="dock-count" id="dock-waiting-count">@(waitingHere > 0 ? waitingHere.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")</span></button>
+    }
+    <button type="button" class="dock-button" data-pop="linked" data-sheet-title="Linked conversations" aria-controls="panel-body" aria-expanded="false" hidden="@(linkedHere == 0)"><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"/></svg><span class="dock-label">Linked</span><span class="dock-count" id="dock-linked-count">@linkedHere</span></button>
+    <button type="button" class="dock-button" data-pop="about" data-sheet-title="Details" aria-controls="panel-body" aria-expanded="false"><span class="icon" aria-hidden="true">info</span><span class="dock-label">Details</span></button>
+</div>
 
 @* Pinned to the bottom, so it is reachable from anywhere in a long transcript.
 
@@ -380,7 +431,7 @@ else
         <div class="pick-tools">
             <label class="check-all"><input type="checkbox" id="recipients-every" /> <span id="recipients-every-words">Select all</span></label>
             <label class="search-box">
-                @* Drawn, because the console's cut-down icon font has no magnifier. *@
+                @* Drawn at the box's own size (the icon font's `search` would do as well). *@
                 <svg class="svgi" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 <input type="search" id="recipients-filter" placeholder="Filter by name, machine or what it owns" aria-label="Filter by name, machine or what it owns" autocomplete="off" spellcheck="false" />
             </label>
@@ -1407,6 +1458,17 @@ else
                 return found;
             }
 
+            // On a phone the find bar steps through the messages it marked, in the order of the transcript, and says which
+            // it is on (feature 070). The step is drawn hidden until there is something to step through. Where it is
+            // (`on`) is worked out again from the message it is on (`onId`) after every search: a search runs again on
+            // every follow (which draws the transcript afresh, and a working agent's line changes each minute) and on
+            // every filter change, and the step stays on that message while it is still found. Any edit to the box, or
+            // Escape, starts the step again.
+            var step = document.getElementById("find-step");
+            var at = document.getElementById("find-at");
+            var on = -1;
+            var onId = null;
+
             function run() {
                 var rail = document.querySelector(".timeline");
                 var turns = [].slice.call(document.querySelectorAll("li.turn:not(.filtered-out)"));
@@ -1415,7 +1477,10 @@ else
                 if (!rail) { return; }
 
                 strip(document);
-                turns.forEach(function (t) { t.classList.remove("hit"); });
+                // Every message loses its mark, a hidden one too: a filter applied since the last search must not leave
+                // the step counting and landing on messages it hid.
+                document.querySelectorAll("li.turn.hit").forEach(function (t) { t.classList.remove("hit"); });
+                on = -1;
                 document.querySelectorAll(".tick.hit").forEach(function (t) {
                     t.classList.remove("hit");
                 });
@@ -1442,6 +1507,11 @@ else
                     if (tick) { tick.classList.add("hit"); }
                 });
 
+                if (onId) {
+                    on = [].map.call(document.querySelectorAll("li.turn.hit"), function (t) { return t.id; }).indexOf(onId);
+                    if (on < 0) { onId = null; }
+                }
+
                 rail.classList.add("searching");
 
                 note.textContent = hits === 0
@@ -1451,15 +1521,41 @@ else
                         : hits + " messages contain that, marked in the timeline.";
             }
 
+            function stepped() {
+                var hits = document.querySelectorAll("li.turn.hit").length;
+
+                if (on >= hits) { on = -1; onId = null; }
+                if (step) { step.hidden = hits === 0; }
+                if (at) { at.textContent = hits === 0 ? "" : on < 0 ? hits + " found" : (on + 1) + " of " + hits + " found"; }
+            }
+
+            document.addEventListener("click", function (e) {
+                var button = e.target.closest ? e.target.closest("[data-find-step]") : null;
+                var hits = [].slice.call(document.querySelectorAll("li.turn.hit"));
+
+                if (!button || hits.length === 0) { return; }
+
+                var by = Number(button.getAttribute("data-find-step"));
+
+                on = on < 0 ? (by > 0 ? 0 : hits.length - 1) : (on + by + hits.length) % hits.length;
+                onId = hits[on].id;
+                hits[on].scrollIntoView({ block: "center" });
+                stepped();
+            });
+
+            new MutationObserver(function () { stepped(); }).observe(note, { childList: true, characterData: true, subtree: true });
+
             var pending;
 
             box.addEventListener("input", function () {
                 window.clearTimeout(pending);
+                on = -1;
+                onId = null;
                 pending = window.setTimeout(run, 150);
             });
 
             box.addEventListener("keydown", function (e) {
-                if (e.key === "Escape") { box.value = ""; run(); }
+                if (e.key === "Escape") { box.value = ""; onId = null; run(); }
             });
 
             document.addEventListener("parley:followed", run);
@@ -1504,6 +1600,8 @@ else
                 document.getElementById("finishing").value = done.getAttribute("data-exchange");
                 if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(done); }
                 done.disabled = true;
+                // Read by the sheets' posting(): a sheet closed while this posts must not move the history.
+                window.parleyPosting = true;
                 marker.submit();
             });
 
@@ -1519,6 +1617,8 @@ else
                 document.getElementById("closing").value = close.getAttribute("data-exchange");
                 if (window.parleyHeldEntry) { window.parleyHeldEntry.hold(close); }
                 close.disabled = true;
+                // Read by the sheets' posting(): a sheet closed while this posts must not move the history.
+                window.parleyPosting = true;
                 closer.submit();
             });
 
@@ -2064,6 +2164,15 @@ else
             // A wide window and a narrow one each remember their own choice: a person who opens the panel on a small
             // window has not asked for it open on a large one. Both start closed. The width is the inline script's.
             var narrow = window.matchMedia("(max-width: 90rem)");
+            // A phone never has the panel open, and never writes what a wider window remembers (feature 070). Its pops are
+            // sheets from the bottom, opened from the buttons above the message box and the top bar's Find, which a framed
+            // page, inside a roadmap, does not have.
+            var phone = window.matchMedia("(max-width: 37.49rem)");
+            var sheets = !document.body.classList.contains("embed");
+
+            if (sheets) { page.classList.add("sheets"); }
+
+            function sheetMode() { return sheets && phone.matches; }
 
             function remembered() { return narrow.matches ? "parley-convo-panel-narrow" : "parley-convo-panel"; }
 
@@ -2072,16 +2181,18 @@ else
 
                 try { chosen = window.localStorage.getItem(remembered()); } catch (e) { }
 
-                var closed = chosen !== "open";
+                var closed = sheetMode() || chosen !== "open";
 
                 page.classList.toggle("panel-closed", closed);
                 if (!closed) { putAway(); }
             }
 
             function setClosed(closed) {
-                try {
-                    window.localStorage.setItem(remembered(), closed ? "closed" : "open");
-                } catch (e) { }
+                if (sheetMode()) { closed = true; } else {
+                    try {
+                        window.localStorage.setItem(remembered(), closed ? "closed" : "open");
+                    } catch (e) { }
+                }
 
                 page.classList.toggle("panel-closed", closed);
                 // Either way nothing is left brought out: opened, the panel holds it; closed, a box opened before would
@@ -2093,31 +2204,353 @@ else
             closer.addEventListener("click", function () { setClosed(true); opener.focus({ preventScroll: true }); });
             opener.addEventListener("click", function () { setClosed(false); closer.focus({ preventScroll: true }); });
             if (narrow.addEventListener) { narrow.addEventListener("change", apply); }
+            if (phone.addEventListener) { phone.addEventListener("change", function () { putAway(); apply(); }); }
 
             // A closed panel's icons each bring out one part of it. The pointer on an icon brings its part out, and moving
             // off both the icon and the part puts it away after a moment, unless something in it has the focus (a word
             // half typed into find). A click keeps it out until another click, Escape, or a click elsewhere: the way in
             // for a keyboard and for a touch screen, which has no pointer to rest.
+            //
+            // A phone's buttons above the message box and its top bar's Find are the same pops (feature 070). What it
+            // brings out has an entry in the history, so the phone's Back closes it and leaves the page where it is; a
+            // button's is a sheet, a dialog over the dimmed page, while Find's is its bar and dims nothing. Focus goes into
+            // it, and back to the button that opened it.
             var body = document.getElementById("panel-body");
-            var pops = [].slice.call(document.querySelectorAll(".panel-strip [data-pop]"));
+            var strip = [].slice.call(document.querySelectorAll(".panel-strip [data-pop]"));
+            var pops = strip.concat([].slice.call(document.querySelectorAll(".phone-dock [data-pop], [data-pop-topbar]")));
+            var dock = document.getElementById("phone-dock");
+            var title = document.getElementById("sheet-title");
             var kept = false;
             var leaving = 0;
+            var from = null;
+            var entry = false;
+            var landed = null;
+            var jumping = false;
+
+            if (sheets && dock) { dock.hidden = false; }
 
             function popped() { return page.getAttribute("data-pop"); }
+
+            // The strip's buttons on a wider window or a framed page, the dock's and the top bar's on a phone.
+            function mine(button) { return (strip.indexOf(button) < 0) === sheetMode(); }
+
+            // The sheet's name is its button's, and Waiting on you says how many, as the button does.
+            function named(name) {
+                var button = document.querySelector('.phone-dock [data-pop="' + name + '"]');
+                var count = name === "waiting" ? document.getElementById("dock-waiting-count") : null;
+
+                if (!title) { return; }
+
+                title.textContent = button ? button.getAttribute("data-sheet-title") : "";
+
+                if (count && count.textContent) {
+                    var badge = document.createElement("span");
+
+                    badge.className = "sheet-count";
+                    badge.textContent = count.textContent;
+                    title.appendChild(document.createTextNode(" "));
+                    title.appendChild(badge);
+                }
+            }
+
+            // A sheet is a dialog over the dimmed page, so what it covers is inert while it is out: neither a tap nor the
+            // keyboard reaches a control the person cannot see (Tab would otherwise go on to Mark as done under the dim).
+            // Each element beside the sheet's line of ancestors is made inert, apart from the dim itself, which closes the
+            // sheet, and dialogs, which open over everything.
+            var stilled = [];
+
+            function still(on) {
+                stilled.forEach(function (el) { el.inert = false; });
+                stilled = [];
+                if (!on || !body) { return; }
+
+                for (var node = body; node.parentElement && node !== document.body; node = node.parentElement) {
+                    [].forEach.call(node.parentElement.children, function (el) {
+                        if (el === node || el.inert || el.id === "sheet-scrim" || /^(SCRIPT|STYLE|TEMPLATE|DIALOG)$/.test(el.tagName)) { return; }
+
+                        el.inert = true;
+                        stilled.push(el);
+                    });
+                }
+            }
 
             function bringOut(name) {
                 window.clearTimeout(leaving);
                 page.setAttribute("data-pop", name);
                 pops.forEach(function (b) { b.setAttribute("aria-expanded", b.getAttribute("data-pop") === name ? "true" : "false"); });
+
+                if (!sheetMode() || !body) { return; }
+
+                if (name === "find") {
+                    body.removeAttribute("role");
+                    body.removeAttribute("aria-modal");
+                    body.removeAttribute("aria-labelledby");
+                    still(false);
+                } else {
+                    named(name);
+                    body.setAttribute("role", "dialog");
+                    body.setAttribute("aria-modal", "true");
+                    body.setAttribute("aria-labelledby", "sheet-title");
+                    still(true);
+                }
+
+                // Details shows what the conversation is, which the panel keeps folded under its name.
+                if (name === "about") {
+                    var frame = body.querySelector(".convo-frame");
+
+                    if (frame) { frame.open = true; }
+                }
+
+                try {
+                    if (entry) {
+                        mark(name);
+                    } else {
+                        // Before the push, so the entry the sheet will be closed back onto is manual too (see holdScroll()).
+                        holdScroll();
+                        window.history.pushState({ parleySheet: name }, "");
+                        entry = true;
+                        landed = null;
+                    }
+                } catch (e) { }
             }
 
-            function putAway() {
+            // To a message by its anchor. While a sheet holds its history entry, a jump rewrites that entry rather than adding
+            // one: a new entry's popstate would read as Back and close the sheet, and leave the sheet's entry behind it, so
+            // Next in Waiting on you, a tick in the timeline or a link in the transcript would each shut what the person is using.
+            // The replace is a real fragment navigation, so the message is scrolled to, marked as the target and announced by
+            // hashchange as any jump is; the sheet's mark is put back on the entry it replaced. Where it landed is kept, so
+            // closing the sheet leaves the page there (the popstate listener below).
+            function toHash(href) {
+                if (entry && marked()) {
+                    var name = window.history.state.parleySheet;
+
+                    // A browser may fire popstate for the jump itself, during it or just after: neither is Back.
+                    jumping = true;
+
+                    try {
+                        location.replace(href);
+                        mark(name);
+                    } finally {
+                        jumping = false;
+                    }
+
+                    landed = href;
+                } else {
+                    location.hash = href;
+                }
+            }
+
+            // To the one already in the address, again, since the person scrolled away from it. Inside a sheet that is a jump
+            // too, kept for when it closes.
+            function go(href) {
+                if (href === location.hash) {
+                    var at = document.getElementById(href.slice(1));
+
+                    if (at) { at.scrollIntoView(); }
+                    if (entry) { landed = href; }
+                } else {
+                    toHash(href);
+                }
+            }
+
+            // Leaving a sheet's entry is a move through the history, and a browser puts the page back where that entry was
+            // scrolled: for the entry a conversation opened on, the top, smoothly. While a sheet holds an entry the history's
+            // scroll restoration is manual, so closing it never moves the page by itself. settleSheet() then, once the move
+            // is over (a jump made inside popstate keeps its address but loses its scroll and target to the rest of it), gives the browser its restoration back
+            // and puts the last jump made inside the sheet back on the address, which the move took back to the one before
+            // the sheet, and goes straight to that message (landOn).
+            function holdScroll() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
+
+            function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
+
+            // Whether the entry the person is on is a sheet's, and taking that mark off it, with the browser's restoration
+            // given back: an entry left marked with no sheet out would make the next sheet's Back read as a jump.
+            function marked() { return !!(window.history.state && window.history.state.parleySheet); }
+
+            function mark(name) { try { window.history.replaceState({ parleySheet: name }, ""); } catch (e) { } }
+
+            function unmark() {
+                try { window.history.replaceState(null, ""); } catch (e) { }
+                restoreScroll();
+            }
+
+            // To the message `to`, made the target and put at its place; nothing if a sheet has opened since. A jump made
+            // inside the sheet may still be sliding when it closes, and Edge lets no scroll stop it, an instant one included,
+            // so it would carry on past the message: the page is kept from scrolling for one frame, which ends the slide,
+            // and then lands. The address's own scroll is smooth, as the page's style is, so an instant scroll follows it.
+            function landOn(to) {
+                var root = document.documentElement;
+
+                if (entry) { return; }
+
+                root.style.overflow = "hidden";
+                void root.offsetHeight;
+                window.requestAnimationFrame(function () {
+                    var at = document.getElementById(to.slice(1));
+
+                    root.style.overflow = "";
+                    void root.offsetHeight;
+                    if (!at || entry) { return; }
+
+                    if (location.hash !== to || !at.matches(":target")) { location.replace(to); }
+
+                    try {
+                        at.scrollIntoView({ behavior: "instant", block: "start" });
+                    } catch (e) {
+                        // A browser that does not know "instant" refuses the options; the plain call is the best it has.
+                        at.scrollIntoView();
+                    }
+                });
+            }
+
+            function settleSheet() {
+                var to = landed;
+
+                landed = null;
+                window.setTimeout(function () {
+                    restoreScroll();
+                    if (to) { landOn(to); }
+                }, 0);
+            }
+
+            // A load of this entry (a reload, or coming back to it from another page) keeps the history's state but opens
+            // no sheet, so a mark on it comes off.
+            if (marked()) { unmark(); }
+
+            // A link to a place in this page, followed while a sheet is open, goes the same way.
+            document.addEventListener("click", function (e) {
+                if (!entry || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+
+                var link = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+                var href = link ? link.getAttribute("href") : "";
+
+                if (href.length < 2 || href === location.hash || !document.getElementById(href.slice(1))) { return; }
+
+                e.preventDefault();
+                toHash(href);
+            });
+
+            // A sheet goes at once, and what it covered moves under the finger that closed it (a jump, or the page settling):
+            // a second tap of a double tap would land on whatever comes there, a Mark as done or a Close among them, which
+            // act at one press. So for a moment after a sheet or Find's bar closes, taps are let go by. Only a pointer's
+            // click is: a key's click (detail 0) lands where focus is, and the page's own clicks (reveal() lifting the
+            // filter) must still go through.
+            var quietUntil = 0;
+            var quietMs = 450;
+
+            window.addEventListener("click", function (e) {
+                if (e.isTrusted && e.detail > 0 && performance.now() < quietUntil) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }, true);
+
+            // While the page posts a form (a Mark as done, a Close, or a Send with files, which goes as a plain post), a
+            // move through the history would cancel the post: a Mark as done would be lost with its button left pressed,
+            // a Send with files delivered with its words and files left in the box to go twice. So a sheet closed then
+            // takes its mark off its entry and gives nothing back; a jump to a message still lands, as a move within the
+            // page cancels nothing. A post ends in another page, unless a Back, a Forward or the browser's Stop cancels
+            // it. Only a new page or the back-forward cache's pageshow takes the flag off: the page cannot tell when a
+            // move through the history has cancelled the post. A Back pressed a few milliseconds after the tap reaches
+            // the page after the post has begun, by every event the page sees, and yet leaves the post going, so a flag
+            // cleared there let the next sheet closed cancel it. Kept on wrongly, the flag costs less: each sheet closed
+            // until the page is loaded again leaves its entry, one Back that moves nowhere. A form that only reads
+            // (Export's GET) is not a post and sets nothing. The flag is the window's because Mark as done and Close, in
+            // another function of this page, post by form.submit(), which fires no submit event: they set
+            // window.parleyPosting themselves.
+            function posting() { return window.parleyPosting === true; }
+
+            window.addEventListener("submit", function (e) {
+                var form = e.target;
+                var method = (e.submitter && e.submitter.getAttribute("formmethod")) || (form && form.getAttribute("method")) || "get";
+
+                if (!e.defaultPrevented && method.toLowerCase() === "post") { window.parleyPosting = true; }
+            });
+            // A page a browser brings back whole from its back-forward cache is no longer posting.
+            window.addEventListener("pageshow", function (e) { if (e.persisted) { window.parleyPosting = false; } });
+
+            function putAway(jump) {
+                if (sheetMode() && popped()) { quietUntil = performance.now() + quietMs; }
                 window.clearTimeout(leaving);
                 kept = false;
+                still(false);
                 page.removeAttribute("data-pop");
                 pops.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+
+                if (body) {
+                    body.removeAttribute("role");
+                    body.removeAttribute("aria-modal");
+                    body.removeAttribute("aria-labelledby");
+                    body.style.transform = "";
+                }
+
+                if (entry) {
+                    entry = false;
+
+                    // The sheet's own entry is given back, or becomes the jump, so Back afterwards never reopens the sheet;
+                    // while a post is on its way (posting()) it is unmarked and nothing is given back, and a jump still
+                    // lands, as a move within the page cancels nothing. Given back, the popstate listener settles the
+                    // page where the sheet left it. A jump to the message already in the
+                    // address is given back too, landing on it: replacing the entry with that same address changes nothing
+                    // and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
+                    if (marked()) {
+                        if (posting()) {
+                            // No move through the history; a jump lands within the page.
+                            landed = null;
+                            unmark();
+                            if (typeof jump === "string") { landOn(jump); }
+                        } else if (typeof jump === "string" && jump !== location.hash) {
+                            // The mark comes off now, not in landOn's next frame, so the entry is plain even if a sheet
+                            // opens before it lands; it lands at once rather than sliding the transcript under the finger
+                            // that tapped the line.
+                            landed = null;
+                            unmark();
+                            landOn(jump);
+                        } else {
+                            if (typeof jump === "string") { landed = jump; }
+                            window.history.back();
+                        }
+
+                        return;
+                    }
+                }
+
+                if (typeof jump === "string") { go(jump); }
             }
 
+            // Closed by its X, the dimmed page, Escape or a swipe: focus goes back to the button that opened it.
+            function close() {
+                var back = from;
+
+                putAway();
+                if (back) { back.focus({ preventScroll: true }); }
+            }
+
+            // Back is a move off the sheet's entry, to one that is not a sheet's: it closes the sheet. Arriving on a sheet's
+            // entry is not Back. With a sheet out that is a jump's own move; with none, it is Forward onto the entry of a
+            // sheet already closed, which opens nothing, so its mark comes off as on a load; the page stays where it is, since
+            // that entry's restoration was left manual. Any move onto an unmarked entry settles the page (with no jump kept, that
+            // only gives the browser its restoration back). Where the person is now is read from the history itself, not
+            // the event: a jump's own popstate carries the state of the moment it began, before the sheet's mark was put
+            // back on its entry, and a browser may fire it inside the jump, which `jumping` covers. A close's
+            // history.back() still on its way when another sheet opens lands before both entries and closes that one too;
+            // it takes two inputs a few milliseconds apart, and the quiet window drops a tap that quick.
+            window.addEventListener("popstate", function () {
+                if (jumping) { return; }
+
+                if (marked()) {
+                    if (!entry) { unmark(); }
+
+                    return;
+                }
+
+                if (entry && popped()) {
+                    entry = false;
+                    close();
+                }
+
+                settleSheet();
+            });
             function leave() {
                 if (kept) { return; }
                 window.clearTimeout(leaving);
@@ -2129,10 +2562,13 @@ else
             pops.forEach(function (button) {
                 var name = button.getAttribute("data-pop");
 
-                button.addEventListener("mouseenter", function () {
-                    if (page.classList.contains("panel-closed") && (!kept || popped() === name)) { bringOut(name); }
-                });
-                button.addEventListener("mouseleave", leave);
+                // Only the strip's, on a window with a pointer to rest; a phone's buttons answer a tap.
+                if (strip.indexOf(button) >= 0) {
+                    button.addEventListener("mouseenter", function () {
+                        if (page.classList.contains("panel-closed") && (!kept || popped() === name)) { from = button; bringOut(name); }
+                    });
+                    button.addEventListener("mouseleave", leave);
+                }
 
                 // The inbox's click still goes to the next message waiting; it brings its list out as well.
                 button.addEventListener("click", function () {
@@ -2141,10 +2577,93 @@ else
                         return;
                     }
 
+                    from = button;
                     bringOut(name);
                     kept = true;
+
+                    if (sheetMode()) {
+                        var into = document.getElementById(name === "find" ? "find" : "sheet-close");
+
+                        if (into) { into.focus({ preventScroll: true }); }
+                    }
                 });
             });
+
+            [document.getElementById("sheet-close"), document.getElementById("sheet-scrim"), document.getElementById("find-close")].forEach(function (closer) {
+                if (closer) { closer.addEventListener("click", close); }
+            });
+
+            // On a phone the filter sits under the find field, folded until its button is pressed.
+            var filtering = document.getElementById("find-filter");
+
+            if (filtering) {
+                filtering.addEventListener("click", function () {
+                    var on = !page.classList.contains("find-filtering");
+
+                    page.classList.toggle("find-filtering", on);
+                    filtering.setAttribute("aria-expanded", on ? "true" : "false");
+                });
+            }
+
+            // A line of what is waiting closes its sheet, then goes to the message, with the message box back (FR-013).
+            if (body) {
+                body.addEventListener("click", function (e) {
+                    var line = e.target.closest ? e.target.closest("a[data-waiting]") : null;
+
+                    if (!line || !sheetMode() || !popped()) { return; }
+
+                    e.preventDefault();
+                    putAway(line.getAttribute("href"));
+                });
+            }
+
+            // Moving entries is done by ticking them in the transcript, which the sheet would cover.
+            var mover = document.getElementById("move-start");
+
+            if (mover) { mover.addEventListener("click", function () { if (sheetMode() && popped()) { putAway(); } }); }
+
+            // Swiped down by its handle: far enough, or fast enough, and it goes; less, and it springs back.
+            var head = document.getElementById("sheet-head");
+
+            if (head && body && window.PointerEvent) {
+                var startY = 0;
+                var startAt = 0;
+                var dragging = false;
+
+                head.addEventListener("pointerdown", function (e) {
+                    if (!sheetMode() || !popped() || (e.target.closest && e.target.closest("button"))) { return; }
+
+                    dragging = true;
+                    startY = e.clientY;
+                    startAt = Date.now();
+                    body.style.transition = "none";
+
+                    try { head.setPointerCapture(e.pointerId); } catch (ignored) { }
+                });
+
+                head.addEventListener("pointermove", function (e) {
+                    if (dragging) { body.style.transform = "translateY(" + Math.max(0, e.clientY - startY) + "px)"; }
+                });
+
+                var release = function (e) {
+                    if (!dragging) { return; }
+
+                    dragging = false;
+                    body.style.transition = "";
+
+                    var down = Math.max(0, e.clientY - startY);
+                    var flick = down > 24 && down / Math.max(1, Date.now() - startAt) > 0.5;
+
+                    if (e.type === "pointerup" && (down > body.offsetHeight * 0.25 || flick)) {
+                        close();
+                    } else {
+                        body.style.transform = "";
+                    }
+                };
+
+                head.addEventListener("pointerup", release);
+                head.addEventListener("pointercancel", release);
+            }
 
             if (body) {
                 body.addEventListener("mouseenter", function () { if (popped()) { window.clearTimeout(leaving); } });
@@ -2154,35 +2673,41 @@ else
             document.addEventListener("keydown", function (e) {
                 if (e.key !== "Escape" || !popped()) { return; }
 
-                var from = document.querySelector('.panel-strip [data-pop="' + popped() + '"]');
-
-                putAway();
-                if (from) { from.focus({ preventScroll: true }); }
+                close();
             });
 
+            // A phone's find bar stays while the person reads and taps in the transcript; it has its own way back.
             document.addEventListener("click", function (e) {
-                if (popped() && !e.target.closest(".convo-panel, .panel-strip")) { putAway(); }
+                if (popped() && !(sheetMode() && popped() === "find") && !e.target.closest(".convo-panel, .panel-strip, .phone-dock, [data-pop-topbar]")) { putAway(); }
             });
 
             // An icon is offered only for a part the panel has now. Find and the tree come with the page, the filter once
-            // its script has built it, and what is waiting here or elsewhere as the page follows the conversation.
+            // its script has built it, and what is waiting here or elsewhere as the page follows the conversation. A phone
+            // always offers Waiting on you, whose sheet says when nothing waits, and Linked only with a link, counted.
             function offer() {
                 var here = function (selector) { return !!document.querySelector("#panel-body " + selector); };
                 var filter = document.getElementById("filter");
+                var links = document.querySelectorAll("#panel-body .convo-links a").length;
+                var linked = document.getElementById("dock-linked-count");
+
+                if (linked) { linked.textContent = links > 0 ? String(links) : ""; }
 
                 pops.forEach(function (button) {
+                    var docked = strip.indexOf(button) < 0;
+
                     switch (button.getAttribute("data-pop")) {
-                        case "find": button.hidden = !here(".find"); break;
+                        case "find": button.hidden = !here(".find") || (docked && !sheets); break;
                         case "filter": button.hidden = !filter || filter.hidden; break;
                         case "to": button.hidden = !here(".recipients"); break;
-                        case "waiting": button.hidden = !here("a[data-waiting]") && !here("#elsewhere details"); break;
+                        case "waiting": if (!docked) { button.hidden = !here("a[data-waiting]") && !here("#elsewhere details"); } break;
+                        case "linked": button.hidden = links === 0; break;
                     }
                 });
 
                 if (popped()) {
-                    var shown = document.querySelector('.panel-strip [data-pop="' + popped() + '"]');
+                    var shown = pops.some(function (b) { return b.getAttribute("data-pop") === popped() && mine(b) && !b.hidden; });
 
-                    if (!shown || shown.hidden) { putAway(); }
+                    if (!shown) { putAway(); }
                 }
             }
 
@@ -2204,6 +2729,7 @@ else
                 var at = links.findIndex(function (link) { return link.getAttribute("href") === location.hash; });
                 var where = document.getElementById("waiting-where");
                 var count = document.getElementById("strip-count");
+                var docked = document.getElementById("dock-waiting-count");
                 var strip = document.getElementById("strip-waiting");
 
                 links.forEach(function (link) {
@@ -2218,6 +2744,14 @@ else
 
                 // Empty rather than 0 when only other conversations have something waiting, which shows no badge.
                 if (count) { count.textContent = links.length > 0 ? links.length : ""; }
+
+                // The dock counts every line the sheet lists for this conversation, as the server does: a question whose
+                // message is not held here has a line but no link to step to.
+                var lines = links.length + document.querySelectorAll(".waiting-on-you .waiting-line").length;
+
+                if (docked) { docked.textContent = lines > 0 ? String(lines) : ""; }
+
+                if (sheetMode() && popped() === "waiting") { named("waiting"); }
 
                 if (strip) { strip.hidden = links.length === 0 && !document.querySelector("#elsewhere details"); }
             }
@@ -2248,13 +2782,7 @@ else
                 var step = Number(button.getAttribute("data-waiting-step"));
                 var at = links.findIndex(function (link) { return link.getAttribute("href") === location.hash; });
                 var next = at < 0 ? (step > 0 ? 0 : links.length - 1) : (at + step + links.length) % links.length;
-                var href = links[next].getAttribute("href");
-
-                if (href === location.hash) {
-                    document.getElementById(href.slice(1)).scrollIntoView();
-                } else {
-                    location.hash = href;
-                }
+                go(links[next].getAttribute("href"));
             });
 
             window.addEventListener("hashchange", function () { reveal(); show(); });

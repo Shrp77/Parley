@@ -33,7 +33,12 @@ public sealed class ClosedPanelBringsOutOneBoxTests
 
         Assert.True(strip.Success, "The page has no strip.");
 
-        var icons = Regex.Matches(strip.Value, """data-pop="([a-z]+)" """.Trim(), RegexOptions.None, Patience)
+        // A phone's dock brings out parts of the same panel (feature 070), so its icons are held to the same rules.
+        var dock = Regex.Match(page, """<div class="phone-dock"[\s\S]*?</div>""", RegexOptions.None, Patience);
+
+        Assert.True(dock.Success, "The page has no dock.");
+
+        var icons = Regex.Matches(strip.Value + dock.Value, """data-pop="([a-z]+)" """.Trim(), RegexOptions.None, Patience)
             .Select(m => m.Groups[1].Value)
             .ToHashSet(StringComparer.Ordinal);
 
