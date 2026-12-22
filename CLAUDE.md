@@ -63,6 +63,11 @@ pwsh scripts/test.ps1 -Category All   # everything, ~25 minutes
   brand-new untracked files too. The terms are the names of the sibling repositories on disk; never write them in a tracked
   file. Two standing false positives are in `REVIEW-LEDGER.md`.
 - Never `git checkout` over uncommitted work. Copy first, restore from the copy.
+- A worktree goes in `.claude/worktrees/` and is removed (`git worktree remove`, then `git worktree prune`) when its pull
+  request merges or closes. A review agent's worktree is removed when the agent finishes. Never remove one holding
+  uncommitted work that exists nowhere else: copy it out first.
+- After a merge, run `git fetch --prune` and delete each local branch whose remote is gone and whose tip is the merged
+  pull request's head. A squash merge hides from `git branch --merged`, so check the pull request, not git.
 - Squash-merge only, so the **PR title becomes the commit message**: Conventional Commits. Design rationale goes in the PR body.
 - Before a merge, run the 3x Green review: three lenses, each clean three times in a row on the same shipped code (see
   `review/README.md`). The `smoke` workflow must be green on the commit that merges, the documentation brought up to date,
