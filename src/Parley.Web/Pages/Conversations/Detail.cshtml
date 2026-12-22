@@ -2206,7 +2206,6 @@ else
             var entry = false;
             var landed = null;
             var jumping = false;
-            var backing = false;
 
             if (sheets && dock) { dock.hidden = false; }
 
@@ -2263,12 +2262,11 @@ else
                     if (entry) {
                         window.history.replaceState({ parleySheet: name }, "");
                     } else {
-                        // Before the push, so the entry the sheet will be closed back onto is manual too (see settle()).
-                        hold();
+                        // Before the push, so the entry the sheet will be closed back onto is manual too (see settleSheet()).
+                        holdScroll();
                         window.history.pushState({ parleySheet: name }, "");
                         entry = true;
                         landed = null;
-                        backing = false;
                     }
                 } catch (e) { }
             }
@@ -2309,32 +2307,58 @@ else
 
             // Leaving a sheet's entry is a move through the history, and a browser puts the page back where that entry was
             // scrolled: for the entry a conversation opened on, the top, smoothly. While a sheet holds an entry the history's
-            // scroll restoration is manual, so closing it never moves the page; settle() then puts the last jump made inside
-            // it back on the address (which the move took back to the one before the sheet), without scrolling, so the
-            // message stays the target, and gives the browser its restoration back.
-            function hold() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
+            // scroll restoration is manual, so closing it never moves the page by itself. settleSheet() then, once the move
+            // is over (a replace made inside popstate is undone by the rest of it), puts the last jump made inside the sheet
+            // back on the address, which the move took back to the one before the sheet, and goes straight to that message:
+            // a jump still sliding when the sheet closed was stopped where it was. The message is the target again, and the
+            // browser has its restoration back. A traversal can still clear the target a moment after its last event, so it
+            // is looked at once more.
+            function holdScroll() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
 
-            function release() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
+            function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
 
-            function settle() {
+            function landOn(to) {
+                var at = document.getElementById(to.slice(1));
+                var root = document.documentElement;
+
+                if (!at || entry) { return; }
+
+                root.style.scrollBehavior = "auto";
+                if (location.hash !== to || !at.matches(":target")) {
+                    location.replace(to);
+                } else {
+                    at.scrollIntoView();
+                }
+                root.style.scrollBehavior = "";
+            }
+
+            function settleSheet() {
                 var to = landed;
 
                 landed = null;
                 window.setTimeout(function () {
-                    if (to && location.hash !== to) {
-                        var y = window.scrollY;
-                        var root = document.documentElement;
+                    restoreScroll();
+                    if (!to) { return; }
 
-                        root.style.scrollBehavior = "auto";
-                        jumping = true;
-                        location.replace(to);
-                        jumping = false;
-                        window.scrollTo(0, y);
-                        root.style.scrollBehavior = "";
-                    }
+                    landOn(to);
+                    window.setTimeout(function () {
+                        var at = document.getElementById(to.slice(1));
 
-                    release();
+                        if (location.hash === to && at && !at.matches(":target")) {
+                            var y = window.scrollY;
+
+                            landOn(to);
+                            window.scrollTo(0, y);
+                        }
+                    }, 700);
                 }, 0);
+            }
+
+            // A reload keeps the history's state but opens no sheet: a mark left on this entry would make the next sheet's
+            // Back land on it and be taken for a jump inside a sheet.
+            if (window.history.state && window.history.state.parleySheet) {
+                try { window.history.replaceState(null, ""); } catch (e) { }
+                restoreScroll();
             }
 
             // A link to a place in this page, followed while a sheet is open, goes the same way.
@@ -2367,18 +2391,17 @@ else
                     entry = false;
 
                     // The sheet's own entry is given back, or becomes the jump, so Back afterwards never reopens the sheet.
-                    // Given back, the popstate listener settles the page where the sheet left it.
+                    // Given back, the popstate listener settles the page where the sheet left it. A jump to the message
+                    // already in the address is given back too, landing on it, since replacing the entry with the same
+                    // address would leave a Back that goes nowhere.
                     if (window.history.state && window.history.state.parleySheet) {
-                        if (typeof jump === "string") {
+                        if (typeof jump === "string" && jump !== location.hash) {
                             landed = null;
-                            jumping = true;
                             location.replace(jump);
-                            jumping = false;
-                            // A jump to the message already in the address changes no entry, so the mark is taken off here.
                             window.history.replaceState(null, "");
-                            release();
+                            restoreScroll();
                         } else {
-                            backing = true;
+                            if (typeof jump === "string") { landed = jump; }
                             window.history.back();
                         }
 
@@ -2399,21 +2422,19 @@ else
 
             // Back is a move off the sheet's entry, to one that is not a sheet's: it closes the sheet. Arriving on a sheet's
             // entry is not Back: a close's history.back() that lands after a new sheet pushed its own (a quick close and open)
-            // must not shut it. Either way off the entry (Back, or a close's history.back()), the page is settled where the
-            // sheet left it. Where the person is now is read from the history itself, not the event: a jump's own popstate
-            // carries the state of the moment it began, before the sheet's mark was put back on its entry, and a browser may
-            // fire it inside the jump, which `jumping` covers.
+            // must not shut it. Any move onto an unmarked entry settles the page (with no jump kept, that only gives the
+            // browser its restoration back). Where the person is now is read from the history itself, not the event: a
+            // jump's own popstate carries the state of the moment it began, before the sheet's mark was put back on its
+            // entry, and a browser may fire it inside the jump, which `jumping` covers.
             window.addEventListener("popstate", function () {
                 if (jumping || (window.history.state && window.history.state.parleySheet)) { return; }
 
                 if (entry && popped()) {
                     entry = false;
                     close();
-                    settle();
-                } else if (backing) {
-                    backing = false;
-                    settle();
                 }
+
+                settleSheet();
             });
             function leave() {
                 if (kept) { return; }

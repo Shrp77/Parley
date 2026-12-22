@@ -63,7 +63,7 @@ out over the conversation. Click one to keep its box
 out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
 window and a narrow one each remember whether you left it open.
 
-On a phone the conversation has the whole screen, with no bar above it. Three buttons sit just above the message box:
+On a phone the conversation has the whole screen below the top bar, with no strip of commands. Three buttons sit just above the message box:
 **Waiting on you**, with how many, **Linked**, when the conversation was spun off or has spin-offs of its own, and
 **Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* lists each question and to-do with
 its exchange number (a to-do also names the Result it came with), *Previous* and *Next*, and what waits on you in your
