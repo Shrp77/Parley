@@ -72,7 +72,8 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   instant one included, so `landOn()` first keeps the root from scrolling (`overflow: hidden`) for one frame, which ends
   the slide, and lands in the next frame, once that is lifted. (The live follow redraws the
   transcript and so drops `:target` on any page at any width; that is older than this feature and not handled here.)
-- A reload keeps `history.state` but opens no sheet, so a mark found on load is cleared; otherwise the next sheet's Back
+- A reload keeps `history.state` but opens no sheet, and so does Forward onto the entry of a sheet already closed, so a
+  mark found on load, or arrived on with no sheet out, is cleared; otherwise the next sheet's Back
   would land on it and be taken for a jump inside a sheet.
 - For 450 ms after a sheet or Find's bar closes (`quietMs`) taps are let go by: the page moves under the finger that
   closed it, and the second tap of a double tap would otherwise land on whatever comes there, a one-press Mark as done or

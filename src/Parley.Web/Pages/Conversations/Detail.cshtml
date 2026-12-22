@@ -2468,9 +2468,20 @@ else
             // must not shut it. Any move onto an unmarked entry settles the page (with no jump kept, that only gives the
             // browser its restoration back). Where the person is now is read from the history itself, not the event: a
             // jump's own popstate carries the state of the moment it began, before the sheet's mark was put back on its
-            // entry, and a browser may fire it inside the jump, which `jumping` covers.
+            // entry, and a browser may fire it inside the jump, which `jumping` covers. Forward onto the entry of a sheet
+            // already closed opens nothing, so its mark comes off, as on a reload: kept, the next sheet's Back would land on
+            // it and be taken for a jump, and the sheet would stay.
             window.addEventListener("popstate", function () {
-                if (jumping || (window.history.state && window.history.state.parleySheet)) { return; }
+                if (jumping) { return; }
+
+                if (window.history.state && window.history.state.parleySheet) {
+                    if (!entry) {
+                        try { window.history.replaceState(null, ""); } catch (e) { }
+                        restoreScroll();
+                    }
+
+                    return;
+                }
 
                 if (entry && popped()) {
                     entry = false;

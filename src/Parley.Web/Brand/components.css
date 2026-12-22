@@ -3040,7 +3040,8 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 
     /* A framed conversation's tools are a row under its name, above it, so its messages have the whole width, and what an
        icon brings out ends above the message box. An unframed page with script has sheets instead (feature 070, below),
-       which override where a part is drawn; these still place the bar of entries being moved. */
+       which place what is brought out and the bar of entries being moved; the strip rules here draw only until the script
+       marks the page. */
     .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
     .convo-panel { z-index: 3; }
     /* Solid, and close under the top bar, so the messages scrolling beneath it do not show through or past it. */
@@ -3052,11 +3053,6 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     .rail-actions .strip-button { width: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; justify-content: center; }
     .rail-actions .strip-button .rail-label { position: absolute; left: -100rem; }
     .rail-actions .strip-count { left: auto; right: -0.25rem; top: -0.25rem; }
-    body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed[data-pop] .panel-body,
-    body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed .panel-body:has(.move-bar:not([hidden])) {
-        top: calc(var(--frame) + var(--cmd-h) + 0.5rem); left: 0.75rem; width: auto; right: 0.75rem;
-        max-height: calc(100dvh - var(--frame) - var(--cmd-h) - var(--bar-h) - var(--composer-h, 4rem) - 1.5rem);
-    }
     .panel-closed[data-pop] .panel-body,
     .panel-closed .panel-body:has(.move-bar:not([hidden])) {
         top: calc(100% + 0.5rem);
