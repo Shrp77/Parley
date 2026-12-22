@@ -205,22 +205,31 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
-    public void On_a_phone_the_names_keep_a_column_of_their_own_and_the_chips_their_widest_word()
+    public void The_header_wraps_and_the_chips_take_the_room_the_names_leave()
     {
-        var phone = Block(Stylesheet(), "@media (max-width: 37.49rem) {\n    .msg-head {");
+        var css = Stylesheet();
 
-        // The names never take less than a few words' width beside the chips: with less, the chips move under them.
-        var basis = Regex.Match(Rule(phone, ".msg-who"), "flex: 1 1 (?<rem>[0-9.]+)rem", RegexOptions.None, TimeSpan.FromSeconds(2));
+        // The row wraps: without it the names and the chips share one line however long the names are, and the names are
+        // squeezed to a letter a line.
+        Assert.Contains("flex-wrap: wrap", Rule(css, ".msg-head"), StringComparison.Ordinal);
 
-        Assert.True(basis.Success, "the names on a phone have no flex basis of their own");
-        Assert.True(double.Parse(basis.Groups["rem"].Value, System.Globalization.CultureInfo.InvariantCulture) >= 4, "the names may be squeezed under 4rem");
+        // On a phone the names are drawn whole beside the chips or not beside them at all: they never shrink to make room,
+        // so a chip that no longer fits moves under them instead of rewrapping them.
+        var phone = Block(css, "@media (max-width: 37.49rem) {\n    .msg-head {");
+        var names = Rule(phone, ".msg-who");
 
-        // The chips' column is as wide as its widest word could make it, so a change of state never moves the words.
-        var room = Rule(phone, ".msg-head .chips::after");
+        Assert.Contains("flex: 0 0 auto", names, StringComparison.Ordinal);
+        Assert.Contains("max-width: 100%", names, StringComparison.Ordinal);
 
-        Assert.Contains("content: attr(data-room)", room, StringComparison.Ordinal);
-        Assert.Contains("visibility: hidden", room, StringComparison.Ordinal);
-        Assert.Contains("height: 0", room, StringComparison.Ordinal);
+        // The chips' column grows into all the room the names leave, so a longer word (Open to Blocked, Acknowledged or
+        // Settled in #N) moves nothing while it fits there.
+        Assert.Contains("flex: 1 0 auto", Rule(phone, ".msg-head .chips"), StringComparison.Ordinal);
+
+        // On a wide page the "to" list grows only to its own width, and the chips take the rest.
+        var to = Rule(css, ".msg-to");
+
+        Assert.Contains("max-width: max-content", to, StringComparison.Ordinal);
+        Assert.Contains("flex: 1 1 auto", Rule(css, ".msg-head .chips"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -229,8 +238,14 @@ public sealed class ExchangeChipTests
         var css = Stylesheet();
 
         // A card too narrow for names, chips and the info button side by side: the names flow around the button and the
-        // chips have a row of their own, a column at the right, so the header's height never depends on a chip's word.
+        // chips have a row of their own, a column at the right, so a chip's word never moves the names. Too low a width
+        // and the rule never applies: a card must be at least as wide as the button's room and a chip to keep its row.
         Assert.Contains("container: msg-top / inline-size", Rule(css, ".msg-top"), StringComparison.Ordinal);
+
+        var at = Regex.Match(css, "@container msg-top \\(max-width: (?<rem>[0-9.]+)rem\\)", RegexOptions.None, TimeSpan.FromSeconds(2));
+
+        Assert.True(at.Success, "no narrow card rule");
+        Assert.True(double.Parse(at.Groups["rem"].Value, System.Globalization.CultureInfo.InvariantCulture) >= 12, "the narrow card rule starts under 12rem");
 
         var narrow = Block(css, "@container msg-top (max-width:");
 
@@ -264,9 +279,6 @@ public sealed class ExchangeChipTests
         Assert.Contains("<span class=\"msg-to\">to&nbsp;<span class=\"to-names\">you</span>", single, StringComparison.Ordinal);
         Assert.Contains("you@<wbr>test", Info(Entry(page, 1)), StringComparison.Ordinal);
         Assert.Contains("<span class=\"to-count\">2&nbsp;agents</span>", several, StringComparison.Ordinal);
-
-        // The chips' room is the widest word the newest of them could say, and only the stylesheet reads it.
-        Assert.Contains("<p class=\"chips\" data-room=\"#3 &#xB7; Blocked\">", several, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -174,7 +174,7 @@ else
                                     <span class="stamp">@Parley.Client.Rendering.LocalTime.ShortClock(message.CreatedUtc)</span>
                                 </span>
                             </p>
-                            <p class="chips" data-room="@($"#{turn.Max(m => m.ExchangeId)} · Blocked")">
+                            <p class="chips">
                                 @foreach (var chip in chips)
                                 {
                                     <span class="xc @chip.Css">@if (chip.Icon is { } icon)

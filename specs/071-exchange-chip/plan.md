@@ -76,17 +76,22 @@ since a full address is shown exactly where the role alone would mislead: names 
 hyphen or a space, and "to you" and "2 agents" are held whole by a no-break space. Nothing lowers the narrowest a name may be
 drawn, so it is never squeezed to a letter a line:
 
-- The names keep at least 5rem beside the chips; with less, the chips move under them, at the right.
-- The chips' column is as wide as its widest word could make it (`data-room`, "#N · Blocked", drawn unseen by the
-  stylesheet), so a chip that changes from Open to Blocked or Closed never changes the header's height.
+- The names are drawn whole beside the chips or not beside them at all: when they do not fit side by side, the chips move
+  under the names, at the right. The names never shrink to make room for a chip.
+- The chips' column takes all the room the names leave. A chip whose word grows on a live update (Open can become Done,
+  Blocked, Closed or Settled in #N, and an open to-do also Answered or Acknowledged) grows into that room, and the header
+  keeps its height while the longer word fits there; when it no longer fits, the chips move one row down. Nothing wider is
+  reserved, because at 360 and 412 with normal text the mockups' layout (a1, a3) leaves no room beside "orders" or
+  "billing-and-invoicing" for any word wider than Open.
 - A card too narrow for both (a reply's card on a small phone, or larger text; a container query on the header) draws
   the names around the info button and the chips as a column on a row of their own; narrower still, the names start under
   the button.
 - Where the panel's values would have under 8rem beside their labels, each label sits above its value.
 
-On a wide page the names, the chips and the time share a row that wraps the same way: the "to" list gives way first, and
-the chips and the time move under the names together. Checked with the phone audit at 360, 412 and 448, normal and 130% (SC-003), and against 070's
-dock and sheets.
+On a wide page the names, the chips and the time share a row that wraps the same way: the "to" list grows only to its own
+width and gives way first, the chips take the rest of the row, and the chips and the time move under the names together.
+
+Checked with the phone audit at 360, 412 and 448, normal and 130% (SC-003), and against 070's dock and sheets.
 
 ## Text safety
 

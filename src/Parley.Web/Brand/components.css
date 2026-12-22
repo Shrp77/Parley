@@ -4441,14 +4441,18 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 /* On a wide page the names, the chips and the time are one row: the time after the chips, as the mockup has it. */
 .msg-who, .msg-sub { display: contents; }
 .msg-who { margin: 0; }
+/* Where the line under the name is drawn (a phone, a narrow card), it is one small grey line that wraps between words. */
+.msg-sub { overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
 /* A name is never cut short: a full address is shown because a role alone could read as someone else, so a long one
    wraps rather than ending in an ellipsis that would hide the part that tells them apart. It wraps only where a reader
    expects it, after the @ (the markup's <wbr>), a hyphen or a space; break-word, unlike anywhere, does not lower the
    narrowest the name may be drawn, so no name is squeezed to a letter a line, and only a part wider than the whole
    card is broken. "to you" and "2 agents" are held whole by a no-break space. When the names and the chips do not fit
-   side by side, the row wraps and the chips move under the names at the right, rather than squeezing either. */
+   side by side, the row wraps and the chips move under the names at the right, rather than squeezing either. The "to"
+   list grows to its own width and no further, and the chips take the rest of the row, so a chip whose word grows moves
+   nothing while that room lasts. */
 .msg-from { order: 1; flex: 0 1 auto; max-width: 100%; overflow-wrap: break-word; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
-.msg-to { order: 2; flex: 1 1 4rem; max-width: 100%; overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.msg-to { order: 2; flex: 1000 1 4rem; max-width: max-content; overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
 .msg-to .to-count, .msg-sep { display: none; }
 /* The chips grow to the right of their row, so they stay beside the time when both move under the names; a time that moves
    alone sits at the right, under the chips. */
@@ -4542,27 +4546,16 @@ details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container)
 /* A phone: the names over "to you · 9:23 PM" on the left, the chips stacked at the right, and every target 48px (FR-008). */
 @media (max-width: 37.49rem) {
     .msg-head { min-height: 3rem; margin-top: -0.375rem; }
-    /* The names take what is left beside the chips, never under 5rem: with less, the chips move under them, at the right. */
-    .msg-who { display: block; order: 1; flex: 1 1 5rem; max-width: 100%; }
-    .msg-from { display: block; }
-    .msg-sub { display: block; overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+    /* The names are drawn whole beside the chips or not beside them at all: when the names and the chips do not fit side
+       by side, the chips move under the names, at the right, and the names take the row (wrapping only if longer than the
+       whole row). The chips' column takes all the room the names leave, its chips at its right, so a chip whose word grows
+       (Open to Blocked, Closed, Answered, Acknowledged or Settled in #N) grows into room already its own and nothing else
+       moves, unless the longer word no longer fits beside the names; then the chips move under, one row lower. */
+    .msg-who { order: 1; flex: 0 0 auto; max-width: 100%; }
+    .msg-who, .msg-from, .msg-sub { display: block; }
     .msg-to { margin: 0; }
     .msg-sep { display: inline; }
-    .msg-head .stamp { font: inherit; }
-    .msg-head .chips { flex: 0 0 auto; margin: 0 0.5rem 0 auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
-    /* The chips' column is as wide as its widest word could make it (data-room: "#N · Blocked", unseen and never read),
-       whatever the chips say now, so a chip that changes from Open to Blocked or Closed moves nothing. */
-    .msg-head .chips::after {
-        content: attr(data-room);
-        display: block;
-        height: 0;
-        overflow: hidden;
-        visibility: hidden;
-        padding: 0 0.6875rem 0 1.8125rem;
-        font: var(--md-sys-typescale-label-large);
-        font-weight: 700;
-        white-space: nowrap;
-    }
+    .msg-head .chips { flex: 1 0 auto; margin: 0 0.5rem 0 0; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
     li.turn .msg-to:has(.to-count) .to-names { display: none; }
     li.turn .msg-to .to-count { display: inline; }
     details.msg-info > summary { top: -0.375rem; }
@@ -4577,12 +4570,11 @@ details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container)
     .msg-head { display: block; padding-right: 0; }
     .msg-head::before { content: ""; float: right; width: 2.75rem; height: 3rem; }
     .picking .msg-head::before { display: none; }
+    /* As on a phone, the names over "to you · 9:23 PM"; repeated here because a card this narrow is also drawn on a wide
+       page, at 600 pixels with larger text, where the phone's rules do not reach. */
     .msg-who, .msg-from, .msg-sub { display: block; }
-    .msg-sub { overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
     .msg-sep { display: inline; }
-    .msg-head .stamp { font: inherit; }
     .msg-head .chips { clear: right; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; margin: 0.25rem 0 0; }
-    .msg-head .chips::after { content: none; }
     .msg-head .move-pick { justify-content: flex-end; }
     .picking .msg-head .move-pick { display: flex; }
     .msg-info .info { padding-inline: 0.5rem; }
