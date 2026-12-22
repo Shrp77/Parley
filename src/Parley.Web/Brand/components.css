@@ -4037,11 +4037,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     /* A row that scrolls starts at its start: lined up to its end, what did not fit would be off its start, out of reach. */
     html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip,
     html[data-commands] .page-commands.page-commands.pc-filters:not(.filter-bar > *) { justify-content: flex-start; }
-    /* A conversation's tools come first and its filters last, so Waiting on you is in view (the approved mockup). */
-    html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop="find"] { order: 20; }
-    html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop="filter"] { order: 21; }
-    html[data-commands] .page-commands.page-commands.pc-filters .panel-strip [data-pop],
-    html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: 0; }
     /* The far end fades, so a row that goes on reads as going on: a strip of the row's own color laid over its end. A row of one command does not go on, so it has none (the mockup). */
     html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip::after,
     html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *):not(.pc-pinned-strip):has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after,

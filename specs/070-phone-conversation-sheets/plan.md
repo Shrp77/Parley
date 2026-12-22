@@ -11,7 +11,7 @@ Only `src/Parley.Web`: `Pages/Shared/_Layout.cshtml`, `Pages/Conversations/Detai
 ## The approach: the pops become sheets
 
 The page already has what Option A needs. A closed panel's icons each *bring out* one part of the panel: the page gets
-`data-pop="<name>"` and CSS shows only that part of `#panel-body` (`Detail.cshtml` script near line 2100). Today a phone
+`data-pop="<name>"` and CSS shows only that part of `#panel-body` (`Detail.cshtml` script near line 2165). Today a phone
 draws that part dropping from the top. This feature keeps that one mechanism and changes, on a phone only:
 
 1. **Where the buttons are.** A new row, `.phone-dock`, drawn by the server in `.convo-main` just above the composer, holds
@@ -22,8 +22,8 @@ draws that part dropping from the top. This feature keeps that one mechanism and
    width, top corners rounded, `max-height: calc(100dvh - var(--frame))`, scrolling inside, above the composer and the
    bottom bar, over a scrim. A handle and an X head it (drawn once in `#panel-body`, shown only on a phone while popped).
 3. **The pinned strip goes on a phone.** The placer still moves the commands into the page; on a phone CSS hides the pinned
-   strip (every `.page-commands`, and a rail's `.panel-strip`, on a `.sheets` page). Each of its commands has a new home: *Waiting* and *This
-   conversation* in the dock, *Find* and *Show only some* in the top bar's search, *Who to write to* on the composer, *Open
+   strip (every `.page-commands`, and a rail's `.panel-strip`, on a `.sheets` page). Each of its commands has a new home: *Waiting on you*, *Linked*
+   and *Details* in the dock, *Find* and *Show only some* in the top bar's search, *Who to write to* on the composer, *Open
    the panel* nowhere (FR-002).
 4. **The panel is never open on a phone.** The inline script and `apply()` treat a phone as closed whatever is remembered,
    and never write the remembered value from a phone. A tablet and a desktop keep `parley-convo-panel(-narrow)` as today.
