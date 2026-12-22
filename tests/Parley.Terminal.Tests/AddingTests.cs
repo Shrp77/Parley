@@ -369,6 +369,19 @@ public sealed class AddingTests : IAsyncDisposable
         Assert.Contains("acme", said, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task What_would_be_written_names_AGENTS_md_where_only_that_one_is_there()
+    {
+        // The pointer goes where enrolment puts it (SPEC.md §4.1.2): a repository that uses AGENTS.md is not told of, or
+        // given, a CLAUDE.md its agent never reads.
+        await File.WriteAllTextAsync(Path.Combine(Workspace, "AGENTS.md"), "# orders\n", TestContext.Current.CancellationToken);
+
+        var said = Adding.Describe(Workspace, CataloguePath, "acme");
+
+        Assert.Contains(Path.Combine(Workspace, "AGENTS.md"), said, StringComparison.Ordinal);
+        Assert.DoesNotContain("CLAUDE.md", said, StringComparison.Ordinal);
+    }
+
     /// <summary>This machine's one catalogue, which sits beside the manifest (018).</summary>
     /// <remarks>
     /// It was <c>acme-node.json</c>, named after the project whose entry pointed at it. Nothing points

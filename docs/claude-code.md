@@ -37,9 +37,9 @@ this machine already gives it or, failing that, its folder's name; give another 
 attaches, Parley asks the agent, and its answer becomes its ownership line (automatically, unless
 you turned Auto Accept off, in which case you accept it).
 
-Enrolling adds one line to `CLAUDE.md` that tells the agent to read `.parley/peers.md`, and writes
-that file. You only need `/parley:write-peers` if the repository was set up before, and still has
-a longer Peers section in `CLAUDE.md`: enrolling says so. Run it in the session that comes back
+Enrolling adds one line to `CLAUDE.md` (or `AGENTS.md` where only that is there) that tells the agent to
+read `.parley/peers.md`, and writes that file. You only need `/parley:write-peers` if the repository
+was set up before, and still has a longer Peers section in that file: enrolling says so. Run it in the session that comes back
 after the restart, because it needs the Parley tools.
 
 ## Setting up many repositories

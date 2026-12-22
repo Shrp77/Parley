@@ -10,7 +10,7 @@
 
 | Component | What it is for |
 |---|---|
-| `/parley:setup` | Configures this repository as a Parley agent: checks the tools are installed, enrolls this repository and adds it to a project with `parley enroll <folder> --into <project>`, moves a repository set up before the Agents registry with `parley enroll --move`, and sends you to restart - which is when the tools appear. Enrolling adds one line to `CLAUDE.md` pointing to `.parley/peers.md` and writes that file |
+| `/parley:setup` | Configures this repository as a Parley agent: checks the tools are installed, enrolls this repository and adds it to a project with `parley enroll <folder> --into <project>`, moves a repository set up before the Agents registry with `parley enroll --move`, and sends you to restart - which is when the tools appear. Enrolling adds one line to `CLAUDE.md` (or `AGENTS.md` where only that is there) pointing to `.parley/peers.md` and writes that file |
 | `/parley:setup-many` | Configures several repositories in one pass: finds the git repositories under a directory, offers them to tick, then enrols the ones chosen, adds them to a project and starts them. Leaves moving an older Peers section to `/parley:write-peers` |
 | `/parley:status` | Reports whether Parley is working here: the server bound, this agent registered, and the pointer to `.parley/peers.md` in place with today's frame |
 | `/parley:write-peers` | Writes or refreshes `.parley/peers.md`, and moves an older `## Peers` section out of the standing instructions into it, keeping the project's own lines word for word |

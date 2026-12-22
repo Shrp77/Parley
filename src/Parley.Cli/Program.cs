@@ -210,8 +210,8 @@ const string Help = """
     given only its identity and one plain `parley` entry, and only when it has none. Enrolling
     again, or on another machine, or into another project, changes nothing else in the repository,
     except that .parley/peers.md and .parley/files/.gitignore are written if they are missing, and
-    a line pointing to .parley/peers.md is added to CLAUDE.md if it has no Peers section. A name is
-    unique on this machine; one another checkout holds is refused and the holder named. --leave
+    a line pointing to .parley/peers.md is added to its instructions file (CLAUDE.md, or AGENTS.md
+    where only that is there) if it has no Peers section. A name is unique on this machine; one another checkout holds is refused and the holder named. --leave
     takes this machine's agent out of one project and leaves its others alone; --rename takes
     effect at the agent's next start in each project; --forget is refused while the agent is in a
     project. Given a folder of checkouts rather than one, enroll offers the git repositories in it;

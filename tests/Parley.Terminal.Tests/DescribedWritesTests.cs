@@ -73,7 +73,7 @@ public sealed class DescribedWritesTests : IDisposable
         };
 
         _ = await Enrolment.AddAsync(
-            entry, "alpha", catalogue, Path.Combine(workspace, Adding.Instructions),
+            entry, "alpha", catalogue, Adding.InstructionsOf(workspace),
             token, manifest);
 
         // Whole paths, not names: `.parley/peers.md` is named in the instructions line's own description, so a name alone

@@ -151,7 +151,8 @@ old exchange by its number or search past messages for words. You can see every 
 
 If you use Claude Code, there is also a [plugin](docs/claude-code.md). It's optional. It adds
 commands such as `/parley:write-peers`, which moves a longer Peers section from an older version of
-Parley out of `CLAUDE.md` and into `.parley/peers.md`, keeping your own lines.
+Parley out of `CLAUDE.md` (or `AGENTS.md` where only that is there) and into `.parley/peers.md`,
+keeping your own lines.
 
 ## Where things are kept
 

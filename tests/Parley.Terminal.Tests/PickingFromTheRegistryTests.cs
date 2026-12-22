@@ -151,6 +151,34 @@ public sealed class PickingFromTheRegistryTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Including_an_agent_whose_repository_uses_AGENTS_md_names_that_file()
+    {
+        // Enrolment puts the pointer in AGENTS.md where only that one is there (SPEC.md §4.1.2), and the confirmation said
+        // CLAUDE.md whatever the repository used, so the person was told of a file that would never be written.
+        await File.WriteAllTextAsync(
+            Path.Combine(Workspace, "AGENTS.md"), "# infra\n", TestContext.Current.CancellationToken);
+        await RegistryAsync("beta");
+
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving);
+
+        await shell.Add();
+
+        var picking = (ChoiceDialog)driving.Find(Adding.Title);
+
+        driving.Row(picking.Choices, "network");
+        driving.Enter();
+
+        var asking = (ChoiceDialog)driving.Find(Adding.IncludeTitle);
+
+        Assert.Contains("is added to AGENTS.md if it has no Peers section", asking.Described, StringComparison.Ordinal);
+        Assert.DoesNotContain("CLAUDE.md", asking.Described, StringComparison.Ordinal);
+
+        driving.Row(asking.Choices, Adding.NotNow);
+        await driving.PressThenSettleAsync(Key.Enter, () => shell.Settled);
+    }
+
+    [Fact]
     public async Task An_agent_already_in_this_project_is_not_offered_and_browsing_opens()
     {
         await RegistryAsync("acme");

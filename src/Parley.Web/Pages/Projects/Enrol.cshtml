@@ -116,7 +116,7 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
             <dt>Agent</dt>
             <dd><code>@picked.Name</code><span class="why">The same name in every project it is in.</span></dd>
             <dt>Repository</dt>
-            <dd><span class="path">@row.Workspace</span><span class="why">Nothing in it changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>CLAUDE.md</code> if it has no Peers section, and a <code>parley</code> entry edited by hand to start more than the plain adapter is put back to the plain one.</span></dd>
+            <dd><span class="path">@row.Workspace</span><span class="why">Nothing in it changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>@System.IO.Path.GetFileName(EnrollCommand.InstructionsFile(row.Workspace))</code> if it has no Peers section, and a <code>parley</code> entry edited by hand to start more than the plain adapter is put back to the plain one.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
             @if (picked.Projects.Count > 0)

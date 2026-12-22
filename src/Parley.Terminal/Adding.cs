@@ -152,7 +152,7 @@ internal static class Adding
         string workspace, string catalogueFile, string project) =>
         $"{Safe.Text(Enrolment.LaunchPath(workspace))}{Environment.NewLine}"
         + "    which agent this repository is, and Parley's server, if it does not say already; no name and no project"
-        + $"{Environment.NewLine}{Safe.Text(Path.Combine(workspace, Instructions))}{Environment.NewLine}"
+        + $"{Environment.NewLine}{Safe.Text(InstructionsOf(workspace))}{Environment.NewLine}"
         + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, with one line telling the agent to read "
         + ".parley/peers.md"
         + $"{Environment.NewLine}{Safe.Text(ParleyFolder.PeersOf(workspace))}{Environment.NewLine}"
@@ -165,12 +165,29 @@ internal static class Adding
         + $"{Environment.NewLine}{Environment.NewLine}{Starts}";
 
     /// <summary>The file in a repository that tells its agent how to work.</summary>
+    /// <param name="workspace">The repository.</param>
+    /// <returns><c>CLAUDE.md</c>, or <c>AGENTS.md</c> where only that one is there (SPEC.md §4.1.2).</returns>
     /// <remarks>
+    /// <para>
     /// Enrolment creates or appends to it, so the confirmation must describe it: a surface that
     /// writes a file in somebody's repository has to say so first, and the repository is not the
     /// one the person is looking at.
+    /// </para>
+    /// <para>
+    /// <b>Asked of the command line's own choice</b>, and used both to describe and to write, so the confirmation
+    /// names the file the pointer goes into. A fixed <c>CLAUDE.md</c> here gave a repository that uses
+    /// <c>AGENTS.md</c> a second file its agent never reads, and said so to nobody.
+    /// </para>
     /// </remarks>
-    internal const string Instructions = "CLAUDE.md";
+    internal static string InstructionsOf(string workspace) => EnrollCommand.InstructionsFile(workspace);
+
+    /// <summary>What an include says about the standing instructions of a repository it may not be able to name.</summary>
+    /// <param name="workspace">The repository, or null when the registry's row gave none.</param>
+    /// <returns>The file's name, or the rule that picks it.</returns>
+    private static string InstructionsNamed(string? workspace) =>
+        string.IsNullOrWhiteSpace(workspace)
+            ? "its instructions file (CLAUDE.md, or AGENTS.md where only that is there)"
+            : Path.GetFileName(InstructionsOf(workspace));
 
     /// <summary>What is said about the process this is about to start.</summary>
     /// <remarks>
@@ -303,7 +320,7 @@ internal static class Adding
             Title,
             $"Pick an agent already on this machine to include in '{Safe.Text(project.Name.Value)}'. Its name and folder "
             + "are this machine's already, so nothing is asked again. Nothing in its repository changes, except that the "
-            + ".parley files and the line pointing to them are written if they are missing."
+            + ".parley files and the line pointing to .parley/peers.md are written if they are missing."
             + (unusable > 0
                 ? $" {unusable} entr{(unusable == 1 ? "y" : "ies")} on this machine cannot be used and are listed among "
                   + "the agents, saying why."
@@ -349,7 +366,8 @@ internal static class Adding
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
             + $"for it there{Environment.NewLine}{Environment.NewLine}Nothing else in the repository changes, except that "
             + ".parley/peers.md and .parley/files/.gitignore are written if they are missing, a line pointing to "
-            + ".parley/peers.md is added to CLAUDE.md if it has no Peers section, and a parley entry edited by hand to start "
+            + $".parley/peers.md is added to {Safe.Text(InstructionsNamed(agent.Row?.Workspace))} if it has no Peers section, "
+            + "and a parley entry edited by hand to start "
             + $"more than the plain adapter is put back to the plain one. {Starts}";
     }
 
@@ -700,7 +718,7 @@ internal static class Adding
                 entry,
                 project.Name.Value,
                 file,
-                Path.Combine(workspace, Instructions),
+                InstructionsOf(workspace),
                 cancellationToken,
                 catalogue.ManifestPath).ConfigureAwait(false);
 

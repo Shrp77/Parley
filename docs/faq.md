@@ -96,8 +96,8 @@ starts it without you. To pause one that is on the list, freeze it.
 ## How do I stop an agent guessing about another repository?
 
 Tell it that peers exist and that it must ask them rather than guess. Enrolling a repository does
-this: its `CLAUDE.md` gets one line telling the agent to read `.parley/peers.md`, and that file says
-it. The agent asks `parley_agents` who its peers are and what each says it owns, so the list is
+this: its `CLAUDE.md` (or `AGENTS.md` where only that is there) gets one line telling the agent to read
+`.parley/peers.md`, and that file says it. The agent asks `parley_agents` who its peers are and what each says it owns, so the list is
 never out of date. To add your project's own notes about those boundaries, write them at the end
 of `.parley/peers.md`. See [Claude Code](claude-code.md#standing-instructions).
 
