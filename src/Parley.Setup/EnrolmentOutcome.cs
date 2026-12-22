@@ -24,6 +24,7 @@ public sealed class EnrolmentOutcome(Action<string, string>? progress = null)
     private readonly List<string> _enrolled = [];
     private readonly List<string> _registered = [];
     private readonly List<NotStarted> _unregistered = [];
+    private readonly List<EnrolmentNotice> _notices = [];
 
     /// <summary>The roles written into their repositories and catalogued, in the order they were done.</summary>
     public IReadOnlyList<string> EnrolledAgents => _enrolled;
@@ -33,6 +34,21 @@ public sealed class EnrolmentOutcome(Action<string, string>? progress = null)
 
     /// <summary>The roles that were enrolled and did not register, each with why.</summary>
     public IReadOnlyList<NotStarted> Unregistered => _unregistered;
+
+    /// <summary>What the person must still do in a repository that was enrolled, each in the command's own sentence.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Only what asks something of the person</b>: an older <c>## Peers</c> section left for <c>/parley:write-peers</c>
+    /// to move (<see cref="EnrollmentPlan.OlderPeersNote"/>), and every file or folder the writing declined to touch, such as
+    /// a <c>.parley</c> that is a file or a link, or a linked instructions file. The rest of what the command prints is an
+    /// account of what it did, which a screen shows another way.
+    /// </para>
+    /// <para>
+    /// <b>The same sentences <c>parley enroll</c> prints under the repository</b>, so the documentation that quotes them is
+    /// true of every surface (spec 072, FR-006; SPEC.md §4.1.2).
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<EnrolmentNotice> Notices => _notices;
 
     /// <summary>What is said of an agent the moment its start is asked for.</summary>
     public const string Starting = "starting";
@@ -60,7 +76,17 @@ public sealed class EnrolmentOutcome(Action<string, string>? progress = null)
     /// <param name="role">The role.</param>
     /// <param name="why">What was said about it.</param>
     internal void NotRegistered(string role, string why) => _unregistered.Add(new NotStarted(role, why));
+
+    /// <summary>Records something the person must still do in a repository that was enrolled.</summary>
+    /// <param name="role">The role.</param>
+    /// <param name="says">The command's sentence.</param>
+    internal void Noticed(string role, string says) => _notices.Add(new EnrolmentNotice(role, says));
 }
+
+/// <summary>Something the person must still do in a repository that was enrolled.</summary>
+/// <param name="Role">The role whose repository it is.</param>
+/// <param name="Says">The sentence <c>parley enroll</c> prints for it.</param>
+public sealed record EnrolmentNotice(string Role, string Says);
 
 /// <summary>A role that was enrolled and did not register.</summary>
 /// <param name="Role">The role.</param>

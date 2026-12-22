@@ -407,9 +407,11 @@ internal static class Adding
     /// <remarks>
     /// <b>The command line's own enrolment, handed the row the registry gave</b>, so there is one implementation of
     /// including an agent in a project. It writes this machine's registry, and in the repository only what enrolment
-    /// writes where it is missing: the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c>.
+    /// writes where it is missing: the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c>. What that
+    /// leaves to the person (an older Peers section to move, a <c>.parley</c> left alone) is said after the line saying it
+    /// was added, in the command's own words (<see cref="Onboarding.ToDo"/>).
     /// </remarks>
-    private static async Task IncludeAsync(
+    internal static async Task IncludeAsync(
         ProjectSettings project,
         Catalogue catalogue,
         RegisteredAgent picked,
@@ -452,6 +454,7 @@ internal static class Adding
 
         await done(Reports.Sentences(code == 0
             ? [$"{Added}'{Safe.Text(picked.Name)}' to '{Safe.Text(project.Name.Value)}'.",
+               .. Onboarding.ToDo(outcome),
                .. outcome.Unregistered.Select(missed => $"{Safe.Text(missed.Role)}: {Safe.Text(missed.Why)}")]
             : [.. why, NothingWritten])).ConfigureAwait(false);
     }

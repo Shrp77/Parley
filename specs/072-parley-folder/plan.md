@@ -138,6 +138,11 @@ Recorded as the code forced or settled them, so the plan and the code agree.
 - **`parley enroll`'s closing steps name `/parley:write-peers` only for a repository whose plan said it has an older
   section** (`EnrollmentPlan.OlderPeersNote`). The paragraph about reading the roster once at the end is gone: no roster is
   written, so there is no order to keep.
+- **The terminal and the web console say the same sentences.** They show no standard output, so `EnrolmentOutcome.Notices`
+  carries what asks something of the person, filled by the command beside what it prints: the older-section note and every
+  declined write (a `.parley` or `.parley/files` that is a link, a file or off this machine; a linked instructions file).
+  The terminal puts them on the message line after Alt+f and Alt+a; the console's run result shows them, and no longer goes
+  straight back to the agents while there are any.
 - **The frame was written here**, from FR-003 and the paragraphs this plan keeps; the draft in exchange #108 was not read
   for it. It is 1,015 bytes and starts `# Peers`, since it is a file of its own.
 - **The ignore-everything edge case** (a repository's own `.gitignore` ignoring `.parley/`) is handled by the command,

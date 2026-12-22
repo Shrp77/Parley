@@ -1512,6 +1512,16 @@ public static class EnrollCommand
             }
 
             olderPeers |= plan.Notes.Contains(EnrollmentPlan.OlderPeersNote, StringComparer.Ordinal);
+
+            // **The sentences above that ask something of the person, handed to a surface as facts.** The terminal and the
+            // console show no standard output, so without this they enrolled a repository with an older Peers section, or a
+            // .parley that is a file, and said nothing (spec 072, FR-006; SPEC.md §4.1.2). Same words, in the same order.
+            foreach (var note in plan.Notes
+                         .Where(note => string.Equals(note, EnrollmentPlan.OlderPeersNote, StringComparison.Ordinal))
+                         .Concat(said))
+            {
+                outcome?.Noticed(entry.Agent, note);
+            }
         }
 
         if (!write)

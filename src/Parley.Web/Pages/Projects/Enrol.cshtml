@@ -26,6 +26,16 @@
         }
     }
 
+    @* What a repository still needs from the person, in parley enroll's own words: an older Peers section for
+       /parley:write-peers to move, or a .parley folder or file left alone. *@
+    @if (Model.Outcome is { Notices.Count: > 0 } left)
+    {
+        @foreach (var notice in left.Notices)
+        {
+            <p class="unreachable" role="alert">@notice.Role: @notice.Says</p>
+        }
+    }
+
     @foreach (var line in Model.Said)
     {
         <p class="unreachable" role="alert">@line</p>
