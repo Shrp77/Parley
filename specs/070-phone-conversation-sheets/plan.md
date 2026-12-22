@@ -58,14 +58,13 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   entry with no such mark (read from `history.state`, not the event) is Back, and closes the sheet; the page stays.
   Closing it by any other way gives the entry back with `history.back()`, only when the current entry is the sheet's own,
   so the next Back leaves the page rather than reopening the sheet. While the page posts a form (Mark as done, Close, a
-  Send with files), a move through the history would cancel the post, so a sheet closed then only takes its mark off and
-  gives nothing back; a jump from a waiting line still lands, as a move within the page cancels nothing. A Back or a
-  Forward cancels the post itself once the post's navigation has begun, a few milliseconds after the flag is set, and
-  then clears the flag: the Navigation API names that beginning (a navigation carrying form data) and the move (a
-  traversal), so a Back in the gap before it leaves the flag on. A browser without that API fires popstate for a jump
-  and a link as for a Back, so there only the Back that closes a sheet clears it, early if it falls in that gap. After a
-  post stopped with the browser's Stop the flag stays until a reload, and each sheet closed meanwhile leaves a Back that
-  moves nowhere.
+  Send with files), a move through the history would cancel the post, so the page marks itself as posting, and a sheet
+  closed then only takes its mark off and gives nothing back; a jump from a waiting line still lands, as a move within
+  the page cancels nothing. Only a new page (or a page brought back from the back-forward cache) clears that mark. A
+  Back, a Forward or the browser's Stop may have cancelled the post, but the page cannot tell: a Back pressed a few
+  milliseconds after the tap looks to the page like one that cancelled the post, yet leaves it going, and a mark
+  cleared there let the next sheet closed cancel it. Kept on after a cancelled post, the mark only costs each sheet
+  closed until a reload one Back that moves nowhere.
 - A jump inside an open sheet (Next or Previous in Waiting on you, a tick or a link in the transcript with Find open) does
   not add an entry: `toHash()` replaces the sheet's entry with the jump (`location.replace`, a real fragment navigation, so
   the message is scrolled to and becomes `:target`) and puts the sheet's mark back on it. A `jumping` flag covers a
