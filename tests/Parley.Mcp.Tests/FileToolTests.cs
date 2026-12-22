@@ -241,6 +241,27 @@ public sealed class FileToolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_fetch_naming_a_path_in_the_parley_files_folder_makes_the_folder_and_its_ignore_file()
+    {
+        // Named rather than defaulted, into a folder that is not there yet: made as a default fetch makes it, so the file
+        // is not left in a `.parley/files` that git does not ignore.
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        Assert.False(Directory.Exists(Path.Combine(OrdersRepository, ".parley")), "the folder was there before the fetch");
+
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var fetched = await orders.FileFetchAsync("notes.md", ".parley/files/kept.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.True(fetched["ok"]!.GetValue<bool>(), fetched.ToJsonString());
+        Assert.Equal(PeerWords, await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", "kept.md"), Ct));
+        Assert.Equal("*\n!.gitignore\n", await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", ".gitignore"), Ct));
+    }
+
+    [Fact]
     public async Task A_files_folder_ignore_already_there_is_never_written_over()
     {
         await using var fixture = new ServerFixture(T0);
