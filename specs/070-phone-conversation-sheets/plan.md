@@ -56,12 +56,19 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
 - A jump inside an open sheet (Next or Previous in Waiting on you, a tick or a link in the transcript with Find open) does
   not add an entry: `toHash()` replaces the sheet's entry with the jump (`location.replace`, a real fragment navigation, so
   the message is scrolled to and becomes `:target`) and puts the sheet's mark back on it. A `jumping` flag covers a
-  browser that fires `popstate` during that replace. The last jump is kept (`landed`): when the sheet closes, by Back or
-  otherwise, the address is set back to it, so the page stays at the message the person stepped to.
+  browser that fires `popstate` during that replace. The last jump is kept (`landed`), a step to the message already in
+  the address too.
+- Leaving the sheet's entry is a history traversal, and a browser restores the scroll the entry it lands on saved (for a
+  freshly loaded conversation, the top, smoothly). So `history.scrollRestoration` is set to `manual` just before the
+  push, which the sheet's entry inherits, and closing never moves the page. After the traversal, in a `setTimeout` (a
+  replace made inside `popstate` is overridden by the rest of the traversal), `settle()` puts `landed` back on the address
+  with smooth scrolling off and the scroll position kept, so that message is `:target` again, then sets restoration back
+  to `auto`.
 - Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a
   fast flick, closes it; less springs back.
-- Tapping a waiting line: `putAway(href)`, which replaces the sheet's entry with the jump, so one entry is left and Back
-  leaves the message rather than reopening the sheet.
+- Tapping a waiting line: `putAway(href)`, which replaces the sheet's entry with the jump and takes the sheet's mark off
+  it, so one entry is left and Back never reopens the sheet. The entry before it keeps `manual` restoration, so Back to
+  it leaves the scroll alone (it cannot be reached to reset).
 
 ### The draft (FR-007)
 

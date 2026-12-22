@@ -2206,6 +2206,7 @@ else
             var entry = false;
             var landed = null;
             var jumping = false;
+            var backing = false;
 
             if (sheets && dock) { dock.hidden = false; }
 
@@ -2262,9 +2263,12 @@ else
                     if (entry) {
                         window.history.replaceState({ parleySheet: name }, "");
                     } else {
+                        // Before the push, so the entry the sheet will be closed back onto is manual too (see settle()).
+                        hold();
                         window.history.pushState({ parleySheet: name }, "");
                         entry = true;
                         landed = null;
+                        backing = false;
                     }
                 } catch (e) { }
             }
@@ -2290,15 +2294,47 @@ else
                 }
             }
 
-            // To the one already in the address, again, since the person scrolled away from it.
+            // To the one already in the address, again, since the person scrolled away from it. Inside a sheet that is a jump
+            // too, kept for when it closes.
             function go(href) {
                 if (href === location.hash) {
                     var at = document.getElementById(href.slice(1));
 
                     if (at) { at.scrollIntoView(); }
+                    if (entry) { landed = href; }
                 } else {
                     toHash(href);
                 }
+            }
+
+            // Leaving a sheet's entry is a move through the history, and a browser puts the page back where that entry was
+            // scrolled: for the entry a conversation opened on, the top, smoothly. While a sheet holds an entry the history's
+            // scroll restoration is manual, so closing it never moves the page; settle() then puts the last jump made inside
+            // it back on the address (which the move took back to the one before the sheet), without scrolling, so the
+            // message stays the target, and gives the browser its restoration back.
+            function hold() { try { window.history.scrollRestoration = "manual"; } catch (e) { } }
+
+            function release() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
+
+            function settle() {
+                var to = landed;
+
+                landed = null;
+                window.setTimeout(function () {
+                    if (to && location.hash !== to) {
+                        var y = window.scrollY;
+                        var root = document.documentElement;
+
+                        root.style.scrollBehavior = "auto";
+                        jumping = true;
+                        location.replace(to);
+                        jumping = false;
+                        window.scrollTo(0, y);
+                        root.style.scrollBehavior = "";
+                    }
+
+                    release();
+                }, 0);
             }
 
             // A link to a place in this page, followed while a sheet is open, goes the same way.
@@ -2330,13 +2366,19 @@ else
                 if (entry) {
                     entry = false;
 
-                    // The sheet's own entry is given back, or becomes the jump, so Back afterwards leaves the page rather than
-                    // reopening the sheet. Given back, it lands where the person last jumped to in the sheet, if anywhere.
+                    // The sheet's own entry is given back, or becomes the jump, so Back afterwards never reopens the sheet.
+                    // Given back, the popstate listener settles the page where the sheet left it.
                     if (window.history.state && window.history.state.parleySheet) {
                         if (typeof jump === "string") {
                             landed = null;
+                            jumping = true;
                             location.replace(jump);
+                            jumping = false;
+                            // A jump to the message already in the address changes no entry, so the mark is taken off here.
+                            window.history.replaceState(null, "");
+                            release();
                         } else {
+                            backing = true;
                             window.history.back();
                         }
 
@@ -2355,28 +2397,22 @@ else
                 if (back) { back.focus({ preventScroll: true }); }
             }
 
-            // Back is a move off the sheet's entry, to one that is not a sheet's. Arriving on a sheet's entry is not Back: a
-            // close's history.back() that lands after a new sheet pushed its own (a quick close and open) must not shut it.
-            // Arriving off a sheet's entry by either way (Back, or a close's history.back()) returns the address to where it was
-            // before the sheet; a jump made inside the sheet is put back on it, so the page stays at the message the person
-            // stepped to, and that message stays the target.
-            // Where the person is now is read from the history itself, not the event: a jump's own popstate carries the state
-            // of the moment it began, before the sheet's mark was put back on its entry.
+            // Back is a move off the sheet's entry, to one that is not a sheet's: it closes the sheet. Arriving on a sheet's
+            // entry is not Back: a close's history.back() that lands after a new sheet pushed its own (a quick close and open)
+            // must not shut it. Either way off the entry (Back, or a close's history.back()), the page is settled where the
+            // sheet left it. Where the person is now is read from the history itself, not the event: a jump's own popstate
+            // carries the state of the moment it began, before the sheet's mark was put back on its entry, and a browser may
+            // fire it inside the jump, which `jumping` covers.
             window.addEventListener("popstate", function () {
-                if (jumping) { return; }
+                if (jumping || (window.history.state && window.history.state.parleySheet)) { return; }
 
-                var off = !(window.history.state && window.history.state.parleySheet);
-
-                if (off && landed) {
-                    var to = landed;
-
-                    landed = null;
-                    if (location.hash !== to) { location.replace(to); }
-                }
-
-                if (entry && popped() && off) {
+                if (entry && popped()) {
                     entry = false;
                     close();
+                    settle();
+                } else if (backing) {
+                    backing = false;
+                    settle();
                 }
             });
             function leave() {
@@ -2610,13 +2646,7 @@ else
                 var step = Number(button.getAttribute("data-waiting-step"));
                 var at = links.findIndex(function (link) { return link.getAttribute("href") === location.hash; });
                 var next = at < 0 ? (step > 0 ? 0 : links.length - 1) : (at + step + links.length) % links.length;
-                var href = links[next].getAttribute("href");
-
-                if (href === location.hash) {
-                    document.getElementById(href.slice(1)).scrollIntoView();
-                } else {
-                    toHash(href);
-                }
+                go(links[next].getAttribute("href"));
             });
 
             window.addEventListener("hashchange", function () { reveal(); show(); });
