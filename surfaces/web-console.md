@@ -78,6 +78,11 @@ Read this before adding or changing a page, a box or a handler in the web consol
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu), kept
   in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu
   (`specs/050-page-commands/`).
+- **A conversation on a phone has no panel and no strip of commands.** The panel's parts are sheets from the bottom,
+  brought up by the dock above the message box (*Waiting on you*, *Linked*, *Details*) and the top bar's Find, which are
+  the panel's own `data-pop` buttons worked by its one script; the script marks the page `.sheets`, and a framed page
+  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`). Every line of what waits on the
+  person names its exchange, at every width.
 - **What Enter does in a message box** is the browser's choice on Settings (Enter sends by default, or Enter starts a new
   line), kept in `localStorage` (`parley.enter`) and set as `data-enter` on the root before the first paint. The one key
   handler has three paths into one `send`: a box that holds one line (`OneLine`, `data-one-line="true"`) sends on Enter,

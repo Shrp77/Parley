@@ -4,43 +4,43 @@ Plan: [plan.md](plan.md). Watch each new test fail first.
 
 ## Version (US1)
 
-- [ ] T001 Test: the layout draws the version with its long and short labels. Then `_Layout.cshtml` `.build` with
+- [x] T001 Test: the layout draws the version with its long and short labels. Then `_Layout.cshtml` `.build` with
   `long-label`/`short-label`, and remove the phone rule that hides `.build` (`components.css` ~2979).
 
 ## Exchange numbers in the waiting list (US3)
 
-- [ ] T002 Test: a waiting question's line says `Exchange #N`; a to-do's says `Exchange #N` and `from the Result of exchange #M`;
+- [x] T002 Test: a waiting question's line says `Exchange #N`; a to-do's says `Exchange #N` and `from the Result of exchange #M`;
   agent text in the line stays escaped. Then `_Side.cshtml`.
-- [ ] T003 Test: a line in other conversations names its exchange. Then `_WaitingElsewhere.cshtml`.
-- [ ] T004 CSS: the start of a waiting line is cut at two lines.
+- [x] T003 Test: a line in other conversations names its exchange. Then `_WaitingElsewhere.cshtml`.
+- [x] T004 CSS: the start of a waiting line is cut at two lines.
 
 ## The dock and the sheets (US2, US3)
 
-- [ ] T005 Test: on a conversation page the dock is drawn with *Waiting on you* (count when waiting), *Linked* (only with a
+- [x] T005 Test: on a conversation page the dock is drawn with *Waiting on you* (count when waiting), *Linked* (only with a
   link, with its count) and *Details*; a destroyed conversation draws Linked and Details only. Then draw `.phone-dock` in
   `Detail.cshtml` above the composer, `hidden` until the script shows it.
-- [ ] T006 The pops script: buttons from `.panel-strip [data-pop], .phone-dock [data-pop], [data-pop-topbar]`; the new
+- [x] T006 The pops script: buttons from `.panel-strip [data-pop], .phone-dock [data-pop], [data-pop-topbar]`; the new
   `linked` pop; `offer()` and the dock's counts follow the followed region.
-- [ ] T007 CSS on a phone: the bottom sheet, its scrim, handle and X; `linked` shows `.convo-links`; `about` shows
+- [x] T007 CSS on a phone: the bottom sheet, its scrim, handle and X; `linked` shows `.convo-links`; `about` shows
   `.convo-head`, `.history-searches` and the version footer; 48px rows; the pinned strip hidden in a conversation.
-- [ ] T008 Closing: X, scrim, Escape (existing), Back through `pushState`/`popstate`, swipe down on the handle; a waiting
+- [x] T008 Closing: X, scrim, Escape (existing), Back through `pushState`/`popstate`, swipe down on the handle; a waiting
   line's jump puts the sheet away. Focus in and back.
-- [ ] T009 The panel is closed on a phone whatever is remembered, and a phone never writes the remembered value.
+- [x] T009 The panel is closed on a phone whatever is remembered, and a phone never writes the remembered value.
 
 ## Find in the top bar (US2)
 
-- [ ] T010 Test: the layout draws the top-bar magnifier only when `ViewData["TopBarFind"]` is set; Detail sets it. Then draw it.
-- [ ] T011 CSS and script: on a phone `find` lays `.find` and `#filter` over the top bar with a close button.
+- [x] T010 Test: the layout draws the top-bar magnifier only when `ViewData["TopBarFind"]` is set; Detail sets it. Then draw it.
+- [x] T011 CSS and script: on a phone `find` lays `.find` and `#filter` over the top bar with a close button.
 
 ## No script (FR-019)
 
-- [ ] T012 CSS: on a phone with the panel open (no script), the panel sits under the transcript.
+- [x] T012 CSS: on a phone with the panel open (no script), the panel sits under the transcript.
 
 ## Proof
 
-- [ ] T013 A screenshot round `tools/Parley.Screens/rounds/070-phone-sheets` at 360, 412 and 448 (rest, each sheet, find) and
+- [x] T013 A screenshot round `tools/Parley.Screens/rounds/070-phone-sheets` at 360, 412 and 448 (rest, each sheet, find) and
   the phone audit at normal and 130% text; tablet and desktop shots of the conversation to show them unchanged.
-- [ ] T014 `VersionPrefix` 0.76.0; `surfaces/web-console.md` one line on the phone's sheets; docs that describe the
+- [x] T014 `VersionPrefix` 0.76.0; `surfaces/web-console.md` one line on the phone's sheets; docs that describe the
   conversation page on a phone.
 - [ ] T015 `dotnet build`, `pwsh scripts/test.ps1`, `Parley.Web.Tests`, then three code reviewers (design, maintainability,
   performance and security), then the 3x Green gate.

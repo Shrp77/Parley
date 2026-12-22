@@ -15,7 +15,7 @@
                             @foreach (var item in conversation)
                             {
                                 var to = Url.Page("/Conversations/Detail", new { project = Model.Project, id = conversation.Key }) + $"#m{item.Message.Id}";
-                                <li><a href="@to" data-elsewhere>@item.Message.From.Value: @Parley.Web.Pages.Conversations.DetailModel.Start(Parley.Core.PayloadShape.Spoken(item.Message.PayloadJson))</a></li>
+                                <li><a href="@to" data-elsewhere><span class="waiting-start">@item.Message.From.Value: @Parley.Web.Pages.Conversations.DetailModel.Start(Parley.Core.PayloadShape.Spoken(item.Message.PayloadJson))</span> <span class="waiting-of">@conversation.Key · exchange #@item.Message.ExchangeId</span></a></li>
                             }
                         </ol>
                     </li>

@@ -63,6 +63,16 @@ out over the conversation. Click one to keep its box
 out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
 window and a narrow one each remember whether you left it open.
 
+On a phone the conversation has the whole screen, with no bar above it. Three buttons sit just above the message box:
+**Waiting on you**, with how many, **Linked**, when the conversation was spun off or has spin-offs of its own, and
+**Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* lists each question and to-do with
+its exchange number (a to-do also names the Result it came with), *Previous* and *Next*, and what waits on you in your
+other conversations; tap a line to go to that message. *Details* holds the conversation's name, Files, Media, Export,
+Spin off, Move entries, what the agents searched the history for, and the console's version. Close a sheet with its X,
+by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
+are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
+arrows to step through what it found. The version of the console is in the top bar, under the time.
+
 **Being at the seat is an open connection and nothing else.** There is no heartbeat. A surface
 nobody has touched for twenty minutes drops its connection, because an open tab is not a person
 at a desk. Your seat stays. Your next key press or page load reconnects you. While you are away,
@@ -107,9 +117,12 @@ Eastern Standard Time (EST, UTC-05:00)."
   *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
   under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
   In a conversation *Find* and *Show only some* come first, as its filters, and *Open the panel* is
-  an icon; on a phone they come last, so *Waiting on you* is in view.
+  an icon.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
+
+On a phone a conversation's commands are not in any of these places, whatever you chose: they are the buttons above the
+message box and the magnifier in the top bar.
 
 In every choice but *Side menu*, a conversation's commands are pinned at the top of the
 conversation, so they stay in reach while you read. The choice is kept in this browser only, so

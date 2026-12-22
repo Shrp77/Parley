@@ -49,6 +49,9 @@
                         <ol>
                             @foreach (var question in on.Questions)
                             {
+                                @* Under its start, the exchange it is, and a to-do's Result, so a person can name either in a
+                                   reply or find it in the transcript (feature 070). *@
+                                Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> of = @<span class="waiting-of">Exchange #@question.Exchange · @if (question.TodoFrom is { } result) {<text>from the Result of exchange #@result</text>} else {<text>a question for you</text>}</span>;
                                 <li>
                                     @* ResultTodos.Tag's one word, as on the Inbox, which starts it with a capital (FR-007). *@
                                     @if (question.TodoFrom is not null)
@@ -57,11 +60,11 @@
                                     }
                                     @if (question.At is { } at)
                                     {
-                                        <a href="@($"#m{at}")" target="_self" data-waiting>@Parley.Web.Pages.Conversations.DetailModel.Start(question)</a>
+                                        <a href="@($"#m{at}")" target="_self" data-waiting><span class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</span> @of(null)</a>
                                     }
                                     else
                                     {
-                                        @Parley.Web.Pages.Conversations.DetailModel.Start(question)
+                                        <span class="waiting-line"><span class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</span> @of(null)</span>
                                     }
                                 </li>
                             }
@@ -70,6 +73,11 @@
                 }
             </ul>
         </section>
+    }
+    else
+    {
+        @* Said only in a phone's Waiting on you sheet, which is opened whether or not anything waits (feature 070). *@
+        <p class="waiting-none">Nothing waits on you in this conversation.</p>
     }
 
     @if (Model.SearchLines.Count > 0)
