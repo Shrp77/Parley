@@ -40,8 +40,9 @@ and `.parley/peers.md` exists, holds no peer's name or ownership line, and is at
 ### User Story 2 - A repository enrolled before moves over (Priority: P1)
 
 A repository already has a `## Peers` section in `CLAUDE.md`, with the roster and perhaps lines the project added itself
-(which document wins in a conflict, which boundaries are still open). Running `/parley:write-peers`, or enrolling again,
-moves it: the project's own lines go to `.parley/peers.md` unchanged, the roster lines are dropped, and the section in
+(which document wins in a conflict, which boundaries are still open). Running `/parley:write-peers` moves it, as only an
+agent reading the lines can tell a project's line from a roster line; enrolling again leaves it and says to run the
+command. The move: the project's own lines go to `.parley/peers.md` unchanged, the roster lines are dropped, and the section in
 `CLAUDE.md` becomes the pointer line.
 
 **Why this priority**: every repository enrolled today has the old section; without the move nothing shrinks.
@@ -90,8 +91,8 @@ committed.
 - The repository's own `.gitignore` already ignores `.parley/` entirely: `.parley/peers.md` is then not committed; Parley
   says so and leaves the repository's choice alone.
 - A fetched file's name already exists in `.parley/files/`: as today, it is not written over unless replacing was asked.
-- A repository that is withdrawn from Parley: its `.parley/` folder and pointer line are removed with the rest of what
-  enrolment wrote, and only those.
+- A repository that is withdrawn from Parley: as today, withdrawing writes no repository file (SPEC.md §4.1.2), so
+  `.parley/` and the pointer line stay until the person removes them.
 
 ## Requirements *(mandatory)*
 
@@ -107,8 +108,8 @@ committed.
   at or edit other repositories, but to ask. It MUST NOT hold the roster.
 - **FR-004**: The frame MUST be one text, written identically by enrolment and by `/parley:write-peers`.
 - **FR-005**: Lines a project added to its Peers text MUST survive every refresh and every move word for word.
-- **FR-006**: A repository's existing `## Peers` section MUST be moved as in User Story 2 by `/parley:write-peers` and by
-  enrolment, and the move MUST be idempotent.
+- **FR-006**: A repository's existing `## Peers` section MUST be moved as in User Story 2 by `/parley:write-peers`, and
+  the move MUST be idempotent. Enrolment MUST leave such a section as it found it and say to run the command.
 - **FR-007**: Parley's server instructions MUST tell an agent to read `.parley/peers.md` before it sends or answers a
   request, within the part of the instructions every client shows.
 - **FR-008**: `.parley/files/.gitignore` MUST make git ignore everything in `.parley/files/` but itself, and nothing
