@@ -1,0 +1,94 @@
+# Plan 071: a message's number and state at a glance
+
+Spec: [spec.md](spec.md). Mockups: `artifacts/mockups/361-meta-line/a/` (git-ignored; Option A, chosen on exchange #361).
+Built on `main` after feature 070 merges, because both change the conversation page.
+
+## Where it lives
+
+Only `src/Parley.Web`: `Pages/Conversations/_Conversation.cshtml` (each turn's header and meta line),
+`Detail.cshtml.cs` (the chip's words), `Detail.cshtml` (the page script: move picking, thread focus, the follow redraw),
+`Brand/components.css`. No protocol, broker, terminal or export change (spec: out of scope).
+
+## The header
+
+Each turn's `p.attribution` becomes a header row with two sides:
+
+- **Left:** the sender's short name in bold; under it "to you" / a short name / "to N agents" (on a phone only, when more than
+  one) and the time. The full names move into the info panel.
+- **Right:** one chip per exchange of the turn, `#N · <state>` with the state's icon, then the info button.
+
+The chip's words come from a new `DetailModel.ChipOf(Message)`, returning a small record (exchange number, a `ChipKind`, the
+word, the icon path), read from the exchange's record as `StateOf` is today, never from the words (FR-010):
+
+| The record | Word | Icon |
+|---|---|---|
+| open | Open | schedule |
+| finished done / answered / acknowledged | Done | check |
+| finished blocked | Blocked | block |
+| closed with outcome `closed` (today's "closed by a person" tag) | Closed by you | cancel |
+| settled by another exchange's Result | Settled in #M | link |
+| a to-do's ending | its `TodoEndings` word (Done, Closed) | `TodoIcons.For(kind)` |
+| not in the export | no chip, `#N` only | none |
+
+Colour, from the console's tokens only, adds to the word and icon (FR-002).
+
+## The info panel: `<details>`
+
+The info button is the `<summary>` of a `<details class="msg-info">` placed right after the header row, so it works with no
+script, is one tab stop, and opens with Enter or Space (FR-007). The summary is drawn at the header's right edge (the bubble
+is `position: relative`; the summary sits in the header row's reserved space) and the panel's body opens under the header,
+above the words, as in the mockup (a3, a5). The summary's accessible name is "Details of #N" (or "Details of exchanges #N,
+#M"), and the chips carry their state in text, so a screen reader hears sender, time, each exchange and its state, and
+that details can be shown.
+
+Inside, a definition list and the buttons, which are everything today's `p.meta` line says (FR-003, SC-002):
+
+- Type; From and To in full (`Speaker.From`/`To` with the machine); Written by (`ResponderModel`).
+- Exchange: `StateOf` in full; for a send to several, each exchange and its state.
+- The to-do's origin or ending (today's `p.todo-state` title text); history reads on a Request (`ReadsOf`, SPEC §5.8).
+- Sent: the full date and time (`LocalTime`).
+- Spin off (link), Thread (N) (the existing `.thread-focus` button, unchanged class and data so the script keeps working),
+  Move (opens picking with this entry ticked, the same as the page's Move command then a tick).
+
+`p.meta` is removed. `p.todo-state` (the To do mark) and the reply line with Waiting on you's buttons stay where they are and
+always visible (FR-006).
+
+## Move picking
+
+`.move-pick` moves from the meta line into the header, beside the chips, shown only while picking (FR-005). Opening picking
+closes every open `msg-info`.
+
+## The follow redraw
+
+The transcript region is replaced when its digest changes. An open `<details>` would close on every redraw, so the page
+script records which turns have their panel open (by turn id) before the swap and reopens them after, as it already keeps a
+thread focus. The `open` attribute is not part of the digest.
+
+## Phone
+
+On a phone the header row, the summary and the panel's buttons are at least 48 px tall (FR-008); the left side's names cut
+at one line with an ellipsis. Checked with the phone audit at 360, 412 and 448, normal and 130% (SC-003), and against 070's
+dock and sheets.
+
+## Text safety
+
+Names, addresses and the model are Razor-encoded text, as today (FR-009). The chip's state is from the record. Nothing in a
+message's words reaches the header or the panel.
+
+## Tests (watched failing first)
+
+In `tests/Parley.Web.Tests`, a new `ExchangeChipTests` over the transcript console fixtures:
+
+- each state of the table above gives its word, icon and chip; a send to several gives one chip per exchange;
+- no `p.meta` remains, and every fact it held is in the turn's `details.msg-info` (type, from, to, written by, state, reads,
+  sent, Spin off, Thread, Move);
+- the summary is the only tab stop the header adds, with its accessible name;
+- `.move-pick` sits in the header; the To do mark and Waiting on you buttons are outside the `details`;
+- a hostile model name or address stays text.
+
+Existing tests that read `p.meta`, `.spin-off`, `.thread-focus` or `.move-pick` by position are updated to the new places
+(`ThreadsOnThePageTests`, `SpinOffAndMovePagesTests`, `OneMessageViewAndOneComposerTests` and the others a build finds).
+
+## Version
+
+`VersionPrefix` patch bump after 070's 0.76.0 (0.76.1): a page change, no breaking contract.
