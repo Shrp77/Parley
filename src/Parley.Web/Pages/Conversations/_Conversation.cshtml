@@ -164,10 +164,10 @@ else
                     <div class="msg-top">
                         <div class="msg-head">
                             <p class="msg-who">
-                                <strong class="msg-from">@Parley.Web.Pages.Conversations.DetailModel.ShortFrom(message)</strong>
+                                <strong class="msg-from">@Model.ShortFrom(message)</strong>
                                 <span class="msg-sub">
                                     @* One send to several agents is one message: a phone says how many, a wider page names them. *@
-                                    <span class="msg-to">to <span class="to-names">@string.Join(", ", turn.Select(Parley.Web.Pages.Conversations.DetailModel.ShortTo))</span>@if (turn.Count > 1)
+                                    <span class="msg-to">to <span class="to-names">@string.Join(", ", turn.Select(Model.ShortTo))</span>@if (turn.Count > 1)
                                     {<span class="to-count">@turn.Count agents</span>}</span><span class="msg-sep" aria-hidden="true"> · </span>
                                     @* The reader's own clock (specs/060-local-time). What is stored stays UTC. *@
                                     <span class="stamp">@Parley.Client.Rendering.LocalTime.ShortClock(message.CreatedUtc)</span>
@@ -206,7 +206,7 @@ else
                                         @foreach (var each in turn)
                                         {
                                             var state = Model.StateOf(each);
-                                            <span class="info-line">#@each.ExchangeId@(turn.Count > 1 ? " to " + Parley.Web.Pages.Conversations.DetailModel.ShortTo(each) : null)@(state.Length > 0 ? (turn.Count > 1 ? ": " : ", ") + state : null)</span>
+                                            <span class="info-line">#@each.ExchangeId@(turn.Count > 1 ? " to " + Model.ShortTo(each) : null)@(state.Length > 0 ? (turn.Count > 1 ? ": " : ", ") + state : null)</span>
                                         }
                                     </dd>
                                     @if (Model.TodoLineOf(message) is { Length: > 0 } todoLine)
@@ -242,7 +242,7 @@ else
                     {
                         @* How a to-do ended, and when, where its buttons were (SPEC.md §5.3, exchange #251). *@
                         <p class="todo-state@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Done ? " done" : null)"
-                           title="@Parley.Client.Rendering.TodoEndings.Label(ending) on @LocalTime.Day(ending.AtUtc) at @LocalTime.ShortClock(ending.AtUtc).@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Settled ? null : " The agent was told.")">
+                           title="@Model.TodoLineOf(message)">
                             <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.For(ending.Kind)" /></svg>
                             <span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
                             <span class="when">· @LocalTime.DayMonthTime(ending.AtUtc)</span>

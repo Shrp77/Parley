@@ -14,7 +14,9 @@ Only `src/Parley.Web`: `Pages/Conversations/_Conversation.cshtml` (each turn's h
 Each turn's `p.attribution` becomes a header row with two sides:
 
 - **Left:** the sender's short name in bold; under it "to you" / a short name / "to N agents" (on a phone only, when more than
-  one) and the time. The full names move into the info panel.
+  one) and the time. On a wide page the names, the chips and the time are one row, the time after the chips. The full names
+  move into the info panel. A short name is the role, except that an agent whose role reads as the person's (`you` in any
+  letter case) or Parley's, or whose role another participant of the conversation shares, is named by its full address.
 - **Right:** one chip per exchange of the turn, `#N · <state>` with the state's icon, then the info button.
 
 The chip's words come from a new `DetailModel.ChipOf(Message)`, returning a small record (exchange number, a `ChipKind`, the
@@ -22,15 +24,17 @@ word, the icon path), read from the exchange's record as `StateOf` is today, nev
 
 | The record | Word | Icon |
 |---|---|---|
-| open | Open | schedule |
-| finished done / answered / acknowledged | Done | check |
+| open | Open | clock (schedule) |
+| finished done / answered / acknowledged | Done | check in a circle |
 | finished blocked | Blocked | block |
-| closed with outcome `closed` (today's "closed by a person" tag) | Closed by you | cancel |
-| settled by another exchange's Result | Settled in #M | link |
+| closed with outcome `closed`, by the person or by the agents' consensus (SPEC.md §5.0) | Closed | minus in a circle |
+| settled by another exchange's Result | Settled in #M | arrow |
 | a to-do's ending | its `TodoEndings` word (Done, Closed) | `TodoIcons.For(kind)` |
 | not in the export | no chip, `#N` only | none |
 
-Colour, from the console's tokens only, adds to the word and icon (FR-002).
+Colour, from the console's tokens only, adds to the word and icon (FR-002). The chip says Closed and not who closed it,
+because the same outcome is written when the person closes an exchange and when the agents close the conversation by
+consensus; the panel's full state says what the record says.
 
 ## The info panel: `<details>`
 
@@ -45,7 +49,8 @@ Inside, a definition list and the buttons, which are everything today's `p.meta`
 
 - Type; From and To in full (`Speaker.From`/`To` with the machine); Written by (`ResponderModel`).
 - Exchange: `StateOf` in full; for a send to several, each exchange and its state.
-- The to-do's origin or ending (today's `p.todo-state` title text); history reads on a Request (`ReadsOf`, SPEC §5.8).
+- The to-do's origin or ending (today's `p.todo-state` title text); history reads on a Request (`ReadsOf`, SPEC §5.8;
+  the owner chose to keep them in the panel in exchange #366, and §5.8 says so).
 - Sent: the full date and time (`LocalTime`).
 - Spin off (link), Thread (N) (the existing `.thread-focus` button, unchanged class and data so the script keeps working),
   Move (opens picking with this entry ticked, the same as the page's Move command then a tick).

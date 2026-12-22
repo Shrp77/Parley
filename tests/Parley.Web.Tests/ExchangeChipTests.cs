@@ -104,7 +104,7 @@ public sealed class ExchangeChipTests
             (1L, "open", "Open", ChipIcons.Open),
             (2L, "done", "Done", TodoIcons.Done),
             (3L, "blocked", "Blocked", ChipIcons.Blocked),
-            (4L, "closed", "Closed by you", TodoIcons.Closed),
+            (4L, "closed", "Closed", TodoIcons.Closed),
             (5L, "settled", "Settled in #9", ChipIcons.Settled),
         })
         {
@@ -113,6 +113,84 @@ public sealed class ExchangeChipTests
             Assert.Contains($"class=\"xc {css}\"", chip, StringComparison.Ordinal);
             Assert.Equal($"#{id} · {word}", Read(chip));
             Assert.Contains($"d=\"{icon}\"", chip, StringComparison.Ordinal);
+        }
+
+        // Outcome closed is written when the person closes an exchange and when the agents close their conversation by
+        // consensus (SPEC.md §5.0), so the chip does not say who; the full state says what the record says.
+        Assert.DoesNotContain("by you", Read(Entry(page, 4)), StringComparison.Ordinal);
+        Assert.Contains("Exchange #4, closed before it finished", Read(Info(Entry(page, 4))), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_whose_role_reads_as_the_person_is_named_in_full()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, "you@test", Person, "Gross or net?");
+        console.Broker.Request(2, Person, "you@test", "Net.");
+
+        var page = await PageAsync(console);
+        var from = Read(Head(Entry(page, 1)));
+        var to = Read(Head(Entry(page, 2)));
+
+        Assert.StartsWith("you@test to you · ", from.Trim(), StringComparison.Ordinal);
+        Assert.StartsWith("You to you@test · ", to.Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Two_participants_of_one_role_are_named_in_full_and_the_rest_keep_their_role()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, "orders@a", Person, "From the first.");
+        console.Broker.Request(2, "orders@b", Person, "From the second.");
+        console.Broker.Request(3, Person, "orders@b", "To the second.");
+        console.Broker.Request(4, Billing, Person, "From billing.");
+
+        var page = await PageAsync(console);
+
+        Assert.StartsWith("orders@a to you · ", Read(Head(Entry(page, 1))).Trim(), StringComparison.Ordinal);
+        Assert.StartsWith("orders@b to you · ", Read(Head(Entry(page, 2))).Trim(), StringComparison.Ordinal);
+        Assert.StartsWith("You to orders@b · ", Read(Head(Entry(page, 3))).Trim(), StringComparison.Ordinal);
+        Assert.StartsWith("billing to you · ", Read(Head(Entry(page, 4))).Trim(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Find_counts_only_what_a_message_shows_and_not_its_closed_details()
+    {
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Person, Orders, "Gross or net?");
+        Said(console, 2, 1, Orders, Person, "claude-test-model", """{"outcomes":[{"id":"request","outcome":"answered","text":"Net."}]}""");
+
+        var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
+        var paint = ScriptSource.Body(ScriptSource.Code(page, "function paint("), "paint");
+
+        // The walker is told to skip every text inside the details and the move box, and nothing else.
+        var skip = Regex.Match(paint, "closest\\(\"(?<selectors>[^\"]+)\"\\)", RegexOptions.None, TimeSpan.FromSeconds(2));
+
+        Assert.True(skip.Success, "Find searches inside the closed details and the move box");
+        Assert.Equal(
+            new[] { "details.msg-info", "label.move-pick" },
+            skip.Groups["selectors"].Value.Split(',', StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
+        ScriptSource.Once(paint, "NodeFilter.FILTER_REJECT", "a text inside the details is no longer skipped");
+
+        // What is left of an entry once those are skipped is what the message shows: its words and its header, and none of
+        // the words only its details hold.
+        var served = Entry(await PageAsync(console), 2);
+        var left = Read(Regex.Replace(
+            Regex.Replace(served, "<details class=\"msg-info\".*?</details>", string.Empty, RegexOptions.Singleline, TimeSpan.FromSeconds(2)),
+            "<label class=\"move-pick\">.*?</label>",
+            string.Empty,
+            RegexOptions.Singleline,
+            TimeSpan.FromSeconds(2)));
+
+        Assert.Contains("Net.", left, StringComparison.Ordinal);
+        Assert.Contains("orders", left, StringComparison.Ordinal);
+
+        foreach (var hidden in new[] { "Written by", "claude-test-model", "Sent", "Type", "Spin off", "Move" })
+        {
+            Assert.DoesNotContain(hidden, left, StringComparison.Ordinal);
         }
     }
 
@@ -289,13 +367,45 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
-    public void The_follow_redraw_reopens_what_was_open_and_picking_closes_it()
+    public async Task The_follow_redraw_reopens_what_was_open_and_picking_closes_it()
     {
         var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
 
-        ScriptSource.Once(page, "var opened = openInfo();", "the follow no longer records which details were open");
-        ScriptSource.Once(page, "reopenInfo(opened);", "the follow no longer reopens the details that were open");
-        Assert.Contains("details.msg-info[open]", page, StringComparison.Ordinal);
-        Assert.Contains("a.move-this", page, StringComparison.Ordinal);
+        // The follow: which were open is read before the region is replaced, by the turn each belongs to, and reopened after.
+        var follow = ScriptSource.Code(page, "function reopenInfo(");
+        Assert.True(
+            ScriptSource.Once(follow, "var opened = openInfo();", "the follow no longer records which details were open")
+            < ScriptSource.Once(follow, "reopenInfo(opened);", "the follow no longer reopens the details that were open"),
+            "the details are reopened before they were recorded");
+        Assert.Equal(
+            "return [].map.call(region.querySelectorAll(\"details.msg-info[open]\"), function (d) { return d.getAttribute(\"data-turn\"); });",
+            ScriptSource.Body(follow, "openInfo"));
+        ScriptSource.Once(
+            ScriptSource.Body(follow, "reopenInfo"),
+            "var again = turn ? region.querySelector(\"details.msg-info[data-turn=\\\"\" + turn + \"\\\"]\") : null; if (again) { again.open = true; }",
+            "the follow no longer reopens a turn's details by its data-turn");
+
+        // Picking closes every open header, and only when it starts.
+        var picker = ScriptSource.Code(page, "function picking(");
+
+        ScriptSource.Once(
+            ScriptSource.Body(picker, "picking"),
+            "if (on) { document.querySelectorAll(\"details.msg-info[open]\").forEach(function (d) { d.open = false; }); }",
+            "picking no longer closes the open details");
+
+        // A message's Move is found by the class the entry draws.
+        ScriptSource.Once(
+            picker,
+            "var link = e.target.closest ? e.target.closest(\"a.move-this\") : null;",
+            "a message's Move no longer starts picking");
+
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Orders, Person, "Gross or net?");
+
+        var entry = Entry(await PageAsync(console), 1);
+
+        Assert.Contains("<details class=\"msg-info\" data-turn=\"m1\">", entry, StringComparison.Ordinal);
+        Assert.Contains("<a class=\"move-this\" ", Info(entry), StringComparison.Ordinal);
     }
 }

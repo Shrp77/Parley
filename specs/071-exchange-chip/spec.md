@@ -14,12 +14,15 @@ same exchange ("I like A"). Mockups: `artifacts/mockups/361-meta-line/a/` (place
 
 - **FR-001** Each message's header shows the sender's short name, who it went to ("to you", a short name, or "to N agents" on a
   phone), the time, and at its right a chip per exchange: `#N · <state>`, with an info button beside it.
-- **FR-002** The states and their words: Open, Done, Blocked, Closed by you (closed by a person), Settled in #M, and a to-do's
-  ending (Done, Closed). Each has its own icon and word; colour, from the console's own palette only, only adds to them.
+- **FR-002** The states and their words: Open, Done, Blocked, Closed, Settled in #M, and a to-do's ending (Done, Closed).
+  Closed does not say who closed it, because outcome `closed` is written both when the person closes an exchange and when
+  the agents close their conversation by consensus (SPEC.md §5.0); the full state behind the info button says what the
+  record says. Each has its own icon and word; colour, from the console's own palette only, only adds to them.
 - **FR-003** The grey line under each message is gone. Nothing it said is lost: it moves behind the info button.
 - **FR-004** The info button opens the full header under the name, above the words: Type, From and To in full, Written by,
   the exchange's state in full, the to-do's origin or ending, history reads on a Request, Sent (full date and time), and the
-  buttons Spin off, Thread (N) and Move. Opening and closing it changes nothing else on the page.
+  buttons Spin off, Thread (N) and Move. Opening and closing it changes nothing else on the page. History reads stay in the
+  panel rather than beneath the message, as SPEC.md §5.8 now says of the web console: the owner chose this in exchange #366.
 - **FR-005** While entries are being picked to move, each message shows its tick box beside the chip, with the header closed.
 - **FR-006** The Waiting on you buttons and the To do mark stay where they are, always visible.
 - **FR-007** The header works without script, is one tab stop per message, opens with Enter or Space, and a screen reader hears

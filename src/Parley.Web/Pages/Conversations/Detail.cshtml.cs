@@ -719,8 +719,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <returns>The chip; <see cref="ChipKind.Unknown"/>, its number alone, when the export did not include the exchange.</returns>
     /// <remarks>
     /// Read from the exchange's record, as <see cref="StateOf"/> is, never from the messages (FR-010). A to-do says how it
-    /// ended in the words its own entry uses (<see cref="TodoEndings"/>), so a to-do the person closed reads Closed and not
-    /// Closed by you, which is what any other exchange a person closed says.
+    /// ended in the words its own entry uses (<see cref="TodoEndings"/>). Any other closed exchange reads Closed and never
+    /// says who closed it: outcome <c>closed</c> is written when the person closes an exchange and when the agents close
+    /// their conversation by consensus (SPEC.md §5.0). A closed exchange whose outcome the broker did not send reads the same.
     /// </remarks>
     public ExchangeChip ChipOf(Message message)
     {
@@ -755,9 +756,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         {
             ExchangeOutcome.Complete => new ExchangeChip(id, ChipKind.Done, "Done", TodoIcons.Done),
             ExchangeOutcome.Blocked => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
-            ExchangeOutcome.Closed => new ExchangeChip(id, ChipKind.Closed, "Closed by you", TodoIcons.Closed),
+            ExchangeOutcome.Closed or null => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.Closed),
             ExchangeOutcome.Settled => Settled(id, snapshot.SettledBy),
-            _ => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
+            _ => throw new ArgumentOutOfRangeException(nameof(message), snapshot.Outcome, "Not an outcome."),
         };
 
         static ExchangeChip Settled(long id, long? by) => new(
@@ -771,7 +772,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <param name="message">The message.</param>
     /// <returns>The short name; the full address is in the header's details.</returns>
     /// <remarks>From the attribution and the address, as <see cref="Speaker.From"/> is, never from the words.</remarks>
-    public static string ShortFrom(Message message)
+    public string ShortFrom(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
 
@@ -779,20 +780,48 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         return !string.Equals(full, message.From.Value, StringComparison.Ordinal) ? full
             : PersonSeat.Is(message.From) ? "You"
-            : message.From.Role;
+            : ShortName(message.From);
     }
 
     /// <summary>Who a message was for, as its header says it at a glance: a role, you, or Parley.</summary>
     /// <param name="message">The message.</param>
     /// <returns>The short name.</returns>
-    public static string ShortTo(Message message)
+    public string ShortTo(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
 
         return Facilitation.Is(message.To) ? Facilitation.DisplayName
             : PersonSeat.Is(message.To) ? "you"
-            : message.To.Role;
+            : ShortName(message.To);
     }
+
+    /// <summary>An agent's name in a header: its role, or its full address where the role alone would mislead.</summary>
+    /// <param name="agent">An agent that is neither the person's seat nor Parley.</param>
+    /// <returns>The role, or the address in full.</returns>
+    /// <remarks>
+    /// A role reads as somebody else when it is <c>you</c> or <c>parley</c> in any letter case, which the header uses for the
+    /// person and for Parley itself, and it names two agents when two participants of this conversation share it (one role
+    /// on two machines). Either way the full address is the only true name.
+    /// </remarks>
+    private string ShortName(AgentName agent) =>
+        string.Equals(agent.Role, "you", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(agent.Role, Facilitation.DisplayName, StringComparison.OrdinalIgnoreCase)
+        || SharedRoles.Contains(agent.Role)
+            ? agent.Value
+            : agent.Role;
+
+    /// <summary>Every role that more than one participant of the conversation holds, the person and Parley aside.</summary>
+    private HashSet<string> SharedRoles => _sharedRoles ??= Messages
+        .SelectMany(m => new[] { m.From, m.To })
+        .Where(agent => !PersonSeat.Is(agent) && !Facilitation.Is(agent))
+        .Select(agent => (agent.Role, agent.Value))
+        .Distinct()
+        .GroupBy(agent => agent.Role, StringComparer.OrdinalIgnoreCase)
+        .Where(role => role.Count() > 1)
+        .Select(role => role.Key)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private HashSet<string>? _sharedRoles;
 
     /// <summary>An address in full, as the header's details give it, saying which is the person's.</summary>
     /// <param name="name">The full name the transcript draws.</param>

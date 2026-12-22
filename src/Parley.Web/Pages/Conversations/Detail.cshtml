@@ -161,7 +161,7 @@
                 </details>
                 <a class="file-button" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id })" title="Start a new conversation linked to this one"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"/></svg><span>Spin off</span><small class="sheet-sub">A new conversation linked to this one</small></a>
                 @* With a script this picks entries in place. Without one, the page it leads to lists them. *@
-                <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg><span>Move entries</span><small class="sheet-sub">Tick messages and move them to another conversation</small></a>
+                <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.Pages.Conversations.ChipIcons.Move24"/></svg><span>Move entries</span><small class="sheet-sub">Tick messages and move them to another conversation</small></a>
                 @* Only with a script, which is what can close it and remember that. *@
                 <button type="button" id="panel-close" class="file-button" title="Close the panel" aria-label="Close the panel" hidden><span class="icon" aria-hidden="true">chevron_left</span></button>
             </div>
@@ -1448,8 +1448,16 @@ else
                 });
             }
 
+            // Only what a message shows is searched: the words in its header's details and its move box are not, so a hit is
+            // always something the reader can see (specs/071-exchange-chip).
             function paint(el, needle) {
-                var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+                    acceptNode: function (node) {
+                        return node.parentElement && node.parentElement.closest("details.msg-info, label.move-pick")
+                            ? NodeFilter.FILTER_REJECT
+                            : NodeFilter.FILTER_ACCEPT;
+                    }
+                });
                 var texts = [];
 
                 while (walker.nextNode()) { texts.push(walker.currentNode); }

@@ -914,12 +914,6 @@ pre {
     overflow-wrap: anywhere;
 }
 
-.meta {
-    margin: 0.55rem 0 0;
-    font-size: 0.75rem;
-    color: var(--ink-faint);
-}
-
 /* Eight slots, assigned from a hash of the agent's name so it never moves. Decoration:
    every fact these tint is also written in words beside them. */
 .slot-0 { --agent: var(--md-ext-slot-0); }
@@ -1005,7 +999,6 @@ pre {
 
 .move-pick { display: none; align-items: center; gap: 0.25rem; margin-left: 0.5rem; }
 .picking .move-pick { display: inline-flex; }
-.picking .spin-off { display: none; }
 .move-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.8rem; background: var(--card); border: 1px solid var(--accent); border-radius: var(--radius); font-size: 0.85rem; }
 .move-bar[hidden] { display: none; }
 .move-form { display: block; max-width: 60rem; }
@@ -2080,7 +2073,7 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .bubble { border-radius: var(--md-sys-shape-corner-extra-small) var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium); border-color: var(--md-sys-color-outline-variant); padding: 0.75rem 1rem; }
 .attribution { font: var(--md-sys-typescale-title-small); }
 .attribution strong { font-weight: 500; letter-spacing: normal; }
-.attribution .stamp, .meta, .as-of, .waiting-where, .found, .kin-note { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.attribution .stamp, .as-of, .waiting-where, .found, .kin-note { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
 .said { font: var(--md-sys-typescale-body-large); }
 .who { font: var(--md-sys-typescale-label-medium); }
 

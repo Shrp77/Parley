@@ -19,7 +19,7 @@ public enum ChipKind
     /// <summary>Finished blocked.</summary>
     Blocked,
 
-    /// <summary>Closed before it finished: by the person, or a to-do the person closed.</summary>
+    /// <summary>Closed before it finished: by the person, by the agents' consensus, or a to-do the person closed.</summary>
     Closed,
 
     /// <summary>Settled by something written in another exchange (SPEC.md §5.6).</summary>
@@ -47,11 +47,6 @@ public sealed record ExchangeChip(long Exchange, ChipKind Kind, string Word, str
         ChipKind.Settled => "settled",
         _ => "unknown",
     };
-
-    /// <summary>What the chip says, as one line of text: <c>#3 · Open</c>, or <c>#3</c> when the state is not known.</summary>
-    public string Text => Word.Length == 0
-        ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#{Exchange}")
-        : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#{Exchange} · {Word}");
 }
 
 /// <summary>The outlines a message's header draws, as SVG path data on Material's 960 unit grid whose top is -960.</summary>
@@ -70,9 +65,6 @@ public static class ChipIcons
     /// <summary>A branch off: Spin off.</summary>
     public const string SpinOff = "M440-160v-304L240-664v104h-80v-240h240v80H296l224 224v336h-80Zm154-376-58-58 128-126H560v-80h240v240h-80v-104L594-536Z";
 
-    /// <summary>Two arrows passing, on a 24 unit grid: Move, the page's own Move entries icon.</summary>
+    /// <summary>Two arrows passing, on a 24 unit grid: Move, for a message's Move and the page's Move entries alike.</summary>
     public const string Move24 = "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z";
-
-    /// <summary>A line turning on, on a 24 unit grid and drawn as a stroke: Thread.</summary>
-    public const string Thread24 = "M6 4v9a3 3 0 0 0 3 3h10M15 12l4 4-4 4";
 }
