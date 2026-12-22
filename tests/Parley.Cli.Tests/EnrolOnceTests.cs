@@ -17,7 +17,8 @@ namespace Parley.Cli.Tests;
 /// </para>
 /// <para>
 /// <b>The repository is held to the bytes.</b> FR-014 and SC-001 say enrolling gives a repository an identity and one
-/// plain entry, once, and that repeating it, or including the agent anywhere, changes no repository file. Asserting on
+/// plain entry, once, and that repeating it, or including the agent anywhere, changes no repository file once the first
+/// enrolment has written the <c>.parley</c> files and the pointer line. Asserting on
 /// what the command printed would pass while a file quietly changed.
 /// </para>
 /// </remarks>

@@ -302,7 +302,8 @@ internal static class Adding
         var picking = Prompting.Choose(
             Title,
             $"Pick an agent already on this machine to include in '{Safe.Text(project.Name.Value)}'. Its name and folder "
-            + "are this machine's already, so nothing is asked again and no repository file changes."
+            + "are this machine's already, so nothing is asked again. Nothing in its repository changes, except that the "
+            + ".parley files and the line pointing to them are written if they are missing."
             + (unusable > 0
                 ? $" {unusable} entr{(unusable == 1 ? "y" : "ies")} on this machine cannot be used and are listed among "
                   + "the agents, saying why."
@@ -346,8 +347,10 @@ internal static class Adding
             + $"{Safe.Text(agent.Row?.Workspace)}.{Environment.NewLine}{Environment.NewLine}"
             + $"{Safe.Text(registryFile)}{Environment.NewLine}"
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
-            + $"for it there{Environment.NewLine}{Environment.NewLine}No file in the repository changes, unless its parley entry was "
-            + $"edited by hand to start more than the plain adapter: that entry is put back to the plain one. {Starts}";
+            + $"for it there{Environment.NewLine}{Environment.NewLine}Nothing else in the repository changes, except that "
+            + ".parley/peers.md and .parley/files/.gitignore are written if they are missing, a line pointing to "
+            + ".parley/peers.md is added to CLAUDE.md if it has no Peers section, and a parley entry edited by hand to start "
+            + $"more than the plain adapter is put back to the plain one. {Starts}";
     }
 
     /// <summary>Asks before including a picked agent, and includes it through the same enrolment as the command line.</summary>
@@ -385,7 +388,8 @@ internal static class Adding
     /// <summary>Includes a picked agent in the project, starts it once there, and says what came of it.</summary>
     /// <remarks>
     /// <b>The command line's own enrolment, handed the row the registry gave</b>, so there is one implementation of
-    /// including an agent in a project. It writes this machine's registry and no repository file.
+    /// including an agent in a project. It writes this machine's registry, and in the repository only what enrolment
+    /// writes where it is missing: the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c>.
     /// </remarks>
     private static async Task IncludeAsync(
         ProjectSettings project,

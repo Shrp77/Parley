@@ -17,7 +17,7 @@ namespace Parley.Cli.Tests;
 /// <para>
 /// The cases below are the ones a bulk tool gets wrong, and each is a way of quietly destroying
 /// something the person did not ask to have touched: another MCP server dropped from a merge, a
-/// hand-written peers block replaced by a placeholder, an <c>owns</c> line invented to fill a
+/// hand-written Peers section rewritten, an <c>owns</c> line invented to fill a
 /// blank, or eight repositories enrolled and the ninth silently skipped.
 /// </para>
 /// </remarks>

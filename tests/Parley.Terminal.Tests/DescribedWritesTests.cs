@@ -12,8 +12,9 @@ namespace Parley.Terminal.Tests;
 /// <para>
 /// <b>Found by lens 2, and it was pre-existing.</b> The confirmation was titled <i>Write these two
 /// files?</i> and named two — the launch configuration and the project's catalogue. Three were
-/// written: enrolment also creates or appends to the repository's own <c>CLAUDE.md</c>, adding the
-/// <c>## Peers</c> section that tells the agent how to use Parley.
+/// written: enrolment also creates or appends to the repository's own <c>CLAUDE.md</c>, adding a
+/// <c>## Peers</c> heading and one line pointing the agent to <c>.parley/peers.md</c>, and writes that file and
+/// <c>.parley/files/.gitignore</c> where they are missing.
 /// </para>
 /// <para>
 /// This surface's rule is that nothing is written until the person has seen what would be, and it

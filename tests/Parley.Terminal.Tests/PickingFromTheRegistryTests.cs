@@ -137,7 +137,11 @@ public sealed class PickingFromTheRegistryTests : IAsyncDisposable
         // Straight to the confirmation, which names the folder from the registry: no form asked for a name or a path.
         var asking = (ChoiceDialog)driving.Find(Adding.IncludeTitle);
 
-        Assert.Contains("No file in the repository changes", asking.Described, StringComparison.Ordinal);
+        Assert.Contains(
+            "Nothing else in the repository changes, except that .parley/peers.md and .parley/files/.gitignore are written "
+            + "if they are missing",
+            asking.Described,
+            StringComparison.Ordinal);
         Assert.False(driving.Has(Browsing.Name), "a folder was asked for although the registry holds it");
 
         driving.Row(asking.Choices, Adding.NotNow);

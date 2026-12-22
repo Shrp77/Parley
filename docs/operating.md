@@ -1226,7 +1226,9 @@ broker. A repository's `.mcp.json` is written only when something in it needs fi
 no `parley` entry, or no identifier, or its `parley` entry starts something besides the plain
 adapter, or sets `PARLEY_` variables Parley refuses there (every one but the responder's).
 Enrolling a repository whose file is already right, again, on another machine, or into
-another project, changes no repository file.
+another project, changes nothing else in it, except that `.parley/peers.md` and
+`.parley/files/.gitignore` are written if they are missing, and a line pointing to
+`.parley/peers.md` is added to `CLAUDE.md` if it has no Peers section.
 
 ### A machine that only runs agents
 

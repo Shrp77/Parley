@@ -103,8 +103,8 @@ else if (Model.Problems.Count > 0 && (!Model.FolderMode || Model.Entries.Count =
 }
 else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
 {
-    @* An agent already on this machine: its name and folder are this machine's already, so nothing is asked and no file in
-       its repository changes but a hand-edited parley entry, put back to the plain one. Only this machine's registry gains a line, and the agent is started once there. *@
+    @* An agent already on this machine: its name and folder are this machine's already, so nothing is asked. In its repository
+       only the .parley files and the pointer line are written where they are missing, and a hand-edited parley entry is put back to the plain one. Only this machine's registry gains a line, and the agent is started once there. *@
     <form method="post" asp-page-handler="Apply" class="view-card include-card">
         <input type="hidden" name="Project" value="@Model.Project" />
         <input type="hidden" name="Agent" value="@Model.Agent" />
@@ -116,7 +116,7 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
             <dt>Agent</dt>
             <dd><code>@picked.Name</code><span class="why">The same name in every project it is in.</span></dd>
             <dt>Repository</dt>
-            <dd><span class="path">@row.Workspace</span><span class="why">No file in it changes, unless its <code>parley</code> entry was edited by hand to start more than the plain adapter: that entry is put back to the plain one.</span></dd>
+            <dd><span class="path">@row.Workspace</span><span class="why">Nothing in it changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>CLAUDE.md</code> if it has no Peers section, and a <code>parley</code> entry edited by hand to start more than the plain adapter is put back to the plain one.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
             @if (picked.Projects.Count > 0)

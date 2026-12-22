@@ -234,8 +234,10 @@ Given a folder of repositories instead of one, it offers them in a picker. The t
 same from inside a project, as *Enroll agents from folders* (Alt+f in the agents list), and Alt+a
 adds one repository from the registry. The name is unique on this machine; `--rename` changes it
 from the agent's next start. Nothing about a name, a project, a broker or an ownership line is
-ever written into a repository, so enrolling the same repository on another machine or into
-another project changes no file in it.
+ever written into a repository. Enrolling the same repository on another machine or into another
+project changes nothing else in it, except that `.parley/peers.md` and `.parley/files/.gitignore`
+are written if they are missing, and a line pointing to `.parley/peers.md` is added to
+`CLAUDE.md` if it has no Peers section.
 
 **A repository set up before the Agents registry** has `.mcp.json` entries named
 `parley-<project>`. Its Parley server attaches nothing until it is moved: `parley enroll --move`

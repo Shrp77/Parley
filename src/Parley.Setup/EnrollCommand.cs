@@ -19,7 +19,8 @@ namespace Parley.Setup;
 /// <para>
 /// <b>The repository is told only which agent it is.</b> Its <c>.mcp.json</c> gains an identity and one plain
 /// <c>parley</c> entry when it has none, and nothing else; everything that differs between machines or projects is in
-/// the registry. Enrolling it again, on this machine or another, changes no repository file.
+/// the registry. Enrolling it again, on this machine or another, changes nothing else in the repository, except that
+/// the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c> are written if they are missing.
 /// </para>
 /// <para>
 /// <b>It is here rather than in a script beside the plugin because .NET is the only runtime a
@@ -525,7 +526,7 @@ public static class EnrollCommand
     /// <para>
     /// <b>Picking an agent from the registry is this same act.</b> A surface that offers an enrolled agent for a project
     /// hands back the row <see cref="Registered"/> gave it; enrolling an agent already enrolled changes nothing but its
-    /// inclusion, so there is one implementation of including, and it is this one.
+    /// inclusion and the <c>.parley</c> files or pointer line it is missing, so there is one implementation of including, and it is this one.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -567,7 +568,8 @@ public static class EnrollCommand
     /// <para>
     /// <b>What a surface picks from when a person includes an agent in a project.</b> Each usable row carries the name
     /// and folder the registry holds, so nothing is asked again; handed to <see cref="EnrolAsync"/> it includes the agent
-    /// and changes no repository file.
+    /// and changes nothing in the repository, except that the <c>.parley</c> files and the line pointing to
+    /// <c>.parley/peers.md</c> are written if they are missing.
     /// </para>
     /// <para>
     /// <b>An entry that cannot be used is a row, never a gap.</b> A bad name, an entry not yet moved or a hand edit is

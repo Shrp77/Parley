@@ -207,8 +207,10 @@ const string Help = """
     one name on this machine, and names no project. Including it in a project is a separate small
     act, --into, which asks for nothing the registry already holds and starts the agent once so it
     registers there; --into on a checkout not yet enrolled does both. A repository's .mcp.json is
-    given only its identity and one plain `parley` entry, and only when it has none: enrolling
-    again, or on another machine, or into another project, changes no repository file. A name is
+    given only its identity and one plain `parley` entry, and only when it has none. Enrolling
+    again, or on another machine, or into another project, changes nothing else in the repository,
+    except that .parley/peers.md and .parley/files/.gitignore are written if they are missing, and
+    a line pointing to .parley/peers.md is added to CLAUDE.md if it has no Peers section. A name is
     unique on this machine; one another checkout holds is refused and the holder named. --leave
     takes this machine's agent out of one project and leaves its others alone; --rename takes
     effect at the agent's next start in each project; --forget is refused while the agent is in a
@@ -1588,7 +1590,8 @@ if (verb == "repair")
 // different questions, and answering the second from a terminal's PARLEY_PROJECT would add agents nobody named.
 //
 // Beside `serve` and `autostart` because it is not a client either: it writes this machine's registry, and a launch
-// configuration and the placeholder peers block when a repository has none, and needs no broker to do any of it.
+// configuration, the line pointing to .parley/peers.md and the .parley files when a repository has none, and needs no
+// broker to do any of it.
 if (verb == "enroll")
 {
     if (!string.IsNullOrWhiteSpace(projectName))

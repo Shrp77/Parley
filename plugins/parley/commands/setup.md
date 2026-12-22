@@ -110,7 +110,8 @@ Enrolling:
   `parley` entry that starts something besides the plain adapter, or `PARLEY_` settings Parley
   refuses there. Nothing else goes in the file: no name, no project, no ownership line. Other
   servers in it are left alone. Enrolling again, on another machine or into another project,
-  changes no repository file whose `.mcp.json` is already right;
+  leaves a `.mcp.json` that is already right as it is, and writes only the Parley files below
+  that are missing;
 - adds one line under a `## Peers` heading to `CLAUDE.md` (or `AGENTS.md` if that is what the
   project uses), pointing the agent to `.parley/peers.md`, when the file has no `## Peers` section.
   An older section is left exactly as found, and the command says to run `/parley:write-peers`;

@@ -259,8 +259,8 @@ For each repository, enrolling:
 2. Records the agent in this machine's registry, under one name. That is the consent to start it:
    a peer's request in a project it is in can then start it with nobody watching.
 3. With `--into`, includes it in that project and starts it once so that it registers there.
-   Including an agent already enrolled asks for nothing the registry holds, and changes no
-   repository file.
+   Including an agent already enrolled asks for nothing the registry holds. Nothing else in the
+   repository changes, except that the files in step 4 are written if they are missing.
 4. Appends a `## Peers` heading and one line pointing to `.parley/peers.md` to the repository's
    instructions file if it has no `## Peers` section, and writes `.parley/peers.md` and
    `.parley/files/.gitignore` if they are missing. A `## Peers` section already there is never

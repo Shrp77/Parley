@@ -41,8 +41,8 @@ public sealed record EnrollmentEntry(
     /// <para>
     /// <b>False by default, and that is the whole of the field.</b> Scanning a directory finds
     /// every checkout under it, and most are usually not meant to be agents. Enrolling what was
-    /// merely found would write a launch configuration and a peers block into repositories
-    /// nobody considered.
+    /// merely found would write a launch configuration, a line pointing to <c>.parley/peers.md</c> and the
+    /// <c>.parley</c> files into repositories nobody considered.
     /// </para>
     /// <para>
     /// It cannot be inferred from <see cref="Owns"/> being filled in, which is the tempting
