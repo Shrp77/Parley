@@ -2450,18 +2450,32 @@ else
             // a Send with files delivered with its words and files left in the box to go twice. So a sheet closed then
             // takes its mark off its entry and gives nothing back; a jump to a message still lands, as a move within the
             // page cancels nothing. A post ends in another page, unless a Back or a Forward cancels it, as any of them
-            // does, with a sheet out or not: a browser with the Navigation API names such a move a traversal, which a jump
-            // or a link within the page never is, and the flag comes off there. A browser without it is only told of the
-            // Back that closes a sheet (the popstate listener). The browser's Stop says nothing to the page, so after a
-            // stopped post, or a post cancelled where the page is not told, the flag stays until the page is loaded again,
-            // and each sheet closed meanwhile leaves its entry, one Back that moves nowhere. A form that only reads
-            // (Export's GET) is not a post and sets nothing. The flag is the window's because Mark as done and Close, in
-            // another script, post by form.submit(), which fires no submit event: they set window.parleyPosting themselves.
+            // does, with a sheet out or not. The post's own navigation begins a few milliseconds after the flag is set
+            // (up to about 70 on a slow phone sending files), and a Back in that gap cancels nothing, so only a
+            // traversal after that beginning clears the flag. A browser with the Navigation API names both: the post's
+            // navigation carries its form data, and a Back or a Forward is a traversal, which a jump or a link within
+            // the page never is. A browser without it fires popstate for a jump and a link as for a Back, so there the
+            // flag is cleared only on the Back that closes a sheet (the popstate listener), which in that gap can
+            // still clear it early. The browser's Stop says nothing to the page, so after a stopped post, or a post
+            // cancelled where the page is not told, the flag stays until the page is loaded again, and each sheet closed
+            // meanwhile leaves its entry, one Back that moves nowhere. A form that only reads (Export's GET) is not a
+            // post and sets nothing. The flag is the window's because Mark as done and Close, in another function of
+            // this page, post by form.submit(), which fires no submit event: they set window.parleyPosting themselves.
             function posting() { return window.parleyPosting === true; }
 
-            if (window.navigation && typeof window.navigation.addEventListener === "function") {
+            var navigationApi = !!(window.navigation && typeof window.navigation.addEventListener === "function");
+            var postUnderway = false;
+
+            if (navigationApi) {
                 window.navigation.addEventListener("navigate", function (e) {
-                    if (e.navigationType === "traverse") { window.parleyPosting = false; }
+                    if (e.navigationType === "traverse") {
+                        if (postUnderway) {
+                            postUnderway = false;
+                            window.parleyPosting = false;
+                        }
+                    } else if (e.formData) {
+                        postUnderway = true;
+                    }
                 });
             }
 
@@ -2472,7 +2486,12 @@ else
                 if (!e.defaultPrevented && method.toLowerCase() === "post") { window.parleyPosting = true; }
             });
             // A page a browser brings back whole from its back-forward cache is no longer posting.
-            window.addEventListener("pageshow", function (e) { if (e.persisted) { window.parleyPosting = false; } });
+            window.addEventListener("pageshow", function (e) {
+                if (e.persisted) {
+                    postUnderway = false;
+                    window.parleyPosting = false;
+                }
+            });
 
             function putAway(jump) {
                 if (sheetMode() && popped()) { quietUntil = performance.now() + quietMs; }
@@ -2494,8 +2513,8 @@ else
 
                     // The sheet's own entry is given back, or becomes the jump, so Back afterwards never reopens the sheet;
                     // while a post is on its way (posting()) it is unmarked and nothing is given back, and a jump still
-                    // lands, as a move within the page cancels nothing. Given back, the
-                    // popstate listener settles the page where the sheet left it. A jump to the message already in the
+                    // lands, as a move within the page cancels nothing. Given back, the popstate listener settles the
+                    // page where the sheet left it. A jump to the message already in the
                     // address is given back too, landing on it: replacing the entry with that same address changes nothing
                     // and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
                     if (marked()) {
@@ -2550,8 +2569,9 @@ else
                 }
 
                 if (entry && popped()) {
-                    // A Back that closes a sheet is a move through the history, which cancelled any post on its way.
-                    window.parleyPosting = false;
+                    // A Back that closes a sheet cancelled any post on its way. Only the fallback: where the Navigation
+                    // API is, its navigate listener decides, as it can tell whether the post had begun.
+                    if (!navigationApi) { window.parleyPosting = false; }
                     entry = false;
                     close();
                 }
