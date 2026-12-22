@@ -60,11 +60,11 @@
                                     }
                                     @if (question.At is { } at)
                                     {
-                                        <a href="@($"#m{at}")" target="_self" data-waiting><span class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</span> @of(null)</a>
+                                        <a href="@($"#m{at}")" target="_self" data-waiting><bdi class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</bdi> @of(null)</a>
                                     }
                                     else
                                     {
-                                        <span class="waiting-line"><span class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</span> @of(null)</span>
+                                        <span class="waiting-line"><bdi class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</bdi> @of(null)</span>
                                     }
                                 </li>
                             }

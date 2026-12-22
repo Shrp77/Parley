@@ -49,6 +49,8 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
 ### Closing a sheet (FR-006)
 
 - X, a tap on the scrim, Escape: `putAway()`, focus back to the button.
+- While a sheet other than Find is out, everything beside its line of ancestors is `inert`, apart from the scrim and any
+  `<dialog>`, so neither a tap nor Tab reaches a control under the dimmed page; closing gives it back.
 - Back: opening a sheet on a phone pushes one history entry marked `{parleySheet: name}`. A `popstate` that arrives on an
   entry with no such mark (read from `history.state`, not the event) is Back, and closes the sheet; the page stays.
   Closing it by any other way gives the entry back with `history.back()`, only when the current entry is the sheet's own,
@@ -63,8 +65,10 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
   push, which the sheet's entry inherits, and closing never moves the page by itself. After the traversal, in a
   `setTimeout` (a replace made inside `popstate` is overridden by the rest of the traversal), `settleSheet()` sets
   restoration back to `auto` and, if a jump was kept, puts it back on the address and scrolls to the message with an
-  instant scroll (`behavior: "instant"`), so it is `:target` again; the address's own scroll would be smooth, and a jump
-  still sliding when the sheet closed would carry on past the message. A traversal was seen to clear `:target` about half a
+  instant scroll (`behavior: "instant"`), so it is `:target` again; the address's own scroll would be smooth. A jump still
+  sliding when the sheet closed (Find's tick, Next) would carry on past the message, and Edge lets no scroll stop it, an
+  instant one included, so `landOn()` first keeps the root from scrolling (`overflow: hidden`) for one frame, which ends
+  the slide, and lands in that frame. A traversal was seen to clear `:target` about half a
   second after its last event, so 700 ms later (`targetRecheckMs`) it is checked once more and restored without moving
   the page from where it then is.
 - A reload keeps `history.state` but opens no sheet, so a mark found on load is cleared; otherwise the next sheet's Back

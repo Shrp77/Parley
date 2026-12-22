@@ -2233,6 +2233,27 @@ else
                 }
             }
 
+            // A sheet is a dialog over the dimmed page, so what it covers is inert while it is out: neither a tap nor the
+            // keyboard reaches a control the person cannot see (Tab would otherwise go on to Mark as done under the dim).
+            // Each element beside the sheet's line of ancestors is made inert, apart from the dim itself, which closes the
+            // sheet, and dialogs, which open over everything.
+            var stilled = [];
+
+            function still(on) {
+                stilled.forEach(function (el) { el.inert = false; });
+                stilled = [];
+                if (!on || !body) { return; }
+
+                for (var node = body; node.parentElement && node !== document.body; node = node.parentElement) {
+                    [].forEach.call(node.parentElement.children, function (el) {
+                        if (el === node || el.inert || el.id === "sheet-scrim" || /^(SCRIPT|STYLE|TEMPLATE|DIALOG)$/.test(el.tagName)) { return; }
+
+                        el.inert = true;
+                        stilled.push(el);
+                    });
+                }
+            }
+
             function bringOut(name) {
                 window.clearTimeout(leaving);
                 page.setAttribute("data-pop", name);
@@ -2244,11 +2265,13 @@ else
                     body.removeAttribute("role");
                     body.removeAttribute("aria-modal");
                     body.removeAttribute("aria-labelledby");
+                    still(false);
                 } else {
                     named(name);
                     body.setAttribute("role", "dialog");
                     body.setAttribute("aria-modal", "true");
                     body.setAttribute("aria-labelledby", "sheet-title");
+                    still(true);
                 }
 
                 // Details shows what the conversation is, which the panel keeps folded under its name.
@@ -2317,26 +2340,38 @@ else
 
             function restoreScroll() { try { window.history.scrollRestoration = "auto"; } catch (e) { } }
 
-            // To the message `to`, made the target: at its place, or, given `y`, kept at that scroll position. The address's
-            // own scroll is smooth, as the page's style is, so an instant scroll follows it; that also stops a jump made
-            // inside the sheet that was still sliding when it closed, which would otherwise carry on past the message.
+            // To the message `to`, made the target: at its place, or, given `y`, kept at that scroll position; nothing if a
+            // sheet has opened since. A jump made inside the sheet may still be sliding when it closes, and Edge lets no
+            // scroll stop it, an instant one included, so it would carry on past the message: the page is kept from
+            // scrolling for one frame, which ends the slide, and then lands. The address's own scroll is smooth, as the
+            // page's style is, so an instant scroll follows it.
             function landOn(to, y) {
-                var at = document.getElementById(to.slice(1));
+                var root = document.documentElement;
 
-                if (!at || entry) { return; }
+                if (entry) { return; }
 
-                if (location.hash !== to || !at.matches(":target")) { location.replace(to); }
+                root.style.overflow = "hidden";
+                void root.offsetHeight;
+                window.requestAnimationFrame(function () {
+                    var at = document.getElementById(to.slice(1));
 
-                try {
-                    if (typeof y === "number") {
-                        window.scrollTo({ top: y, behavior: "instant" });
-                    } else {
-                        at.scrollIntoView({ behavior: "instant", block: "start" });
+                    root.style.overflow = "";
+                    void root.offsetHeight;
+                    if (!at || entry) { return; }
+
+                    if (location.hash !== to || !at.matches(":target")) { location.replace(to); }
+
+                    try {
+                        if (typeof y === "number") {
+                            window.scrollTo({ top: y, behavior: "instant" });
+                        } else {
+                            at.scrollIntoView({ behavior: "instant", block: "start" });
+                        }
+                    } catch (e) {
+                        // A browser that does not know "instant" refuses the options; the plain call is the best it has.
+                        if (typeof y === "number") { window.scrollTo(0, y); } else { at.scrollIntoView(); }
                     }
-                } catch (e) {
-                    // A browser that does not know "instant" refuses the options; the plain call is the best it has.
-                    if (typeof y === "number") { window.scrollTo(0, y); } else { at.scrollIntoView(); }
-                }
+                });
             }
 
             // The second look is about half a second after the move's events have all fired, which is when a traversal was
@@ -2384,6 +2419,7 @@ else
             function putAway(jump) {
                 window.clearTimeout(leaving);
                 kept = false;
+                still(false);
                 page.removeAttribute("data-pop");
                 pops.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
 
