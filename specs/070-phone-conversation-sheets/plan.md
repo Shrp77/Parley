@@ -1,0 +1,94 @@
+# Plan 070: a conversation on a phone
+
+Spec: [spec.md](spec.md). Mockups: `artifacts/mockups/359-mobile/a/` (git-ignored; Option A, chosen on exchange #360).
+
+## Where it lives
+
+Only `src/Parley.Web`: `Pages/Shared/_Layout.cshtml`, `Pages/Conversations/Detail.cshtml`, `_Side.cshtml`,
+`_WaitingElsewhere.cshtml`, `Brand/components.css`. No protocol, schema, broker or terminal change. A phone is
+`max-width: 37.49rem`, the console's existing phone query.
+
+## The approach: the pops become sheets
+
+The page already has what Option A needs. A closed panel's icons each *bring out* one part of the panel: the page gets
+`data-pop="<name>"` and CSS shows only that part of `#panel-body` (`Detail.cshtml` script near line 2100). Today a phone
+draws that part dropping from the top. This feature keeps that one mechanism and changes, on a phone only:
+
+1. **Where the buttons are.** A new row, `.phone-dock`, drawn by the server in `.convo-main` just above the composer, holds
+   three `data-pop` buttons: `waiting` (*Waiting on you* + count), `linked` (*Linked* + count) and `about` (*Details*). It is
+   shown only on a phone. The pops script takes its buttons from `.panel-strip [data-pop], .phone-dock [data-pop]` (and the
+   top bar's Find), so open, close, Escape, `aria-expanded` and `offer()` stay one implementation.
+2. **How a part is shown.** On a phone `.panel-closed[data-pop] .panel-body` is a bottom sheet: fixed to the bottom, full
+   width, top corners rounded, `max-height: calc(100dvh - var(--frame))`, scrolling inside, above the composer and the
+   bottom bar, over a scrim. A handle and an X head it (drawn once in `#panel-body`, shown only on a phone while popped).
+3. **The pinned strip goes on a phone.** The placer still moves the commands into the page; on a phone CSS hides the pinned
+   strip (`.page-commands.pc-pinned-strip` in a conversation). Each of its commands has a new home: *Waiting* and *This
+   conversation* in the dock, *Find* and *Show only some* in the top bar's search, *Who to write to* on the composer, *Open
+   the panel* nowhere (FR-002).
+4. **The panel is never open on a phone.** The inline script and `apply()` treat a phone as closed whatever is remembered,
+   and never write the remembered value from a phone. A tablet and a desktop keep `parley-convo-panel(-narrow)` as today.
+
+### The sheets' contents
+
+- `waiting`: `.waiting-on-you` and `#elsewhere`, as today, plus the exchange numbers below.
+- `linked` (new pop name): `.convo-links`. Linked's count is the number of links, drawn by the server on the button.
+- `about`: `.convo-head` (name, roadmap item, Files, Media, Export, Spin off, Move), and on a phone also
+  `.history-searches` and a version footer (`Web 0.75.0`, drawn in `#panel-body`, shown only on a phone).
+- `find`: on a phone, not a sheet: `.find` and `#filter` laid over the top bar (fixed at `top: 0`, the bar's height,
+  scrolling inside if the filter opens), with a close button. Opened by a magnifier the layout draws in the top bar when the
+  page sets `ViewData["TopBarFind"] = true`, shown only on a phone.
+
+### Exchange numbers in the waiting list (FR-010, FR-012)
+
+`_Side.cshtml`'s waiting line adds, under the start of the message, `Exchange #N` and, for a to-do,
+`from the Result of exchange #M` (`question.TodoFrom`). `_WaitingElsewhere.cshtml` adds `exchange #N` to each line. The
+start of the message is cut at two lines by CSS (`-webkit-line-clamp: 2`). These lines show at every width: the side panel
+on a tablet and a desktop gains the same numbers. That is the one change outside a phone, and FR-020 is worded for it.
+
+### Closing a sheet (FR-006)
+
+- X, a tap on the scrim, Escape: `putAway()`, focus back to the button.
+- Back: opening a sheet on a phone pushes a history entry (`history.pushState({parleySheet: name}, "")`); `popstate`
+  closes it. Closing it by any other way calls `history.back()` only when the top entry is the sheet's own, so Back never
+  leaves the page by accident and the page's address and hash are unchanged.
+- Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a
+  fast flick, closes it; less springs back.
+- Tapping a waiting line: the existing `a[data-waiting]` jump, then `putAway()`.
+
+### The draft (FR-007)
+
+The composer is covered, not removed or re-rendered, so its text stays; the existing draft store keeps it too.
+
+### The version (FR-001)
+
+`_Layout.cshtml`: `.build` becomes `<span class="long-label">parley-web-ui</span><span class="short-label">Web</span> 0.75.0`
+(the console's existing long/short label pair), and the phone rule that hides `.build` is removed. The stamps column takes
+both lines, as the mockup shows.
+
+### No script (FR-019)
+
+With no script the inline script never runs, so the panel is open. On a phone CSS orders `.convo-panel` after `.convo-main`
+in the grid, so its sections are plain content under the transcript, and the dock, the sheet chrome and the top-bar
+magnifier stay hidden (they are drawn `hidden` and shown by the script).
+
+## Tests
+
+- `Parley.Web.Tests`: the dock is drawn with its three buttons and counts (none waiting, a to-do, links, a destroyed
+  conversation); the waiting list names `Exchange #N` and the to-do's `exchange #M`; `#elsewhere` lines name their
+  exchange; agent text in a waiting line is escaped; the layout draws the short and long version labels; the top-bar Find is
+  drawn only when the page asks.
+- The phone audit and screenshots: `tools/Parley.Screens` rounds at 360, 412 and 448, normal and 130% text, at rest and with
+  each sheet open (SC-001, SC-003). A WebUi (Playwright) test for open, Back, Escape and scrim close if the suite has the
+  harness for it (`tests/Parley.WebUi.Tests`).
+
+## Version
+
+A new feature in shipped behaviour: the minor, **0.76.0**.
+
+## Risks
+
+- The placer and the pops script are shared with every layout choice on Settings (feature 050). Each layout must still work
+  on a tablet and a desktop; the phone hides the placed strip only inside a conversation.
+- `--composer-h` and `--bar-h` already exist and are what the sheet and the dock sit on.
+- The followed region is replaced as the conversation follows; the dock's counts must update with it (the script's `offer()`
+  already observes `#panel-body`; the dock's counts are read from it, not only drawn once).

@@ -15,7 +15,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
   implementing it. UI work starts with high-fidelity mockups the owner approves.
 
 <!-- SPECKIT START -->
-Current plan: `specs/060-local-time/plan.md`
+Current plan: `specs/070-phone-conversation-sheets/plan.md`
 <!-- SPECKIT END -->
 
 ## Read before you change
