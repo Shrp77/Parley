@@ -2446,8 +2446,12 @@ else
             // While the page posts a form (a Mark as done, a Close, or a Send with files, which goes as a plain post), a
             // move through the history would cancel the post: a Mark as done would be lost with its button left pressed,
             // a Send with files delivered with its words and files left in the box to go twice. So a sheet closed then
-            // only takes its mark off its entry and moves nothing. A post always ends in another page, so the flag never
-            // outlives one. A form that only reads (Export's GET) is not a post and sets nothing. Mark as done and Close
+            // takes its mark off its entry and gives nothing back; a jump to a message still lands, as a move within the
+            // page cancels nothing. A post ends in another page, unless a move through the history cancels it (the phone's
+            // Back, which closes the sheet): the popstate listener clears the flag there, and only there, as a jump's
+            // own popstate cancels nothing. The browser's Stop says nothing to the page, so after a stopped post the
+            // flag stays until the page is loaded again, and each sheet closed meanwhile leaves its entry, one Back that
+            // moves nowhere. A form that only reads (Export's GET) is not a post and sets nothing. Mark as done and Close
             // post by form.submit(), which fires no submit event: they set window.parleyPosting themselves.
             function posting() { return window.parleyPosting === true; }
 
@@ -2485,9 +2489,10 @@ else
                     // and, when no jump was made inside the sheet, leaves a Back that goes nowhere.
                     if (marked()) {
                         if (posting()) {
-                            // No move, not even a jump's: the page that answers the post replaces this one.
+                            // No move through the history; a jump lands within the page.
                             landed = null;
                             unmark();
+                            if (typeof jump === "string") { landOn(jump); }
                         } else if (typeof jump === "string" && jump !== location.hash) {
                             // The mark comes off now, not in landOn's next frame, so the entry is plain even if a sheet
                             // opens before it lands; it lands at once rather than sliding the transcript under the finger
@@ -2534,6 +2539,8 @@ else
                 }
 
                 if (entry && popped()) {
+                    // A Back that closes a sheet is a move through the history, which cancelled any post on its way.
+                    window.parleyPosting = false;
                     entry = false;
                     close();
                 }
@@ -2661,10 +2668,6 @@ else
 
             document.addEventListener("keydown", function (e) {
                 if (e.key !== "Escape" || !popped()) { return; }
-
-                if (!from || from.getAttribute("data-pop") !== popped()) {
-                    from = document.querySelector('.panel-strip [data-pop="' + popped() + '"]');
-                }
 
                 close();
             });

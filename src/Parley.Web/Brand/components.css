@@ -4240,8 +4240,9 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
        than the base rule for .composer-toggle::before, so the first recipient's remove button keeps what it had. */
     .convo-page.sheets .phone-dock + .composer .composer-toggle::before { top: -0.5rem; }
     /* "New message" stands above the dock, not on it: the dock is 4.5rem tall (its padding and a 3rem button). Never
-       higher than just under the top bar, though: on a short window with the box open it would go under it, out of
-       reach, and covering a dock button there is the lesser loss. */
+       higher than just under the top bar, though (its own 3.5rem and a 0.5rem gap below the bar): on a short window with
+       the box open it would go under it, out of reach, and covering a dock button or the box's edge there is the lesser
+       loss, as a tap on it, or reading to the end, takes it away. */
     body:has(.convo-page.sheets .phone-dock:not([hidden])) .new-below {
         bottom: min(calc(var(--composer-h, 9rem) + var(--bar-h) + 5rem), calc(100dvh - var(--frame) - 4rem));
     }
