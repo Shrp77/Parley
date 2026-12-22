@@ -247,9 +247,11 @@ Claude Code settings the person must change (tool permissions become `mcp__parle
 peer's request in that project with nobody watching, which spends whatever that agent costs to run.
 The command says so and names the count before it configures anything.
 
-**It never writes an `owns` line, and never rewrites a `## Peers` section it did not write.** The
-agent is asked what it owns once it is running. Reading the roster is still `/parley:write-peers`,
-and it comes last: every agent that registers makes every block already written out of date.
+**It never writes an `owns` line, and never rewrites an older `## Peers` section.** The agent is
+asked what it owns once it is running. Enrolling gives the standing instructions one line pointing
+to `.parley/peers.md`, and writes that file and `.parley/files/.gitignore` when they are missing; no
+roster is written anywhere. A repository with an older section is named, and `/parley:write-peers`,
+run in that repository's session, moves its project's lines to `.parley/peers.md`.
 
 ## Starting the broker at logon
 

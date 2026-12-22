@@ -10,10 +10,10 @@
 
 | Component | What it is for |
 |---|---|
-| `/parley:setup` | Configures this repository as a Parley agent: checks the tools are installed, enrolls this repository and adds it to a project with `parley enroll <folder> --into <project>`, moves a repository set up before the Agents registry with `parley enroll --move`, and sends you to restart - which is when the tools appear, and therefore before `/parley:write-peers` can read anything |
-| `/parley:setup-many` | Configures several repositories in one pass: finds the git repositories under a directory, offers them to tick, then enrols the ones chosen, adds them to a project and starts them. Leaves the roster to `/parley:write-peers` |
-| `/parley:status` | Reports whether Parley is working here: the server bound, this agent registered, and the Peers section matching the live roster |
-| `/parley:write-peers` | Writes or refreshes the `## Peers` block in this repository's standing instructions, from the live roster |
+| `/parley:setup` | Configures this repository as a Parley agent: checks the tools are installed, enrolls this repository and adds it to a project with `parley enroll <folder> --into <project>`, moves a repository set up before the Agents registry with `parley enroll --move`, and sends you to restart - which is when the tools appear. Enrolling adds one line to `CLAUDE.md` pointing to `.parley/peers.md` and writes that file |
+| `/parley:setup-many` | Configures several repositories in one pass: finds the git repositories under a directory, offers them to tick, then enrols the ones chosen, adds them to a project and starts them. Leaves moving an older Peers section to `/parley:write-peers` |
+| `/parley:status` | Reports whether Parley is working here: the server bound, this agent registered, and the pointer to `.parley/peers.md` in place with today's frame |
+| `/parley:write-peers` | Writes or refreshes `.parley/peers.md`, and moves an older `## Peers` section out of the standing instructions into it, keeping the project's own lines word for word |
 | `/parley:files-list` | Shows the files placed in the project: sizes, hashes, and who placed each |
 | `/parley:files-place` | Places a `.md`, `.txt` or image file from this machine in a conversation, as you |
 | `/parley:files-remove` | Removes named files, whoever placed them, after showing what goes and asking you |
@@ -111,17 +111,14 @@ send `"hook_event_name":"Stop"` instead.
 `/parley:setup` is right for one repository and stops being right somewhere around the fourth,
 for a reason that is not visible when you do one.
 
-`/parley:write-peers` builds its block from the live roster, so every agent that registers makes
-every block already written stale. Onboarding *n* repositories one at a time does not cost *n*
-roster passes - the first repository's block is rewritten *n* times, and each rewrite is a
-session, a restart and somebody's attention. Registering everything first and reading the roster
-once at the end costs *n*, and the blocks that come out are the only ones that were ever true.
-
-Nine tenths of setup does not need the tools at all: the machine's Agents registry, each
-repository's plain `parley` entry and identity, and the placeholder frame are file writes against
-known values. Only the roster needs a bound server. So `/parley:setup-many` does that nine tenths
-for a list of repositories and refuses the rest - it never writes an `owns` line and never replaces an
-existing `## Peers` section. It leaves the rest of an `.mcp.json` alone, but it does replace the `parley`
+Each repository set up one at a time costs a session, a restart and somebody's attention. Nearly
+all of setup does not need the tools at all: the machine's Agents registry, each repository's plain
+`parley` entry and identity, the pointer line in its standing instructions, `.parley/peers.md` and
+`.parley/files/.gitignore` are file writes against known values. No roster is written into any
+repository - `parley_agents` gives it whenever an agent asks - so an agent that joins later changes
+none of them. So `/parley:setup-many` does all of that for a list of repositories and refuses the
+rest - it never writes an `owns` line and never rewrites an older `## Peers` section, which
+`/parley:write-peers` moves. It leaves the rest of an `.mcp.json` alone, but it does replace the `parley`
 entry inside it when that entry starts something besides the plain adapter, or takes out the `PARLEY_`
 settings Parley refuses there.
 

@@ -1,5 +1,5 @@
 ---
-description: Report whether Parley is working in this repository - the server bound, this agent registered, and the Peers section matching the live roster.
+description: Report whether Parley is working in this repository - the server bound, this agent registered, and the pointer to .parley/peers.md in place with today's frame.
 disable-model-invocation: true
 ---
 
@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 Setting a repository up has three results that fail independently and look identical from the
 inside: the server is bound or it is not, this repository is registered or it is not, and the
-standing instructions name the peers that exist or they name some earlier set. A session where
+standing instructions point the agent to `.parley/peers.md` or they do not. A session where
 all three are wrong looks exactly like one where all three are right - the agent works, answers
 from this repository, and never mentions that anybody else exists.
 
@@ -54,8 +54,8 @@ repository not enrolled on this machine, an old `.mcp.json`, a registry that can
 checkout enrolled from another folder, a repository in no project, or a broker that cannot be
 reached all start the server and answer that way, naming what the person runs.
 
-Stop here if the tool did not answer. The remaining checks need the roster, and inferring them
-from files would produce a report that describes the configuration rather than the running
+Stop here if the tool did not answer. The remaining checks need a bound server, and inferring
+them from files would produce a report that describes the configuration rather than the running
 system - which is the one thing this command exists not to do.
 
 ## 2. Is this repository registered?
@@ -80,28 +80,26 @@ nothing in an agent's own view would show it. Say that it is not visible from he
 holds no name at all, and the registry records what was asked for, not what the broker recorded. An operator can see it with a registry
 listing; an agent cannot, and should not pretend to.
 
-## 3. Does the Peers section match the roster?
+## 3. Is the pointer there, and does `.parley/peers.md` hold today's frame?
 
 Read the `## Peers` section of this repository's standing instructions - `CLAUDE.md` at the
-repository root, or `AGENTS.md` if that is what the project uses - and compare it against the
-roster. Four findings, and the first is the one this command is for:
+repository root, or `AGENTS.md` if that is what the project uses - and `.parley/peers.md`. No
+roster is kept in either any longer: `parley_agents` gives it, so there is nothing to compare
+against it. Four findings:
 
-- **Peers in the roster with no line in the block.** This agent does not know they exist. It
-  will answer from this repository and guess at the rest, which is the failure Parley exists to
-  prevent, reached by installing it correctly. Name them and say to run `/parley:write-peers`.
-- **The placeholder is still there.** A block saying the roster has not been read, while the
-  roster has peers in it, is the same finding with a timestamp: setup finished and the final step never
-  ran.
-- **Lines in the block for agents not in the roster.** Retired, purged, or never restarted after
-  being configured. Worth reporting and not worth acting on alone - a peer that is merely
-  switched off is still a peer, and §5.5 says a request reaches an agent on a machine that is
-  off.
-- **No `## Peers` section at all.** Tell the user to enroll this repository (see `/parley:setup`), or
-  run `/parley:write-peers` if the tools are already bound.
+- **No `## Peers` section at all.** This agent is not told to read `.parley/peers.md` before a
+  request. Tell the user to enroll this repository (see `/parley:setup`), which adds the pointer.
+- **A `## Peers` section that is not the pointer.** It is an older one, often holding a roster
+  that is stale by now and a peer's own words read as instruction on every turn. Say to run
+  `/parley:write-peers`, which moves the project's lines to `.parley/peers.md`.
+- **`.parley/peers.md` is missing, or its frame differs from the one `/parley:write-peers`
+  writes.** Say to run `/parley:write-peers`. Lines after the frame are the project's own, and
+  are not a finding.
+- **`.parley/files/.gitignore` is missing.** A file fetched into `.parley/files/` could be
+  committed. Say to run `/parley:write-peers`, which writes it.
 
-Do not read the peers' `owns` lines out in this report. Whether each line is a fair statement of
-that peer's boundary is `/parley:write-peers`' judgement to make and it makes it carefully;
-repeating the claims here invites somebody to act on a description that has not been through it.
+Do not read the peers' `owns` lines out in this report. Repeating another repository's claims
+here invites somebody to act on a description its owner wrote for itself.
 
 ## 4. What was left behind
 
@@ -121,8 +119,7 @@ registered, for the person to compare.
 
 End with the three things somebody running this across several repositories needs to compare,
 in this order: whether the server is bound, whether this repository is attached and therefore
-registered, and the count of peers named in the standing instructions versus peers in the
-roster. A rollout is checked by reading the same three lines in each repository, and a report
+registered, and whether the pointer and `.parley/peers.md` are both in place with today's frame. A rollout is checked by reading the same three lines in each repository, and a report
 that puts them in a different order each time cannot be read that way.
 
 The second line is a yes, not a name. This command cannot see the name this repository

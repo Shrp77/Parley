@@ -1,5 +1,5 @@
 ---
-description: Set this repository up as a Parley agent - check the tools are installed, enroll the repository, and name the peers.
+description: Set this repository up as a Parley agent - check the tools are installed, enroll the repository, and write its peers file.
 disable-model-invocation: true
 ---
 
@@ -9,13 +9,11 @@ Parley lets an agent in this repository request work of an agent in another repo
 something it knows, and receive the result. Parley gives neither a way to see or edit the other's
 files; what each can touch on disk is up to its own client's permissions.
 Getting there takes three things: the tools on PATH, this repository enrolled on this machine and
-added to a project, and a note telling this agent that a peer exists. `parley enroll` does the middle
-one. Nothing here is written by hand.
+added to a project, and a note telling this agent that peers exist. `parley enroll` does the last
+two. Nothing here is written by hand.
 
-**For one repository.** Several at once is `/parley:setup-many`, and the difference is not
-convenience: `/parley:write-peers` reads the live roster, so every agent that registers makes
-every block already written stale. Onboarding repositories one at a time rewrites the first
-one's block once per repository that follows it.
+**For one repository.** Several at once is `/parley:setup-many`, which saves a restart and a
+confirmation per repository.
 
 Work through the steps below with the user. **Ask before running anything that installs
 software or writes a file.** This command deliberately grants no pre-approved tools: it
@@ -113,8 +111,13 @@ Enrolling:
   refuses there. Nothing else goes in the file: no name, no project, no ownership line. Other
   servers in it are left alone. Enrolling again, on another machine or into another project,
   changes no repository file whose `.mcp.json` is already right;
-- writes the peers frame into `CLAUDE.md` (or `AGENTS.md` if that is what the project uses) when
-  the file has no `## Peers` section. An existing section is left exactly as found.
+- adds one line under a `## Peers` heading to `CLAUDE.md` (or `AGENTS.md` if that is what the
+  project uses), pointing the agent to `.parley/peers.md`, when the file has no `## Peers` section.
+  An older section is left exactly as found, and the command says to run `/parley:write-peers`;
+- writes `.parley/peers.md`, which tells the agent how to work with its peers, and
+  `.parley/files/.gitignore`, which keeps files fetched into `.parley/files/` out of git, each only
+  when it is missing. `.parley/peers.md` is meant to be committed. No roster of peers is written
+  anywhere: `parley_agents` gives it whenever the agent asks.
 
 To add it to another project later, run `parley enroll <folder> --into <other project>`. It asks for
 nothing the registry already holds. `parley enroll <folder> --leave <project>` takes it out of one
@@ -217,24 +220,21 @@ include itself. Its own absence is the designed behaviour rather than a registra
 the roster is refused to a caller with no open stream, so a roster that came back at all is the
 proof that this agent attached.
 
-## 6. Name the peers, in the session that comes back
+## 6. Move an older Peers section, if enrolling named one
 
-**This one is the user's to run, and it happens after the restart.** `/parley:write-peers` is
-marked `disable-model-invocation`, so this agent cannot invoke it - and the session reading
-these instructions will not survive the restart to relay it either. So say it before
-restarting, as part of handing over:
+**Only when step 3 said the instructions file "has an older ## Peers section".** A repository set up
+before `.parley/peers.md` existed has a Peers section in its standing instructions, often with a
+roster and sometimes with lines the project added. Enrolling never rewrites it, because only an
+agent reading the lines can tell the project's from Parley's. `/parley:write-peers` moves it: the
+project's lines go to `.parley/peers.md` word for word, and the section becomes the one pointer
+line.
+
+The command is the user's to run, after the restart: it is marked `disable-model-invocation`, so
+this agent cannot invoke it, and the session reading these instructions will not survive the
+restart to relay it. So say it before restarting, as part of handing over:
 
 > Once you have restarted and `/mcp` shows Parley connected, run `/parley:write-peers`.
 
-If no other repository is registered yet - the usual case when this is the first one being set
-up - there is nothing for it to write, and it should be run again once the other side is
-enrolled. It builds the block from the live roster rather than from memory, which is the whole
-reason it is a command and not a paragraph in this file.
-
-Do not let the user skip it permanently. Binding the tools tells this agent *how* to ask; it
-does not tell it *that there is anyone to ask*. An agent with the tools bound and no idea a peer
-exists will answer from this repository and guess at the rest, which is the failure Parley
-exists to prevent, reached by installing it correctly and stopping one step early. The frame
-that enrolling wrote is what makes stopping here survivable rather than silent: it tells an agent
-that peers exist and that it must not invent them, and its placeholder line names the one command
-that completes it.
+A repository enrolled fresh needs nothing more: the pointer and `.parley/peers.md` already tell its
+agent that peers exist, that it must not invent what they do, and that `parley_agents` says who
+they are.
