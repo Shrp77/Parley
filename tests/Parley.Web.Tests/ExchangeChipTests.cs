@@ -138,6 +138,26 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
+    public void A_name_in_the_header_is_never_cut_short_at_any_width()
+    {
+        // A full address is shown because the role alone could read as someone else; an ellipsis would hide the part that
+        // tells them apart, so no rule for the header's names may clip them.
+        var css = File.ReadAllText(ScriptSource.RepositoryPath("src/Parley.Web/Brand/components.css"));
+        var rules = Regex.Matches(
+            css,
+            "(?<selector>[^{};/]*\\.msg-(?:from|to|sub|who)\\b[^{};]*)\\{(?<body>[^}]*)\\}",
+            RegexOptions.None,
+            TimeSpan.FromSeconds(2));
+
+        Assert.NotEmpty(rules);
+        foreach (Match rule in rules)
+        {
+            Assert.DoesNotContain("ellipsis", rule.Groups["body"].Value, StringComparison.Ordinal);
+            Assert.DoesNotContain("nowrap", rule.Groups["body"].Value, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Two_participants_of_one_role_are_named_in_full_and_the_rest_keep_their_role()
     {
         using var console = new TranscriptConsole();
