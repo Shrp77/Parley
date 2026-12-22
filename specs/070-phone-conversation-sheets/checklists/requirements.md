@@ -17,7 +17,7 @@
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
-- [x] All acceptance scenarios are defined
+- [x] All acceptance scenarios are defined (as user stories and success criteria; the spec has no separate scenarios)
 - [x] Edge cases are identified (nothing waiting, no links, destroyed conversation, no script, landscape)
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
