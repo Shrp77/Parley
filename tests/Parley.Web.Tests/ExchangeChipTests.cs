@@ -156,7 +156,7 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
-    public async Task Find_counts_only_what_a_message_shows_and_not_its_closed_details()
+    public async Task Find_counts_only_what_a_message_shows_and_never_its_details()
     {
         using var console = new TranscriptConsole();
 
@@ -218,8 +218,9 @@ public sealed class ExchangeChipTests
         Assert.Equal("#3 · Closed", Read(Part(Head(Entry(page, 3)), "<span class=\"xc closed\">.*?</span>")));
         Assert.DoesNotContain("Closed by you", Read(Entry(page, 3)), StringComparison.Ordinal);
 
-        // Where it came from, and how it ended, are behind the info button.
-        Assert.Contains("To-do Handed over with the Result of exchange #90", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
+        // Where it came from is said once, beneath the Request; how it ended is behind the info button.
+        Assert.DoesNotContain("exchange #90", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(Read(Entry(page, 5)), "handed over with the Result of exchange #90", RegexOptions.IgnoreCase));
         Assert.Contains("Type Request, a to-do", Read(Info(Entry(page, 5))), StringComparison.Ordinal);
         Assert.Matches("To-do Done on .+ at .+\\. The agent was told\\.", Read(Info(Entry(page, 1))));
         Assert.Equal("#5 · Open", Read(Part(Head(Entry(page, 5)), "<span class=\"xc open\">.*?</span>")));

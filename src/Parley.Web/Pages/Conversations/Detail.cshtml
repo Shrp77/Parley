@@ -1448,8 +1448,8 @@ else
                 });
             }
 
-            // Only what a message shows is searched: the words in its header's details and its move box are not, so a hit is
-            // always something the reader can see (specs/071-exchange-chip).
+            // Only what a message shows with its details closed is searched: the words in its header's details and its move
+            // box are not, even while a panel is open, so a hit is always something the reader can see (specs/071-exchange-chip).
             function paint(el, needle) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
@@ -1519,9 +1519,9 @@ else
                 var hits = 0;
 
                 turns.forEach(function (turn) {
-                    // Each message is searched whole: what was said, the numbered points, the
-                    // consequences, and the two agents in the attribution line -- because "who
-                    // said this" is as much a thing to look for as "what did they say".
+                    // Each message is searched as it shows: what was said, the numbered points, the
+                    // consequences, and the names and chips in its header -- because "who said this"
+                    // is as much a thing to look for as "what did they say". Its details are not.
                     if (!paint(turn, needle)) { return; }
 
                     hits++;

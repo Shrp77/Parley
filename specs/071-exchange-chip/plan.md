@@ -49,8 +49,8 @@ Inside, a definition list and the buttons, which are everything today's `p.meta`
 
 - Type; From and To in full (`Speaker.From`/`To` with the machine); Written by (`ResponderModel`).
 - Exchange: `StateOf` in full; for a send to several, each exchange and its state.
-- The to-do's origin or ending (today's `p.todo-state` title text); history reads on a Request (`ReadsOf`, SPEC §5.8;
-  the owner chose to keep them in the panel in exchange #366, and §5.8 says so).
+- How a to-do ended (today's `p.todo-state` title text; where it came from stays beneath the Request as `Reading.TodoLine`); history reads on a Request (`ReadsOf`, SPEC §5.8;
+  the owner chose to keep them in the full header in exchange #366, and §5.8 says so).
 - Sent: the full date and time (`LocalTime`).
 - Spin off (link), Thread (N) (the existing `.thread-focus` button, unchanged class and data so the script keeps working),
   Move (opens picking with this entry ticked, the same as the page's Move command then a tick).

@@ -845,25 +845,21 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             : kind;
     }
 
-    /// <summary>Where a to-do came from, or how it ended, for the header's details.</summary>
+    /// <summary>How a to-do ended, for the header's details and the title of its mark.</summary>
     /// <param name="message">The message.</param>
-    /// <returns>The sentence, or empty for a message that is not a to-do's Request.</returns>
-    /// <remarks>The ending in the words of its mark on the entry, with the day and time that mark leaves to its title.</remarks>
+    /// <returns>The sentence, or empty for a message that is not an ended to-do's Request.</returns>
+    /// <remarks>
+    /// The ending in the words of its mark on the entry, with the day and time that mark leaves to its title. Where a
+    /// to-do came from is not said here: <see cref="Reading.TodoLine"/> already says it beneath the Request.
+    /// </remarks>
     public string TodoLineOf(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        if (EndingOf(message) is { } ending)
-        {
-            return TodoEndings.Label(ending) + " on " + LocalTime.Day(ending.AtUtc, PersonClock.Here) + " at "
+        return EndingOf(message) is { } ending
+            ? TodoEndings.Label(ending) + " on " + LocalTime.Day(ending.AtUtc, PersonClock.Here) + " at "
                 + LocalTime.ShortClock(ending.AtUtc, PersonClock.Here) + "."
-                + (ending.Kind == TodoEndKind.Settled ? string.Empty : " The agent was told.");
-        }
-
-        return message.Type == MessageType.Request
-            && Exchanges.TryGetValue(message.ExchangeId, out var snapshot)
-            && ResultTodos.RaisedBy(snapshot.RequestGroup) is { } raisedBy
-            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Handed over with the Result of exchange #{raisedBy}")
+                + (ending.Kind == TodoEndKind.Settled ? string.Empty : " The agent was told.")
             : string.Empty;
     }
 
@@ -1457,6 +1453,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         _whole = null;
         _threads = null;
         _endings = null;
+        _sharedRoles = null;
         Problem = read.Problem;
 
         // A second read, contained separately: the transcript is the page, and a registry that
