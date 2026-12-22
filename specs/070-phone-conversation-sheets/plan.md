@@ -57,7 +57,9 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
 - Back: opening a sheet on a phone pushes one history entry marked `{parleySheet: name}`. A `popstate` that arrives on an
   entry with no such mark (read from `history.state`, not the event) is Back, and closes the sheet; the page stays.
   Closing it by any other way gives the entry back with `history.back()`, only when the current entry is the sheet's own,
-  so the next Back leaves the page rather than reopening the sheet.
+  so the next Back leaves the page rather than reopening the sheet. While the page posts a form (Mark as done, Close, a
+  Send with files), a move through the history would cancel the post, so a sheet closed then only takes its mark off and
+  moves nothing, not even a jump from a waiting line; the post's answer replaces the page.
 - A jump inside an open sheet (Next or Previous in Waiting on you, a tick or a link in the transcript with Find open) does
   not add an entry: `toHash()` replaces the sheet's entry with the jump (`location.replace`, a real fragment navigation, so
   the message is scrolled to and becomes `:target`) and puts the sheet's mark back on it. A `jumping` flag covers a
