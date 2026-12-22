@@ -49,12 +49,19 @@ on a tablet and a desktop gains the same numbers. That is the one change outside
 ### Closing a sheet (FR-006)
 
 - X, a tap on the scrim, Escape: `putAway()`, focus back to the button.
-- Back: opening a sheet on a phone pushes a history entry (`history.pushState({parleySheet: name}, "")`); `popstate`
-  closes it. Closing it by any other way calls `history.back()` only when the top entry is the sheet's own, so Back never
-  leaves the page by accident and the page's address and hash are unchanged.
+- Back: opening a sheet on a phone pushes one history entry marked `{parleySheet: name}`. A `popstate` that arrives on an
+  entry with no such mark (read from `history.state`, not the event) is Back, and closes the sheet; the page stays.
+  Closing it by any other way gives the entry back with `history.back()`, only when the current entry is the sheet's own,
+  so the next Back leaves the page rather than reopening the sheet.
+- A jump inside an open sheet (Next or Previous in Waiting on you, a tick or a link in the transcript with Find open) does
+  not add an entry: `toHash()` replaces the sheet's entry with the jump (`location.replace`, a real fragment navigation, so
+  the message is scrolled to and becomes `:target`) and puts the sheet's mark back on it. A `jumping` flag covers a
+  browser that fires `popstate` during that replace. The last jump is kept (`landed`): when the sheet closes, by Back or
+  otherwise, the address is set back to it, so the page stays at the message the person stepped to.
 - Swipe down: pointer events on the handle and the sheet's head; a drag down of more than 25% of the sheet's height, or a
   fast flick, closes it; less springs back.
-- Tapping a waiting line: the existing `a[data-waiting]` jump, then `putAway()`.
+- Tapping a waiting line: `putAway(href)`, which replaces the sheet's entry with the jump, so one entry is left and Back
+  leaves the message rather than reopening the sheet.
 
 ### The draft (FR-007)
 

@@ -38,8 +38,9 @@ somewhere that makes sense on a small screen"). Option A of the mockups chosen o
 ### The sheets
 
 - **FR-006** Each button opens its own sheet from the bottom of the screen, over a dimmed page. It closes with its X, a swipe
-  down, a tap on the dimmed part, Escape, and the phone's Back, which closes the sheet and leaves the page. Focus moves into the
-  sheet when it opens and back to its button when it closes.
+  down, a tap on the dimmed part, Escape, and the phone's Back, which closes the sheet and stays on the conversation. Focus
+  moves into the sheet when it opens and back to its button when it closes. A jump made inside an open sheet (Next, Previous,
+  a tick, a link) keeps the sheet open, and closing it leaves the page at the message jumped to.
 - **FR-007** A sheet covers the message box while it is open. The unsent words in the box are kept.
 - **FR-008** A sheet is no taller than the window less the top bar, and scrolls inside itself.
 - **FR-009** Every row and button in a sheet is at least 48 pixels tall. Only the console's own colours are used.
