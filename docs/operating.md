@@ -63,6 +63,20 @@ out over the conversation. Click one to keep its box
 out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
 window and a narrow one each remember whether you left it open.
 
+On a phone the conversation has the whole screen below the top bar, with no strip of commands. Three buttons sit just above the message box:
+**Waiting on you**, with how many, **Linked**, when the conversation was spun off, has spin-offs of its own, or was made by moving entries out of another, and
+**Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* lists each question and to-do with
+its exchange number (a to-do also names the Result it came with), *Previous* and *Next*, and what waits on you in your
+other conversations; tap a line to go to that message. *Details* holds the conversation's name, Files, Media, Export,
+Spin off, Move entries, what the agents searched the history for, and the console's version. Close a sheet with its X,
+by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
+are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
+arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it
+and otherwise under the project's name, or on its own where there is neither. With scripts off,
+the panel's parts come after the conversation instead. On a tablet or a computer the panel's list of what waits on you
+names each exchange number too. One conversation on a phone is different: one shown inside a roadmap item has no top bar,
+so it has no buttons or sheets; it keeps its panel and its strip of commands.
+
 **Being at the seat is an open connection and nothing else.** There is no heartbeat. A surface
 nobody has touched for twenty minutes drops its connection, because an open tab is not a person
 at a desk. Your seat stays. Your next key press or page load reconnects you. While you are away,
@@ -107,9 +121,13 @@ Eastern Standard Time (EST, UTC-05:00)."
   *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
   under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
   In a conversation *Find* and *Show only some* come first, as its filters, and *Open the panel* is
-  an icon; on a phone they come last, so *Waiting on you* is in view.
+  an icon.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
+
+On a phone a conversation's commands are not in any of these places, whatever you chose: they are the buttons above the
+message box, Who to write to on the box itself, and the magnifier in the top bar. A conversation shown inside a roadmap item is the exception: it keeps its
+own strip of commands, as it does at every width.
 
 In every choice but *Side menu*, a conversation's commands are pinned at the top of the
 conversation, so they stay in reach while you read. The choice is kept in this browser only, so
@@ -828,13 +846,13 @@ timezone, sortable either way.
   exactly what you sent and no access to the other conversation. Lists show it as `name - spinoff from parent`. Closing or
   destroying one closes or destroys nothing in the other. The one thing that can change is under **Destroy**: a question
   a move split from what settled it reads as closed once what settled it is gone.
-- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in the panel). A message can't
+- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in the panel; on a phone, in *Details*). A message can't
   leave its exchange, so a whole exchange goes, with every part of a request to a role or a send to several. You see everything that would go
   before you confirm. Work still open carries on in the new place: its agents aren't woken, and are told at their next
   collection. Both conversations say what moved, and you can move it back unless where it came from has closed. Files stay where they are. A closed conversation
   takes nothing in, and roadmap items' conversations and ownership conversations are refused both ways. On the terminal a
   row can run past the dialog's edge, so the row under the cursor is drawn whole under the list, with who it is between and how many messages.
-- **Go to a linked conversation** (`Alt+l` in a conversation, or the links in the panel): its parent, what was started
+- **Go to a linked conversation** (`Alt+l` in a conversation, or the links in the panel; on a phone, *Linked*): its parent, what was started
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
 - **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
