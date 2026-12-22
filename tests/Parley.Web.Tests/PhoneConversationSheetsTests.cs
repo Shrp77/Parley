@@ -125,6 +125,26 @@ public sealed class PhoneConversationSheetsTests
     }
 
     [Fact]
+    public async Task A_sheet_has_its_dim_its_X_and_a_name_for_each_button_and_Find_its_way_back()
+    {
+        using var console = Waiting();
+        console.Broker.Parent = "logging";
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(PageUri, Ct);
+        var dock = Dock(page);
+
+        // The page script closes a sheet by these and names it by its button (the screenshot round shows them at work).
+        Assert.Contains("id=\"sheet-scrim\"", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"sheet-close\" aria-label=\"Close\"", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"sheet-title\"", page, StringComparison.Ordinal);
+        Assert.Contains("id=\"find-close\" aria-label=\"Close find\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-sheet-title=\"Waiting on you\"", DockButton(dock, "waiting"), StringComparison.Ordinal);
+        Assert.Contains("data-sheet-title=\"Linked conversations\"", DockButton(dock, "linked"), StringComparison.Ordinal);
+        Assert.Contains("data-sheet-title=\"Details\"", DockButton(dock, "about"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Each_line_in_other_conversations_names_its_conversation_and_exchange()
     {
         using var console = Waiting();
