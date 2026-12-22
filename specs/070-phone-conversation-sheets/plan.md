@@ -97,12 +97,16 @@ The composer is covered, not removed or re-rendered, so its text stays; the exis
 `_Layout.cshtml`: `.build` becomes `<span class="long-label">parley-web-ui</span><span class="short-label">Web</span> 0.76.0`
 (the console's existing long/short label pair), and the phone rule that hides `.build` is removed. The stamps column takes
 both lines, as the mockup shows.
+A page with no time read would give the version line the project's width, so on a phone there the stylesheet draws
+a second copy, `.build-under`, under the project's name in `.where`, and hides the one in the stamps: one of the two
+is drawn, never both.
 
 ### No script (FR-019)
 
 With no script the inline script never runs, so the panel is open. On a phone CSS orders `.convo-panel` after `.convo-main`
 in the grid, so its sections are plain content under the transcript, and the dock, the sheet chrome and the top-bar
-magnifier stay hidden (they are drawn `hidden` and shown by the script).
+magnifier stay hidden (the dock and the magnifier are drawn `hidden` and shown by the script; the stylesheet hides
+the scrim and the sheet's head and foot until a sheet is out).
 
 ## Tests
 

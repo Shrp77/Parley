@@ -2407,6 +2407,7 @@ header .where { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0;
 .crumb-here { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--md-sys-typescale-title-large); color: var(--ink-soft); }
 header .stamps { flex: none; display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; line-height: 1.25; }
 header .stamps .build { margin-left: 0; }
+header .where .build-under { display: none; }
 header .stamps .as-of { font: var(--md-sys-typescale-body-small); color: var(--ink-faint); }
 header > nav { margin-left: 0; }
 
@@ -2979,6 +2980,9 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     header { gap: 0.5rem; flex-wrap: nowrap; }
     header::before { display: none; }
     header .stamps .build { order: 1; font: var(--md-sys-typescale-label-small); color: var(--ink-soft); }
+    /* With no time read beside it, the build would only take the project's width: it goes under the project instead. */
+    header:has(.where):not(:has(.stamps .as-of)) .stamps .build { display: none; }
+    header:not(:has(.stamps .as-of)) .where .build-under { display: block; white-space: nowrap; font: var(--md-sys-typescale-label-small); color: var(--ink-soft); }
     header .stamps .as-of { font: var(--md-sys-typescale-label-small); }
     header .where { flex: 0 1 auto; flex-direction: column; align-items: flex-start; gap: 0; }
     .crumb { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; font: var(--md-sys-typescale-title-medium); }
@@ -4401,7 +4405,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .convo-page.sheets.panel-closed:not([data-pop]) #panel-body:has(.move-bar:not([hidden])) {
         position: fixed;
         inset: auto 0.75rem calc(var(--bar-h) + var(--composer-h, 4rem) + 4.5rem) 0.75rem;
-        top: auto;
         z-index: 25;
         width: auto;
         max-height: none;
