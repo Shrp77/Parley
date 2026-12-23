@@ -161,7 +161,7 @@
                 </details>
                 <a class="file-button" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id })" title="Start a new conversation linked to this one"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"/></svg><span>Spin off</span><small class="sheet-sub">A new conversation linked to this one</small></a>
                 @* With a script this picks entries in place. Without one, the page it leads to lists them. *@
-                <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg><span>Move entries</span><small class="sheet-sub">Tick messages and move them to another conversation</small></a>
+                <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.Pages.Conversations.ChipIcons.Move24"/></svg><span>Move entries</span><small class="sheet-sub">Tick messages and move them to another conversation</small></a>
                 @* Only with a script, which is what can close it and remember that. *@
                 <button type="button" id="panel-close" class="file-button" title="Close the panel" aria-label="Close the panel" hidden><span class="icon" aria-hidden="true">chevron_left</span></button>
             </div>
@@ -887,13 +887,30 @@ else
                 });
             }
 
+            // **A message's details stay open across a read** (specs/071-exchange-chip). The region is replaced whole, so a
+            // <details> the reader opened would close at every change; which were open is kept by the turn they belong to, and
+            // the open attribute is no part of the digest, which the server computes over what it rendered.
+            function openInfo() {
+                return [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); });
+            }
+
+            function reopenInfo(turns) {
+                turns.forEach(function (turn) {
+                    var again = turn ? region.querySelector("details.msg-info[data-turn=\"" + turn + "\"]") : null;
+
+                    if (again) { again.open = true; }
+                });
+            }
+
             function apply(fresh, freshSide) {
                 var bottom = atBottom();
                 var end = pageEnd();
                 var held = anchor();
                 var kept = window.parleyTree ? window.parleyTree.snapshot() : null;
+                var opened = openInfo();
 
                 replaceRegion(fresh);
+                reopenInfo(opened);
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
 
@@ -1431,28 +1448,122 @@ else
                 });
             }
 
-            function paint(el, needle) {
-                var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-                var texts = [];
+            // Only what a message shows with its details closed is searched: the words in its header's details and its move
+            // box are not, even while a panel is open, so a hit is always something the reader can see (specs/071-exchange-chip).
+            // Nor is a header's text that this width does not draw: "to 2 agents" on a wide page, or the names it stands for
+            // on a phone. Which those are changes at the phone's width, so a search that is open runs again when it is crossed.
+            //
+            // They are all found in one read, before any mark is written: asking whether a text is drawn while marks are
+            // being added lays the page out afresh on every question, and 480 messages froze the tab for seconds.
+            function undrawn(turns) {
+                var drawn = document.createRange();
+                var hidden = new Set();
 
-                while (walker.nextNode()) { texts.push(walker.currentNode); }
+                turns.forEach(function (turn) {
+                    turn.querySelectorAll(".msg-head").forEach(function (head) {
+                        var texts = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+
+                        while (texts.nextNode()) {
+                            drawn.selectNodeContents(texts.currentNode);
+
+                            if (drawn.getClientRects().length === 0) { hidden.add(texts.currentNode); }
+                        }
+                    });
+                });
+
+                return hidden;
+            }
+
+            function paint(el, needle, hidden) {
+                var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+                    acceptNode: function (node) {
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick") || hidden.has(node)
+                            ? NodeFilter.FILTER_REJECT
+                            : NodeFilter.FILTER_ACCEPT;
+                    }
+                });
+                // Each text is searched on its own, except that each part of a header the reader reads as one is searched
+                // whole: the sender, the "to" list and each chip. Their markup splits them into several texts (the <wbr>
+                // after an address's at sign, one span per name, a chip's number in bold), and "orders, billing" or
+                // "#7 · Done" must still be found.
+                var runs = [];
+                var unit = null;
+
+                while (walker.nextNode()) {
+                    var text = walker.currentNode;
+                    var whole = text.parentElement.closest(".msg-head .msg-from, .msg-head .to-names, .msg-head .xc");
+
+                    if (whole && whole === unit) {
+                        runs[runs.length - 1].push(text);
+                    } else {
+                        runs.push([text]);
+                    }
+
+                    unit = whole;
+                }
 
                 var found = false;
 
-                texts.forEach(function (node) {
-                    var at = node.textContent.toLowerCase().indexOf(needle);
+                runs.forEach(function (run) {
+                    // The words are lowered whole, as the box's are, so a final sigma and letters outside the basic plane
+                    // lower alike on both sides. A no-break space is a space to the reader ("#7 · Done" in a chip), so it
+                    // matches one. A few letters grow when lowered (U+0130 becomes two), and an offset in the lowered words
+                    // would then mark the wrong ones: only then are they lowered a letter at a time, each lowered character
+                    // remembering which letter it came from.
+                    var said = run.map(function (node) { return node.textContent; }).join("");
+                    var lowered = said.toLowerCase().replace(/\u00a0/g, " ");
+                    var starts = null;
+                    var ends = null;
 
-                    if (at < 0) { return; }
+                    if (lowered.length !== said.length) {
+                        var i = 0;
+
+                        lowered = "";
+                        starts = [];
+                        ends = [];
+                        Array.from(said).forEach(function (letter) {
+                            var low = letter.toLowerCase().replace(/\u00a0/g, " ");
+
+                            lowered += low;
+
+                            for (var k = 0; k < low.length; k++) { starts.push(i); ends.push(i + letter.length); }
+
+                            i += letter.length;
+                        });
+                    }
+
+                    var hit = lowered.indexOf(needle);
+
+                    if (hit < 0) { return; }
 
                     found = true;
 
-                    var tail = node.splitText(at);
-                    tail.splitText(needle.length);
+                    var start = 0;
+                    var at = starts ? starts[hit] : hit;
+                    var end = ends ? ends[hit + needle.length - 1] : hit + needle.length;
 
-                    var wrap = document.createElement("mark");
-                    wrap.setAttribute("data-found", "");
-                    tail.replaceWith(wrap);
-                    wrap.appendChild(tail);
+                    run.forEach(function (node) {
+                        var length = node.textContent.length;
+                        var from = Math.max(at, start) - start;
+                        var to = Math.min(end, start + length) - start;
+                        // A match split across texts is drawn as one: the pieces meet with no gap (data-joined).
+                        var joined = (start > at ? "prev " : "") + (start + length < end ? "next" : "");
+
+                        start += length;
+
+                        if (from >= to) { return; }
+
+                        var tail = node.splitText(from);
+                        tail.splitText(to - from);
+
+                        var wrap = document.createElement("mark");
+                        wrap.setAttribute("data-found", "");
+
+                        if (joined) { wrap.setAttribute("data-joined", joined.trim()); }
+
+                        tail.replaceWith(wrap);
+                        wrap.appendChild(tail);
+                    });
                 });
 
                 return found;
@@ -1472,7 +1583,7 @@ else
             function run() {
                 var rail = document.querySelector(".timeline");
                 var turns = [].slice.call(document.querySelectorAll("li.turn:not(.filtered-out)"));
-                var needle = box.value.trim().toLowerCase();
+                var needle = box.value.trim().toLowerCase().replace(/\u00a0/g, " ");
 
                 if (!rail) { return; }
 
@@ -1492,12 +1603,13 @@ else
                 }
 
                 var hits = 0;
+                var hidden = undrawn(turns);
 
                 turns.forEach(function (turn) {
-                    // Each message is searched whole: what was said, the numbered points, the
-                    // consequences, and the two agents in the attribution line -- because "who
-                    // said this" is as much a thing to look for as "what did they say".
-                    if (!paint(turn, needle)) { return; }
+                    // Each message is searched as it shows: what was said, the numbered points, the
+                    // consequences, and the names and chips in its header -- because "who said this"
+                    // is as much a thing to look for as "what did they say". Its details are not.
+                    if (!paint(turn, needle, hidden)) { return; }
 
                     hits++;
                     turn.classList.add("hit");
@@ -1560,6 +1672,11 @@ else
 
             document.addEventListener("parley:followed", run);
             document.addEventListener("parley:filtered", run);
+
+            // A phone draws "to 2 agents" where a wider page names them, so crossing its width changes what can be found.
+            var findWidth = window.matchMedia("(max-width: 37.49rem)");
+
+            findWidth.addEventListener("change", function () { if (box.value.trim()) { run(); } });
         })();
 
         // The box's keys are the frame's, for every composer (ComposerBox): nothing here handles Enter.
@@ -2829,16 +2946,32 @@ else
                 said.textContent = many === 0 ? "Tick what you want to move." : many === 1 ? "1 exchange picked." : many + " exchanges picked.";
             }
 
+            // Picking shows each entry's tick box beside its chips with every header's details closed (FR-005), so what is
+            // ticked is what is in view.
             function picking(on) {
                 page.classList.toggle("picking", on);
                 bar.hidden = !on;
 
                 if (!on) { picked = {}; }
 
+                if (on) { document.querySelectorAll("details.msg-info[open]").forEach(function (d) { d.open = false; }); }
+
                 show();
             }
 
             start.addEventListener("click", function (e) { e.preventDefault(); picking(true); });
+
+            // A message's own Move starts picking with that entry ticked. With no script it is a link to the Move page with
+            // the entry picked, which asks the same way. Delegated, because the transcript is replaced as it is followed.
+            document.addEventListener("click", function (e) {
+                var link = e.target.closest ? e.target.closest("a.move-this") : null;
+
+                if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+
+                e.preventDefault();
+                picked[link.getAttribute("data-exchanges")] = true;
+                picking(true);
+            });
             document.getElementById("move-cancel").addEventListener("click", function () { picking(false); });
 
             document.addEventListener("change", function (e) {

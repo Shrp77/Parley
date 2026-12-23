@@ -120,6 +120,13 @@ Enrolling:
   when it is missing. `.parley/peers.md` is meant to be committed. No roster of peers is written
   anywhere: `parley_agents` gives it whenever the agent asks.
 
+When the peer is not Claude Code but Antigravity, add `--command agy` to the enrolment. The pointer
+line then goes into `AGENTS.md` (or `GEMINI.md` where only that one is there) rather than
+`CLAUDE.md`, and the plain `parley` entry is also written into `.agents/mcp_config.json`, where
+Antigravity reads its servers. The registry records the command, so later starts use Antigravity
+too. Antigravity support is built from Google's documentation and has not been run against `agy`
+itself; docs/runners.md in Parley's repository lists what is still open.
+
 To add it to another project later, run `parley enroll <folder> --into <other project>`. It asks for
 nothing the registry already holds. `parley enroll <folder> --leave <project>` takes it out of one
 project and leaves its others alone. `parley enroll --forget <folder>` takes it out of this

@@ -1,0 +1,34 @@
+// Feature 071: each message's exchange number and state at a glance, and its full header behind the info button. One
+// conversation holding every state the chip says that a scenario can make: open, done, blocked, a to-do, and a send
+// that waits on the person. Every name and fact here is invented.
+{
+  "project": "storefront-and-tools",
+  "machine": "workstation-upstairs",
+  "description": "The storefront, its checkout, and the tools around it.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing-and-invoicing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "inventory", "owns": "Stock levels and the supplier price feed.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "person", "to": "inventory", "conversation": "UI-refresh-and-fixes-for-small-screens", "label": "stock",
+      "text": "Are the stock counts loaded for the March sale?" },
+    { "do": "result", "from": "inventory", "exchange": "stock", "outcome": "answered",
+      "text": "Stock counts are loaded. Three items were short; the list is in stock-gaps.md." },
+    { "do": "request", "from": "person", "to": "billing-and-invoicing", "conversation": "UI-refresh-and-fixes-for-small-screens", "label": "refunds",
+      "text": "Please check the refund totals for March before Friday." },
+    { "do": "result", "from": "billing-and-invoicing", "exchange": "refunds", "outcome": "blocked", "blocker": "missing_information",
+      "text": "I can't: the March refunds export is not in the shared folder yet." },
+    { "do": "request", "from": "person", "to": "orders", "conversation": "UI-refresh-and-fixes-for-small-screens", "label": "first",
+      "text": "Can you make the strip of ticks at the top one line on phones?" },
+    { "do": "clarify", "from": "orders", "exchange": "first",
+      "text": "Fixed. The strip of ticks is now one line on phones and tablets. It's on the 043 branch as 0.65.1. To get it now, freeze and run `install.ps1 -Force -Hidden`." },
+    { "do": "request", "from": "person", "to": "billing-and-invoicing", "conversation": "UI-refresh-and-fixes-for-small-screens", "label": "release",
+      "text": "Please get the billing 4.2 release ready." },
+    { "do": "result", "from": "billing-and-invoicing", "exchange": "release", "outcome": "done",
+      "text": "Ready. One thing is yours to do.", "todos": ["Merge billing PR #152"] },
+    { "do": "request", "from": "orders", "to": "person", "conversation": "UI-refresh-and-fixes-for-small-screens", "label": "ask-person",
+      "text": "Shall I also rebuild the search index tonight?" },
+    { "do": "search", "agent": "orders", "text": "search index" }
+  ]
+}

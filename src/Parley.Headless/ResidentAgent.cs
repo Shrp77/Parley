@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
+using Parley.Configuration;
 using Parley.Core;
 
 namespace Parley.Headless;
@@ -51,6 +52,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     private const int DiagnosticsLimit = 4000;
 
     private readonly Process _process;
+    private readonly RunnerKind _kind;
     private readonly SemaphoreSlim _turnLock = new(1, 1);
     private readonly StringBuilder _diagnostics = new();
     private readonly Lock _diagnosticsLock = new();
@@ -118,11 +120,12 @@ public sealed class ResidentAgent : IAsyncDisposable
     private volatile RunnerStanding? _standing;
 
     private ResidentAgent(
-        AgentName name, string workspace, Process process, TimeProvider clock)
+        AgentName name, string workspace, Process process, RunnerKind kind, TimeProvider clock)
     {
         Name = name;
         Workspace = workspace;
         _process = process;
+        _kind = kind;
         _clock = clock;
 
         _noticePump = Task.Run(PumpNoticesAsync);
@@ -465,7 +468,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 ex);
         }
 
-        return new ResidentAgent(name, workspace, process, clock)
+        return new ResidentAgent(name, workspace, process, command.Kind, clock)
         {
             IssuedToken = environment is not null && environment.TryGetValue(Parley.Core.LaunchToken.Variable, out var token)
                 ? token
@@ -554,16 +557,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                         PermissionDenials: 0, TimedOut: true, ProcessDied: false) { Prompts = PromptsGiven };
             }
 
-            var message = new JsonObject
-            {
-                ["type"] = "user",
-                ["message"] = new JsonObject
-                {
-                    ["role"] = "user",
-                    ["content"] = new JsonArray(
-                        new JsonObject { ["type"] = "text", ["text"] = text })
-                }
-            };
+            var message = BuildTurnMessage(text, _kind);
 
             // **The caller's cancel never interrupts the prompt half-way** (lens 1 run 129). Standard input flushes on
             // every write, so a cancel seen by the flush, or by the write's own flush on Windows, came after the line had
@@ -768,6 +762,27 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
     }
 
+    private static JsonObject BuildTurnMessage(string text, RunnerKind kind) =>
+        kind == RunnerKind.Antigravity
+            ? new JsonObject
+            {
+                ["event"] = "user",
+                ["message"] = new JsonObject
+                {
+                    ["content"] = text,
+                },
+            }
+            : new JsonObject
+            {
+                ["type"] = "user",
+                ["message"] = new JsonObject
+                {
+                    ["role"] = "user",
+                    ["content"] = new JsonArray(
+                        new JsonObject { ["type"] = "text", ["text"] = text })
+                },
+            };
+
     /// <summary>Writes one line to the agent's standard input, whole.</summary>
     /// <param name="line">The line.</param>
     /// <returns>A task that completes when the line has gone.</returns>
@@ -938,7 +953,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
                 // A runner is free to write things that are not protocol events. Skipping is right:
                 // refusing would let one stray line end an otherwise healthy agent.
-                if (RunnerEvent.Read(line) is { } evt)
+                if (RunnerEvent.Read(line, _kind) is { } evt)
                 {
                     Take(evt);
                 }
@@ -1543,6 +1558,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>
+        /// <param name="kind">Which runner's stream protocol the line speaks.</param>
         /// <returns>The event, or null when the line is not a JSON object.</returns>
         /// <remarks>
         /// <para>
@@ -1561,7 +1577,10 @@ public sealed class ResidentAgent : IAsyncDisposable
         /// JSON at all is skipped as before.
         /// </para>
         /// </remarks>
-        internal static RunnerEvent? Read(string line)
+        internal static RunnerEvent? Read(string line, RunnerKind kind = RunnerKind.Claude) =>
+            kind == RunnerKind.Antigravity ? ReadAntigravity(line) : ReadClaude(line);
+
+        private static RunnerEvent? ReadClaude(string line)
         {
             try
             {
@@ -1631,6 +1650,123 @@ public sealed class ResidentAgent : IAsyncDisposable
             {
                 return null;
             }
+        }
+
+        private static RunnerEvent? ReadAntigravity(string line)
+        {
+            try
+            {
+                var reader = new Utf8JsonReader(
+                    Encoding.UTF8.GetBytes(line), new JsonReaderOptions { MaxDepth = int.MaxValue });
+
+                if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+                {
+                    return null;
+                }
+
+                string? eventName = null, sessionId = null;
+                var result = default(AntigravityResult);
+
+                while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var name = Name(ref reader);
+
+                    reader.Read();
+
+                    switch (name)
+                    {
+                        case "event": eventName = String(ref reader); break;
+                        case "conversation_id": sessionId = String(ref reader); break;
+                        case "result" when reader.TokenType == JsonTokenType.StartObject:
+                            result = ReadAntigravityResult(ref reader);
+                            break;
+                    }
+
+                    // Past whatever value is left; nothing for a value already read to its end.
+                    reader.Skip();
+                }
+
+                // Nothing but whitespace may follow the object.
+                if (reader.Read())
+                {
+                    return null;
+                }
+
+                // Mapped onto the events Take reads, so the node is one machine whatever runner it holds. Only the documented
+                // fields are read (antigravity.google/docs/cli/headless): no cost, and no origin, so every result ends a turn
+                // the node gave and none is taken for one the runner began itself.
+                return eventName switch
+                {
+                    "init" => new RunnerEvent(
+                        "system", "init", sessionId, IsError: false, StopReason: null,
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null),
+                    "result" => new RunnerEvent(
+                        "result",
+                        result.Status,
+                        result.SessionId ?? sessionId,
+                        IsError: result.Error is not null
+                            || !string.Equals(result.Status, AntigravitySuccess, StringComparison.Ordinal),
+                        StopReason: result.FinishedReason ?? result.Status,
+                        CostUsd: 0,
+                        ModelTurns: result.Turns,
+                        PermissionDenials: result.Denied,
+                        Result: result.Response ?? result.Error),
+                    _ => new RunnerEvent(
+                        eventName, null, sessionId, IsError: false, StopReason: null,
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null),
+                };
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>The status Antigravity gives a turn that succeeded; any other ends it in error.</summary>
+        private const string AntigravitySuccess = "SUCCESS";
+
+        /// <summary>What an Antigravity <c>result</c> object says, as far as a turn's end uses it.</summary>
+        /// <param name="SessionId">Its <c>conversation_id</c>.</param>
+        /// <param name="Status">Its <c>status</c>: <c>SUCCESS</c>, <c>ERROR</c>, <c>CANCELED</c> and others.</param>
+        /// <param name="FinishedReason">Its <c>finished_reason</c>, which the runner leaves out of a turn that ended normally.</param>
+        /// <param name="Response">Its <c>response</c>, the reply to this turn alone.</param>
+        /// <param name="Error">Its <c>error</c>, present only on a failure; a value that is not a string reads as empty.</param>
+        /// <param name="Turns">Its <c>num_turns</c>, which the runner adds up across a session's turns.</param>
+        /// <param name="Denied">How many entries its <c>denied_actions</c> holds.</param>
+        private readonly record struct AntigravityResult(
+            string? SessionId, string? Status, string? FinishedReason, string? Response, string? Error, int Turns, int Denied);
+
+        // Left on the object's end, as Take's other readers leave theirs.
+        private static AntigravityResult ReadAntigravityResult(ref Utf8JsonReader reader)
+        {
+            string? sessionId = null, status = null, finished = null, response = null, error = null;
+            double turns = 0;
+            var denied = 0;
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                switch (name)
+                {
+                    case "conversation_id": sessionId = String(ref reader); break;
+                    case "status": status = String(ref reader); break;
+                    case "finished_reason": finished = String(ref reader); break;
+                    case "response": response = String(ref reader); break;
+                    case "error":
+                        // An error of a shape this does not read is still an error.
+                        error = reader.TokenType == JsonTokenType.Null ? null : String(ref reader) ?? string.Empty;
+                        break;
+                    case "num_turns": turns = Number(ref reader); break;
+                    case "denied_actions": denied = Count(ref reader); break;
+                }
+
+                reader.Skip();
+            }
+
+            return new AntigravityResult(sessionId, status, finished, response, error, (int)turns, denied);
         }
 
         private static string? Name(ref Utf8JsonReader reader)

@@ -31,17 +31,26 @@ internal static class AgentsRegistry
     /// <param name="name">What this machine calls it.</param>
     /// <param name="workspace">The folder holding its <c>.mcp.json</c>.</param>
     /// <param name="launchNamesProjects">As <see cref="EnrolRefusal"/> takes it.</param>
+    /// <param name="command">
+    /// Launch command to record for this agent, or <see langword="null"/> to preserve an existing command or
+    /// default to <see cref="Command"/>.
+    /// </param>
     /// <returns>Null when it was written, or a sentence saying why not.</returns>
     /// <remarks>
     /// <b>A name is unique on the machine, so another agent holding it is refused rather than shared.</b> Two
     /// entries answering to one name would each collect the other's mail in every project both are in.
     /// </remarks>
     public static string? Enrol(
-        JsonObject agents, AgentIdentity identity, string name, string workspace, bool launchNamesProjects = true)
+        JsonObject agents,
+        AgentIdentity identity,
+        string name,
+        string workspace,
+        bool launchNamesProjects = true,
+        string? command = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workspace);
 
-        if (EnrolRefusal(agents, identity, name, launchNamesProjects) is { } refused)
+        if (EnrolRefusal(agents, identity, name, launchNamesProjects, command) is { } refused)
         {
             return refused;
         }
@@ -51,7 +60,11 @@ internal static class AgentsRegistry
         agent["name"] = name;
         agent["workspace"] = workspace;
 
-        if (!agent.ContainsKey("command"))
+        if (command is not null)
+        {
+            agent["command"] = command.Trim();
+        }
+        else if (!agent.ContainsKey("command"))
         {
             agent["command"] = Command;
         }
@@ -72,6 +85,7 @@ internal static class AgentsRegistry
     /// Whether the checkout's <c>.mcp.json</c> still names projects, or the caller has not looked. Only a caller that has
     /// read the file and found it moved passes false.
     /// </param>
+    /// <param name="command">The launch command the enrolment would record, or null to keep what is held or the default.</param>
     /// <returns>Null when it would be written, or a sentence saying why not.</returns>
     /// <remarks>
     /// <para>
@@ -86,10 +100,28 @@ internal static class AgentsRegistry
     /// machine rejoins as the same agent (feature 034, user story 5, scenario 5).
     /// </para>
     /// </remarks>
-    public static string? EnrolRefusal(JsonObject agents, AgentIdentity identity, string name, bool launchNamesProjects = true)
+    public static string? EnrolRefusal(
+        JsonObject agents,
+        AgentIdentity identity,
+        string name,
+        bool launchNamesProjects = true,
+        string? command = null)
     {
         ArgumentNullException.ThrowIfNull(agents);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (command is not null)
+        {
+            if (string.IsNullOrWhiteSpace(command))
+            {
+                return "the launch command cannot be blank.";
+            }
+
+            if (command.Any(char.IsControl))
+            {
+                return "the launch command cannot contain control characters.";
+            }
+        }
 
         if (!AgentName.IsRole(name) || name is PersonSeat.Role or Facilitation.Role)
         {

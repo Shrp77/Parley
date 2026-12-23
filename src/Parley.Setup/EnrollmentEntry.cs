@@ -80,6 +80,12 @@ public sealed record EnrollmentEntry(
     /// </para>
     /// </remarks>
     public string Note { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The launch command to record in this machine's Agents registry (<c>claude</c>, <c>agy</c>, or custom), or
+    /// <see langword="null"/> to preserve an existing command or default to <c>claude</c>.
+    /// </summary>
+    public string? Command { get; init; }
 }
 
 /// <summary>
@@ -107,4 +113,11 @@ public sealed record RepositoryPlan(
     bool AddsNodeEntry,
     AgentIdentity Identity = default,
     string? PeersFile = null,
-    string? FilesIgnore = null);
+    string? FilesIgnore = null)
+{
+    /// <summary>
+    /// New contents of the runner's own MCP configuration (<c>.agents/mcp_config.json</c> for Antigravity), or null
+    /// when the runner reads none of its own or it is already correct.
+    /// </summary>
+    public string? ClientMcpConfiguration { get; init; }
+}

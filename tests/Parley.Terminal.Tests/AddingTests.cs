@@ -105,6 +105,76 @@ public sealed class AddingTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Adding_an_agent_Antigravity_runs_puts_the_pointer_where_Antigravity_reads_it()
+    {
+        // The registry already starts this checkout with `agy` (docs/runners.md). Antigravity reads AGENTS.md or GEMINI.md,
+        // never CLAUDE.md, so the add path must pick the file from the runner as `parley enroll` does.
+        var ct = TestContext.Current.CancellationToken;
+        var identity = AgentIdentity.Mint();
+
+        await File.WriteAllTextAsync(
+            LaunchFile,
+            new JsonObject
+            {
+                [LaunchConfiguration.IdentityMember] = identity.ToString(),
+                ["mcpServers"] = new JsonObject { ["parley"] = new JsonObject { ["command"] = EnrollmentPlan.AdapterCommand } },
+            }.ToJsonString(),
+            ct);
+
+        await File.WriteAllTextAsync(
+            CataloguePath,
+            new JsonObject
+            {
+                ["agents"] = new JsonObject
+                {
+                    [identity.ToString()] = new JsonObject
+                    {
+                        ["name"] = "orders",
+                        ["command"] = "agy",
+                        ["workspace"] = Workspace,
+                    },
+                },
+            }.ToJsonString(),
+            ct);
+
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving, catalogued: false);
+
+        // The machine already holds the agent, so the picker comes first; this walks to the checkout by its folder,
+        // which is the path that writes through Enrolment.AddAsync.
+        await shell.Add();
+
+        var picking = (ChoiceDialog)driving.Find(Adding.Title);
+
+        driving.Row(picking.Choices, Adding.NotYetEnrolled);
+        driving.Enter();
+
+        ((Browsing)driving.Find(Browsing.Name)).Choose(Workspace);
+
+        var form = (FormDialog)driving.Find(Adding.Title);
+
+        form.Fill(0, Workspace);
+        form.Fill(1, "orders");
+        form.Finish(taken: true);
+
+        var asking = (ChoiceDialog)driving.Find(Adding.ConfirmTitle);
+
+        // The confirmation names the file the pointer will go into, for the runner the registry holds.
+        Assert.Contains(Path.Combine(Workspace, "AGENTS.md"), driving.Text(), StringComparison.Ordinal);
+
+        driving.Row(asking.Choices, Adding.Write);
+        await driving.PressThenSettleAsync(Key.Enter, () => shell.Settled);
+
+        Assert.Equal(EnrollmentPlan.Pointer, await File.ReadAllTextAsync(Path.Combine(Workspace, "AGENTS.md"), ct));
+        Assert.False(File.Exists(Path.Combine(Workspace, "CLAUDE.md")), "the pointer went into a file Antigravity never reads");
+        Assert.True(File.Exists(Path.Combine(Workspace, ".agents", "mcp_config.json")));
+
+        var catalogue = JsonNode.Parse(await File.ReadAllTextAsync(CataloguePath, ct))!;
+
+        Assert.Equal("agy", catalogue["agents"]![identity.ToString()]!["command"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task The_added_agent_is_one_this_machine_can_start()
     {
         // **This reverses 005's amendment and the reasoning behind it is worth keeping.** 005

@@ -9,7 +9,7 @@ namespace Parley.Web.Tests;
 /// </summary>
 /// <remarks>
 /// The page draws what the export carries, which only the operator reads, so this is the person's view and no agent's. A
-/// read is named beneath the exchange's first message and never under a reply; a search, which belongs to no exchange,
+/// read is named in the details of the exchange's first message (SPEC.md §5.8) and never in a reply's; a search, which belongs to no exchange,
 /// is listed beside the conversation with its words and the number of matches.
 /// </remarks>
 [Integration]

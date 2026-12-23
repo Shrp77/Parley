@@ -115,7 +115,9 @@ public sealed class BrowserClockTests
         var mine = await PageAsync(client, Detail, LosAngeles);
 
         // Sent at 10:00 UTC on 16 September, which is 3 in the morning there.
-        Assert.Contains("<span class=\"stamp\">3:00:00 AM</span>", mine, StringComparison.Ordinal);
+        // The header says the minute; its details say the second (specs/071-exchange-chip).
+        Assert.Contains("<span class=\"stamp\">3:00 AM</span>", mine, StringComparison.Ordinal);
+        Assert.Contains("<dd>Wednesday, September 16, 2026, 3:00:00 AM</dd>", mine, StringComparison.Ordinal);
         Assert.Contains("<li class=\"day\">Wednesday, September 16, 2026</li>", mine, StringComparison.Ordinal);
         Assert.DoesNotContain("Times are ", mine, StringComparison.Ordinal);
     }

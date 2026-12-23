@@ -1,0 +1,229 @@
+// Feature 071: the message header at rest and opened, on phones at 360, 412 and 448, a tablet and a desktop.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "rest-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 360 wide: each message's sender, to whom and when, its chip and the info button",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "info-360.png",
+      "width": 360,
+      "height": 740,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the newest message's details open at 360 wide, under its header and above its words",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".msg-info > summary >> nth=-1"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "rest-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 412 wide: each message's sender, to whom and when, its chip and the info button",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "info-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the newest message's details open at 412 wide, under its header and above its words",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".msg-info > summary >> nth=-1"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "rest-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest at 448 wide: each message's sender, to whom and when, its chip and the info button",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "info-448.png",
+      "width": 448,
+      "height": 997,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the newest message's details open at 448 wide, under its header and above its words",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".msg-info > summary >> nth=-1"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "info-question-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "the clarify from orders opened at 412 wide: type, its Thread button and Move",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".msg-info > summary >> nth=-5"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "rest-desktop.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest on a desktop: names and to whom on the left, chip, time and info button on the right",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "info-desktop.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "a message's details open on a desktop",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".msg-info > summary >> nth=-2"
+        },
+        {
+          "pause": 400
+        }
+      ]
+    },
+    {
+      "file": "info-desktop-dark.png",
+      "width": 1280,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "a message's details open on a desktop, dark",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        },
+        {
+          "click": ".msg-info > summary >> nth=-2"
+        },
+        {
+          "pause": 400
+        }
+      ],
+      "theme": "dark"
+    },
+    {
+      "file": "rest-tablet.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "at rest on a tablet",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 600
+        }
+      ]
+    },
+    {
+      "file": "no-script-412.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
+      "shows": "with no script at 412 wide: the details still open from the info button",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "click": ".msg-info > summary >> nth=-1"
+        },
+        {
+          "pause": 300
+        }
+      ],
+      "scripts": false
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using Parley.Configuration;
 using Parley.Core;
 
 namespace Parley.Headless;
@@ -25,6 +26,8 @@ namespace Parley.Headless;
 public sealed record InvocationCommand(
     string FileName, IReadOnlyList<string> Arguments, TimeSpan Timeout)
 {
+    /// <summary>Which runner protocol this command speaks.</summary>
+    public RunnerKind Kind { get; init; } = RunnerKind.Claude;
     /// <summary>
     /// The text that gives a resident agent a turn.
     /// </summary>
@@ -51,17 +54,17 @@ public sealed record InvocationCommand(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The one vendor-specific thing in this project, isolated here on purpose.</b> A resident
+    /// <b>The vendor-specific part of this project, isolated here on purpose</b> (docs/runners.md). A resident
     /// agent is a process the fleet writes turns to and reads results from, and that requires
     /// agreeing on a wire format with whatever is on the other end. These are Claude Code's
     /// flags for it: a printing session that reads newline-delimited JSON turns from standard
-    /// input and writes newline-delimited JSON events back.
+    /// input and writes newline-delimited JSON events back. <see cref="AntigravityProtocolArguments"/> are the
+    /// other runner's.
     /// </para>
     /// <para>
     /// They are appended rather than required, and skipped entirely when a template names its own
-    /// <c>--input-format</c>. A different runner therefore needs a different launch
-    /// configuration and no change to this code, which is the standing constraint that the
-    /// transport is disposable applied to the one place a vendor leaked in.
+    /// <c>--input-format</c>, which is the escape hatch for a runner Parley does not know: the template is taken at its
+    /// word and spoken to as the runner its executable names.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<string> ProtocolArguments { get; } =
@@ -71,6 +74,40 @@ public sealed record InvocationCommand(
         "--output-format", "stream-json",
         "--verbose"
     ];
+
+    /// <summary>
+    /// The arguments that make the Antigravity CLI (<c>agy</c>) speak a persistent streaming session.
+    /// </summary>
+    /// <remarks>
+    /// As Google's headless page gives them (antigravity.google/docs/cli/headless): streaming mode takes its prompts only
+    /// from standard input, so there is no <c>-p</c>, and <c>--input-format stream-json</c> requires
+    /// <c>--output-format stream-json</c>. Antigravity has no flag that names a session, so no
+    /// <see cref="NamingArguments"/> are added.
+    /// </remarks>
+    public static IReadOnlyList<string> AntigravityProtocolArguments { get; } =
+    [
+        "--input-format", "stream-json",
+        "--output-format", "stream-json"
+    ];
+
+    /// <summary>Identifies which runner a command line starts from its executable name.</summary>
+    /// <param name="fileName">The executable name or path.</param>
+    /// <returns><see cref="RunnerKind.Antigravity"/> for <c>agy</c>; otherwise <see cref="RunnerKind.Claude"/>.</returns>
+    public static RunnerKind DetectKind(string? fileName) => AgentRunner.DetectKind(fileName);
+
+    /// <summary>
+    /// Whether a command template starts the Antigravity CLI rather than Claude Code.
+    /// </summary>
+    /// <param name="template">The command line from the registry.</param>
+    /// <returns><see langword="true"/> when the executable is <c>agy</c>.</returns>
+    public static bool IsAntigravityCommand(string? template) => AgentRunner.IsAntigravityCommand(template);
+
+    /// <summary>
+    /// Whether an OS process name belongs to a supported agent runner (<c>claude</c> or <c>agy</c>).
+    /// </summary>
+    /// <param name="processName">The running process name without extension.</param>
+    /// <returns><see langword="true"/> when the process is a known agent runner.</returns>
+    public static bool IsAgentProcessName(string? processName) => AgentRunner.IsAgentProcessName(processName);
 
     /// <summary>
     /// The arguments that make a resident session identifiable as the agent it is.
@@ -114,8 +151,17 @@ public sealed record InvocationCommand(
     /// The registry name to label the session with, or <see langword="null"/> to leave it unnamed.
     /// </param>
     /// <param name="timeout">How long to wait for a turn, or <see langword="null"/> for the default.</param>
+    /// <param name="workspace">
+    /// The repository directory, which Antigravity is also given as <c>--add-dir</c> unless the template names one, so its
+    /// <c>.agents</c> folder is read as the workspace's. Claude Code takes the working directory and is given nothing.
+    /// </param>
+    /// <param name="kind">
+    /// Explicit runner protocol to speak, or <see langword="null"/> to detect from the executable name.
+    /// </param>
     /// <returns>The parsed command.</returns>
-    /// <exception cref="ArgumentException"><paramref name="template"/> is empty.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="template"/> is empty, or starts Antigravity with an output format other than <c>stream-json</c>.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// Split on whitespace, honouring double quotes so a path containing spaces survives. It is
@@ -131,11 +177,15 @@ public sealed record InvocationCommand(
     /// </para>
     /// </remarks>
     public static InvocationCommand Parse(
-        string template, string? agent = null, TimeSpan? timeout = null)
+        string template,
+        string? agent = null,
+        TimeSpan? timeout = null,
+        string? workspace = null,
+        RunnerKind? kind = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
 
-        var parts = Split(template);
+        var parts = AgentRunner.Split(template);
 
         if (parts.Count == 0)
         {
@@ -145,14 +195,59 @@ public sealed record InvocationCommand(
 
         var fileName = parts[0];
         var given = parts.Skip(1).ToList();
+        var resolvedKind = kind ?? DetectKind(fileName);
 
-        // A template that names its own input format is configuring a different runner, and
-        // appending Claude Code's flags to it would produce a command line that means nothing to
-        // either. Taking the template at its word is the escape hatch, and it covers the naming
-        // flag too: `-n` is this runner's spelling, not a universal one.
+        // A template that names its own input format is configuring a different runner (or pinning
+        // its own stream flags), and appending Claude Code's flags to it would produce a command line
+        // that means nothing to either. Taking the template at its word is the escape hatch, and it
+        // covers the naming flag too: `-n` is Claude Code's spelling, not a universal one.
         if (given.Contains("--input-format", StringComparer.Ordinal))
         {
-            return new InvocationCommand(fileName, given, timeout ?? DefaultTimeout);
+            return new InvocationCommand(fileName, given, timeout ?? DefaultTimeout)
+            {
+                Kind = resolvedKind,
+            };
+        }
+
+        if (resolvedKind == RunnerKind.Antigravity)
+        {
+            List<string> agyArgs = [.. given];
+
+            // The repository is named as a workspace folder as well as being the working directory. Unverified: the pull
+            // request that added this saw a headless `agy` miss `.agents/` without it, and Google's documentation neither
+            // says so nor contradicts it. Absolute, because `agy` before 1.6.1 skipped a relative `--add-dir` silently.
+            if (!string.IsNullOrWhiteSpace(workspace)
+                && !agyArgs.Contains("--add-dir", StringComparer.Ordinal))
+            {
+                agyArgs.Add("--add-dir");
+                agyArgs.Add(Path.GetFullPath(workspace));
+            }
+
+            // `--input-format stream-json` requires `--output-format stream-json` (antigravity.google/docs/cli/headless), so a
+            // template naming another output format cannot be a resident session, and starting it would fail every turn.
+            var output = agyArgs.IndexOf("--output-format");
+
+            if (output < 0)
+            {
+                agyArgs.AddRange(AntigravityProtocolArguments);
+            }
+            else if (output + 1 < agyArgs.Count && string.Equals(agyArgs[output + 1], "stream-json", StringComparison.Ordinal))
+            {
+                agyArgs.Add("--input-format");
+                agyArgs.Add("stream-json");
+            }
+            else
+            {
+                throw new ArgumentException(
+                    "an Antigravity command must leave out --output-format or give it stream-json: a resident session "
+                    + "reads its turns as stream-json, which Antigravity speaks only with stream-json output.",
+                    nameof(template));
+            }
+
+            return new InvocationCommand(fileName, agyArgs, timeout ?? DefaultTimeout)
+            {
+                Kind = RunnerKind.Antigravity,
+            };
         }
 
         // An operator who named the session themselves meant it. Appending a second `-n` would
@@ -166,46 +261,10 @@ public sealed record InvocationCommand(
             ? [.. given, .. NamingArguments(agent!), .. ProtocolArguments]
             : [.. given, .. ProtocolArguments];
 
-        return new InvocationCommand(fileName, arguments, timeout ?? DefaultTimeout);
-    }
-
-    /// <summary>Splits a command line on whitespace, keeping double-quoted runs together.</summary>
-    /// <param name="template">The command line.</param>
-    /// <returns>Its parts, with the quotes removed.</returns>
-    private static List<string> Split(string template)
-    {
-        var parts = new List<string>();
-        var current = new System.Text.StringBuilder();
-        var quoted = false;
-
-        foreach (var c in template)
+        return new InvocationCommand(fileName, arguments, timeout ?? DefaultTimeout)
         {
-            if (c == '"')
-            {
-                quoted = !quoted;
-                continue;
-            }
-
-            if (!quoted && char.IsWhiteSpace(c))
-            {
-                if (current.Length > 0)
-                {
-                    parts.Add(current.ToString());
-                    current.Clear();
-                }
-
-                continue;
-            }
-
-            current.Append(c);
-        }
-
-        if (current.Length > 0)
-        {
-            parts.Add(current.ToString());
-        }
-
-        return parts;
+            Kind = RunnerKind.Claude,
+        };
     }
 
     /// <summary>Renders the command for a log or a refusal message.</summary>
