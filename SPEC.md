@@ -933,8 +933,8 @@ same ask (§5.5). Nothing about the ask changes with the number of receivers.
 ### 5.2 Clarify
 
 The receiver cannot proceed without something from **the requester** specifically. A Clarify
-does not open a new exchange. It flips `owed_by` and stays in place, and the requester's reply
-flips it back.
+does not open a new exchange. It flips `owed_by` and stays in place (a closing note closes it instead, §5.6), and the
+requester's reply flips it back.
 
 **Clarify is where scope is settled.** A Request carries one ask and nothing else (§5.1), so a
 receiver that cannot tell what the ask is for, how far it goes, or when to stop asks — and the
@@ -5231,7 +5231,8 @@ Result — resuming from the stored `session_ref` where the adapter supports it.
 never registered is refused every operation until its own adapter registers it (§12.3).
 
 **Nothing that happens to a process ends a piece of work.** An exchange is open until its receiver
-sends a Result or the person closes its conversation (§6), and attaching, detaching, crashing,
+sends a Result, a later request settles it, its requester closes it with a closing note, or the person closes it or its
+conversation (§6), and attaching, detaching, crashing,
 restarting and a machine switching off are none of those. What a restart changes is who is
 available to do the work, never whether the work exists.
 
@@ -5962,7 +5963,8 @@ decided is removed and its number is not reused, so the list has gaps.
     open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking done or
     closing the last thing the person owes or is owed in a conversation is their yes (§5.0, owner 2026-12-01 and
     exchange #251). It is not settled for an
-    ordinary question to the person: a conversation polled while one waited on them still waits for the person
+    ordinary question to the person, nor for a to-do its agent closed with a closing note after the person's reply,
+    which votes nothing (§5.6): a conversation polled while one waited on them still waits for the person
     to close it after they answer. Leaving the person out of polls, and holding closure while anything waits on
     them instead, would fix that, and is a change to §5.0's consensus rule. Not decided.
 

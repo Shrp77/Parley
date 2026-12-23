@@ -314,7 +314,8 @@ agent's machine, or while the agent's setup is wrong: the row says why, and the 
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself.
+Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself, or, once you have
+replied on one, the agent may close it with a short note.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
@@ -869,7 +870,8 @@ timezone, sortable either way.
   conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
-  the to-do waits on you; once you have asked back, the agent answers first.
+  the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it
+  the agent may close it with a short note, shown as *Closed by orders*.
 
 ## Roadmaps
 
