@@ -1,0 +1,84 @@
+@model Parley.Client.Views.WorkHold
+@using Parley.Web.Pages.Shared
+@* Why, what waits and the steps: one drawing for the banner's dialog and for the answer to a start (feature 065). Every path
+   and word the runner said is somebody else's text: neutralised and on one line already, and encoded as all text is. *@
+@{
+    var clock = PersonClock.Here;
+    var (steps, command) = Model.Steps(clock);
+    var standing = Model.Standing(clock);
+}
+<p><partial name="_HoldText" model="HoldText.Split(Model.Why, Model.Paths)" /></p>
+@if (Model.Question(clock) is { } question)
+{
+    @* Parley can't tell where a missing folder went, so it asks: the likeliest answer first, in its own card (feature 067). *@
+    <div class="runner-waiting">
+        <p><strong>@question.Waiting</strong> @question.Kept</p>
+        @foreach (var found in question.FirstMissing)
+        {
+            <p>@found</p>
+        }
+    </div>
+    var likeliest = question.Answers[0];
+    <section class="where-main">
+        <h3>@likeliest.Title</h3>
+        <p><partial name="_Stressed" model="(likeliest.Text, likeliest.Strong)" /></p>
+        @if (likeliest.Command is { } inTheFolder)
+        {
+            <partial name="_HoldCommand" model="inTheFolder" />
+        }
+        <p>@likeliest.After</p>
+    </section>
+    <dl class="where-other">
+        @foreach (var answer in question.Answers.Skip(1))
+        {
+            <div>
+                <dt>@answer.Title</dt>
+                <dd>@answer.Text
+                    @if (answer.Retires)
+                    {
+                        <span class="where-acts">
+                            @foreach (var held in Model.Agents)
+                            {
+                                @foreach (var at in held.Projects)
+                                {
+                                    <a class="button quiet" href="/Projects/Act?project=@Uri.EscapeDataString(at.Project)&amp;action=retire&amp;subject=@Uri.EscapeDataString(at.Name)">Retire @(Model.Agents.Count > 1 ? held.Role + " " : "")in @at.Project</a>
+                                }
+                            }
+                        </span>
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+    return;
+}
+<div class="runner-waiting">
+    <p class="runner-waiting-head">Waiting</p>
+    <ul>
+        @foreach (var held in Model.Agents)
+        {
+            <li><strong>@held.Role</strong>: @Parley.Client.Views.RunnerHolds.Owes(held)</li>
+        }
+    </ul>
+    @if (standing.Length > 0 || Model.Quoted.Length > 0)
+    {
+        <p class="runner-said">@(standing.Length > 0 ? standing + " " : "")@if (Model.Quoted.Length > 0)
+        {<text>Claude said: </text><code>@Model.Quoted</code>}</p>
+    }
+</div>
+<ol class="runner-steps">
+    @for (var step = 0; step < steps.Count; step++)
+    {
+        <li>
+            <p>@steps[step]</p>
+            @if (step == 0 && command is { } run)
+            {
+                <partial name="_HoldCommand" model="run" />
+            }
+        </li>
+    }
+</ol>
+@if (Model.Keep is { } keep)
+{
+    <p class="setup-keep"><span class="icon" aria-hidden="true">info</span><span><partial name="_HoldText" model='HoldText.Split(keep, ".mcp.json")' /></span></p>
+}

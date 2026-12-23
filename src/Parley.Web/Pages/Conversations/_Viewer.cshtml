@@ -163,6 +163,8 @@
             var drawn = files.querySelector(".fv-body");
             if (!copy || !drawn) { return; }
             var words = copy.querySelector(".fv-copy-words");
+            // What a code block's own Copy said under it is the console's, not the file's.
+            drawn.querySelectorAll("[data-code-by-hand]").forEach(function (line) { line.remove(); });
             function say(text) { if (words) { words.textContent = text; } }
 
             // The words as drawn: the numbered lines' text without their numbers, which the stylesheet draws (an empty line's

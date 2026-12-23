@@ -132,94 +132,6 @@ public sealed partial class BulkConversationActsTests
     }
 
     [Fact]
-    public async Task The_count_of_archived_work_stops_at_its_bound_and_says_at_least()
-    {
-        using var console = new RoadmapConsole();
-
-        console.Broker.OmitsArchived = true;
-        console.Broker.ConversationPageSize = 1;
-
-        for (var i = 0; i < 12; i++)
-        {
-            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = $"filed-{i}", Archived = true, HasOpenExchange = true });
-        }
-
-        using var client = console.CreateClient();
-        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
-
-        // Ten pages of one: ten of the twelve seen.
-        Assert.Contains("12 archived conversations are not shown, at least 10 with work still open.", page, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task The_count_of_archived_work_is_exact_once_every_archived_one_is_seen_however_long_the_list()
-    {
-        // The broker lists most recently active first, so the archived ones can all be seen early; reading on to the bound
-        // would then say "at least" about a count that is exact.
-        using var console = new RoadmapConsole();
-
-        console.Broker.OmitsArchived = true;
-        console.Broker.ConversationPageSize = 1;
-        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-busy", Archived = true, HasOpenExchange = true });
-        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-quiet", Archived = true });
-
-        for (var i = 0; i < 12; i++)
-        {
-            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = $"quiet-{i}" });
-        }
-
-        using var client = console.CreateClient();
-        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
-
-        Assert.Contains("2 archived conversations are not shown, 1 with work still open.", page, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData(1, "2 archived conversations are not shown; they could not be checked for work still open.")]
-    [InlineData(3, "3 archived conversations are not shown, at least 2 with work still open.")]
-    public async Task A_count_the_broker_stops_answering_never_reads_as_none(int listingsAnswered, string says)
-    {
-        // The list itself is the first listing; the count's pages follow. Failing at the count's first page knows nothing;
-        // failing later keeps what was found and says it is not all.
-        using var console = new RoadmapConsole();
-
-        console.Broker.OmitsArchived = true;
-        console.Broker.ConversationPageSize = 1;
-        console.Broker.ListingsBeforeFailure = listingsAnswered;
-        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-a", Archived = true, HasOpenExchange = true });
-        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-b", Archived = true, HasOpenExchange = true });
-
-        if (listingsAnswered > 1)
-        {
-            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "filed-c", Archived = true });
-        }
-
-        using var client = console.CreateClient();
-        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
-
-        Assert.Contains(says, page, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_count_that_stops_at_its_bound_finding_nothing_says_not_all_were_checked()
-    {
-        using var console = new RoadmapConsole();
-
-        console.Broker.OmitsArchived = true;
-        console.Broker.ConversationPageSize = 1;
-
-        for (var i = 0; i < 12; i++)
-        {
-            console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = $"filed-{i}", Archived = true });
-        }
-
-        using var client = console.CreateClient();
-        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative), Ct);
-
-        Assert.Contains("12 archived conversations are not shown; not all were checked for work still open.", page, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task The_count_of_archived_work_is_left_unsaid_when_nothing_archived_holds_work()
     {
         using var console = Console();
@@ -231,6 +143,49 @@ public sealed partial class BulkConversationActsTests
 
         Assert.Contains("1 archived conversation is not shown.", page, StringComparison.Ordinal);
         Assert.DoesNotContain("with work still open", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Archiving_all_closed_files_the_agents_own_too_and_says_how_many_they_were()
+    {
+        using var console = Console();
+
+        console.Broker.Conversations.Add(new Wire.ConversationSummary { ConversationId = "c-1", Participants = { "orders@devbox", "billing@devbox" } });
+
+        using var response = await BulkAsync(console, "archiveclosed");
+
+        Assert.Equal(["idle", "closed", "c-1"], console.Broker.ArchiveAsked);
+
+        using var client = console.CreateClient();
+        var page = await client.GetStringAsync(response.Headers.Location, Ct);
+
+        Assert.Contains("<strong>3 conversations archived.</strong> 1 of them was agent-to-agent.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_address_cannot_say_more_were_the_agents_own_than_were_changed()
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(
+            new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&did=archived&filed=2&filedAgentOnly=999", UriKind.Relative), Ct);
+
+        Assert.Contains("2 of them were agent-to-agent.", page, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("filed=23&filedAgentOnly=9&failed=2", "</strong> 9 of them were agent-to-agent. 2 could not be changed;")]
+    [InlineData("filed=1&filedAgentOnly=1", "<strong>1 conversation archived.</strong> It was agent-to-agent.")]
+    public async Task What_was_agent_to_agent_is_said_of_the_archived_ones_and_not_of_those_that_failed(string done, string said)
+    {
+        using var console = Console();
+        using var client = console.CreateClient();
+
+        Assert.Contains(
+            said,
+            await client.GetStringAsync(new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&did=archived&{done}", UriKind.Relative), Ct),
+            StringComparison.Ordinal);
     }
 
     [Fact]

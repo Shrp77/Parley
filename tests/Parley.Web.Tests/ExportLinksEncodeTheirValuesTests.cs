@@ -25,7 +25,8 @@ public sealed class ExportLinksEncodeTheirValuesTests
             token);
 
         Assert.Contains("id=a%26handler%3DRaw&amp;handler=Raw\"", html, StringComparison.Ordinal);
-        Assert.Contains("id=a%26handler%3DRaw&amp;handler=Transcript\"", html, StringComparison.Ordinal);
+        // The text export is a form, whose fields the browser encodes.
+        Assert.Contains("<input type=\"hidden\" name=\"id\" value=\"a&amp;handler=Raw\" />", html, StringComparison.Ordinal);
         Assert.Contains("conversation=a%26handler%3DRaw\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("id=a&amp;handler=Raw", html, StringComparison.Ordinal);
     }

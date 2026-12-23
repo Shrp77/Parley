@@ -5,7 +5,7 @@ namespace Parley.Configuration;
 /// <summary>Compares two folders on this machine, as this machine's own filesystem would.</summary>
 /// <remarks>
 /// <para>
-/// <b>Not <see cref="WorkspacePath.SameRepository"/>, which stays ordinal</b> because the broker compares folders from
+/// <b>Not <see cref="WorkspacePath.SameRepository(string?, string?)"/>, which stays ordinal</b> because the broker compares folders from
 /// machines it is not on, and cannot know whether their filesystems ignore case (CLAUDE.md). Here the folders are both
 /// this machine's: one from its registry, the other where a session or a person is now. So the answer is this machine's
 /// to give.
@@ -19,20 +19,15 @@ namespace Parley.Configuration;
 /// </remarks>
 public static class LocalFolder
 {
+    /// <summary>Gets whether two folders on this machine that differ only in the case of their letters are one.</summary>
+    public static bool AnyCase => OperatingSystem.IsWindows();
+
     /// <summary>Whether two folders on this machine are one.</summary>
     /// <param name="left">One folder.</param>
     /// <param name="right">The other.</param>
     /// <returns>True when they name the same folder; false when either is blank.</returns>
     public static bool Same(string? left, string? right)
     {
-        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
-        {
-            return false;
-        }
-
-        return string.Equals(
-            WorkspacePath.Canonical(left),
-            WorkspacePath.Canonical(right),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        return WorkspacePath.SameRepository(left, right, AnyCase);
     }
 }

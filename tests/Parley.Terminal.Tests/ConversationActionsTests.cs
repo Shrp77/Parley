@@ -110,6 +110,190 @@ public sealed class ConversationActionsTests
     }
 
     [Fact]
+    public async Task The_agent_to_agent_toggle_says_which_way_it_goes()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory, Conversation("alpha-talk"));
+
+        await shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
+        await shell.Settled;
+
+        Assert.Equal("Showing agent-to-agent conversations.", shell.Said);
+        Assert.Contains(shell.Actions(), a => a.Label == Shell.HideAgentOnlyTitle);
+        Assert.DoesNotContain(shell.Actions(), a => a.Label == Shell.ShowAgentOnlyTitle);
+    }
+
+    [Fact]
+    public async Task What_is_left_out_is_said_under_the_list_whole_with_the_key_for_each_kind()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory, Conversation("alpha-talk"));
+
+        shell.Conversations.Show(
+            [Conversation("alpha-talk")], null, new ConversationsOmitted(6, 12, 3), keys: ("Show agent-to-agent (Alt+a)", "Show archived (Alt+v)"));
+
+        // Laid out, then made narrower: the words are broken to the pane it is in now, both times.
+        foreach (var across in new[] { 90, 44, 120 })
+        {
+            shell.Layout(new System.Drawing.Size(across, 30));
+
+            var rows = shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!).ToList();
+            var width = shell.Conversations.List.Viewport.Width;
+
+            Assert.Equal(
+                "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open. In this list: Show agent-to-agent (Alt+a) Show archived (Alt+v)",
+                System.Text.RegularExpressions.Regex.Replace(string.Join(' ', rows.Skip(2)), " +", " "));
+            Assert.True(width > 0, "the list was not laid out");
+            Assert.All(rows.Skip(1), row => Assert.True(row.Length <= width, $"'{row}' is wider than {width}"));
+            Assert.Equal("alpha-talk", shell.Conversations.Selected?.Id);
+        }
+    }
+
+    [Fact]
+    public async Task A_resize_that_began_before_a_newer_list_was_shown_does_not_put_the_older_one_back()
+    {
+        // The resize runs on the loop and the read on a pool thread; this is the order in which the older one finishes last.
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory, Conversation("older"));
+
+        var resizing = shell.Conversations.Showing!;
+        shell.Conversations.Show([Conversation("newer")], null);
+
+        Assert.False(shell.Conversations.Draw(resizing, anew: false));
+        Assert.Equal("newer", Assert.Single(shell.Conversations.Conversations).Id);
+        Assert.Contains("newer", shell.Conversations.List.Source!.ToList().Cast<object>().First().ToString()!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_highlighted_row_is_read_before_the_rows_it_is_a_number_in_are_swapped()
+    {
+        // A resize landing in a read moved the highlight to another conversation, which the next key then archived.
+        using var list = new GuardedList();
+        var asked = new List<string>();
+
+        int? Pick()
+        {
+            asked.Add("pick");
+
+            return 1;
+        }
+
+        Assert.True(list.Replace(["a", "b"], Pick, () => asked.Add("also"), () => true));
+        Assert.Equal(["pick", "also"], asked);
+        Assert.Equal(1, list.SelectedItem);
+
+        Assert.False(list.Replace(["c"], Pick, () => asked.Add("also"), () => false));
+        Assert.Equal(["pick", "also"], asked);
+        Assert.Equal(2, list.Source!.Count);
+    }
+
+    [Fact]
+    public async Task A_resize_landing_in_a_read_keeps_the_highlight_on_the_same_conversation()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        ConversationSummary[] before = [.. Enumerable.Range(0, 30).Select(i => Conversation($"c{i}"))];
+        ConversationSummary[] after = [Conversation("new-1"), Conversation("new-2"), .. before];
+        using var shell = await OnConversationsAsync(driving, directory, before);
+        var left = new ConversationsOmitted(1, 2, 1);
+
+        for (var round = 0; round < 400; round++)
+        {
+            shell.Conversations.Show(before, null, left);
+            shell.Conversations.List.SelectedItem = 28;
+
+            using var together = new Barrier(2);
+            var read = Task.Run(() =>
+            {
+                together.SignalAndWait(TestContext.Current.CancellationToken);
+                shell.Conversations.Show(after, null, left);
+            }, TestContext.Current.CancellationToken);
+
+            together.SignalAndWait(TestContext.Current.CancellationToken);
+            shell.Layout(new System.Drawing.Size(round % 2 == 0 ? 70 : 110, 30));
+            await read;
+
+            Assert.Equal("c28", shell.Conversations.Selected?.Id);
+            Assert.Equal(32, shell.Conversations.Conversations.Count);
+        }
+    }
+
+    [Fact]
+    public async Task The_terminal_leaves_out_what_is_between_agents_until_it_is_asked_for()
+    {
+        await using var seated = await Seated.OpenAsync(TestContext.Current.CancellationToken);
+
+        _ = await seated.AsksAsync(Seated.Orders, Seated.Billing, "Which field is the price?", "between-them", TestContext.Current.CancellationToken);
+        await seated.Shell.RefreshAsync(TestContext.Current.CancellationToken);
+        await seated.Shell.Settled;
+        await Walking.GoAsync(seated.Shell, Viewing.Project);
+        await seated.Shell.Settled;
+        seated.Focus<ConversationsRegion>();
+
+        Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == Seated.Conversation);
+        Assert.DoesNotContain(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
+
+        // The key on the line is the one the command answers to, read off the screen and not handed in.
+        var said = string.Join(' ', seated.Shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!.Trim()));
+        Assert.Contains("In this list: Show agent-to-agent (Alt+a)", said, StringComparison.Ordinal);
+
+        await seated.Shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
+        await seated.Shell.Settled;
+
+        Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
+    }
+
+    [Fact]
+    public async Task A_list_asked_for_before_the_switch_was_turned_is_not_drawn_over_the_one_asked_for_since()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var holding = new HoldOne("/ListConversations");
+        await using var seated = await Seated.OpenAsync(token, through: holding);
+
+        _ = await seated.AsksAsync(Seated.Orders, Seated.Billing, "Which field is the price?", "between-them", token);
+        await Walking.GoAsync(seated.Shell, Viewing.Project);
+        await seated.Shell.Settled;
+        seated.Focus<ConversationsRegion>();
+
+        // Off the work queue, as Enter and Escape read; its listing, asked for with the switch off, is kept back until the
+        // next read is drawn.
+        holding.Arm();
+        var late = Walking.GoAsync(seated.Shell, Viewing.Project);
+        Assert.True(holding.Holding.Wait(TimeSpan.FromSeconds(10), token), "the listing never reached the broker");
+        seated.Focus<ConversationsRegion>();
+
+        await seated.Shell.Actions().Single(a => a.Label == Shell.ShowAgentOnlyTitle).Run();
+        await seated.Shell.Settled;
+        Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
+
+        holding.Release();
+        await late;
+        await seated.Shell.Settled;
+
+        Assert.Contains(seated.Shell.Conversations.Conversations, c => c.Id == "between-them");
+    }
+
+    [Fact]
+    public async Task A_list_left_out_whole_says_so_in_place_of_nothing_here()
+    {
+        using var driving = Driving.Open();
+        using var directory = Directory();
+        using var shell = await OnConversationsAsync(driving, directory);
+
+        shell.Conversations.Show([], null, new ConversationsOmitted(0, 2, 0), keys: ("Show agent-to-agent (Alt+a)", "Show archived (Alt+v)"));
+
+        var said = string.Join(' ', shell.Conversations.List.Source!.ToList().Cast<object>().Select(r => r.ToString()!.Trim()));
+
+        Assert.Equal(
+            "2 conversations are here, but not shown. They are agent-to-agent: agents talking to each other, without you. In this list: Show agent-to-agent (Alt+a)",
+            said);
+        Assert.Null(shell.Conversations.Selected);
+    }
+
+    [Fact]
     public async Task Nothing_is_offered_for_a_conversation_when_there_are_none()
     {
         using var driving = Driving.Open();

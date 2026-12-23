@@ -148,10 +148,10 @@ internal sealed record Scenario(
                 }
             }
 
-            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Turn or StepKind.Leave or StepKind.Coordinate
+            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Collect or StepKind.Turn or StepKind.Leave or StepKind.Coordinate or StepKind.Move
                 && string.Equals(subject, Person, StringComparison.Ordinal))
             {
-                yield return $"{at}: the person cannot be frozen, given turns, made to leave or named coordinator";
+                yield return $"{at}: the person cannot be frozen, made to collect, given turns, made to leave, named coordinator or moved";
             }
 
             if (step.Exchange is { } reference && !exchanges.Contains(reference) && !long.TryParse(reference, out _))
@@ -250,6 +250,9 @@ internal static class StepKind
     /// <summary>The person freezing an agent.</summary>
     public const string Freeze = "freeze";
 
+    /// <summary>An agent collecting what waits for it (parley_inbox).</summary>
+    public const string Collect = "collect";
+
     /// <summary>The node reporting a turn.</summary>
     public const string Turn = "turn";
 
@@ -259,6 +262,9 @@ internal static class StepKind
     /// <summary>An agent describing one of its background tasks (parley_describe_background).</summary>
     public const string Describe = "describe";
 
+    /// <summary>The person starting a move of an agent's repository (SPEC.md §14).</summary>
+    public const string Move = "move";
+
     /// <summary>The person naming an agent the project's coordinator (SPEC.md §5.7).</summary>
     public const string Coordinate = "coordinate";
 
@@ -267,6 +273,13 @@ internal static class StepKind
     /// with <c>text</c>, the merge's opening words, so the coordinator is sent the answers once all are in.
     /// </summary>
     public const string Check = "check";
+
+    /// <summary>The person spinning a new conversation off another (SPEC.md §5.7): <c>conversation</c> the one it came from,
+    /// <c>name</c> the new one, which must not exist yet.</summary>
+    public const string SpinOff = "spinoff";
+
+    /// <summary>An agent searching the history (parley_search_history), which the person is shown as a search (SPEC.md §5.8).</summary>
+    public const string Search = "search";
 }
 
 /// <summary>One participant besides the person.</summary>
@@ -296,7 +309,8 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="Title">A roadmap's title.</param>
 /// <param name="Items">A roadmap's items, one line each.</param>
 /// <param name="Keep">Whether a freeze outlasts the broker's next start.</param>
-/// <param name="Phase">A turn's phase: <c>working</c>, <c>ended</c> or <c>background</c>.</param>
+/// <param name="Phase">A turn's phase: <c>working</c>, <c>ended</c>, <c>background</c>, or <c>signed-out</c> for a turn
+/// that failed because Claude is signed out on the machine, with <see cref="Text"/> as the runner's words.</param>
 /// <param name="Tasks">How many background tasks, for the background phase.</param>
 /// <param name="Labels">The runner's label for each background task, for the background phase; the tasks are given the ids
 /// <c>t1</c>, <c>t2</c> and on, which a describe step names.</param>
@@ -354,12 +368,15 @@ internal sealed record ScenarioStep(
                                Render is not null && (Width is <= 0 or > 4000 || Height is <= 0 or > 4000) ? "render needs width and height, 1 to 4000" : null],
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
-            StepKind.Freeze or StepKind.Leave => [Need(Agent, "agent")],
-            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" ? null : "phase must be working, ended or background",
+            StepKind.Freeze or StepKind.Collect or StepKind.Leave or StepKind.Move => [Need(Agent, "agent")],
+            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" or "folder-missing" ? null
+                                  : "phase must be working, ended, background, signed-out, not-set-up or folder-missing",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
             StepKind.Coordinate => [Need(Agent, "agent")],
             StepKind.Check => [Need(Proposal, "proposal"), Need(Conversation, "conversation")],
+            StepKind.SpinOff => [Need(Conversation, "conversation"), Need(Name, "name")],
+            StepKind.Search => [Need(Agent, "agent"), Need(Text, "text")],
             _ => [$"'{Do}' is not a step this tool knows"],
         };
 

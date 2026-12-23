@@ -1,0 +1,2 @@
+@model IReadOnlyList<(string Text, bool Code)>
+@foreach (var (text, code) in Model){if (code){<code>@text</code>}else{@text}}

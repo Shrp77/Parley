@@ -1,0 +1,4 @@
+@model string
+@* The command breaks only between its words, so a phone never splits a name in two. *@
+@{ var words = Model.Split(' '); }
+<div class="runner-command"><code data-runner-command>@for (var i = 0; i < words.Length; i++){<text>@(i > 0 ? " " : "")<span class="tok">@words[i]</span></text>}</code><button type="button" class="button text" data-runner-copy>Copy</button></div>

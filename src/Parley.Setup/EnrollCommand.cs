@@ -19,7 +19,8 @@ namespace Parley.Setup;
 /// <para>
 /// <b>The repository is told only which agent it is.</b> Its <c>.mcp.json</c> gains an identity and one plain
 /// <c>parley</c> entry when it has none, and nothing else; everything that differs between machines or projects is in
-/// the registry. Enrolling it again, on this machine or another, changes no repository file.
+/// the registry. Enrolling it again, on this machine or another, changes nothing else in the repository, except that
+/// the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c> are written if they are missing.
 /// </para>
 /// <para>
 /// <b>It is here rather than in a script beside the plugin because .NET is the only runtime a
@@ -218,10 +219,13 @@ public static class EnrollCommand
                     .ConfigureAwait(false);
         }
 
-        if (folder is null)
+        if (string.IsNullOrWhiteSpace(folder))
         {
             return await UsageAsync(error).ConfigureAwait(false);
         }
+
+        // A folder as it is typed, `.` among them, means the one it names from here; what is recorded is always whole.
+        folder = Path.GetFullPath(folder);
 
         ProjectSettings? project = null;
 
@@ -534,7 +538,7 @@ public static class EnrollCommand
     /// <para>
     /// <b>Picking an agent from the registry is this same act.</b> A surface that offers an enrolled agent for a project
     /// hands back the row <see cref="Registered"/> gave it; enrolling an agent already enrolled changes nothing but its
-    /// inclusion, so there is one implementation of including, and it is this one.
+    /// inclusion and the <c>.parley</c> files or pointer line it is missing, so there is one implementation of including, and it is this one.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -576,7 +580,8 @@ public static class EnrollCommand
     /// <para>
     /// <b>What a surface picks from when a person includes an agent in a project.</b> Each usable row carries the name
     /// and folder the registry holds, so nothing is asked again; handed to <see cref="EnrolAsync"/> it includes the agent
-    /// and changes no repository file.
+    /// and changes nothing in the repository, except that the <c>.parley</c> files and the line pointing to
+    /// <c>.parley/peers.md</c> are written if they are missing.
     /// </para>
     /// <para>
     /// <b>An entry that cannot be used is a row, never a gap.</b> A bad name, an entry not yet moved or a hand edit is
@@ -878,6 +883,7 @@ public static class EnrollCommand
     /// <summary>Starts each agent just included in a project, so that it registers itself there.</summary>
     /// <param name="project">The project they were included in, or null when none was named.</param>
     /// <param name="enrolled">The roles written, in the order they were written.</param>
+    /// <param name="already">When none was named, the projects of each role that was in some before this run.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="recorded">Where to record who registered, or null.</param>
     /// <param name="cancellationToken">Stops the starts.</param>
@@ -896,6 +902,7 @@ public static class EnrollCommand
     private static async Task<int> SettleAsync(
         ProjectSettings? project,
         IReadOnlyList<string> enrolled,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> already,
         TextWriter output,
         EnrolmentOutcome? recorded,
         CancellationToken cancellationToken)
@@ -912,12 +919,37 @@ public static class EnrollCommand
 
         if (project is null || string.IsNullOrWhiteSpace(project.Endpoint))
         {
-            await output.WriteLineAsync(
-                project is null
-                    ? "\nNo project was named, so nothing was started. These are enrolled on this machine and in no "
-                      + "project; include each with --into <project>."
-                    : "\nThe project names no broker, so nothing was started. These repositories are enrolled and "
-                      + "cannot be addressed until each has run once.").ConfigureAwait(false);
+            foreach (var (role, projects) in already)
+            {
+                await output.WriteLineAsync(
+                    $"\n{Quoting.Flat(role)} is still in {string.Join(", ", projects.Select(Quoting.Flat))}. Nothing was started "
+                    + "now: Parley starts it by itself when work is waiting for it.").ConfigureAwait(false);
+            }
+
+            // Only a broker knows either, and none is asked here. An unfreeze wakes it for what waits, and a move the person started
+            // in Parley ends by itself (SPEC.md §14); a reinstatement wakes nobody.
+            if (already.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    $"If `parley agents` says {(already.Count == 1 ? "it" : "one")} is still frozen in a minute, unfreeze it. If it says it is "
+                    + "retired in any project, reinstate it and then start it, because work already "
+                    + "waiting does not start it then. If it is running for another project, wait a minute before you start it. "
+                    + "The terminal and the web console do all three.").ConfigureAwait(false);
+            }
+
+            var inNone = enrolled.Where(role => !already.ContainsKey(role)).ToList();
+
+            if (project is not null || inNone.Count > 0)
+            {
+                await output.WriteLineAsync(
+                    project is not null
+                        ? "\nThe project names no broker, so nothing was started. These repositories are enrolled and "
+                          + "cannot be addressed until each has run once."
+                        : $"\nNo project was named, so nothing was started. {(already.Count == 0 ? "These" : string.Join(", ", inNone.Select(Quoting.Flat)))} "
+                          + $"{(already.Count > 0 && inNone.Count == 1 ? "is" : "are")} enrolled on this machine and in no "
+                          + $"project; include {(already.Count > 0 && inNone.Count == 1 ? "it" : "each")} with --into <project>.")
+                    .ConfigureAwait(false);
+            }
 
             foreach (var role in enrolled)
             {
@@ -1251,6 +1283,11 @@ public static class EnrollCommand
         // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
+        // Those of them that were in projects before this run, when it names none; and whether any still holds an older
+        // Peers section, which only /parley:write-peers can move.
+        var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var olderPeers = false;
+
         // The registry, written once for every row whose files were written. Also reached when a later row stops the
         // run: the rows before it have their files and have printed "node.json: add", and since 034 the registry is the
         // only record of membership, so leaving it unwritten left them enrolled nowhere (review, lens 1, PR #122).
@@ -1301,6 +1338,7 @@ public static class EnrollCommand
                 var nodeCmd = held?["command"] is JsonValue heldCmd && heldCmd.TryGetValue<string>(out var heldCmdText)
                     ? heldCmdText
                     : null;
+                var (hasPeers, hasIgnore) = Enrolment.ParleyFilesThere(entry.Workspace);
 
                 var decided = EnrollmentPlan.Describe(
                     entry,
@@ -1310,6 +1348,8 @@ public static class EnrollCommand
                     nodeWorkspace: held?["workspace"] is JsonValue where && where.TryGetValue<string>(out var path)
                         ? path
                         : null,
+                    hasPeersFile: hasPeers,
+                    hasFilesIgnore: hasIgnore,
                     clientMcpConfiguration: clientMcp,
                     includeClientMcpConfig: AgentRunner.IsAntigravityCommand(entry.Command ?? nodeCmd),
                     nodeCommand: nodeCmd);
@@ -1349,7 +1389,7 @@ public static class EnrollCommand
                 if (write)
                 {
                     (plan, wrote, said) = await Enrolment
-                        .WriteAsync(Decide, entry.Workspace, instructionsPath, includeClientMcp, cancellationToken)
+                        .WriteWithRunnerFileAsync(Decide, entry.Workspace, instructionsPath, includeClientMcp, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 else
@@ -1368,15 +1408,13 @@ public static class EnrollCommand
                     {
                         var clientMcpPath = Enrolment.ClientMcpPath(entry.Workspace);
                         var clientFolder = Path.GetDirectoryName(clientMcpPath)!;
-                        var folderStatus = LocalOpen.Folder(clientFolder);
-
-                        if (folderStatus is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed or LocalOpenStatus.Unreadable)
+                        // Refused as the write refuses it, so the plan says what the write would.
+                        if (Enrolment.RunnerFolderRefusal(clientFolder) is { } refused)
                         {
-                            throw new InvalidDataException(
-                                $"{clientFolder} leads to another machine or is a link Parley does not follow");
+                            throw new InvalidDataException(refused);
                         }
 
-                        if (folderStatus == LocalOpenStatus.Opened)
+                        if (LocalOpen.Folder(clientFolder) == LocalOpenStatus.Opened)
                         {
                             var (clientRead, readClientText) = LocalOpen.ReadText(clientMcpPath, json: true);
 
@@ -1520,6 +1558,26 @@ public static class EnrollCommand
             }
 
             nodeChanged |= !string.Equals(before, listed.ToJsonString(), StringComparison.Ordinal);
+
+            // Enrolled again, such as from the folder it moved to, it keeps the projects it was in. Read by the node's rule, so
+            // one whose entry the node cannot use is not said to be in any.
+            if (project is null && listed[plan.Identity.ToString()] is { } own
+                && NodeCatalogue.ProjectsIn(own.ToJsonString()) is { Count: > 0 } kept)
+            {
+                already[entry.Agent] = kept;
+            }
+
+            olderPeers |= plan.Notes.Contains(EnrollmentPlan.OlderPeersNote, StringComparer.Ordinal);
+
+            // **The sentences above that ask something of the person, handed to a surface as facts.** The terminal and the
+            // console show no standard output, so without this they enrolled a repository with an older Peers section, or a
+            // .parley that is a file, and said nothing (spec 072, FR-006; SPEC.md §4.1.2). Same words, in the same order.
+            foreach (var note in plan.Notes
+                         .Where(note => string.Equals(note, EnrollmentPlan.OlderPeersNote, StringComparison.Ordinal))
+                         .Concat(said))
+            {
+                outcome?.Noticed(entry.Agent, note);
+            }
         }
 
         if (!write)
@@ -1548,7 +1606,18 @@ public static class EnrollCommand
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
         var registered = await SettleAsync(
-            project, enrolled, output, outcome, cancellationToken).ConfigureAwait(false);
+            project, enrolled, already, output, outcome, cancellationToken).ConfigureAwait(false);
+
+        // Every one was in its projects already, so there is no project to include it in and no roster that changed.
+        if (enrolled.Count > 0 && enrolled.TrueForAll(already.ContainsKey))
+        {
+            await output.WriteLineAsync(
+                $"\nEnrolled {entries.Length} {(entries.Length == 1 ? "repository" : "repositories")} ({written} files written)."
+                + (olderPeers ? $" Last, run /parley:write-peers in each one {OlderPeersWhere}." : string.Empty))
+                .ConfigureAwait(false);
+
+            return 0;
+        }
 
         var named = project?.Name.Value;
 
@@ -1558,7 +1627,7 @@ public static class EnrollCommand
 
         // There is one registry per machine, so no step points a project at one.
         var start = named is null
-            ? "  1. Include each in a project, by picking it in the terminal or the web console, or with:\n" +
+            ? $"  1. Include {(already.Count > 0 ? "each of the others" : "each")} in a project, by picking it in the terminal or the web console, or with:\n" +
               "       parley enroll <folder> --into <project>\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
@@ -1576,11 +1645,9 @@ public static class EnrollCommand
             "Next, in this order:\n" +
             start +
             chase +
-            $"  {(unsettled > 0 ? 3 : 2)}. Last, /parley:write-peers in each one.\n\n" +
-            "That is last on purpose. Every agent that registers makes every block already\n" +
-            "written stale, so reading the roster once at the end is the only way each\n" +
-            "repository's block is true when it is written — including the repositories that\n" +
-            "were already agents before this run.").ConfigureAwait(false);
+            (olderPeers
+                ? $"  {(unsettled > 0 ? 3 : 2)}. Last, /parley:write-peers in each one {OlderPeersWhere}.\n"
+                : string.Empty)).ConfigureAwait(false);
 
         return 0;
     }
@@ -1978,19 +2045,20 @@ public static class EnrollCommand
     /// </summary>
     /// <remarks>
     /// A project that uses AGENTS.md and is given a CLAUDE.md beside it has gained a second file
-    /// its agent may never read — which is the failure the peers frame exists to prevent, wearing
+    /// its agent may never read — which is the failure the pointer to <c>.parley/peers.md</c> exists to prevent, wearing
     /// a different hat.
     /// </remarks>
     /// <param name="workspace">The repository.</param>
     /// <param name="command">
-    /// Optional launch command from enrolment or the registry, used to prefer <c>GEMINI.md</c>/<c>AGENTS.md</c>
-    /// for Antigravity rather than <c>CLAUDE.md</c>.
+    /// The launch command from enrolment or the registry, which says which runner reads the file; null for Claude Code.
     /// </param>
-    /// <returns>The file the peers frame goes into.</returns>
+    /// <returns>The file the pointer goes into.</returns>
     public static string InstructionsFile(string workspace, string? command = null)
     {
+        // Antigravity reads AGENTS.md and GEMINI.md and never CLAUDE.md (antigravity.google/docs/rules), so a pointer
+        // there would be one its agent never reads. AGENTS.md comes first because it is the name §4.1.2 already uses.
         string[] candidates = AgentRunner.IsAntigravityCommand(command)
-            ? ["GEMINI.md", "AGENTS.md"]
+            ? ["AGENTS.md", "GEMINI.md"]
             : ["CLAUDE.md", "AGENTS.md"];
 
         foreach (var name in candidates)
@@ -2007,6 +2075,10 @@ public static class EnrollCommand
 
         return Path.Combine(workspace, candidates[0]);
     }
+
+    // Which repositories /parley:write-peers is still owed in: only one whose older section enrolment left alone. A
+    // repository given the pointer needs nothing more, since no roster is written into it any longer.
+    private const string OlderPeersWhere = "whose instructions file has an older ## Peers section, to move it to .parley/peers.md";
 
     // A refusal's reason as one sentence. Some reasons end in a period and some do not, and a period added to every
     // one printed two after half of them.

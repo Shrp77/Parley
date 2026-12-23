@@ -69,6 +69,9 @@ public sealed class AttachedAgent : IAsyncDisposable
     /// <remarks>A label the adapter gave and never authority: what a node ends by it is checked on the node (SPEC.md §11.1).</remarks>
     public long? ProcessId { get; }
 
+    /// <summary>The folder its adapter said it works in, or <see langword="null"/> when the adapter did not say.</summary>
+    internal string? Folder { get; init; }
+
     /// <summary>Whether this is a process a node started, by the token it presented (SPEC.md §11.7).</summary>
     /// <remarks>
     /// <para>False is "open outside Parley": no node can give it a turn.</para>

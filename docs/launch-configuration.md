@@ -35,8 +35,10 @@ minted the first time the repository is enrolled and kept after that.
 **The identity is what an agent is. The name is only what is shown for it.** The agent's server
 reports the identity when it attaches, so an agent can be renamed and keep everything it was party
 to: `parley enroll --rename <folder> --name <role>` changes the name in this machine's registry, and
-each project sees the new name the next time the agent starts. The identity is a label. It is not a
-credential and it lets nobody attach who could not already.
+each project sees the new name the next time the agent starts. A repository that was moved keeps its
+agent the same way: run `parley enroll .` in its new folder, and each project records that folder the
+next time the agent attaches. Every step is in [Running a deployment](operating.md), under "Moving
+a repository". The identity is a label and not a credential. It is how Parley knows an agent again when its name or its folder has changed, and it proves nothing about who is attaching.
 
 ## Upgrading from an older build
 
@@ -45,9 +47,12 @@ in one entry per project. The entries looked like `parley-acme` and `parley-beta
 set the agent's name and project in its `env`. This version keeps all of that in the machine's
 Agents registry instead, and it does not obey the old entries.
 
-So until a repository is moved, its agent is not enrolled. Its Parley tools start, but they attach
-to nothing and say that the repository needs the move. Nothing in your conversations is lost:
+So until a repository is moved, Parley does not start its agent, and says why and what to run. If you
+open a session there yourself, its Parley tools say that the repository needs the move. Nothing in your conversations is lost:
 the move only changes where the machine keeps the name and the projects.
+
+If this machine already has the agent, and only its `.mcp.json` went back to the old format (a
+checkout can do that when the moved file was never committed), run `parley repair <agent>` instead.
 
 There are four steps. The first two do the move. The last two put back the approvals Claude Code
 had for the old entries.
@@ -231,6 +236,7 @@ parley enroll <dir> [--into <project>] [--all | --none] [--describe]
 parley enroll <folder> --into <project> --broker <address>
                                                  include it in a project this machine reaches by address
 parley enroll --move [--apply]                   move repositories from an older build (below)
+parley repair [<agent>...]                       put right the file of an agent already enrolled here
 ```
 
 Enrolling starts nothing by itself. This machine's node starts the agents it holds: `parley up`, with
@@ -254,10 +260,18 @@ For each repository, enrolling:
 2. Records the agent in this machine's registry, under one name. That is the consent to start it:
    a peer's request in a project it is in can then start it with nobody watching.
 3. With `--into`, includes it in that project and starts it once so that it registers there.
-   Including an agent already enrolled asks for nothing the registry holds, and changes no
-   repository file.
-4. Appends a `## Peers` block to the repository's instructions file if it has none. A `## Peers`
-   section already there is never rewritten.
+   Including an agent already enrolled asks for nothing the registry holds. Nothing else in the
+   repository changes, except that the files in step 4 are written if they are missing.
+4. Appends a `## Peers` heading and one line pointing to `.parley/peers.md` to the repository's
+   instructions file if it has no `## Peers` section, and writes `.parley/peers.md` and
+   `.parley/files/.gitignore` if they are missing. A `## Peers` section already there is never
+   rewritten; an older one is named, and `/parley:write-peers` moves it to `.parley/peers.md`.
+
+An agent enrolled with `--command agy` runs on Google's Antigravity CLI. It gets `.mcp.json` as
+above, and two differences: the plain `parley` entry is also written into
+`.agents/mcp_config.json`, which is where Antigravity reads its servers, and the pointer goes into
+`AGENTS.md` (or `GEMINI.md`), because Antigravity does not read `CLAUDE.md`. That file follows the
+same rules as `.mcp.json`. [Runners](runners.md) has the details, and what is not yet checked.
 
 The whole set is checked before anything is written. Two repositories with one name, two names
 over one folder, a folder that is not there, a folder not on this machine's own disks, and a name

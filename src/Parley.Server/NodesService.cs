@@ -70,7 +70,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
             if (named is { } filed)
             {
-                _ = _runtime.LaunchReported(machine, filed, request.Token, request.Sequence);
+                _ = _runtime.LaunchReported(machine, filed, request.Token, request.Sequence, request.FreshStart);
             }
         }
 
@@ -78,21 +78,37 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// Answered with whether it retired anybody rather than refused when it does not check out, as a launch report is:
-    /// the node says what it did in its own output either way (SPEC.md §14).
-    /// </remarks>
-    public override async Task<Wire.WorkspaceGoneReply> ReportWorkspaceGone(
-        Wire.WorkspaceGoneReport request, ServerCallContext context)
+    /// <remarks>Ignored rather than refused when it does not check out, as every report of a node's is.</remarks>
+    public override async Task<Wire.Empty> ReportPlaces(Wire.PlacesReport request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        var retired = AgentName.TryCreate(request.Agent, out var agent)
-            && await _runtime.WorkspaceGoneAsync(Machine(request.Machine), agent, context.CancellationToken)
-                .ConfigureAwait(false);
+        var machine = Machine(request.Machine);
+        var places = new List<AgentPlace>();
 
-        return new Wire.WorkspaceGoneReply { Retired = retired };
+        foreach (var place in request.Places)
+        {
+            if (!AgentName.TryCreate(place.Agent, out var agent))
+            {
+                continue;
+            }
+
+            // Under the name held here, as a setup is: one renamed on its machine is renamed here when it next attaches.
+            // And never under a name another checkout holds: its folder would end that one's move with nothing moved.
+            var named = AgentIdentity.TryRead(place.Identity, out var checkout)
+                ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, place.Folder, request.AnyCase, context.CancellationToken).ConfigureAwait(false)
+                : agent;
+
+            if (named is { } held)
+            {
+                places.Add(new AgentPlace(held, place.Folder, place.Running, place.Found));
+            }
+        }
+
+        _ = await _runtime.PlacesReportedAsync(machine, request.Sequence, request.Answers, places, request.AnyCase).ConfigureAwait(false);
+
+        return new Wire.Empty();
     }
 
     /// <inheritdoc/>
@@ -123,7 +139,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
             case Wire.TurnReport.PhaseOneofCase.Ended
                 when Timestamp(request.Ended.StartedUtc) is { } began
-                    && request.Ended.ElapsedMs is >= 0 and <= LongestTurnMs:
+                    && request.Ended.ElapsedMs >= 0:
                 var ended = request.Ended;
 
                 _ = await _runtime.TurnEndedAsync(
@@ -131,7 +147,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     agent,
                     new EndedTurn(
                         began,
-                        TimeSpan.FromMilliseconds(ended.ElapsedMs),
+                        TimeSpan.FromMilliseconds(Math.Min(ended.ElapsedMs, MostMs)),
                         ended.Clean,
                         ended.TimedOut,
                         ended.ProcessDied,
@@ -150,19 +166,65 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Background.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
                 break;
+
+            // A reason this broker does not know is not taken as the runner working: it is ignored, like any report that
+            // does not check out.
+            case Wire.TurnReport.PhaseOneofCase.Runner
+                when request.Runner.RunnerProblem is not { } said || Conversions.In(said.Kind) is not null:
+                var problem = request.Runner.RunnerProblem;
+
+                _ = await _runtime.RunnerReportedAsync(
+                    machine,
+                    agent,
+                    problem is null
+                        ? null
+                        : RunnerProblem.Create(
+                            Conversions.In(problem.Kind)!.Value,
+                            problem.Message,
+                            Timestamp(problem.ResetsUtc),
+                            _runtime.Clock.GetUtcNow()),
+                    request.Runner.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
+
+            // As for a runner: a reason this broker does not know is not taken as the setup being right.
+            case Wire.TurnReport.PhaseOneofCase.Setup
+                when request.Setup.SetupProblem is not { } wrong || Conversions.In(wrong.Kind) is not null:
+                var setup = request.Setup.SetupProblem;
+
+                // Under the name held here, as a launch is: one renamed on its machine is renamed here when it next attaches,
+                // and an agent whose setup is wrong does not attach. A setup does not say whether its machine tells case apart, so the
+                // folder is compared as the stricter of the two would.
+                var named = AgentIdentity.TryRead(request.Setup.Identity, out var checkout)
+                    ? await _runtime.NameOfCheckoutAsync(checkout, machine, agent, request.Setup.Folder, anyCase: false, context.CancellationToken)
+                        .ConfigureAwait(false)
+                    : agent;
+
+                if (named is not { } held)
+                {
+                    break;
+                }
+
+                _ = await _runtime.SetupReportedAsync(
+                    machine,
+                    held,
+                    setup is null ? null : SetupProblem.Create(Conversions.In(setup.Kind)!.Value, setup.Path, setup.Detail, calledThere: setup.CalledThere),
+                    request.Setup.Starting,
+                    request.Setup.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
         }
 
         return new Wire.Empty();
     }
 
-    /// <summary>The longest turn a report may claim: a day.</summary>
+    /// <summary>The longest length read off a report: ten years.</summary>
     /// <remarks>
-    /// A node gives up on a turn after twenty minutes, so a day is not a limit any real turn meets. What it stops is a
-    /// length that put a turn's end past the calendar, which made every later registry and flags read throw — one report
-    /// breaking both for the whole broker. A report beyond it is ignored like any other that
-    /// does not check out.
+    /// Only so that every number a node can send is a length of time: what is believed is the runtime's to say
+    /// (<see cref="BrokerRuntime.TurnEndedAsync"/>). A length that put a turn's end past the calendar once made every later registry and flags
+    /// read throw, so one report broke both for the whole broker.
     /// </remarks>
-    internal const long LongestTurnMs = 24L * 60 * 60 * 1000;
+    private const long MostMs = 10L * 365 * 24 * 60 * 60 * 1000;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
     /// <param name="value">RFC 3339, in UTC.</param>
@@ -367,6 +429,7 @@ public sealed class JoinedNode : IAsyncDisposable
     {
         _runtime = runtime;
         Machine = machine;
+        Joined = runtime.Clock.GetTimestamp();
         Startable = startable;
         ReportsTurns = reportsTurns;
         StartableIdentities = startableIdentities ?? new HashSet<string>(StringComparer.Ordinal);
@@ -378,6 +441,9 @@ public sealed class JoinedNode : IAsyncDisposable
     /// must not read as stopped.
     /// </remarks>
     public bool ReportsTurns { get; }
+
+    /// <summary>Gets when it joined, as a timestamp of the broker's clock.</summary>
+    internal long Joined { get; }
 
     /// <summary>Gets the machine this stream belongs to.</summary>
     public string Machine { get; }
@@ -401,7 +467,7 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity, or the default when the broker knows none.</param>
     /// <returns><see langword="true"/> when the node named either.</returns>
-    private bool Can(AgentName agent, AgentIdentity identity) =>
+    internal bool Can(AgentName agent, AgentIdentity identity) =>
         Startable.Contains(agent.Role) || (identity.Known && StartableIdentities.Contains(identity.ToString()));
 
     /// <summary>Gets the commands waiting to go down the stream.</summary>
@@ -424,6 +490,12 @@ public sealed class JoinedNode : IAsyncDisposable
             Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
         });
     }
+
+    /// <summary>Asks the node where its agents are and which run, once it has done every command sent before this.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool AskPlaces(string token) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { Places = new Wire.TellPlaces { Token = token } });
 
     /// <summary>Asks the node to give an agent it already holds a turn.</summary>
     /// <param name="agent">The agent.</param>

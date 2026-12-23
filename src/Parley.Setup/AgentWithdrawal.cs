@@ -59,9 +59,12 @@ public static class AgentWithdrawal
     /// <summary>What is said when a seat is reached by some route that should not have offered it.</summary>
     public const string NotAnAgent = "That is a seat, not an agent. A person leaves a seat; they are not retired.";
 
-    /// <summary>What is said after reinstating, because reinstating adds nothing back to this machine's registry.</summary>
+    /// <summary>What is said after reinstating, because reinstating adds nothing back to this machine's registry and starts nothing.</summary>
+    /// <remarks>One retired from another machine was never taken out of its own machine's registry.</remarks>
     public const string Reinstated =
-        "Nothing was added back to this machine's Agents registry: add it to the project again for it to be startable.";
+        "Nothing was added back to this machine's Agents registry: if retiring it took it out of this project there, add it to the "
+        + "project again. Otherwise start it: work that was already waiting does not start it by itself. "
+        + "If it is running for another project, wait a minute before you start it.";
 
     /// <summary>What is said when nothing was done.</summary>
     public const string Kept = "Kept.";
@@ -228,36 +231,30 @@ public static class AgentWithdrawal
     /// <param name="shown">What the surface calls the project.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>
-    /// The project's name, or what was shown when the broker cannot say; and the identity and folder the row carries, or
-    /// none.
+    /// The project's name, or what was shown when its seat does not say; and the identity and folder the row carries, or
+    /// none when there is no row.
     /// </returns>
     /// <remarks>
     /// <para>
     /// <b>A window onto a broker is no project's name</b> (<see cref="BrokerProject.ForWritingAsync"/>). The agent's
     /// inclusion is under the project's real name, which that broker's own seat says; taking out an inclusion under the
-    /// window's name would find none, and the agent would stay in the project it was withdrawn from. A broker that cannot
-    /// be read keeps the window's name, which no inclusion holds, so nothing is taken and the person is told.
+    /// window's name would find none, and the agent would stay in the project it was withdrawn from.
     /// </para>
     /// <para>
     /// <b>And the agent's identity and folder, from its row</b>, read before the act because a purge takes the row away.
     /// The registry's entry is found by them when they agree with it, rather than by a name another checkout may hold since
-    /// a rename (review, pass 2 of round 13, PR #122). A broker that cannot be read gives none, and the entry is then found
-    /// by name.
+    /// a rename (review, pass 2 of round 13, PR #122).
+    /// </para>
+    /// <para>
+    /// <b>A read that fails stops the withdrawal before it changes anything.</b> Going on by name would take whichever checkout
+    /// has the name on this machine now out of the project, and a broker that is stopping refuses the read while it may
+    /// still take the act (review, round 10, exchange #57).
     /// </para>
     /// </remarks>
     private static async Task<(string? Project, AgentIdentity Identity, string? Workspace)> BeforeAsync(
         IParleyBrokerClient broker, AgentName agent, string? shown, CancellationToken cancellationToken)
     {
-        IReadOnlyList<AgentRecord> rows;
-
-        try
-        {
-            rows = await broker.RegistryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception unread) when (unread is not OperationCanceledException)
-        {
-            return (shown, default, null);
-        }
+        var rows = await broker.RegistryAsync(cancellationToken).ConfigureAwait(false);
 
         var project = await BrokerProject.ForWritingAsync(shown, () => Task.FromResult(rows.Select(row => row.Name.Value)))
             .ConfigureAwait(false);

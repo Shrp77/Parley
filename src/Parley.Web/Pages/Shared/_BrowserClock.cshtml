@@ -1,0 +1,192 @@
+@*
+    Tells the console what time it is where this browser is, before anything is drawn (specs/060-local-time).
+
+    The console writes every time itself, inside sentences, tooltips and labels, so it has to know: the offsets of this
+    browser's zone from 2020 to the end of next year, what the zone is called, and how this browser writes a date, as .NET
+    patterns. BrowserClock.cs reads it. The first page a browser opens was drawn without it, so that one page is loaded again,
+    hidden, and never one that answered a form. Dates are Gregorian and digits Western whatever the locale prefers.
+*@
+<script>
+    (function () {
+        "use strict";
+
+        var name = "parley.clock";
+        var english = {
+            M: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+            m: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+            D: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        };
+
+        // As of, written by a page that refreshes a part of itself.
+        window.parleyClock = function () {
+            return plain(format({ hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date()));
+        };
+
+        function format(options) {
+            return new Intl.DateTimeFormat(undefined, Object.assign({ calendar: "gregory", numberingSystem: "latn" }, options));
+        }
+
+        // Narrow and no-break spaces are drawn oddly by some fonts; direction marks have no place inside a sentence.
+        function plain(text) { return text.replace(/[\u00a0\u202f]/g, " ").replace(/[\u061c\u200e\u200f]/g, ""); }
+
+        // One sample whose every part is a single figure, so a leading zero shows that the locale pads it.
+        var sample = new Date(2026, 2, 4, 5, 6, 7);
+
+        function pattern(options) {
+            var shape = format(options), twelve = /^h1[12]$/.test(shape.resolvedOptions().hourCycle || "");
+
+            return shape.formatToParts(sample).map(function (part) {
+                var value = plain(part.value), padded = value.length > 1;
+
+                switch (part.type) {
+                    case "day": return padded ? "dd" : "d";
+                    case "month": return /^\d+$/.test(value) ? (padded ? "MM" : "M") : options.month === "long" ? "MMMM" : "MMM";
+                    case "year": return "yyyy";
+                    case "weekday": return "dddd";
+                    case "hour": return twelve ? (padded ? "hh" : "h") : (padded ? "HH" : "H");
+                    case "minute": return "mm";
+                    case "second": return "ss";
+                    case "dayPeriod": return "tt";
+                    default: return /^[ ,]*$/.test(value) ? value : "'" + value.replace(/['\\]/g, "\\$&") + "'";
+                }
+            }).join("");
+        }
+
+        function part(options, type, date) {
+            var found = format(options).formatToParts(date).filter(function (one) { return one.type === type; })[0];
+            return found ? plain(found.value) : "";
+        }
+
+        function names(count, options, type, date) {
+            var all = [];
+            for (var at = 0; at < count; at++) { all.push(part(options, type, date(at))); }
+            return all;
+        }
+
+        function zoneName(at) {
+            function say(locale, style) {
+                try {
+                    var found = new Intl.DateTimeFormat(locale, { timeZoneName: style }).formatToParts(at)
+                        .filter(function (one) { return one.type === "timeZoneName"; })[0];
+                    return found ? plain(found.value) : "";
+                } catch (e) { return ""; }
+            }
+
+            // A code is named only by a locale that uses it; the others say GMT+1, which the offset beside it says already.
+            var code = ["en-US", "en-GB", "en-AU", "en-NZ", "en-IN", "en-ZA"].map(function (locale) { return say(locale, "short"); })
+                .filter(function (one) { return one && !/^(GMT|UTC)[+\-\u2212]/.test(one); })[0] || "";
+            var long = say("en-US", "long");
+
+            // What Chrome and Edge say for London, Dublin or Reykjavik in winter: the zone's name is lost and only its offset is left.
+            if (/^GMT[+\-\u2212]?0*(:00)?$/.test(long)) { return ["Greenwich Mean Time", "GMT"]; }
+
+            return [/^(GMT|UTC)[+\-\u2212]/.test(long) ? "" : long, code];
+        }
+
+        function spans() {
+            var found = [], called = [], minute = 60000;
+            var start = Date.UTC(2020, 0, 1), end = Date.UTC(new Date().getUTCFullYear() + 2, 0, 1);
+            function away(ms) { return -new Date(ms).getTimezoneOffset(); }
+
+            function add(ms) {
+                var said = zoneName(new Date(ms)), key = JSON.stringify(said);
+                var at = called.map(function (one) { return JSON.stringify(one); }).indexOf(key);
+                if (at < 0) { called.push(said); at = called.length - 1; }
+                found.push([ms / minute, away(ms), at]);
+            }
+
+            add(start);
+
+            // A fortnight is shorter than any two changes are apart; the closest are Morocco's, about the month of Ramadan.
+            for (var from = start; from < end; from += 14 * 24 * 60 * minute) {
+                var to = Math.min(from + 14 * 24 * 60 * minute, end);
+                if (away(from) === away(to)) { continue; }
+                var low = from, high = to;
+                while (high - low > minute) {
+                    var middle = low + Math.floor((high - low) / 2 / minute) * minute;
+                    if (away(middle) === away(from)) { low = middle; } else { high = middle; }
+                }
+                add(high);
+            }
+
+            return { t: found, n: called };
+        }
+
+        function describe() {
+            var time = { hour: "numeric", minute: "2-digit" }, zone = spans();
+            var day = { day: "numeric", month: "short" }, dated = { day: "numeric", month: "short", year: "numeric" };
+            var whole = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
+            var said = {
+                v: 1, t: zone.t, n: zone.n,
+                f: [
+                    pattern({ hour: "numeric", minute: "2-digit", second: "2-digit" }), pattern(time), pattern(whole), pattern(day),
+                    pattern(dated), pattern(Object.assign({}, day, time)), pattern(Object.assign({}, dated, time)),
+                    pattern({ day: "numeric", month: "numeric", year: "numeric" })
+                ]
+            };
+            // Asked with the day beside it: some languages write a month another way when it stands alone.
+            var own = {
+                M: names(12, whole, "month", function (at) { return new Date(2026, at, 15, 12); }),
+                m: names(12, day, "month", function (at) { return new Date(2026, at, 15, 12); }),
+                D: names(7, whole, "weekday", function (at) { return new Date(2026, 1, 1 + at, 12); })
+            };
+            ["M", "m", "D"].forEach(function (key) {
+                if (JSON.stringify(own[key]) !== JSON.stringify(english[key])) { said[key] = own[key]; }
+            });
+            if (/tt/.test(said.f[0])) {
+                var clock = { hour: "numeric", minute: "2-digit" };
+                said.a = part(clock, "dayPeriod", new Date(2026, 0, 1, 9)) || "AM";
+                said.p = part(clock, "dayPeriod", new Date(2026, 0, 1, 15)) || "PM";
+            }
+            // A browser drops a cookie of 4,096 bytes, its name and value together, and the zone matters more than the names:
+            // Dzongkha's are too long, so its months and days are written in English.
+            var written = encodeURIComponent(JSON.stringify(said));
+            if (written.length > 4000) { delete said.M; delete said.m; delete said.D; written = encodeURIComponent(JSON.stringify(said)); }
+            return written;
+        }
+
+        function kept() {
+            var found = document.cookie.split("; ").filter(function (one) { return one.indexOf(name + "=") === 0; })[0];
+            return found ? found.slice(name.length + 1) : "";
+        }
+
+        // Says it, and answers whether this page was drawn before the console knew.
+        function tell() {
+            try {
+                var before = kept(), now = describe();
+                document.cookie = name + "=" + now + "; path=/; max-age=31536000; SameSite=Lax";
+                return before !== now && kept() === now;
+            } catch (e) { return false; }
+        }
+
+        var asked = "@(Microsoft.AspNetCore.Http.HttpMethods.IsGet(Context.Request.Method) ? "get" : "form")";
+
+        if (tell() && asked === "get") {
+            document.documentElement.style.visibility = "hidden";
+            // Shown all the same if the reload never comes, as when the console has just stopped.
+            setTimeout(function () { document.documentElement.style.visibility = ""; }, 4000);
+            // The page opens at the newest message or the one a link names. A browser puts a reloaded page back where it was
+            // instead, which here is the top of one nobody saw.
+            try { sessionStorage.setItem(name, "again"); history.scrollRestoration = "manual"; } catch (e) { }
+            location.reload();
+        } else {
+            try {
+                if (sessionStorage.getItem(name)) {
+                    sessionStorage.removeItem(name);
+                    var restore = function () { history.scrollRestoration = "auto"; };
+                    // For a reader who leaves before the page has loaded, and comes back.
+                    addEventListener("pagehide", restore);
+                    addEventListener("load", function () {
+                        // First, because a badly encoded link stops what follows.
+                        setTimeout(restore, 0);
+                        var target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+                        if (target) { target.scrollIntoView(); }
+                    });
+                }
+            } catch (e) { }
+        }
+
+        // A tablet that crossed a border, or whose settings were changed, while a page stayed open: what is drawn next is right.
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) { tell(); } });
+    })();
+</script>

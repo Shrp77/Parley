@@ -25,11 +25,11 @@ namespace Parley.Setup;
 /// </para>
 /// <para>
 /// <b>The instructions file is never rewritten, and withdrawing never touches it at all.</b>
-/// Adding appends the peers frame when the file has no <c>## Peers</c> section, and does nothing
-/// to it when it has one — the frame belongs to the project, the roster block inside it is written
-/// by <c>/parley:write-peers</c>, and nothing here can tell a line the project added from a line a
-/// tool did, so a section that exists is left exactly as it is. Withdrawing reads and writes no
-/// repository file, and says the repository is as it was rather than leaving somebody to wonder.
+/// Adding appends one line pointing to <c>.parley/peers.md</c> when the file has no <c>## Peers</c> section, and does
+/// nothing to it when it has one: an older section is moved by <c>/parley:write-peers</c>, which reads its lines, because
+/// nothing here can tell a line the project added from a line a tool did. <c>.parley/peers.md</c> and
+/// <c>.parley/files/.gitignore</c> are written only where nothing is. Withdrawing reads and writes no repository file,
+/// and says the repository is as it was rather than leaving somebody to wonder.
 /// </para>
 /// </remarks>
 public static class Enrolment
@@ -91,7 +91,7 @@ public static class Enrolment
     {
         ArgumentNullException.ThrowIfNull(decide);
 
-        return WriteAsync(
+        return WriteWithRunnerFileAsync(
             (launch, instructions, _) => decide(launch, instructions),
             workspace,
             instructionsPath,
@@ -100,9 +100,16 @@ public static class Enrolment
     }
 
     /// <summary>
-    /// Writes what a plan decided, including optional client-specific MCP configuration, and says which files changed.
+    /// Writes what a plan decided, as <see cref="WriteAsync"/> does, and the runner's own MCP configuration when it reads
+    /// one (<c>.agents/mcp_config.json</c> for Antigravity), held under the same lock.
     /// </summary>
-    internal static async Task<(RepositoryPlan Plan, IReadOnlyList<string> Written, IReadOnlyList<string> Said)> WriteAsync(
+    /// <param name="decide">As <see cref="WriteAsync"/> takes it, given the runner's file as well, null when absent.</param>
+    /// <param name="workspace">The repository the plan is for.</param>
+    /// <param name="instructionsPath">Where its standing instructions live.</param>
+    /// <param name="readClientMcp">Whether the runner reads a configuration file of its own.</param>
+    /// <param name="cancellationToken">Stops the writes.</param>
+    /// <returns>As <see cref="WriteAsync"/> returns.</returns>
+    internal static async Task<(RepositoryPlan Plan, IReadOnlyList<string> Written, IReadOnlyList<string> Said)> WriteWithRunnerFileAsync(
         Func<string?, string?, string?, RepositoryPlan> decide,
         string workspace,
         string instructionsPath,
@@ -174,44 +181,152 @@ public static class Enrolment
                         written.Add(instructionsPath);
                     }
                 }
+
+                WriteParleyFolder(workspace, plan, written, said);
             }
         }
 
         return (plan, written, said);
     }
 
+    /// <summary>Why the folder holding the runner's own configuration may not be written in, or null when it may.</summary>
+    /// <param name="folder">The folder: <c>.agents</c> for Antigravity.</param>
+    /// <returns>Null when nothing is there or it is a folder on this machine that is not a link; otherwise why not.</returns>
+    /// <remarks>
+    /// <b>A link is refused even when it stays on this machine</b>, as <see cref="ParleyFolder.Make"/> refuses one: the folder
+    /// is a tracked path, so a clone can ship it as a link, and a write through one lands in whatever it points at. Unlike
+    /// the <c>.parley</c> files this refuses the enrolment rather than going on without the file, because an agent whose
+    /// runner finds no <c>parley</c> server has no Parley tools at all, as with a refused <c>.mcp.json</c>.
+    /// </remarks>
+    internal static string? RunnerFolderRefusal(string folder)
+    {
+        switch (LocalOpen.Itself(folder))
+        {
+            case LocalOpenStatus.Missing:
+                return null;
+            case LocalOpenStatus.Changed:
+                return $"{folder} is a link, and Parley does not write through one";
+        }
+
+        return LocalOpen.Folder(folder) switch
+        {
+            LocalOpenStatus.Opened => null,
+            LocalOpenStatus.OffThisMachine => $"{folder} leads to another machine, and Parley does not look up a path there",
+            _ => $"{folder} is a link or is not a folder Parley can write into",
+        };
+    }
+
     private static async Task<FileStream?> HoldInCheckedFolderAsync(string path, CancellationToken cancellationToken)
     {
         var folder = Path.GetDirectoryName(path)!;
 
-        return LocalOpen.Folder(folder) switch
+        if (RunnerFolderRefusal(folder) is { } refused)
         {
-            LocalOpenStatus.Opened => await HoldAsync(path, cancellationToken).ConfigureAwait(false),
-            LocalOpenStatus.Missing => null,
-            LocalOpenStatus.OffThisMachine => throw new InvalidDataException(
-                $"{folder} leads to another machine, and Parley does not look up a path there."),
-            _ => throw new InvalidDataException(
-                $"{folder} is a link or is not a folder Parley can write into safely."),
-        };
+            throw new InvalidDataException(refused + ".");
+        }
+
+        return LocalOpen.Folder(folder) == LocalOpenStatus.Opened
+            ? await HoldAsync(path, cancellationToken).ConfigureAwait(false)
+            : null;
     }
 
     private static void EnsureCheckedFolder(string folder)
     {
-        switch (LocalOpen.Folder(folder))
+        // Asked again, and made the way the .parley folder is: whatever was there when the plan looked may have changed.
+        if ((RunnerFolderRefusal(folder) ?? ParleyFolder.Make(folder)) is { } refused)
         {
-            case LocalOpenStatus.Opened:
-                break;
-            case LocalOpenStatus.Missing:
-                _ = Directory.CreateDirectory(folder);
-                break;
-            case LocalOpenStatus.OffThisMachine:
-                throw new InvalidDataException(
-                    $"{folder} leads to another machine, and Parley does not look up a path there.");
-            default:
-                throw new InvalidDataException(
-                    $"{folder} is a link or is not a folder Parley can write into safely.");
+            throw new InvalidDataException(refused.TrimEnd('.') + ".");
         }
     }
+
+    /// <summary>What is already in a repository's <c>.parley</c> folder, for the plan to leave as found.</summary>
+    /// <param name="workspace">The repository.</param>
+    /// <returns>Whether something is at <c>.parley/peers.md</c>, and at <c>.parley/files/.gitignore</c>.</returns>
+    /// <remarks>
+    /// Asked of each path itself, following no link: something there that is a link, or cannot be read, is left as found
+    /// rather than written over.
+    /// </remarks>
+    internal static (bool Peers, bool FilesIgnore) ParleyFilesThere(string workspace) =>
+        (ParleyFolder.There(ParleyFolder.PeersOf(workspace)), ParleyFolder.There(ParleyFolder.IgnoreOf(workspace)));
+
+    /// <summary>Writes the <c>.parley</c> files a plan decided, each only where nothing is.</summary>
+    /// <param name="workspace">The repository.</param>
+    /// <param name="plan">What was decided.</param>
+    /// <param name="written">Every path written, to which these are added.</param>
+    /// <param name="said">What the writing had to say, to which a declined folder or file is added.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Under the registry's lock, as the other two files are</b>, so no lock file of its own lands in a checkout.
+    /// </para>
+    /// <para>
+    /// <b>A folder that is a link, a file, or off this machine is declined with a sentence, and nothing is written in
+    /// it</b> (<see cref="ParleyFolder.Make"/>), as a linked instructions file is: these are the least of the writes, and a
+    /// repository is an agent without them. A file that appeared since the plan looked is left as it is, never written
+    /// over (<see cref="LocalOpen.Publish"/> puts a new file only where nothing is).
+    /// </para>
+    /// </remarks>
+    private static void WriteParleyFolder(string workspace, RepositoryPlan plan, List<string> written, List<string> said)
+    {
+        if (plan.PeersFile is null && plan.FilesIgnore is null)
+        {
+            return;
+        }
+
+        var folder = ParleyFolder.Of(workspace);
+
+        if (ParleyFolder.Make(folder) is { } refused)
+        {
+            said.Add(Declining(folder, refused));
+
+            return;
+        }
+
+        if (plan.PeersFile is { } peers)
+        {
+            CreateOnly(ParleyFolder.PeersOf(workspace), peers, written, said);
+        }
+
+        if (plan.FilesIgnore is { } ignore)
+        {
+            var files = ParleyFolder.FilesOf(workspace);
+
+            if (ParleyFolder.Make(files) is { } notFiles)
+            {
+                said.Add(Declining(files, notFiles));
+            }
+            else
+            {
+                CreateOnly(ParleyFolder.IgnoreOf(workspace), ignore, written, said);
+            }
+        }
+    }
+
+    /// <summary>Puts a new file where nothing is, or says why it did not.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="text">What it holds.</param>
+    /// <param name="written">Where the path is added when it was written.</param>
+    /// <param name="said">Where the reason is added when it was not.</param>
+    private static void CreateOnly(string path, string text, List<string> written, List<string> said)
+    {
+        if (ParleyFolder.There(path))
+        {
+            said.Add(Declining(path, "something is already there"));
+
+            return;
+        }
+
+        try
+        {
+            LocalOpen.Publish(path, Utf8.GetBytes(text), held: null);
+            written.Add(path);
+        }
+        catch (Exception failed) when (failed is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            said.Add(Declining(path, OneLine(failed.Message)));
+        }
+    }
+
+    private static string OneLine(string text) => Quoting.Flat(text.TrimEnd().TrimEnd('.'));
 
     /// <summary>Turns a failure arriving after files have changed into one that says which.</summary>
     /// <param name="cause">What went wrong.</param>
@@ -820,7 +935,7 @@ public static class Enrolment
     /// <param name="entry">The repository, its role, and whether it may run unattended.</param>
     /// <param name="project">The project it becomes an agent of.</param>
     /// <param name="catalogueFile">The project's catalogue.</param>
-    /// <param name="instructionsPath">Its standing instructions; the peers frame is appended when it has none.</param>
+    /// <param name="instructionsPath">Its standing instructions; the pointer to <c>.parley/peers.md</c> is appended when it has no Peers section.</param>
     /// <param name="cancellationToken">Stops the reads and writes.</param>
     /// <param name="manifestPath">
     /// The machine's root, whose lock is held for the length of the call so that deciding from the
@@ -975,6 +1090,7 @@ public static class Enrolment
                     using var clientHeld = includeClientMcp
                         ? await HoldInCheckedFolderAsync(clientMcpPath, cancellationToken).ConfigureAwait(false)
                         : null;
+                    var (hasPeers, hasIgnore) = ParleyFilesThere(entry.Workspace);
 
                     plan = EnrollmentPlan.Describe(
                         entry,
@@ -986,6 +1102,8 @@ public static class Enrolment
                         agents.ContainsKey(key),
                         listed,
                         identity,
+                        hasPeers,
+                        hasIgnore,
                         clientHeld is null ? null : await ReadHeldAsync(clientHeld, cancellationToken).ConfigureAwait(false),
                         includeClientMcp,
                         existingCommand);
@@ -1024,6 +1142,8 @@ public static class Enrolment
                             written.Add(instructionsPath);
                         }
                     }
+
+                    WriteParleyFolder(entry.Workspace, plan, written, said);
                 }
             }
 

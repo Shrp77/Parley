@@ -182,6 +182,12 @@ public static class ConsoleHost
         // What the Inbox last asked about which questions are still open. One for the process, for the same reason.
         builder.Services.AddSingleton<Parley.Client.Seating.StillOpenAsks>();
 
+        // When the person asked for an agent to start from a conversation, so one press is one start.
+        builder.Services.AddSingleton<StartsAsked>();
+
+        // Which machines' runners cannot take turns, read for every page at most every few seconds (feature 049).
+        builder.Services.AddSingleton(services => new RunnerBanners(services.GetRequiredService<BrokerDirectory>()));
+
         var app = builder.Build();
 
         // **Nothing another site starts reaches a page.** A page here does things on a GET: it takes the person's seat and
@@ -230,6 +236,14 @@ public static class ConsoleHost
             headers["Referrer-Policy"] = "no-referrer";
             headers["Content-Security-Policy"] =
                 $"frame-ancestors {(framed ? "'self'" : "'none'")}; base-uri 'none'; object-src 'none'; form-action 'self'";
+
+            await next(context).ConfigureAwait(false);
+        });
+
+        // Every time on a page is in the browser's zone and written its way, as its own cookie says (specs/060-local-time).
+        app.Use(async (context, next) =>
+        {
+            Parley.Client.Rendering.PersonClock.Use(BrowserClock.Of(context));
 
             await next(context).ConfigureAwait(false);
         });

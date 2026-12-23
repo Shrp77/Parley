@@ -88,7 +88,7 @@ public sealed class WroteElsewhereThroughTheClientTests : IAsyncDisposable
         Assert.Equal(answered, noted.AfterMessage);
         Assert.DoesNotContain(export.Messages, message => message.Id == noted.Message);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc, Here).Select(line => line.Text).ToList();
+        var lines = Reading.Lines(export, PersonClock.Utc, Here).Select(line => line.Text).ToList();
         var note = lines.FindIndex(line => line.Contains("orders@test's next message went to billing@test in sync-around", StringComparison.Ordinal));
 
         Assert.InRange(

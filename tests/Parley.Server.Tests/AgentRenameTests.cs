@@ -9,7 +9,7 @@ namespace Parley.Server.Tests;
 /// </summary>
 /// <remarks>
 /// The identity is a label the adapter reports, never authority, so each case is a way a label could be abused or
-/// misread: a different repository presenting it, a name taken by somebody else, a session still attached under the
+/// misread: a repository presenting it from another folder, a name taken by somebody else, a session still attached under the
 /// old name, the same checkout on another machine.
 /// </remarks>
 [Integration]
@@ -59,8 +59,66 @@ public sealed class AgentRenameTests
         Assert.Contains("what do you own?", waiting.Message.PayloadJson, StringComparison.Ordinal);
     }
 
+    private static async Task<string> FolderAsync(LoopbackBroker broker, string name) =>
+        (await broker.ConnectAsOperator().DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows
+            .Single(row => row.Name == name).Workspace;
+
+    [Theory]
+    [InlineData("billing@m1")]
+    [InlineData("payments@m1")]
+    public async Task The_same_identity_from_another_folder_is_the_agent_moved_there(string now)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+
+        var first = await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/work/billing", cancellationToken: Ct, identity: Id);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@m1", cancellationToken: Ct);
+
+        _ = await orders.Client.RequestAsync(
+            Requests.Open("orders@m1", "billing@m1", "what do you own?"), cancellationToken: Ct);
+
+        await Detached(broker, first);
+
+        await using var moved = await AttachedClient.AttachAsync(
+            broker, now, workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id);
+
+        Assert.Equal("/elsewhere/billing", await FolderAsync(broker, now));
+
+        // The work that was waiting for it in the old folder is collected in the new one.
+        var waiting = Assert.Single((await moved.Client.DrainInboxAsync(
+            new Wire.DrainInboxRequest { Agent = now }, cancellationToken: Ct)).Messages);
+
+        Assert.Contains("what do you own?", waiting.Message.PayloadJson, StringComparison.Ordinal);
+    }
+
     [Fact]
-    public async Task The_same_identity_from_another_workspace_is_refused()
+    public async Task A_moved_agent_waits_until_its_session_in_the_old_folder_has_closed()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+
+        var old = await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/work/billing", cancellationToken: Ct, identity: Id);
+
+        var refused = await Assert.ThrowsAsync<RpcException>(async () => await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id));
+
+        Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
+        Assert.Contains("still attached", refused.Status.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("/work/billing", refused.Status.Detail, StringComparison.Ordinal);
+        Assert.Equal("/work/billing", await FolderAsync(broker, "billing@m1"));
+
+        await Detached(broker, old);
+
+        await using var moved = await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id);
+
+        Assert.Equal("/elsewhere/billing", await FolderAsync(broker, "billing@m1"));
+    }
+
+    [Theory]
+    [InlineData(Other)]
+    [InlineData("")]
+    public async Task Another_identity_or_none_does_not_take_a_name_from_another_folder(string presented)
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
 
@@ -69,11 +127,36 @@ public sealed class AgentRenameTests
         await Detached(broker, first);
 
         var refused = await Assert.ThrowsAsync<RpcException>(async () => await AttachedClient.AttachAsync(
-            broker, "payments@m1", workspace: "/work/somewhere-else", cancellationToken: Ct, identity: Id));
+            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: presented));
 
         Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
-        Assert.Contains("billing@m1", refused.Status.Detail, StringComparison.Ordinal);
-        Assert.Equal(["billing@m1"], (await NamesAsync(broker)).Where(name => name.Contains("@m1", StringComparison.Ordinal)));
+        Assert.Contains("already registered to another repository", refused.Status.Detail, StringComparison.Ordinal);
+        Assert.Equal("/work/billing", await FolderAsync(broker, "billing@m1"));
+    }
+
+    [Fact]
+    public async Task A_retired_agent_that_moved_is_taken_back_from_its_new_folder_once_it_is_reinstated()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+
+        var first = await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/work/billing", cancellationToken: Ct, identity: Id);
+        await Detached(broker, first);
+
+        _ = await broker.ConnectAsOperator().RetireAsync(new Wire.AgentRequest { Agent = "billing@m1" }, cancellationToken: Ct);
+
+        var refused = await Assert.ThrowsAsync<RpcException>(async () => await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id));
+
+        Assert.Contains("is retired", refused.Status.Detail, StringComparison.Ordinal);
+        Assert.Equal("/work/billing", await FolderAsync(broker, "billing@m1"));
+
+        _ = await broker.ConnectAsOperator().ReinstateAsync(new Wire.AgentRequest { Agent = "billing@m1" }, cancellationToken: Ct);
+
+        await using var moved = await AttachedClient.AttachAsync(
+            broker, "billing@m1", workspace: "/elsewhere/billing", cancellationToken: Ct, identity: Id);
+
+        Assert.Equal("/elsewhere/billing", await FolderAsync(broker, "billing@m1"));
     }
 
     [Fact]

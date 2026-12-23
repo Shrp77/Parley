@@ -245,6 +245,11 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"""
+                ALTER TABLE agents DROP COLUMN folder_missing_path;
+                ALTER TABLE agents DROP COLUMN folder_missing_utc;
+                ALTER TABLE agents DROP COLUMN moving_from;
+                ALTER TABLE agents DROP COLUMN moving_froze;
+                ALTER TABLE agents DROP COLUMN moving_utc;
                 DROP TRIGGER tr_a_deleted_roadmap_is_not_reused;
                 DROP TABLE deleted_roadmaps;
                 ALTER TABLE roadmaps DROP COLUMN archived_utc;
@@ -255,7 +260,7 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
             _ = command.ExecuteNonQuery();
         }
 
-        Assert.Equal(1, SchemaMigrator.Migrate(connection));
+        Assert.Equal(SchemaMigrator.LatestVersion - 12, SchemaMigrator.Migrate(connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(connection));
 
         using (var read = connection.CreateCommand())

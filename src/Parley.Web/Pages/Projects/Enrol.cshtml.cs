@@ -320,9 +320,11 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         }
 
         // Everything came up and nothing needs saying: the agents are what the person wants to see, so go there. The
-        // page stays for the other case, where something did not register and a person has to know which and why.
+        // page stays for the other cases, where something did not register and a person has to know which and why, or a
+        // repository needs the person (an older Peers section to move, a .parley left alone), which no other page says.
         if (finished.Said.Count == 0
             && finished.Outcome.Unregistered.Count == 0
+            && finished.Outcome.Notices.Count == 0
             && finished.Outcome.RegisteredAgents.Count > 0)
         {
             return RedirectToPage("/Index", new { tab = "agents", project = Found!.Name.Value });

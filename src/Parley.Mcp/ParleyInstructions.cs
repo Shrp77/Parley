@@ -35,6 +35,11 @@ namespace Parley.Mcp;
 /// says the same at the moment it matters, and this is what an agent without the plugin is told.
 /// </para>
 /// <para>
+/// <b>The opening paragraph ends by pointing to <c>.parley/peers.md</c></b> (spec 072, FR-007), before every bullet, so
+/// it is inside the part every client shows and covers answering a request as well as sending one. The repository's own
+/// pointer line says the same; this reaches an agent that skipped it, or whose instructions file has none.
+/// </para>
+/// <para>
 /// <b>The bullets an agent most needs come first</b>: collecting the inbox, answering every request, not ending a turn
 /// with work held, and reporting a refusal. Claude Code shows only the first 4096 characters of a server's instructions,
 /// and a bullet added above them once pushed the inbox bullet out of view (lens 3); the tests hold each inside it.
@@ -55,6 +60,7 @@ public static class ParleyInstructions
         Parley connects you to the agents that own the other repositories in each Parley project this
         repository is in, and to the person running it, so that work spanning repositories gets done. You
         change only your own repository; work crosses between repositories as requests and results.
+        Before you send or answer a request, read `.parley/peers.md` if your repository has one.
 
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never
@@ -96,7 +102,8 @@ public static class ParleyInstructions
           ask again with parley_clarify; on a request of yours to them, reply with parley_clarify, and they close
           it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
           asking you to explain a question has not answered it: answer them and leave it open.
-        - Keep each message in the conversation of the work that prompted it. parley_clarify stays in its
+        - Keep each message in the conversation of the work that prompted it: name that conversation when it is
+          not the one of the request you hold. parley_clarify stays in its
           exchange's conversation, so use it only for what that exchange asked. For anything else,
           send a parley_request instead, before your parley_result, while you still hold the request.
         - If you and other agents have agreed how to get something done as a list of steps, put it forward
@@ -105,7 +112,7 @@ public static class ParleyInstructions
           or reasons. It only proposes; the person decides, and work still reaches you as a request.
         - When you start a background sub-agent or command, say what it is doing with
           parley_describe_background, in a few plain words, so the person can see it.
-        - Everything a request leads to stays in its conversation; the broker assigns it. Only the person can
+        - What a request leads to stays in its conversation, and goes there if you name none. Only the person can
           move an exchange to another conversation. parley_inbox tells you if one of yours moved; carry on.
         - Send what the receiver needs for its part, not everything you know. A message past 16000
           characters still goes, and you are told it was long; past 512000 it is refused. Very long

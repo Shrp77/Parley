@@ -13,12 +13,14 @@ namespace Parley.Terminal;
 /// </para>
 /// <para>
 /// Each button's width is measured once, as the toolkit draws it, when the rows are made: a label never changes while
-/// the dialog is open, and measuring here keeps the toolkit's brackets and shadow out of this file.
+/// the dialog is open, and measuring here keeps the toolkit's brackets and shadow out of this file. A button may be
+/// hidden and shown while it is open; a hidden one takes no room.
 /// </para>
 /// </remarks>
 internal sealed class ButtonRows
 {
     private readonly View _dialog;
+    private readonly Button[] _buttons;
     private readonly int[] _widths;
     private readonly int _rowHeight;
 
@@ -31,6 +33,7 @@ internal sealed class ButtonRows
         ArgumentNullException.ThrowIfNull(buttons);
 
         _dialog = dialog;
+        _buttons = buttons;
         _widths = new int[buttons.Length];
 
         for (var at = 0; at < buttons.Length; at++)
@@ -64,6 +67,16 @@ internal sealed class ButtonRows
 
         for (var at = 0; ; at++)
         {
+            if (!_buttons[at].Visible)
+            {
+                if (at == index)
+                {
+                    return (x, row);
+                }
+
+                continue;
+            }
+
             // A button that would run past the edge starts a row, unless it is the first in its row and fits nowhere.
             if (x > 1 && x + _widths[at] > width)
             {

@@ -74,19 +74,6 @@ public sealed record ServerOptions(
     /// </remarks>
     public const string DefaultResponder = "unknown-model";
 
-    /// <summary>
-    /// The variables that choose which registry is read or which machine this is, refused when the checkout's own entry
-    /// sets them.
-    /// </summary>
-    /// <remarks>
-    /// Each is a legitimate setting for a test rig or a second account, which is why the adapter reads them from its
-    /// environment. Set by an entry in a checked-in file, each would let a commit choose the registry that names this
-    /// agent, or the machine half of its name, which SPEC.md §4.1.2 forbids. Only the file says what the entry set
-    /// (<see cref="LaunchConfiguration.EntrySets"/>), so that is where they are refused.
-    /// </remarks>
-    private static readonly string[] ChosenByTheMachine =
-        [NodeCatalogue.PathVariable, ProjectManifest.PathVariable, MachineName.Variable];
-
     /// <summary>Said after every reason a session has no name, so nobody restarts one to no purpose.</summary>
     private const string PicksItUp =
         "This session takes its name within a minute of the registry giving it one, with no restart.";
@@ -175,104 +162,24 @@ public sealed record ServerOptions(
                 Again = again,
             };
 
-        if (LaunchConfiguration.Find(startFolder) is not { } folder)
-        {
-            return Unnamed(
-                null, default,
-                $"No {LaunchConfiguration.FileName} was found for {startFolder}, so this is not a checkout enrolled with " +
-                "Parley. A person enrols it with 'parley enroll <folder>'.");
-        }
-
-        var file = Path.Combine(folder, LaunchConfiguration.FileName);
-
-        if (!LaunchConfiguration.TryRead(folder, out var configuration, out var unreadable))
-        {
-            return Unnamed(
-                folder, default,
-                $"This repository's {LaunchConfiguration.FileName} could not be read, so Parley cannot tell which agent " +
-                $"this is: {unreadable} A person fixes or replaces it, or runs 'parley enroll {folder}' to write it again.");
-        }
-
-        if (configuration.IsOld)
-        {
-            // Before the entry's variables are looked at: a file from before the registry set them in its entries, and it
-            // needs the move whatever they were.
-            return Unnamed(
-                folder, configuration.Identity,
-                $"This repository's {LaunchConfiguration.FileName} is from before the Agents registry: its entries name " +
-                "projects, which this version does not obey. Run 'parley enroll --move'. It moves them into this " +
-                $"machine's registry and leaves the file holding one '{LaunchConfiguration.EntryKey}' entry and this " +
-                "checkout's identity.");
-        }
+        // The reading is shared with the node (CheckoutSetup); only the words are this server's.
+        var setup = CheckoutSetup.Read(startFolder, registry);
 
         // Kept as a refusal to start (the owner, 2026-12-01): the entry is a checked-in file, and what it set is already in
         // this process's environment, so nothing read from here on could be trusted to be this machine's.
-        // In any case: Windows reads `parley_node_config` as PARLEY_NODE_CONFIG (LaunchConfiguration.IsParleyVariable).
-        if (configuration.EntrySets.FirstOrDefault(set => ChosenByTheMachine.Contains(set, StringComparer.OrdinalIgnoreCase)) is { } chosen)
+        if (setup.StopsTheAdapter)
         {
             throw new InvalidOperationException(
-                $"Parley cannot start: the '{LaunchConfiguration.EntryKey}' entry in {file} sets {chosen}, which " +
+                $"Parley cannot start: the '{LaunchConfiguration.EntryKey}' entry in {setup.Path} sets {setup.Detail}, which " +
                 "decides which agent this is and is this machine's to say. Remove it from the entry.");
         }
 
-        // Every other PARLEY_ setting an entry makes is a bad setup (the owner, 2026-12-01): refused, so the person who
-        // wrote it is told, and started with no name, so the tools can say so. Nothing it chose is read.
-        if (configuration.SpelledTwice is { } twice)
+        if (setup.Wrong is { } wrong)
         {
-            return Unnamed(
-                folder, configuration.Identity,
-                $"The '{LaunchConfiguration.EntryKey}' entry in {file} sets {twice} more than once, in different case, so " +
-                "which value a process sees depends on the machine. A person keeps one spelling and removes the other.");
+            return Unnamed(setup.Folder, setup.Identity, Why(wrong, setup, startFolder, registry));
         }
 
-        if (configuration.Refused is { } set)
-        {
-            return Unnamed(
-                folder, configuration.Identity,
-                $"The '{LaunchConfiguration.EntryKey}' entry in {file} sets {set}, and Parley obeys no setting in that " +
-                $"entry but {LaunchConfiguration.ResponderVariable}: this agent's name, projects and brokers are this " +
-                $"machine's, in its Agents registry. A person removes {set} from the entry. A project reached through a " +
-                $"tunnel is added by address with 'parley enroll {folder} --into <project> --broker <address>'.");
-        }
-
-        if (!configuration.Identity.Known)
-        {
-            return Unnamed(
-                folder, default,
-                $"{file} holds no {LaunchConfiguration.IdentityMember}, so this checkout is not enrolled. A person enrols " +
-                $"it with 'parley enroll {folder}'.");
-        }
-
-        var identity = configuration.Identity;
-
-        if (!NodeCatalogue.TryReadFrom(registry, out var catalogue, out var problem))
-        {
-            // Never a fallback to the repository: that is the route from a commit to a name this registry exists to close.
-            return Unnamed(
-                folder, identity,
-                $"This machine's Agents registry, {registry}, could not be read, so Parley cannot tell which agent this " +
-                $"is. {problem} A person fixes or moves the file; 'parley enroll {folder}' then enrols this checkout again.");
-        }
-
-        if (catalogue.NameOf(identity) is not { } role)
-        {
-            return Unnamed(
-                folder, identity,
-                catalogue.ProblemOf(identity) is { } unusable
-                    ? $"This machine's Agents registry ({registry}) cannot use its entry for this checkout: {unusable}"
-                    : $"This checkout is not enrolled on this machine. A person enrols it with 'parley enroll {folder}'.");
-        }
-
-        // The defence against a commit that changes the identity to another agent's on this machine (research R6): that
-        // agent's entry names its own folder, not this one, so this process takes no name.
-        if (!LocalFolder.Same(catalogue.WorkspaceFor(identity), folder))
-        {
-            return Unnamed(
-                folder, identity,
-                "This machine's Agents registry has this checkout's identity enrolled from another folder, not " +
-                $"{folder}, so this session takes no name. If this folder is the agent's now, run 'parley enroll {folder}' " +
-                "to repoint it; if this repository's identity was copied from another, give it its own first.");
-        }
+        var role = setup.Role!;
 
         if (!MachineName.TryNameHere(role, out var agent))
         {
@@ -283,12 +190,72 @@ public sealed record ServerOptions(
         // **The registry's spelling of the folder, never the session's**, is what the broker is told. They are one folder on
         // this machine (LocalFolder), but the broker compares as it compares any machine's, by spelling, and a second
         // spelling read as another repository and refused the attach (review, round 17, PR #122).
-        return new ServerOptions(agent, responder, catalogue.WorkspaceFor(identity) ?? folder, token, identity)
+        return new ServerOptions(agent, responder, setup.Workspace ?? setup.Folder, token, setup.Identity)
         {
             Registry = registry,
             Root = root,
         };
     }
+
+    /// <summary>What is wrong with a checkout that takes no name, and what a person runs.</summary>
+    private static string Why(SetupProblemKind wrong, CheckoutSetup setup, string startFolder, string registry) => wrong switch
+    {
+        SetupProblemKind.FileMissing =>
+            $"No {LaunchConfiguration.FileName} was found for {startFolder}, so " +
+            (setup.Known is { } lost
+                ? $"Parley cannot tell which agent this is. A person runs 'parley repair {lost}', which writes it again."
+                : "this is not a checkout enrolled with Parley. A person enrols it with 'parley enroll <folder>'."),
+        SetupProblemKind.FileUnreadable =>
+            $"This repository's {LaunchConfiguration.FileName} could not be read, so Parley cannot tell which agent " +
+            $"this is: {setup.Detail} A person fixes it, or deletes it if nothing else in it matters, and then runs " +
+            (setup.Known is { } known ? $"'parley repair {known}'." : $"'parley enroll {setup.Folder}'."),
+
+        // An agent this machine already holds needs only its file put right, by a name the person knows (feature 065).
+        SetupProblemKind.OldFormat =>
+            $"This repository's {LaunchConfiguration.FileName} is from before the Agents registry: its entries name " +
+            "projects, which this version does not obey. " +
+            (setup.Known is { } known
+                ? $"This machine still has the agent enrolled, so a person runs 'parley repair {known}', which puts the " +
+                  "file right and starts it."
+                : "Run 'parley enroll --move'. It moves them into this " +
+                  $"machine's registry and leaves the file holding one '{LaunchConfiguration.EntryKey}' entry and this " +
+                  "checkout's identity."),
+
+        // Every setting an entry makes but the responder is a bad setup (the owner, 2026-12-01): refused, so the person who
+        // wrote it is told, and started with no name, so the tools can say so. Nothing it chose is read.
+        SetupProblemKind.SettingTwice =>
+            $"The '{LaunchConfiguration.EntryKey}' entry in {setup.Path} sets {setup.Detail} more than once, in different case, so " +
+            "which value a process sees depends on the machine. A person keeps one spelling and removes the other.",
+        SetupProblemKind.RefusedSetting =>
+            $"The '{LaunchConfiguration.EntryKey}' entry in {setup.Path} sets {setup.Detail}, and Parley obeys no setting in that " +
+            $"entry but {LaunchConfiguration.ResponderVariable}: this agent's name, projects and brokers are this " +
+            "machine's, in its Agents registry. " +
+            (setup.Known is { } refused
+                ? $"A person runs 'parley repair {refused}', which takes it out. "
+                : $"A person removes {setup.Detail} from the entry. ") +
+            "A project reached through a " +
+            $"tunnel is added by address with 'parley enroll {setup.Folder} --into <project> --broker <address>'.",
+        SetupProblemKind.NoIdentity =>
+            $"{setup.Path} holds no {LaunchConfiguration.IdentityMember}, so " +
+            (setup.Known is { } unsaid
+                ? $"Parley cannot tell which agent this is. A person runs 'parley repair {unsaid}', which puts it back."
+                : $"this checkout is not enrolled. A person enrols it with 'parley enroll {setup.Folder}'."),
+        SetupProblemKind.RegistryUnreadable =>
+            $"This machine's Agents registry, {setup.Path}, could not be read, so Parley cannot tell which agent this " +
+            $"is. {setup.Detail} A person fixes or moves the file; 'parley enroll {setup.Folder}' then enrols this checkout again.",
+        SetupProblemKind.FileHeld =>
+            $"Another program has {setup.Path} open, so Parley cannot read which agent this is. A person closes that " +
+            "program. Nothing in the file needs changing.",
+        SetupProblemKind.NotEnrolled =>
+            setup.Detail is { Length: > 0 } unusable
+                ? $"This machine's Agents registry ({registry}) cannot use its entry for this checkout: {unusable}"
+                : $"This checkout is not enrolled on this machine. A person enrols it with 'parley enroll {setup.Folder}'.",
+        SetupProblemKind.OtherFolder =>
+            "This machine's Agents registry has this checkout's identity enrolled from another folder, not " +
+            $"{setup.Folder}, so this session takes no name. If this folder is the agent's now, run 'parley enroll {setup.Folder}' " +
+            "to repoint it; if this repository's identity was copied from another, give it its own first.",
+        _ => throw new ArgumentOutOfRangeException(nameof(wrong), wrong, "Not a reason a checkout takes no name."),
+    };
 
     /// <summary>Reads the responder this server attributes messages to.</summary>
     /// <param name="read">The source of variables.</param>

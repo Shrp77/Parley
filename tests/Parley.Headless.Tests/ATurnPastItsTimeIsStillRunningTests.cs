@@ -81,6 +81,9 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
         Assert.False(agent.IsAtWork);
 
         Assert.True(own.TimedOut, own.Describe());
+
+        // What it ran, not the second it was waited for: the broker dates its end from this.
+        Assert.True(own.Elapsed > TimeSpan.FromSeconds(3), $"the turn was said to have run for {own.Elapsed}");
     }
 
     [Fact]
@@ -104,6 +107,34 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
         await Task.Delay(TimeSpan.FromSeconds(1), Ct);
         Assert.False(settled.IsCompleted, "the turn settled before the agent answered");
         Assert.True(agent.IsAtWork, "ending the process now would cut the turn off");
+
+        await settled.WaitAsync(Short, Ct);
+
+        Assert.False(agent.IsAtWork);
+    }
+
+    [Fact]
+    public async Task A_turn_queued_behind_another_does_not_take_its_result_for_its_own_end()
+    {
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"),
+            InvocationCommand.Parse(StubRunner.Answering(_workspace, delaySeconds: 4)),
+            _workspace,
+            TimeProvider.System);
+
+        var first = agent.TakeTurnAsync("1", Short, Ct);
+        var queued = agent.TakeTurnAsync("2", TimeSpan.FromMilliseconds(300), Ct);
+
+        Assert.True((await first).Succeeded);
+
+        var abandoned = await queued;
+
+        Assert.True(abandoned.TimedOut, abandoned.Describe());
+
+        var settled = agent.GivenTurnSettledAsync(abandoned, Ct);
+
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        Assert.False(settled.IsCompleted, "the turn settled on the result of the one before it");
 
         await settled.WaitAsync(Short, Ct);
 
@@ -144,6 +175,12 @@ public sealed class ATurnPastItsTimeIsStillRunningTests : IDisposable
         Assert.True(outcome.TimedOut, outcome.Describe());
         Assert.Equal(2, agent.ResultsGiven);
         Assert.Equal(begins, agent.IsAtWork);
+
+        // Its end is said only where the agent is in no turn: folded, it was answered by the result already given.
+        var settled = agent.GivenTurnSettledAsync(outcome, Ct);
+
+        await Task.WhenAny(settled, Task.Delay(TimeSpan.FromSeconds(8), Ct));
+        Assert.Equal(!begins, settled.IsCompletedSuccessfully);
     }
 
     [Fact]

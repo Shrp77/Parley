@@ -55,6 +55,24 @@ public sealed class ImagesInTheConversationTests : IDisposable
         UriKind.Relative);
 
     [Fact]
+    public async Task A_conversation_of_files_alone_says_which_day_each_was_placed()
+    {
+        _console.Broker.Files.Add(View("later.png", Png, "2026-09-16T09:00:00Z"));
+        using var console = new TranscriptConsole();
+        console.Broker.Files.AddRange(_console.Broker.Files);
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(
+            new Uri($"/Conversations/Detail?project={TranscriptConsole.Project}&id={Conversation}", UriKind.Relative), Ct);
+
+        foreach (var day in new[] { 14, 16 })
+        {
+            var heading = Parley.Client.Rendering.LocalTime.Day(new DateTimeOffset(2026, 9, day, 9, 0, 0, TimeSpan.Zero));
+            Assert.Contains($"<li class=\"day\">{heading}</li>", page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task An_image_is_served_as_an_image_under_a_policy_that_lets_nothing_run()
     {
         using var client = _console.CreateClient();

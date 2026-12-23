@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)..\..\src\FilePlacement.cs" Link="FilePlacement.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\src\InboxCollection.cs" Link="InboxCollection.cs" />
   </ItemGroup>
 
   <ItemGroup>

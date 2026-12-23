@@ -1,73 +1,135 @@
-using System.Globalization;
-
 namespace Parley.Client.Rendering;
 
 /// <summary>
-/// One way to write an instant for somebody reading a screen.
+/// Every way a surface writes an instant for a person: in their zone, and the way their device writes a time.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The screen is local; the export is not.</b> A transcript on screen is read by the person who
-/// opened it, on the machine they are sitting at, so UTC makes them do arithmetic to answer "was
-/// that this morning". A file <c>parley export</c> wrote is read by somebody else, somewhere else,
-/// possibly months later — and a file saying <c>14:03</c> without saying whose <c>14:03</c> is
-/// worse than one saying <c>14:03Z</c>.
+/// <b>The one place.</b> A person reads a conversation in Parley without converting anything, whichever machine runs it
+/// (specs/060-local-time), and a page or a screen that formats a time itself is where that stops being true.
+/// <c>TimesAreWrittenInOnePlaceTests</c> looks for one.
 /// </para>
 /// <para>
-/// So the conversion belongs here, at the views, and never inside
-/// <see cref="Transcript.Write(string, string, Parley.Core.ConversationExport)"/>. A test asserts the export contains no local time, because the
-/// obvious refactor — "make the transcript writer format times nicely" — is the one that breaks it.
-/// </para>
-/// <para>
-/// <b>The stored value never changes.</b> Everything in the store is UTC and stays UTC; this is a
-/// rendering and nothing reads it back.
+/// <b>The stored value never changes.</b> Everything in the store, sent to an agent or logged is UTC; this is a rendering
+/// and nothing reads it back. Each method takes the clock to write in, or null for <see cref="PersonClock.Here"/>.
 /// </para>
 /// </remarks>
 public static class LocalTime
 {
-    /// <summary>Writes an instant in the reader's own time zone.</summary>
-    /// <param name="instant">The instant, however it was stored.</param>
-    /// <param name="zone">The zone to render in, or null for the machine's own.</param>
-    /// <returns>The instant, in local time, to the second.</returns>
-    /// <remarks>
-    /// <para>
-    /// The zone is a parameter so a test can assert a conversion happened rather than asserting
-    /// that two values agree on the machine it happens to run on. A suite that only ever runs in
-    /// UTC cannot tell a working conversion from no conversion at all, which is the failure this
-    /// signature exists to make impossible.
-    /// </para>
-    /// <para>
-    /// Invariant culture, deliberately. The build makes culture-sensitive formatting an error, and
-    /// a timestamp whose separator depends on the operator's regional settings is a timestamp two
-    /// people reading the same deployment describe differently.
-    /// </para>
-    /// </remarks>
-    public static string Write(DateTimeOffset instant, TimeZoneInfo? zone = null)
-    {
-        var local = TimeZoneInfo.ConvertTime(instant, zone ?? TimeZoneInfo.Local);
-
-        return local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>Writes just the time of day, for a column that already has the date.</summary>
+    /// <summary>The date in figures and the time to the second.</summary>
     /// <param name="instant">The instant.</param>
-    /// <param name="zone">The zone to render in, or null for the machine's own.</param>
-    /// <returns>The time of day, in local time.</returns>
-    public static string Clock(DateTimeOffset instant, TimeZoneInfo? zone = null)
-    {
-        var local = TimeZoneInfo.ConvertTime(instant, zone ?? TimeZoneInfo.Local);
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>12/14/2026 2:52:10 PM</c>.</returns>
+    public static string Write(DateTimeOffset instant, PersonClock? clock = null) =>
+        Figures(instant, clock) + " " + Clock(instant, clock);
 
-        return local.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+    /// <summary>The date in figures and the time to the minute.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>12/14/2026 2:52 PM</c>.</returns>
+    public static string Minute(DateTimeOffset instant, PersonClock? clock = null) =>
+        Figures(instant, clock) + " " + ShortClock(instant, clock);
+
+    /// <summary><see cref="Write"/>, always as wide, so what stands after it in a list lines up.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>The words, padded inside.</returns>
+    public static string Column(DateTimeOffset instant, PersonClock? clock = null) =>
+        Lined(instant, clock, Clock);
+
+    /// <summary><see cref="Minute"/>, always as wide.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>The words, padded inside.</returns>
+    public static string MinuteColumn(DateTimeOffset instant, PersonClock? clock = null) =>
+        Lined(instant, clock, ShortClock);
+
+    /// <summary>The time of day to the second.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>2:52:10 PM</c>.</returns>
+    public static string Clock(DateTimeOffset instant, PersonClock? clock = null) => Say(instant, clock, form => form.Clock);
+
+    /// <summary>The time of day to the minute.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>2:52 PM</c>.</returns>
+    public static string ShortClock(DateTimeOffset instant, PersonClock? clock = null) => Say(instant, clock, form => form.ShortClock);
+
+    /// <summary>A time that stands under no day: the time alone when it is today's, and its date as well on any other day.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <param name="now">Now, or null to ask.</param>
+    /// <returns>For example <c>2:52:10 PM</c>, or <c>12/14/2026 2:52:10 PM</c>.</returns>
+    public static string Moment(DateTimeOffset instant, PersonClock? clock = null, DateTimeOffset? now = null) =>
+        Today(instant, clock, now) ? Clock(instant, clock) : Write(instant, clock);
+
+    /// <summary><see cref="Moment"/>, to the minute.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <param name="now">Now, or null to ask.</param>
+    /// <returns>For example <c>2:52 PM</c>, or <c>12/14/2026 2:52 PM</c>.</returns>
+    public static string ShortMoment(DateTimeOffset instant, PersonClock? clock = null, DateTimeOffset? now = null) =>
+        Today(instant, clock, now) ? ShortClock(instant, clock) : Minute(instant, clock);
+
+    /// <summary>The whole day, as a heading says it.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>Monday, December 14, 2026</c>.</returns>
+    public static string Day(DateTimeOffset instant, PersonClock? clock = null) => Say(instant, clock, form => form.Day);
+
+    /// <summary>The day, without its year.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>Dec 14</c>.</returns>
+    public static string DayMonth(DateTimeOffset instant, PersonClock? clock = null) => Say(instant, clock, form => form.DayMonth);
+
+    /// <summary>The day, with its year.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>Dec 14, 2026</c>.</returns>
+    public static string DayMonthYear(DateTimeOffset instant, PersonClock? clock = null) =>
+        Say(instant, clock, form => form.DayMonthYear);
+
+    /// <summary>The day and the time, without the year.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>Dec 14, 2:52 PM</c>.</returns>
+    public static string DayMonthTime(DateTimeOffset instant, PersonClock? clock = null) =>
+        Say(instant, clock, form => form.DayMonthTime);
+
+    /// <summary>The day, its year and the time.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time.</param>
+    /// <returns>For example <c>Dec 14, 2026, 2:52 PM</c>.</returns>
+    public static string DayMonthYearTime(DateTimeOffset instant, PersonClock? clock = null) =>
+        Say(instant, clock, form => form.DayMonthYearTime);
+
+    private static bool Today(DateTimeOffset instant, PersonClock? clock, DateTimeOffset? now)
+    {
+        clock ??= PersonClock.Here;
+
+        return clock.DayOf(instant) == clock.DayOf(now ?? DateTimeOffset.UtcNow);
     }
 
-    /// <summary>What the surface says once, so a reader knows what the times are.</summary>
-    /// <param name="zone">The zone, or null for the machine's own.</param>
-    /// <returns>The note.</returns>
-    /// <remarks>
-    /// Said once per view rather than per row. A screen full of timestamps with no zone on any of
-    /// them is ambiguous in exactly the way the export is careful not to be, and repeating an
-    /// offset on every line would spend the width a message body needs.
-    /// </remarks>
-    public static string Note(TimeZoneInfo? zone = null) =>
-        $"Times are local ({(zone ?? TimeZoneInfo.Local).StandardName}).";
+    private static string Figures(DateTimeOffset instant, PersonClock? clock) => Say(instant, clock, form => form.Figures);
+
+    private static string Say(DateTimeOffset instant, PersonClock? clock, Func<ClockForm, string> pattern)
+    {
+        clock ??= PersonClock.Here;
+
+        return clock.Form.Write(clock.At(instant), pattern(clock.Form));
+    }
+
+    private static string Lined(DateTimeOffset instant, PersonClock? clock, Func<DateTimeOffset, PersonClock?, string> time)
+    {
+        clock ??= PersonClock.Here;
+
+        // Two figures in every part, in each half of the day: as wide as a date and a time get.
+        DateTimeOffset[] widest = [new(2026, 12, 20, 10, 50, 50, TimeSpan.Zero), new(2026, 12, 20, 22, 50, 50, TimeSpan.Zero)];
+        var utc = clock.InUtc();
+
+        return Figures(instant, clock).PadLeft(widest.Max(at => Figures(at, utc).Length))
+            + " " + time(instant, clock).PadLeft(widest.Max(at => time(at, utc).Length));
+    }
 }

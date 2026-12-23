@@ -1,15 +1,31 @@
 @page
 @model Parley.Web.Pages.Projects.AgentsModel
 @using Parley.Core
+@using Parley.Client.Views
 @using Parley.Web.Pages.Shared
 @{
     ViewData["Refresh"] = "30";
     ViewData["Title"] = Model.Project;
-    ViewData["AsOf"] = Model.AsOf.ToString("HH:mm:ss");
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
     // Stamped in the title row below, as the data-grid views stamp theirs, rather than above the title by the frame.
     ViewData["AsOfInTitle"] = true;
     // The rail heads its commands with this; the page's title is the project's name.
     ViewData["CommandsTitle"] = "Conversations";
+
+    // One link when one kind is left out, one for each when both are.
+    var bothLeftOut = Model.Omitted is { Archived: > 0, AgentOnly: > 0 };
+
+    void ShowLinks(string css)
+    {
+        if (Model.Omitted.AgentOnly > 0)
+        {
+            <a class="@css" href="@Model.Here(agentOnly: true)">@(bothLeftOut ? ConversationsView.ShowAgentOnly : "Show them")</a>
+        }
+        if (Model.Omitted.Archived > 0)
+        {
+            <a class="@css" href="@Model.Here(archived: true)">@(bothLeftOut ? ConversationsView.ShowArchived : "Show them")</a>
+        }
+    }
 }
 
 <div class="view" style="height:auto;min-height:0;">
@@ -26,6 +42,7 @@
             // What is filtered, as chips beside the folded filter, as on every list (feature 042).
             var filters = new List<(string Says, string Key)>();
             if (Model.Participant is { Length: > 0 } with) { filters.Add(($"Agent: {with}", "participant")); }
+            if (Model.ShowAgentOnly) { filters.Add(("Agent-to-agent included", "showAgentOnly")); }
             if (Model.ShowArchived) { filters.Add(("Archived included", "showArchived")); }
         }
         <div class="filter-bar">
@@ -44,6 +61,7 @@
                     }
                 </select>
             </div>
+            <label class="toggle"><input type="checkbox" name="showAgentOnly" value="true" checked="@(Model.ShowAgentOnly ? "checked" : null)" /> <span>Show agent-to-agent conversations</span></label>
             <label class="toggle"><input type="checkbox" name="showArchived" value="true" checked="@(Model.ShowArchived ? "checked" : null)" /> <span>Include archived</span></label>
             <button type="submit">Filter</button>
             <a class="button quiet" href="/Projects/Agents?project=@Model.Project">Clear</a>
@@ -62,18 +80,33 @@
             <p class="unreachable" role="alert">@filter</p>
         }
 
-        @if (Model.Hidden is { Length: > 0 } hidden)
+        @* Above the list rather than in it: archiving can leave nothing to list, and what was done is still said. *@
+        @if (Model.DidWords is { } did)
         {
-            @* Said whenever anything is archived: an archived conversation leaves the list, and
-               something must say where it went and how to bring it back. *@
-            <p class="composer-note">
-                @hidden <a href="/Projects/Agents?project=@Model.Project&amp;showArchived=true">Show them</a>
-            </p>
+            <p role="status"><strong>@Model.FiledShown @(Model.FiledShown == 1 ? "conversation" : "conversations") @did.</strong>@(Model.FiledAgentOnlyShown > 0 ? Model.FiledShown == 1 ? " It was agent-to-agent." : $" {Model.FiledAgentOnlyShown} of them {(Model.FiledAgentOnlyShown == 1 ? "was" : "were")} agent-to-agent." : "")@(Model.FailedShown > 0 ? $" {Model.FailedShown} could not be changed; they may have been destroyed since this page was drawn." : "")</p>
+        }
+
+        @if (Model.Hidden is { Length: > 0 } hidden && Model.AllHidden.Count == 0)
+        {
+            @* Said whenever anything is left out: something must say where it went and how to bring it back. *@
+            <p class="composer-note not-shown"><span>@hidden</span>@{ ShowLinks(""); }</p>
         }
 
         @if (Model.ConversationProblem is { Length: > 0 } unread)
         {
             <p class="unreachable" role="alert">@unread</p>
+        }
+        else if (Model.AllHidden.Count > 0)
+        {
+            @* In the list's place, so a project whose conversations are all left out never reads as an empty one. *@
+            <div class="view-card all-hidden">
+                <h2>@Model.AllHidden[0]</h2>
+                @foreach (var line in Model.AllHidden.Skip(1))
+                {
+                    <p>@line</p>
+                }
+                <p class="acts">@{ ShowLinks("button tonal"); }</p>
+            </div>
         }
         else if (Model.Conversations.Count == 0)
         {
@@ -81,17 +114,11 @@
         }
         else
         {
-            @if (Model.DidWords is { } did)
-            {
-                <p role="status"><strong>@Model.FiledShown @(Model.FiledShown == 1 ? "conversation" : "conversations") @did.</strong>@(Model.FailedShown > 0 ? $" {Model.FailedShown} could not be changed; they may have been destroyed since this page was drawn." : "")</p>
-            }
-
             @* The ticked rows belong to this form by its id, so the rows keep their own forms. Archiving and bringing back
                are one click because they reverse. Ending is not: it goes to a page that lists what will end and takes a typed word. *@
             <form id="bulk" method="post" asp-page-handler="Bulk" class="bulk-bar" aria-label="Act on several conversations">
                 <input type="hidden" name="project" value="@Model.Project" />
-                <input type="hidden" name="showArchived" value="@(Model.ShowArchived ? "true" : "false")" />
-                <input type="hidden" name="sort" value="@Model.Sort" />
+                <partial name="_ConversationsPlace" model="Model.Place" />
                 <span class="count" id="bulk-count" role="status">None ticked</span>
                 <button type="submit" name="op" value="archive" class="tonal" data-needs-ticks>Archive selected</button>
                 <button type="submit" name="op" value="unarchive" class="tonal" data-needs-ticks>Bring back selected</button>
@@ -102,9 +129,9 @@
             <div class="grid select-grid" role="table" aria-label="Conversations">
                 <div class="grid-head" role="row">
                     <input type="checkbox" id="bulk-all" aria-label="Tick every conversation shown" />
-                    <a role="columnheader" href="/Projects/Agents?project=@Model.Project&amp;participant=@Model.Participant&amp;showArchived=@(Model.ShowArchived ? "true" : "false")&amp;sort=name">Name</a>
+                    <a role="columnheader" href="@Model.Here(sort: "name")">Name</a>
                     <span role="columnheader">Messages</span>
-                    <a role="columnheader" href="/Projects/Agents?project=@Model.Project&amp;participant=@Model.Participant&amp;showArchived=@(Model.ShowArchived ? "true" : "false")">Last active</a>
+                    <a role="columnheader" href="@Model.Here(sort: "activity")">Last active</a>
                 </div>
                 @foreach (var conversation in Model.Conversations)
                 {
@@ -114,9 +141,13 @@
                         <summary>
                             <input type="checkbox" form="bulk" name="ids" value="@conversation.Id" class="bulk-tick" aria-label="Tick @conversation.Id" />
                             <a class="name" href="/Conversations/Detail?project=@Model.Project&amp;id=@conversation.Id">@conversation.Id@if (conversation.Parent is { } parent) {<span class="spinoff-of">@Parley.Client.Rendering.ConversationWording.SpinoffSuffix(parent)</span>}</a>
+                            @if (conversation.AgentOnly)
+                            {
+                                <span class="between-agents"><span class="icon" aria-hidden="true">group</span><span>@ConversationsView.Between(conversation.Participants)</span></span>
+                            }
                             <span class="num">@conversation.Messages</span>
                             <span class="when">
-                                @TimeZoneInfo.ConvertTime(conversation.LastActivityUtc, TimeZoneInfo.Local).ToString("d MMM yyyy, HH:mm")
+                                @LocalTime.DayMonthYearTime(conversation.LastActivityUtc)
                                 @if (conversation.HasOpenExchange)
                                 {
                                     @* A question somebody still owes an answer to. Said in words; the tint is only how you find it. *@
@@ -137,14 +168,13 @@
                                 <input type="hidden" name="project" value="@Model.Project" />
                                 <input type="hidden" name="id" value="@conversation.Id" />
                                 <input type="hidden" name="archived" value="@(conversation.Archived ? "true" : "false")" />
-                                <input type="hidden" name="showArchived" value="@(Model.ShowArchived ? "true" : "false")" />
-                                <input type="hidden" name="sort" value="@Model.Sort" />
+                                <partial name="_ConversationsPlace" model="Model.Place" />
                                 <button type="submit" class="tonal">@(conversation.Archived ? "Bring back" : "Archive")</button>
                             </form>
                         </summary>
                         <div class="grid-detail">
                             <p class="between">@string.Join(", ", conversation.Participants.Select(p => p.Value))</p>
-                            <a class="button danger" href="/Conversations/Destroy?project=@Model.Project&amp;id=@conversation.Id">Destroy…</a>
+                            <a class="button danger" href="@Model.Place.Destroy(Model.Project, conversation.Id)">Destroy…</a>
                         </div>
                     </details>
                 }
@@ -153,7 +183,7 @@
             @if (Model.NextPageToken is { Length: > 0 } next)
             {
                 <p>
-                    <a href="/Projects/Agents?project=@Model.Project&amp;participant=@Model.Participant&amp;pageToken=@Uri.EscapeDataString(next)">Older conversations</a>
+                    <a href="@Model.Here(pageToken: next)">Older conversations</a>
                 </p>
             }
         }

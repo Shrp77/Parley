@@ -115,9 +115,13 @@ then lists steps in order. Each step is one act a broker understands:
 | `propose` | A roadmap proposal | `by`, `title`, `items`, `label`; `conversation` optional |
 | `confirm` | The person confirms a proposal | `proposal` (its label) |
 | `freeze` | The person freezes an agent | `agent`; `keep` to outlast a broker restart |
-| `turn` | The node reports a turn | `agent`, `phase` (`working`, `ended` or `background`); `tasks` for background, and `labels`, the runner's label for each task, which get the ids `t1`, `t2` and on |
+| `collect` | An agent collects what waits for it, so its messages are read | `agent` |
+| `move` | The person starts a move of an agent's repository; each agent's folder is `C:/src/<role>` | `agent` |
+| `turn` | The node reports a turn | `agent`, `phase` (`working`, `ended`, `background`, `signed-out`, `not-set-up` with the file as `name`, or `folder-missing` with the folder as `name`); `tasks` for background, and `labels`, the runner's label for each task, which get the ids `t1`, `t2` and on |
 | `describe` | An agent says what one of its background tasks is doing | `agent`, `task` (its id), `name`; `text` (a description) and `link` optional |
 | `leave` | An agent's connection closes | `agent` |
+| `spinoff` | The person spins a new conversation off another | `conversation` (the one it came from), `name` (the new one, which must not exist yet) |
+| `search` | An agent searches the history, which the person is shown on the conversation's page | `agent`, `text` (the words) |
 
 An agent's `started` is `node` (its node started it, so it can be stopped and given turns), `outside` (opened
 outside Parley) or `gone` (registered, then gone). Its optional `model` is the model its messages say wrote them.
@@ -148,6 +152,8 @@ It can also have:
   toggle, which flips whatever state the page starts in.
 - `headers` sent with every request the page makes. `{ "X-Forwarded-For": "100.64.0.7" }` makes the console treat
   the browser as another device, such as a phone through Tailscale, rather than the machine itself.
+- `zone` and `locale` for a browser somewhere else, such as `Europe/London` and `en-GB`; the machine's own when left out.
+- `scripts: false` for a browser with scripts turned off. Its `actions` can only be `click`, `wait` and `pause`.
 - `actions` done before the capture, in order: `click`, `wait`, `scroll` (a selector, or `top`), `hide` (a
   selector to hide), `pause` (milliseconds), or `type` (a selector) with `text`, typed into it key by key, as into a
   filter. Selectors are Playwright's: CSS, `text=...` and the others.

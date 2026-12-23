@@ -61,15 +61,16 @@ public sealed class ListingStateTests
     {
         // The quiet failure this run is for. Read from the source rather than driven, because
         // driving it needs an antiforgery token and a live broker, and what is being checked is
-        // that the redirect names the two options at all -- which is a property of the line, not of
+        // that the redirect carries the options at all -- which is a property of the line, not of
         // a round trip.
         var model = File.ReadAllText(Path.Combine(
             Root(), "src", "Parley.Web", "Pages", "Projects", "Agents.cshtml.cs"));
 
         var redirect = model[model.IndexOf("OnPostArchiveAsync", StringComparison.Ordinal)..];
 
-        Assert.Contains("showArchived", redirect, StringComparison.Ordinal);
-        Assert.Contains("sort", redirect, StringComparison.Ordinal);
+        // Every redirect after an act is made from the one type that holds the options; none spells them out again.
+        Assert.Contains("Place.List(Project)", redirect, StringComparison.Ordinal);
+        Assert.DoesNotContain("RedirectToPage(new", redirect, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -81,11 +82,8 @@ public sealed class ListingStateTests
         var model = File.ReadAllText(Path.Combine(
             Root(), "src", "Parley.Web", "Pages", "Projects", "Agents.cshtml.cs"));
 
-        Assert.Contains("var omitted = listed.Value?.ArchivedOmitted ?? 0;", model, StringComparison.Ordinal);
-        Assert.Contains(
-            "ConversationsView.Hidden(omitted, ShowArchived, work)",
-            model,
-            StringComparison.Ordinal);
+        Assert.Contains("Omitted = listed.Value?.Omitted ?? ConversationsOmitted.None;", model, StringComparison.Ordinal);
+        Assert.Contains("ConversationsView.Hidden(Omitted, participant)", model, StringComparison.Ordinal);
     }
 
     private static string Root()

@@ -9,7 +9,7 @@
 @if (Model.Outcome is { Length: > 0 } outcome)
 {
     <p role="status"><strong>@outcome</strong></p>
-    <nav class="page-links" aria-label="This project"><a href="/Projects/Agents?project=@Model.Project">Back to @Model.Project</a></nav>
+    <nav class="page-links" aria-label="This project"><a href="@Model.Place.List(Model.Project)">Back to @Model.Project</a></nav>
 }
 else
 {
@@ -33,6 +33,7 @@ else
 
     <form method="post">
         <input type="hidden" name="Project" value="@Model.Project" />
+        <partial name="_ConversationsPlace" model="Model.Place" />
         @foreach (var id in Model.Chosen)
         {
             <input type="hidden" name="Ids" value="@id" />
@@ -48,7 +49,7 @@ else
         </div>
         <p class="actions">
             <button type="submit" class="danger act">End them</button>
-            <a class="button quiet" href="/Projects/Agents?project=@Model.Project">Cancel</a>
+            <a class="button quiet" href="@Model.Place.List(Model.Project)">Cancel</a>
         </p>
     </form>
 }

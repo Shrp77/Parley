@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using Parley.Client;
 using Parley.Client.Roadmaps;
+using Parley.Client.Views;
 using PairState = Parley.Client.Seating.PairState;
 using Turn = Parley.Client.Seating.Turn;
 using Parley.Core;
@@ -260,6 +261,8 @@ public sealed class KeysTakenBeforeTheTableTests
             Dialog<InboxWindow>(KeyContext.InboxDialog),
             Dialog<ExchangeView>(KeyContext.ExchangeDialog),
             Dialog<BackgroundWorkView>(KeyContext.BackgroundWorkDialog),
+            Dialog<RunnerHelpView>(KeyContext.RunnerHelpDialog),
+            Dialog<MoveView>(KeyContext.MoveDialog),
         ];
     }
 
@@ -360,6 +363,9 @@ public sealed class KeysTakenBeforeTheTableTests
 
             (_, var t) when t == typeof(TurnStanding) => new TurnStanding(
                 true, null, at, true, 0, 2, [new BackgroundTask("a1", TaskKind.Agent, "Checking VAT", "Reads the rules.")]),
+
+            (_, var t) when t == typeof(RepositoryMove) => new RepositoryMove(
+                Orders, [new ActIn("alpha", Orders.Value)], at, "C:/src/orders", MoveWait.Safe, at, 1),
 
             // A correction and a check on what is typed are the same type once compiled, so they are told apart by name.
             ("correct", var t) when t == typeof(Func<string, string>) => (Func<string, string>)(text => text),

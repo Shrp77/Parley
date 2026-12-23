@@ -94,6 +94,25 @@ const string Help = """
                                                        waits leaves the broker running and unfreezes
                                                        them at once
 
+      parley broker status                             whether it runs, its version, which projects
+                                                       answer, and who is in a turn
+      parley broker log [--lines <count>]              the last lines of its log, 40 unless you say
+
+      parley agents                                    every agent in this machine's projects, once
+                                                       each: what it is doing, how many exchanges
+                                                       wait on its next word, and its projects
+      parley agents start <agent>...                   start, stop, restart, freeze or unfreeze the
+                    stop <agent>...                    agents named, or with --all in their place,
+                    restart <agent>...                 every one. A name is the role, or role@machine
+                    freeze <agent>...                  where two share it. A stop or a restart waits
+                    unfreeze <agent>...                for the turn under way, up to 20 minutes; a
+                                                       freeze waits however long. A stopped agent
+                                                       starts again when work arrives; a frozen one does not,
+                                                       until you unfreeze it or the broker next starts
+      parley repair [<agent>...]                       put an agent's setup right when Parley refuses
+                                                       it, by its name, and start it. With no name,
+                                                       lists this machine's agents to choose from
+
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
                                                        with no project says which one is in use and why
@@ -189,9 +208,11 @@ const string Help = """
     one name on this machine, and names no project. Including it in a project is a separate small
     act, --into, which asks for nothing the registry already holds and starts the agent once so it
     registers there; --into on a checkout not yet enrolled does both. A repository's .mcp.json is
-    given only its identity and one plain `parley` entry, and only when it has none: enrolling
-    again, or on another machine, or into another project, changes no repository file. A name is
-    unique on this machine; one another checkout holds is refused and the holder named. --leave
+    given only its identity and one plain `parley` entry, and only when it has none. Enrolling
+    again, or on another machine, or into another project, changes nothing else in the repository,
+    except that .parley/peers.md and .parley/files/.gitignore are written if they are missing, and
+    a line pointing to .parley/peers.md is added to its instructions file (CLAUDE.md, or AGENTS.md
+    where only that is there) if it has no Peers section. A name is unique on this machine; one another checkout holds is refused and the holder named. --leave
     takes this machine's agent out of one project and leaves its others alone; --rename takes
     effect at the agent's next start in each project; --forget is refused while the agent is in a
     project. Given a folder of checkouts rather than one, enroll offers the git repositories in it;
@@ -200,10 +221,10 @@ const string Help = """
 
     Enrolling a repository is the consent to start it: an enrolled checkout can be started by a
     peer's request in a project it is in, with nobody watching. The command says so, and names the
-    count, before it configures anything. It never composes an owns line and never rewrites a
-    `## Peers` section it did not write. Reading the roster is still /parley:write-peers, run once
-    per repository after the last one has registered -- every agent that registers makes every
-    block already written stale.
+    count, before it configures anything. It never composes an owns line. A repository's standing
+    instructions gain one `## Peers` line pointing to .parley/peers.md, which is written with
+    .parley/files/.gitignore when either is missing; no roster is written anywhere. An older
+    `## Peers` section is left as it is and named: /parley:write-peers moves it to .parley/peers.md.
 
     project names deployments so that a machine running more than one stops being told its paths
     a flag at a time. Each project carries a store and an endpoint. What this machine can start is
@@ -219,7 +240,7 @@ const string Help = """
     list`; --config or PARLEY_CONFIG names a different one, for a test rig or a second account.
     Explicit flags and environment variables still win over a project.
 
-    Every command except `serve`, `autostart`, `broker`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
+    Every command except `serve`, `autostart`, `broker`, `agents`, `project`, `use`, `enroll`, `terminal` and `web-ui` connects to a
     broker, at --broker or PARLEY_BROKER, and defaults to the local one; `enroll` asks the broker of the project
     it includes a checkout in, and only when it writes. Nothing works until a broker is
     running: `parley autostart install` starts one at every logon, serving every project named.
@@ -269,6 +290,9 @@ const int Unavailable = 69;    // EX_UNAVAILABLE
 
 var arguments = new List<string>(args);
 
+// What this prints for a person is in this machine's time, written as its own settings write it (specs/060-local-time).
+Parley.Client.Rendering.PersonClock.UseMachineForm();
+
 // **A surface's own flags are the surface's to answer.** `parley terminal` and `parley web-ui` forward the command line
 // to tools installed apart from this one, so the two questions below are not answered here for them:
 // the terminal's version is the one fact somebody asks when the two may have been installed at
@@ -304,7 +328,7 @@ if (!forwarding && arguments.Exists(a => a is "--version" or "-v"))
 }
 
 // `files problems --all` is that command's own, so it is left for `parley files` to read, as its other options are.
-var selectAllRepositories = !(arguments.Count > 0 && arguments[0] == "files") && TakeFlag("--all");
+var selectAllRepositories = !(arguments.Count > 0 && arguments[0] == "files") && TakeFlag(AgentsCommand.Everyone);
 var selectNoRepositories = TakeFlag("--none");
 
 // **`enroll --describe` reports what would be configured and changes nothing.** Taken centrally with
@@ -433,7 +457,8 @@ if (arguments.Count == 0)
 var verb = arguments[0];
 var rest = arguments.Skip(1).ToArray();
 
-// **The operator operations that are the terminal's.** Held as data rather than
+// **The operator operations that are not a verb here.** Most are the terminal's; the five acts on an agent that can be undone
+// are `parley agents`, which the refusal names. Held as data rather than
 // as a case arm each so that the refusal, the help and the test that holds them read one list --
 // three copies of a set like this agree until one of them is edited.
 //
@@ -609,6 +634,11 @@ if (Moved.Contains(verb, StringComparer.Ordinal))
         $"'{verb}' is not a command here. Reading and changing a deployment happens in the "
         + "terminal, which shows the lists it works on:"
         + $"{Environment.NewLine}{Environment.NewLine}    parley{Environment.NewLine}"
+        + (verb is "start" or "stop" or "restart" or "freeze" or "unfreeze"
+            ? $"{Environment.NewLine}For agents, `parley agents {verb} <agent>` does it from here"
+                + (verb is "freeze" or "unfreeze" ? string.Empty : $", and for the broker, `parley broker {verb}`")
+                + $".{Environment.NewLine}"
+            : string.Empty)
         + $"{Environment.NewLine}The web console does the same, at {WebUiAddress.Loopback} on this machine; "
         + "from another machine, forward its port over SSH.").ConfigureAwait(false);
 
@@ -1391,6 +1421,17 @@ if (verb == "broker")
         return Usage;
     }
 
+    // Enrolment's, taken above for every verb. Passed over, `broker stop --all` typed for `agents stop --all` ends the broker
+    // as well as the agents, and `--describe` acts where it was asked only to say.
+    if (selectAllRepositories || selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley broker` takes no --all, --none or --describe. `parley agents stop --all` stops every agent and leaves the "
+            + "broker running.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
     // What the entry serves is read from the entry, never from this shell, which may name another root.
     var entry = InstalledEntry.Installed();
     var served = entry?.Manifest is { Length: > 0 } installed ? installed : manifestPath;
@@ -1426,13 +1467,132 @@ if (verb == "broker")
 var resolvedNodeConfig = ProjectResolution.NodeConfig(
     nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
 
+// **`agents` reads and acts across every project**, as a stop and a freeze reach every project an agent is in, so one project
+// beside it would be a promise it does not keep.
+if (verb == "agents")
+{
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley agents` reads every project this machine has, because one process serves every project an agent is in. It "
+            + "takes no --project or --broker.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // Enrolment's, taken above for every verb, and passed over they would act where somebody asked only to be told.
+    if (selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            "`parley agents` takes no --none or --describe. `parley agents` by itself lists the agents and changes nothing.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    // Refused rather than passed over: this terminal's other commands reach the broker it names, and an agent of the same
+    // role here would be frozen or stopped in its place.
+    if (Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 })
+    {
+        await Console.Error.WriteLineAsync(
+            $"{BrokerEndpoint.Variable} points this terminal at a broker of its own, and `parley agents` acts on this machine's own projects. "
+            + $"Type it on that broker's machine, or clear {BrokerEndpoint.Variable} to act here.").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (!NodeCatalogue.TryReadFrom(resolvedNodeConfig.Value ?? NodeCatalogue.DefaultFileName, out var startable, out var noRegistry)
+        && noRegistry is { Length: > 0 })
+    {
+        await Console.Error.WriteLineAsync(
+            Inert.Line(noRegistry) + " So an agent that is also in a project on another broker cannot be named here.").ConfigureAwait(false);
+    }
+
+    return await new AgentsCommand(
+            () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), startable, Console.Out, Console.Error)
+        .RunAsync(
+            rest, selectAllRepositories, !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)))
+        .ConfigureAwait(false);
+}
+
+// **`repair` takes an agent's name, never a folder**: this machine's registry knows where each agent is, so a person whose
+// agent is refused has nothing to look up (the owner, 2026-12-18).
+if (verb == "repair")
+{
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress)
+        || selectAllRepositories || selectNoRepositories || describeOnly)
+    {
+        await Console.Error.WriteLineAsync(
+            $"`parley repair` takes only agents' names: {RepairCommand.Grammar}").ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (resolvedNodeConfig.Value is not { } repairedFrom)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    if (!NodeCatalogue.TryReadFrom(repairedFrom, out var enrolled, out var unusable))
+    {
+        await Console.Error.WriteLineAsync(Inert.Line(unusable ?? "This machine's Agents registry could not be read."))
+            .ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await new RepairCommand(
+            enrolled,
+            repairedFrom,
+            manifestPath,
+            ClientSettings(),
+            ClientState(),
+            async (names, token) =>
+            {
+                // A session already running reads its setup again every few seconds, and a turn given before it does is
+                // refused as the last one was.
+                await Console.Out.WriteLineAsync("Waiting a few seconds for the new setup to be read, then starting.")
+                    .ConfigureAwait(false);
+                await Task.Delay(AgentsCommand.Settling, token).ConfigureAwait(false);
+
+                var notStarted = new List<string>();
+
+                // One at a time: the command does nothing for anyone when one name is not at a broker.
+                foreach (var name in names)
+                {
+                    if (await new AgentsCommand(
+                                () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), enrolled, Console.Out, Console.Error)
+                            {
+                                Checkout = enrolled.TryResolve(name, project: null, out var repaired, out _) ? repaired : default,
+                            }
+                            .RunAsync(["start", $"{name}@{NodeCatalogue.Machine}"], everyone: false, launchedByParley: false, token)
+                            .ConfigureAwait(false) != 0)
+                    {
+                        notStarted.Add(name);
+                    }
+                }
+
+                return notStarted;
+            },
+            Console.Out,
+            Console.Error)
+        .RunAsync(
+            rest,
+            ConsolePicker.Available ? Console.In : null,
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)))
+        .ConfigureAwait(false);
+}
+
 // **`enroll` needs no project (SPEC.md §4.1.2).** Enrolling puts a checkout in this machine's Agents registry and names
 // no project; `--into` names the one it joins. So it is answered before a project is chosen, and `--project` is refused
 // for it rather than read: a command that acts on a project and one that names the project it adds an agent to are
 // different questions, and answering the second from a terminal's PARLEY_PROJECT would add agents nobody named.
 //
 // Beside `serve` and `autostart` because it is not a client either: it writes this machine's registry, and a launch
-// configuration and the placeholder peers block when a repository has none, and needs no broker to do any of it.
+// configuration, the line pointing to .parley/peers.md and the .parley files when a repository has none, and needs no
+// broker to do any of it.
 if (verb == "enroll")
 {
     if (!string.IsNullOrWhiteSpace(projectName))
@@ -1809,7 +1969,7 @@ static string? OwnAddress(ProjectSettings? described)
 // this is wired up here instead of inside NodeCommand. The default handling would end this
 // process and leave every agent it started orphaned -- resident, holding sessions, answering
 // nobody. Cancelling instead gives the node the chance to tell each of them to quit, which is
-// one of the three ways SPEC.md §11.1 says a resident agent ends.
+// one of the ways SPEC.md §11.1 says a resident agent ends.
 //
 // The catalogue is handed over rather than left to the node to find: `--node-config` is taken
 // centrally like every other option, and a node that resolved it again would read

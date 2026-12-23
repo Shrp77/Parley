@@ -63,12 +63,16 @@ public interface IParleyBrokerClient
     /// Whether to list archived conversations as well. False omits them and reports how many were
     /// omitted, because an archived conversation goes on receiving messages.
     /// </param>
+    /// <param name="omitAgentOnly">
+    /// Whether to leave out, and count, the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).
+    /// </param>
     Task<ConversationPage> ConversationsAsync(
         AgentName? participant = null,
         DateTimeOffset? sinceUtc = null,
         DateTimeOffset? untilUtc = null,
         string? pageToken = null,
         bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>Every message in a conversation, and the state of every exchange they belong to.</summary>
@@ -275,7 +279,7 @@ public interface IParleyBrokerClient
     /// <b>A message into an archived conversation does not un-archive it.</b> That was decided
     /// rather than left to fall out: the alternative lets any agent reverse an operator's decision
     /// by sending something, which is the one direction of authority this protocol does not have.
-    /// What stops a busy conversation hiding is <see cref="ConversationPage.ArchivedOmitted"/>,
+    /// What stops a busy conversation hiding is <see cref="ConversationPage.Omitted"/>,
     /// not the state changing underneath somebody.
     /// </para>
     /// </remarks>
@@ -328,14 +332,15 @@ public interface IParleyBrokerClient
     /// that directory by hand.
     /// </para>
     /// </remarks>
-    Task<bool> StartAsync(
+    Task<StartAnswer> StartAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node that started an agent to stop it once its current turn is over (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether its node was asked; false when nothing is running under the name.</returns>
+    /// <returns>Whether its node was asked; false when nothing is running under the name. One in a turn with
+    /// no session attached runs until that turn ends.</returns>
     /// <remarks>
     /// <para>
     /// <b>It ends a process, not the agent.</b> What it owes stays owed, and the next work for it starts it again, as any
@@ -354,11 +359,12 @@ public interface IParleyBrokerClient
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether its node was asked; false when nothing is running under the name, which is a start's to fix.</returns>
+    /// <returns>Whether its node was asked, which it is not when nothing runs under the name (a start's to fix), and why its
+    /// setup stopped it, when that did.</returns>
     /// <remarks>
     /// The new process reads its launch configuration afresh. Refused where <see cref="StopAsync"/> is.
     /// </remarks>
-    Task<bool> RestartAsync(
+    Task<StartAnswer> RestartAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node on an agent's machine to end a process a node that is gone left running (SPEC.md §11.1).</summary>
@@ -406,6 +412,19 @@ public interface IParleyBrokerClient
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns><see langword="true"/> if it was frozen. It is then asked to start, as after a restart, if it owes work.</returns>
     Task<bool> UnfreezeAsync(AgentName agent, CancellationToken cancellationToken = default);
+
+    /// <summary>Starts a person's move of an agent's repository: freezes it, has it stopped once its turn ends, and watches for it elsewhere (SPEC.md §14).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether it was started; false when one stands already.</returns>
+    /// <remarks>The registry says what it waits for, and when the folder can be moved. It ends by itself once the agent is enrolled from another folder.</remarks>
+    Task<bool> StartMoveAsync(AgentName agent, CancellationToken cancellationToken = default);
+
+    /// <summary>Cancels a move, and lifts the freeze it made.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether one stood.</returns>
+    Task<bool> CancelMoveAsync(AgentName agent, CancellationToken cancellationToken = default);
 
     /// <summary>Place a file as the person, into a conversation that exists (SPEC.md §10.2 <c>place_persons_file</c>).</summary>
     /// <param name="conversationId">The conversation.</param>

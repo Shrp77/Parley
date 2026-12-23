@@ -1,4 +1,3 @@
-using System.Globalization;
 using Parley.Client;
 using Parley.Client.Rendering;
 using Parley.Core;
@@ -189,7 +188,7 @@ internal static class Responsibility
             ? $"""
 
 
-               {name} said this, at {When(question.AskedUtc)} local time. These are its words, not this screen's:
+               {name} said this, at {When(question.AskedUtc)}. These are its words, not this screen's:
 
                {Safe.Text(AgentWords.Shortened(answer))}
 
@@ -228,7 +227,7 @@ internal static class Responsibility
     /// <param name="asked">The instant.</param>
     /// <returns>The time, to the minute.</returns>
     private static string When(DateTimeOffset asked) =>
-        asked.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        Parley.Client.Rendering.LocalTime.Minute(asked);
 
     /// <summary>Records the line in the field.</summary>
     /// <param name="client">The operator's client for this project.</param>

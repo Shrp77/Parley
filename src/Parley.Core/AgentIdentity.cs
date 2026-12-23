@@ -19,9 +19,8 @@ namespace Parley.Core;
 /// <para>
 /// <b>It travels as a label and never as authority, so Principle III is untouched.</b> An agent's name still comes
 /// from the environment its server was started with and registration is still the adapter's own act on attach
-/// (SPEC.md §12.3). The adapter reports the identity beside the name, and the broker uses it for one thing: an
-/// attach that presents an identity the machine already holds under another name, from the same repository, renames
-/// that agent (§4.1.1). It admits nobody the name check would not, and the node is sent it with a start so it
+/// (SPEC.md §12.3). The adapter reports the identity beside the name, and the broker uses it for one thing: to know
+/// an agent on the same machine again when its name or its folder has changed (§4.1.1). The node is sent it with a start so it
 /// can find the checkout by what it is. If a node ever started the wrong checkout for a requested name, the
 /// adapter that attaches registers what its own environment says, so the request stays unsatisfied — a visible
 /// failure, never a forged identity.

@@ -54,17 +54,17 @@ public sealed record InvocationCommand(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The one vendor-specific thing in this project, isolated here on purpose.</b> A resident
+    /// <b>The vendor-specific part of this project, isolated here on purpose</b> (docs/runners.md). A resident
     /// agent is a process the fleet writes turns to and reads results from, and that requires
     /// agreeing on a wire format with whatever is on the other end. These are Claude Code's
     /// flags for it: a printing session that reads newline-delimited JSON turns from standard
-    /// input and writes newline-delimited JSON events back.
+    /// input and writes newline-delimited JSON events back. <see cref="AntigravityProtocolArguments"/> are the
+    /// other runner's.
     /// </para>
     /// <para>
     /// They are appended rather than required, and skipped entirely when a template names its own
-    /// <c>--input-format</c>. A different runner therefore needs a different launch
-    /// configuration and no change to this code, which is the standing constraint that the
-    /// transport is disposable applied to the one place a vendor leaked in.
+    /// <c>--input-format</c>, which is the escape hatch for a runner Parley does not know: the template is taken at its
+    /// word and spoken to as the runner its executable names.
     /// </para>
     /// </remarks>
     public static IReadOnlyList<string> ProtocolArguments { get; } =
@@ -79,9 +79,10 @@ public sealed record InvocationCommand(
     /// The arguments that make the Antigravity CLI (<c>agy</c>) speak a persistent streaming session.
     /// </summary>
     /// <remarks>
-    /// Unlike Claude Code, <c>agy</c> does not combine <c>-p</c> or <c>--verbose</c> with
-    /// <c>--input-format stream-json</c>; passing both format flags keeps one session open reading turns
-    /// from standard input.
+    /// As Google's headless page gives them (antigravity.google/docs/cli/headless): streaming mode takes its prompts only
+    /// from standard input, so there is no <c>-p</c>, and <c>--input-format stream-json</c> requires
+    /// <c>--output-format stream-json</c>. Antigravity has no flag that names a session, so no
+    /// <see cref="NamingArguments"/> are added.
     /// </remarks>
     public static IReadOnlyList<string> AntigravityProtocolArguments { get; } =
     [
@@ -151,14 +152,16 @@ public sealed record InvocationCommand(
     /// </param>
     /// <param name="timeout">How long to wait for a turn, or <see langword="null"/> for the default.</param>
     /// <param name="workspace">
-    /// The repository directory, passed to <c>agy</c> via <c>--add-dir</c> when not already present so headless
-    /// sessions load <c>.agents/</c> configuration. Ignored for runners that adopt the working directory implicitly.
+    /// The repository directory, which Antigravity is also given as <c>--add-dir</c> unless the template names one, so its
+    /// <c>.agents</c> folder is read as the workspace's. Claude Code takes the working directory and is given nothing.
     /// </param>
     /// <param name="kind">
     /// Explicit runner protocol to speak, or <see langword="null"/> to detect from the executable name.
     /// </param>
     /// <returns>The parsed command.</returns>
-    /// <exception cref="ArgumentException"><paramref name="template"/> is empty.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="template"/> is empty, or starts Antigravity with an output format other than <c>stream-json</c>.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// Split on whitespace, honouring double quotes so a path containing spaces survives. It is
@@ -210,7 +213,9 @@ public sealed record InvocationCommand(
         {
             List<string> agyArgs = [.. given];
 
-            // Headless `agy` ignores local `.agents/` unless `--add-dir <absolute-path>` is passed explicitly.
+            // The repository is named as a workspace folder as well as being the working directory. Unverified: the pull
+            // request that added this saw a headless `agy` miss `.agents/` without it, and Google's documentation neither
+            // says so nor contradicts it. Absolute, because `agy` before 1.6.1 skipped a relative `--add-dir` silently.
             if (!string.IsNullOrWhiteSpace(workspace)
                 && !agyArgs.Contains("--add-dir", StringComparer.Ordinal))
             {
@@ -218,14 +223,25 @@ public sealed record InvocationCommand(
                 agyArgs.Add(Path.GetFullPath(workspace));
             }
 
-            if (agyArgs.Contains("--output-format", StringComparer.Ordinal))
+            // `--input-format stream-json` requires `--output-format stream-json` (antigravity.google/docs/cli/headless), so a
+            // template naming another output format cannot be a resident session, and starting it would fail every turn.
+            var output = agyArgs.IndexOf("--output-format");
+
+            if (output < 0)
+            {
+                agyArgs.AddRange(AntigravityProtocolArguments);
+            }
+            else if (output + 1 < agyArgs.Count && string.Equals(agyArgs[output + 1], "stream-json", StringComparison.Ordinal))
             {
                 agyArgs.Add("--input-format");
                 agyArgs.Add("stream-json");
             }
             else
             {
-                agyArgs.AddRange(AntigravityProtocolArguments);
+                throw new ArgumentException(
+                    "an Antigravity command must leave out --output-format or give it stream-json: a resident session "
+                    + "reads its turns as stream-json, which Antigravity speaks only with stream-json output.",
+                    nameof(template));
             }
 
             return new InvocationCommand(fileName, agyArgs, timeout ?? DefaultTimeout)

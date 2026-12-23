@@ -22,10 +22,79 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="directory">The projects and their brokers.</param>
 /// <param name="seats">The seats this console is holding, for the composer's voice.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
+/// <param name="starts">When the person last asked for each agent to start from here.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
-public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices) : PageModel
+public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts) : PageModel
 {
+    /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
+    /// <param name="agent">The agent the notice names.</param>
+    /// <param name="followed">Whether the page's script asked, which reads the conversation itself afterwards.</param>
+    /// <returns>Nothing for the script; the way back to the conversation otherwise.</returns>
+    /// <remarks>
+    /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before somebody froze the agent, or
+    /// since before it began to work, asks for nothing. What became of it is said by the notice, and kept in the bell.
+    /// </remarks>
+    public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false)
+    {
+        if (directory.Find(Project) is not { } project || string.IsNullOrWhiteSpace(Id))
+        {
+            return RedirectToPage("/Index");
+        }
+
+        await ReadAsync(project, Id).ConfigureAwait(false);
+
+        var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == agent);
+
+        if (resting is { Starting: null, Who: { Start: { } at } who }
+            && directory.Find(at.Project) is { } asks
+            && starts.TryBegin(who.Key) is { } pressed)
+        {
+            // A broker that took too long, a connection that dropped, or a page closed meanwhile, may still have passed it on: it is left to the minute a start
+            // has, not said at once to have failed and offered again.
+            var unsure = false;
+            var asked = await BrokerDirectory.ReadAsync(async () =>
+            {
+                try
+                {
+                    return await new BrokerClient(directory.ClientFor(asks))
+                        .StartAsync(AgentName.Create(at.Name), "a person started it from a conversation in the web UI", HttpContext.RequestAborted)
+                        .ConfigureAwait(false);
+                }
+                catch (Grpc.Core.RpcException failure) when (failure.StatusCode is Grpc.Core.StatusCode.DeadlineExceeded
+                    or Grpc.Core.StatusCode.Cancelled or Grpc.Core.StatusCode.Unavailable or Grpc.Core.StatusCode.Internal)
+                {
+                    unsure = true;
+                    throw;
+                }
+            }).ConfigureAwait(false);
+
+            var did = asked.Value is { Asked: true, Setup: null };
+
+            if (!did && !unsure)
+            {
+                starts.Refuse(who.Key, pressed);
+            }
+
+            notices.Add(
+                project.Name.Value,
+                Id,
+                who.Agent.Value,
+                did ? "It was asked to start."
+                    : asked.Value?.Setup is { } setup ? $"It was not started: {SetupHolds.Reason(setup.Kind)}."
+                    : asked.Problem ?? "It was not asked to start: no node on its machine can start it.",
+                did);
+        }
+
+        if (followed)
+        {
+            return new NoContentResult();
+        }
+
+        // Sent back to the conversation and not drawn here, so a reload of the page does not press again.
+        return RedirectToPage(new { project = project.Name.Value, id = Id });
+    }
+
     /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
     /// <remarks>
     /// <b>A send shows as sending until it lands</b> (owner, exchange 139). The page's script posts the composer with
@@ -226,6 +295,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <summary>Who owes an answer here and has a turn running, drawn at the end of the transcript until the answer comes.</summary>
     public IReadOnlyList<WorkingHere> WorkingNow { get; private set; } = [];
 
+    /// <summary>Who read the person's message here, owes the answer and is not working, drawn last until the answer comes
+    /// (feature 059).</summary>
+    public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
+
     /// <summary>When an agent's turn started and how long it has run, on the reader's clock.</summary>
     /// <param name="working">The agent.</param>
     /// <returns>For example <c>started 08:14:03, running 3m</c>.</returns>
@@ -237,7 +310,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     {
         ArgumentNullException.ThrowIfNull(working);
 
-        return $"started {LocalTime.Clock(working.Since)}, running {Activities.For(working.Since, DateTimeOffset.UtcNow)}";
+        return $"started {LocalTime.Moment(working.Since)}, running {Activities.For(working.Since, DateTimeOffset.UtcNow)}";
     }
 
     /// <summary>What a participant is doing, in the words and mark both surfaces use, or null when there is nothing to say.</summary>
@@ -265,7 +338,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 ? (says, doing.Doing switch
                 {
                     Parley.Client.Views.Doing.Working or Parley.Client.Views.Doing.Background => "working",
-                    Parley.Client.Views.Doing.Stopped => "stopped",
+                    Parley.Client.Views.Doing.Stopped or Parley.Client.Views.Doing.Held => "stopped",
                     Parley.Client.Views.Doing.NotRunning => "off",
                     _ => "on",
                 })
@@ -415,6 +488,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         Sent = [("Done", answered.Says)];
         // The flag, not the words: a Result that went says "Sent, and…", which Tell's match on "Sent." reads as refused.
         notices.Add(project.Name.Value, Id, "Done", answered.Says, answered.Closed);
+        EndedOnItsEntry = answered.Closed;
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -470,6 +544,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         Sent = [("Closed", says)];
         notices.Add(project.Name.Value, Id, "Closed", says, closed);
+        EndedOnItsEntry = closed;
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -549,10 +624,22 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     /// <summary>Whether everything went as asked, so what became of it is there to look up rather than to read.</summary>
     /// <remarks>
-    /// Anything else stays in plain view: a refused send, or one whose receiver nothing can start, is something the person
-    /// has to act on.
+    /// <para>
+    /// A message sent from the composer stays in plain view otherwise: a refused send, or one whose receiver nothing can
+    /// start, is something the person has to act on.
+    /// </para>
+    /// <para>
+    /// A Mark done, Mark as done or Close that ended its exchange counts as asked whatever else it says (exchange #257): the
+    /// transcript already shows how it ended (a to-do on its own entry, any other Request in its state and the Result), so
+    /// opening the composer to say so again covers the place the person pressed it. One that did not end it stays in plain
+    /// view.
+    /// </para>
     /// </remarks>
-    public bool SentAsAsked => Sent.Count > 0 && Sent.All(result => Parley.Client.Seating.SeatVoice.GoesOnUnaided(result.Outcome));
+    public bool SentAsAsked => Sent.Count > 0
+        && (EndedOnItsEntry || Sent.All(result => Parley.Client.Seating.SeatVoice.GoesOnUnaided(result.Outcome)));
+
+    /// <summary>Whether this post was a Mark done or Close that ended its exchange, which the entry itself now shows.</summary>
+    private bool EndedOnItsEntry { get; set; }
 
     /// <summary>Why nothing could be sent, when nothing could.</summary>
     public string? SendProblem { get; private set; }
@@ -704,7 +791,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// nothing about the file says the read failed.
     /// </para>
     /// </remarks>
-    public async Task<IActionResult> OnGetTranscriptAsync()
+    public async Task<IActionResult> OnGetTranscriptAsync([FromQuery] string? times = null)
     {
         var project = directory.Find(Project);
 
@@ -723,20 +810,22 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             return Unavailable(read.Problem);
         }
 
-        return File(TextExport(Id, Project, export), "text/plain; charset=utf-8", $"{Id}.txt");
+        return File(TextExport(Id, Project, export, times), "text/plain; charset=utf-8", $"{Id}.txt");
     }
 
-    /// <summary>The text file the Export TXT link downloads.</summary>
+    /// <summary>The text file Export TXT downloads.</summary>
     /// <param name="id">The conversation.</param>
     /// <param name="project">The project it was read from.</param>
     /// <param name="export">What the broker exported.</param>
+    /// <param name="times"><c>utc</c> for UTC, and anything else for the reader's own time.</param>
     /// <returns>The file's bytes.</returns>
     /// <remarks>
     /// The whole export, as <see cref="RawExport"/> writes it: a destroyed conversation's file says it was destroyed
     /// rather than reading as one that never had a message, and an item's names the item (SPEC.md §10.2).
     /// </remarks>
-    public static byte[] TextExport(string id, string? project, ConversationExport export) =>
-        System.Text.Encoding.UTF8.GetBytes(Transcript.Write(id, project, export));
+    public static byte[] TextExport(string id, string? project, ConversationExport export, string? times = null) =>
+        System.Text.Encoding.UTF8.GetBytes(Transcript.Write(
+            id, project, export, string.Equals(times, "utc", StringComparison.Ordinal) ? PersonClock.Here.InUtc() : PersonClock.Here));
 
     /// <summary>The messages as the operator surface returned them, for machine use.</summary>
     /// <returns>A file the operator can take away.</returns>
@@ -1258,12 +1347,26 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
             // A turn another project asked for is reported there alone, so the others are asked before the page shows an
             // agent doing nothing (exchange #225).
-            var rows = roll.Value is { } rolled
-                ? await TurnsElsewhere.AddAsync(directory, project, rolled, HttpContext.RequestAborted).ConfigureAwait(false)
+            var edges = waiting.Value ?? [];
+            var me = PersonSeat.On(project.Name);
+            var everywhere = roll.Value is { } rolled && NotWorkingHere.Possible(read.Value, edges, me, rolled)
+                ? await TurnsElsewhere.ReadAsync(directory, project, rolled, HttpContext.RequestAborted).ConfigureAwait(false)
                 : null;
+            var rows = everywhere?.Rows ?? (roll.Value is { } own
+                ? await TurnsElsewhere.AddAsync(directory, project, own, HttpContext.RequestAborted).ConfigureAwait(false)
+                : null);
 
-            ParticipantActivity = Activities.Of(read.Value, waiting.Value ?? [], rows);
-            WorkingNow = Activities.WorkingOn(read.Value, waiting.Value ?? [], ParticipantActivity);
+            ParticipantActivity = Activities.Of(read.Value, edges, rows);
+            WorkingNow = Activities.WorkingOn(read.Value, edges, ParticipantActivity);
+            NotWorkingNow = everywhere is null
+                ? []
+                : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
+                {
+                    // One that may be working says neither that its start is under way nor that it did not work.
+                    var (starting, failed) = who.Reason == RestReason.Unsure ? (null, null) : starts.Of(who.Key, who.LastTurn);
+
+                    return new RestingHere(who, starting, failed);
+                })];
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));
         }

@@ -37,7 +37,7 @@ else
                 </summary>
                 <div class="grid-detail">
                     <p class="between">
-                        Archived @roadmap.ArchivedUtc!.Value.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture)
+                        Archived @LocalTime.DayMonthYearTime(roadmap.ArchivedUtc!.Value)
                         · revision @roadmap.Revision
                     </p>
                     <p class="actions">

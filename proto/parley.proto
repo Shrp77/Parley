@@ -41,7 +41,7 @@ service Agents {
 
   // Sends a Request (section 5.1). `to` is a whole name, reaching one participant, or a bare role,
   // opening one ordinary exchange with each participant registered under it (section 5.5). The
-  // broker assigns the conversation from what the sender holds (section 5.0).
+  // broker assigns the conversation from what the sender names and holds (section 5.0).
   rpc Request(OpenRequest) returns (RequestReply);
 
   rpc Clarify(ClarifyRequest) returns (SayReply);
@@ -78,8 +78,9 @@ service Agents {
   // bytes, and the broker's reply comes once the client has ended its stream. The broker never ends the call while the
   // client may still be sending: a refusal that comes while the bytes arrive reads and discards the rest first, since
   // bytes sent on a call already ended are a fault in the connection they share with every other call. The
-  // conversation is assigned as a Request's is (section 5.0), and placing makes the placer a participant. A placed
-  // file is never changed: a name already holding other content is refused, and a new version takes a new name.
+  // conversation is assigned as a Request's is (section 5.0),
+  // and placing makes the placer a participant. A placed file is never changed: a name already holding other content is
+  // refused, and a new version takes a new name.
   rpc PlaceFile(stream PlaceFileFrame) returns (stream PlaceFileAnswer);
 
   // Streams one whole file: a header and then bytes, or a refusal instead of the header. A refusal can also follow the
@@ -137,7 +138,8 @@ message AttachRequest {
   string launch_token = 9;       // what the node that started this process put in its environment; empty when none did (section 11.7)
 
   // The repository's identifier (`parleyAgentId`), empty when it has none. A label and never authority (section 4.1.1):
-  // presented under a name the project does not hold, from the workspace and machine that hold it, it renames the agent.
+  // presented on the machine that holds it, it renames the agent when the name is one the project does not hold, and
+  // records the new workspace when the repository was moved.
   string identity = 10;
 
   // The process that hosts this adapter -- the editor or `claude` that started it -- when the adapter can say, else 0. A
@@ -186,8 +188,8 @@ message OpenRequest {
   string responder_model = 3;
   string payload_json = 4;       // the ask -- section 5.1
 
-  // The conversation the sender names, or empty. Whether it may name one, and which, depends on the
-  // Requests it holds (section 5.0); the broker refuses the rest and says what it may name.
+  // The conversation the sender names, or empty (section 5.0). It may name any open one it takes part in,
+  // and holding no Request it may name a new one; the broker refuses the rest.
   string conversation_id = 5;
 }
 
@@ -209,7 +211,7 @@ message RequestOutcome {
   //   SATURATED: every exchange the sender has open with that receiver.
   //   DUPLICATE: the single exchange already carrying this Request.
   repeated int64 open_exchanges = 7;
-  //   CONVERSATION_NOT_ASSIGNABLE: the conversations the sender may name.
+  //   CONVERSATION_NOT_ASSIGNABLE, to a sender holding requests: those it has work open in. It may name any it takes part in.
   repeated string assignable_conversations = 8;
   //   CONVERSATION_CLOSED: who closed it, when recorded.
   ConversationCloser closed_by = 9;
@@ -486,7 +488,7 @@ message PlaceFileReply {
   int64 size_bytes = 5;
   string sha256 = 6;                  // the broker's, never the placer's
   string placed_by = 8;               // on NAME_PLACED_BY_ANOTHER; empty there means the person
-  repeated string assignable_conversations = 9;   // on CONVERSATION_NOT_ASSIGNABLE, as a Request's refusal carries
+  repeated string assignable_conversations = 9;   // on CONVERSATION_NOT_ASSIGNABLE, to a placer holding requests: those it has work open in
   int32 characters_left = 10;         // on DOES_NOT_FIT: the longest name the conversation's folder allows
   string detail = 11;                 // on a refusal, the rule in words
   string requested_name = 12;         // the name asked for, when characters outside the set renamed it (section 9.5)
@@ -753,7 +755,8 @@ service Nodes {
   // What the node observed about itself. Detected, never configured (section 4.1.1).
   rpc Describe(DescribeNodeRequest) returns (DescribeNodeReply);
 
-  // A turn this node gave an agent began or ended (section 11.6). Ignored unless the agent is on this
+  // A turn this node gave an agent began or ended, or what the node read of the agent besides: what it runs in the
+  // background, and whether its runner can take turns (section 11.6). Ignored unless the agent is on this
   // node's machine and the node is joined. A failure here never fails the turn.
   rpc ReportTurn(TurnReport) returns (Empty);
 
@@ -764,19 +767,29 @@ service Nodes {
   // holds, under a name registered from another folder. A failure here never stops the launch.
   rpc ReportLaunch(LaunchReport) returns (Empty);
 
-  // An agent this node was asked to start has no workspace, it is on the disk holding the person's home folder, with the folder above it still there, in use, no mount folder and reached through no link (section 14).
-  // The broker retires it. Ignored unless the agent is on this node's machine and the node is joined; never the person or
-  // Parley, whom no node starts.
-  rpc ReportWorkspaceGone(WorkspaceGoneReport) returns (WorkspaceGoneReply);
+  // Where each agent this node can start for the project is now, and whether its process runs (section 14): on joining, when either
+  // changes, when it first finds the folder there, and when the broker asks (NodeCommand.places). Ignored for an agent that is not on this node's machine, and when the
+  // node is not joined.
+  rpc ReportPlaces(PlacesReport) returns (Empty);
 }
 
-message WorkspaceGoneReport {
+message PlacesReport {
   string machine = 1;
-  string agent = 2;
+  // When the node read them, as BackgroundWork.sequence: for each agent the broker keeps the highest from that node.
+  int64 sequence = 2;
+  repeated AgentPlace places = 3;
+  // The token of the question this answers, every command before it having been done; empty when nobody asked.
+  string answers = 4;
+  // On this machine two folders that differ only in the case of their letters are one, so one spelled the other way has not moved.
+  bool any_case = 5;
 }
 
-message WorkspaceGoneReply {
-  bool retired = 1;   // false when the report was ignored or the agent was already retired
+message AgentPlace {
+  string agent = 1;
+  string identity = 2;   // the repository's identifier, so one renamed on its machine is found by the name held here
+  string folder = 3;     // as the machine's Agents registry has it
+  bool running = 4;      // the node has a process of it, attached or not
+  bool found = 5;        // the node has looked for the folder and it is there; false says nothing
 }
 
 message LaunchReport {
@@ -790,6 +803,10 @@ message LaunchReport {
   // launch changes nothing, and the new process's are higher, so one that landed first is kept. On a rejoin's
   // announcement, a number taken then. 0 from a sender that gives none: the broker then holds nothing running at the number it held.
   int64 sequence = 6;
+  // True when the agent was not running and work or a person started it: what was said of the last process's runner is let
+  // go, and a late report of that process, numbered lower, cannot bring it back. False for a restart, a person's or the
+  // node's own retry, and for a process announced again: its reason stands until the new process says (SPEC.md §11.6).
+  bool fresh_start = 7;
 }
 
 message JoinRequest {
@@ -817,7 +834,61 @@ message TurnReport {
     // How many background tasks the agent has running, said whenever it changes (section 11.6). A turn the agent begins on
     // its own when one finishes is reported as started and ended like any other.
     BackgroundWork background = 5;
+    // Whether the agent's runner can take turns, said to every project that starts the agent: each time a turn fails
+    // because it cannot, and once when it first answers or answers again (section 11.6).
+    RunnerStanding runner = 6;
+    // Whether the agent's checkout is set up, by the rule its own adapter takes its name by (sections 4.1.2 and 11.6). Said to
+    // every project that starts the agent: each time it is asked to start, unless a moved one goes on in its old folder and is
+    // given the turn; whenever what the node reads changes; and to a project whose start a stop undid.
+    SetupStanding setup = 7;
   }
+}
+
+message SetupStanding {
+  // Why its tools would have no name, read from the checkout and never from a reply; absent when they would.
+  SetupProblem setup_problem = 1;
+  // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
+  int64 sequence = 2;
+  // The node is starting it now, so the broker asks for nothing when this clears a problem. False with no problem before or
+  // now: a start asked for was undone by a stop asked through another project, so the broker takes none as coming.
+  bool starting = 3;
+  // The repository's identifier, so one renamed on its machine and not attached since is still found by the name held here.
+  string identity = 4;
+  // The folder that was read, so a checkout that has taken another's name since is not read as that other. Empty when not known.
+  string folder = 5;
+}
+
+message SetupProblem {
+  SetupProblemKind kind = 1;
+  string path = 2;                 // the file or folder that is wrong; at most 400 characters, held to that again by the broker
+  string detail = 3;               // the setting's name or the reader's complaint, one line, at most 200 characters
+  string since_utc = 4;            // when the broker first heard of it; set only on a registry row and a start's reply
+  // The role the agent's own machine has for it now, which a command typed there needs: one renamed there keeps its older
+  // name at the broker until it attaches (section 4.1.1). Empty when not known, and ignored when it is not a role.
+  string called_there = 5;
+}
+
+enum SetupProblemKind {
+  SETUP_PROBLEM_KIND_UNSPECIFIED = 0;         // in a report, the whole report is ignored; on a registry row, drawn as no problem
+  SETUP_PROBLEM_KIND_OLD_FORMAT = 1;          // .mcp.json is from before the Agents registry
+  SETUP_PROBLEM_KIND_FILE_MISSING = 2;        // the checkout has no .mcp.json
+  SETUP_PROBLEM_KIND_FILE_UNREADABLE = 3;     // .mcp.json cannot be read
+  SETUP_PROBLEM_KIND_REFUSED_SETTING = 4;     // its parley entry sets a variable Parley does not accept there
+  SETUP_PROBLEM_KIND_SETTING_TWICE = 5;       // its parley entry sets one variable twice, in different case
+  SETUP_PROBLEM_KIND_NO_IDENTITY = 6;         // .mcp.json does not say which agent it is
+  SETUP_PROBLEM_KIND_REGISTRY_UNREADABLE = 7; // this machine's Agents registry cannot be read
+  SETUP_PROBLEM_KIND_NOT_ENROLLED = 8;        // .mcp.json names an agent this machine does not have
+  SETUP_PROBLEM_KIND_OTHER_FOLDER = 9;        // .mcp.json names an agent this machine has in another folder
+  SETUP_PROBLEM_KIND_FOLDER_MISSING = 10;     // the folder is not there
+  SETUP_PROBLEM_KIND_FILE_HELD = 11;          // another program has .mcp.json or the registry open, so it cannot be read
+  SETUP_PROBLEM_KIND_FOLDER_UNREADABLE = 12;  // the folder cannot be opened from this machine, or leads to another
+}
+
+message RunnerStanding {
+  // Why it cannot, read from the runner's own error and never from a reply; absent when it answered.
+  RunnerProblem runner_problem = 1;
+  // When the node read it, as BackgroundWork.sequence: the broker keeps the highest from that node.
+  int64 sequence = 2;
 }
 
 message BackgroundWork {
@@ -858,6 +929,20 @@ message TurnEnded {
   int32 model_turns = 8;
 }
 
+message RunnerProblem {
+  RunnerProblemKind kind = 1;
+  string message = 2;              // the runner's own words, one line, at most 200 characters; held to that again by the broker
+  string resets_utc = 3;           // when a usage limit resets; empty when not known, more than 31 days off, or for any other kind
+  string since_utc = 4;            // when the broker first heard of it; set only on a registry row
+}
+
+enum RunnerProblemKind {
+  RUNNER_PROBLEM_KIND_UNSPECIFIED = 0;   // in a report, the whole report is ignored; on a registry row, drawn as no problem
+  RUNNER_PROBLEM_KIND_SIGNED_OUT = 1;    // the runner's sign-in on the machine is missing or has run out
+  RUNNER_PROBLEM_KIND_OUT_OF_CREDIT = 2; // the account has no credit left
+  RUNNER_PROBLEM_KIND_USAGE_LIMIT = 3;   // a usage limit was reached, which clears by itself
+}
+
 message NodeFacts {
   string os = 1;
   string os_version = 2;
@@ -886,7 +971,15 @@ message NodeCommand {
     // A person's end of a process left running by a node that is gone (section 11.1): not one this node started, so
     // there is no turn to wait for. The node checks what it is told to end before it does.
     KillProcess kill = 6;
+
+    // Say where its agents are and which run (Nodes.ReportPlaces), once every command before this one is done. What lets a broker
+    // know that a start it asked for earlier is not still on its way.
+    TellPlaces places = 7;
   }
+}
+
+message TellPlaces {
+  string token = 1;              // given back in PlacesReport.answers
 }
 
 message KillProcess {
@@ -1046,14 +1139,16 @@ service Operators {
   rpc RoadmapChecks(RoadmapChecksRequest) returns (RoadmapChecksReply);
 
   // Causes a launch and never a registration (section 12.3).
-  rpc Start(StartRequest) returns (DidItReply);
+  // Waits a few seconds for the agent's node to say whether its checkout is set up.
+  rpc Start(StartRequest) returns (StartReply);
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
   // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
-  // running. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
-  // one from being started. Restart is refused for a frozen agent.
+  // running; one in a turn with no session attached, as one started without Parley's tools is, counts as running until that turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
+  // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
+  // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Stop(StopRequest) returns (DidItReply);
-  rpc Restart(StopRequest) returns (DidItReply);
+  rpc Restart(StopRequest) returns (StartReply);
 
   // End a process left running by a node that is gone (section 11.1). Only for an agent whose process presented a launch
   // token no node now holds; never for one open in somebody's editor, which has no token, and never for a supervised one.
@@ -1065,6 +1160,13 @@ service Operators {
   // person's alone: the Agents service carries neither.
   rpc Freeze(FreezeRequest) returns (FreezeReply);
   rpc Unfreeze(AgentRequest) returns (DidItReply);
+
+  // A person's move of an agent's repository to another folder (section 14). Starting one freezes the agent, kept through a start of
+  // this broker, and stops it as a freeze does; registry() says what it waits for and when the folder can be moved. It ends by itself
+  // once the agent's node reads the agent in another folder, or when cancelled, and an unfreeze cancels it. Refused while the node of
+  // the agent's machine has not said where its folder is, and while that folder is missing. The person's alone, as a freeze is.
+  rpc StartMove(AgentRequest) returns (DidItReply);
+  rpc CancelMove(AgentRequest) returns (DidItReply);
 
   // The file location (section 9.5). Placing as the person, removing any file and pruning them all are the person's:
   // no agent places as somebody else or removes another's files. Describing where a file is lets a surface on that
@@ -1274,6 +1376,12 @@ enum DestroyVerdict {
 message StartRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
+  string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
+}
+
+message StartReply {
+  bool changed = 1;                // a node was asked, and did not answer that the setup is wrong
+  SetupProblem setup_problem = 2;  // why it was not started, or restarted, read again just now; absent otherwise
 }
 
 message StopRequest {
@@ -1283,6 +1391,7 @@ message StopRequest {
 
 message RegistryReply {
   repeated RegistryRow rows = 1;
+  string broker_run = 2;           // new each time the broker starts, so an act can name the run it read
 }
 
 message RegistryRow {
@@ -1344,6 +1453,41 @@ message RegistryRow {
   // Each background task running, by name, as far as the node listed them (section 11.6): the agent's own words where it
   // gave them, else the runner's. At most 200; `background_tasks` is the count.
   repeated BackgroundTaskRow running_tasks = 23;
+
+  // Why the agent's runner cannot take turns, as its node last said (section 11.6); absent when nothing is known to stop it.
+  RunnerProblem runner_problem = 24;
+
+  // Why the agent's checkout gives its tools no name, as its node last said (section 11.6); absent when nothing is known to
+  // stop it, and while any session of it is attached, since that one took its name before the file changed.
+  SetupProblem setup_problem = 25;
+
+  // Its node has read the checkout since it joined and found it set up. False says only that nothing has been read yet, or that
+  // setup_problem says why not: a surface says a setup was put right on this alone.
+  bool setup_right = 26;
+
+  // The person's move of its repository that stands in this project (section 14); absent when there is none.
+  AgentMove move = 27;
+
+  // Its machine's node is joined and does not start it for this project, and no session of it is attached: work here starts nothing.
+  // An agent that has left the project on its machine reads so until a person retires it here. False says nothing.
+  bool not_started_here = 28;
+}
+
+message AgentMove {
+  string started_utc = 1;
+  string from = 2;                 // the folder it is leaving, one line, at most 400 characters
+  MoveStep step = 3;
+  string stopped_utc = 4;          // when this broker heard the agent's process go; empty when it did not hear it
+  bool stays_frozen = 5;           // the person had frozen it before, so it is still frozen when the move ends
+}
+
+enum MoveStep {
+  MOVE_STEP_UNSPECIFIED = 0;       // drawn as waiting, never as safe
+  MOVE_STEP_STOPPING = 1;          // its process has not gone yet
+  MOVE_STEP_OPEN_OUTSIDE = 2;      // a session the person opened is attached
+  MOVE_STEP_LEFT_RUNNING = 3;      // a process a departed node left running is attached
+  MOVE_STEP_NO_NODE = 4;           // its machine is not connected, so nothing can say
+  MOVE_STEP_SAFE = 5;              // the folder can be moved
 }
 
 message BackgroundTaskRow {
@@ -1537,15 +1681,22 @@ message ListConversationsRequest {
   int32 page_size = 4;                // the broker bounds this whatever is asked for
   string page_token = 5;              // empty for the first page
   bool include_archived = 6;          // false omits them, and says how many were omitted
+
+  // True omits every conversation that has participants and none of them the person, and says how many. False
+  // lists them, so a caller that does not know the field loses nothing.
+  bool omit_agent_only = 7;
 }
 
 message ListConversationsReply {
   repeated ConversationSummary conversations = 1;
   string next_page_token = 2;         // empty at the end
 
-  // Part of the contract: archiving does not stop a conversation receiving messages, so a caller that
-  // could not tell they existed would be hiding traffic rather than filing it.
+  // Part of the contract: a conversation left out goes on receiving messages, so a caller that could not
+  // tell it existed would be hiding traffic rather than filing it. Over the whole filtered listing, not the
+  // page. One that is both archived and the agents' own counts once, as archived, while those are omitted.
   int32 archived_omitted = 3;
+  int32 agent_only_omitted = 4;
+  int32 open_omitted = 5;             // how many of both kinds hold an open exchange
 }
 
 message ConversationSummary {
@@ -1743,6 +1894,9 @@ enum WakeOutcome {
   // The receiver is running only as a process a node that is gone left running (section 11.1): nobody was asked, and it
   // is started for the message once that process has gone, unless a person ends it with kill or freezes it first.
   WAKE_OUTCOME_LEFT_RUNNING = 8;
+  // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
+  // until the move ends. One the person had frozen before the move is answered as frozen, which the move does not end.
+  WAKE_OUTCOME_BEING_MOVED = 9;
 }
 
 enum ClosureError {

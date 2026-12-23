@@ -82,6 +82,11 @@ public sealed class SetupSurfaceTests
                 // time.
                 "EnrolmentConsent",
 
+                // One thing the person must still do in a repository that was enrolled, in `parley enroll`'s own sentence.
+                // `EnrolmentOutcome` lists them, so the terminal and the web console say what the command printed (spec 072,
+                // FR-006), each in its own place.
+                "EnrolmentNotice",
+
                 // **What an enrolment did, as facts, and what it is doing while it does it.** The
                 // terminal must not reprint everything the command wrote for a shell into a one-row
                 // message line, nor say nothing while each agent is started and waited for. Public because `Parley.Terminal` builds its one-line
@@ -116,6 +121,9 @@ public sealed class SetupSurfaceTests
                 // One agent in this machine's registry as a surface offers it for a project: the terminal's and the web
                 // console's pickers include it through the command line's own enrolment (feature 034).
                 "RegisteredAgent",
+
+                // `parley repair`, beside EnrollCommand: the command line names an agent, and the file's rules stay in here.
+                "RepairCommand",
 
                 // The agent the repository a command runs in is, and the projects it is in, read as the adapter reads
                 // them: `parley waiting` with no agent asks it for the plugin's hook, which never reads the registry.

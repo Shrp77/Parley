@@ -288,6 +288,37 @@ internal static class StubRunner
             [Emit(Init), "$null = [Console]::In.ReadLine()", "Start-Sleep -Seconds " + delaySeconds.ToString(CultureInfo.InvariantCulture)],
             [Print(Init), "IFS= read -r line", "sleep " + delaySeconds.ToString(CultureInfo.InvariantCulture)]);
 
+    /// <summary>
+    /// Writes a stub that writes one opening line, then copies each line it reads into a file and answers it with one
+    /// reply line, and returns its command template.
+    /// </summary>
+    /// <param name="directory">Where to put the script.</param>
+    /// <param name="record">The file each line read is appended to.</param>
+    /// <param name="opening">The line written before anything is read: a runner's init.</param>
+    /// <param name="reply">The line each prompt is answered with.</param>
+    /// <returns>The template.</returns>
+    /// <remarks>
+    /// For a runner other than Claude Code, whose own init and result lines a test gives, and whose prompt line a test
+    /// reads back from <paramref name="record"/> to see what the node wrote to it.
+    /// </remarks>
+    internal static string Recording(string directory, string record, string opening, string reply) =>
+        Write(
+            directory,
+            [
+                Emit(opening),
+                "while ($null -ne ($line = [Console]::In.ReadLine())) {",
+                "  [System.IO.File]::AppendAllText('" + record + "', $line + \"`n\")",
+                "  " + Emit(reply),
+                "}",
+            ],
+            [
+                Print(opening),
+                "while IFS= read -r line; do",
+                "  printf '%s\\n' \"$line\" >> '" + record + "'",
+                "  " + Print(reply),
+                "done",
+            ]);
+
     /// <summary>Emits one line from PowerShell and flushes it.</summary>
     /// <param name="json">The line.</param>
     /// <returns>The statement.</returns>

@@ -42,7 +42,7 @@ public sealed class ConversationWordingTests
     [Fact]
     public void A_moves_note_says_the_day_so_it_cannot_read_as_the_day_of_the_messages_around_it()
     {
-        Assert.Contains("on 3 Nov 2026, 09:00", ConversationWording.MoveLine(Moved, "pricing", TimeZoneInfo.Utc), StringComparison.Ordinal);
+        Assert.Contains("on 3 Nov 2026, 09:00", ConversationWording.MoveLine(Moved, "pricing", PersonClock.Utc), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class ConversationWordingTests
 
         Assert.Contains("Parent conversation: logging", file, StringComparison.Ordinal);
         Assert.Contains("Sub-conversation: child-one", file, StringComparison.Ordinal);
-        Assert.Contains("(exchange 7, 9) moved from pricing to tax-questions by human-user@test on 2026-11-03 09:00:00Z.", file, StringComparison.Ordinal);
+        Assert.Contains("(exchange 7, 9) moved from pricing to tax-questions by human-user@test on 2026-11-03 09:00:00.", file, StringComparison.Ordinal);
         Assert.Contains("Exchange 3 was settled by exchange 4. One of them is now in other.", file, StringComparison.Ordinal);
     }
 
@@ -91,7 +91,7 @@ public sealed class ConversationWordingTests
             [],
             Moves: [Moved]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc, "pricing").Select(line => line.Text).ToList();
+        var lines = Reading.Lines(export, PersonClock.Utc, "pricing").Select(line => line.Text).ToList();
 
         var note = lines.FindIndex(line => line.Contains("moved from here to tax-questions", StringComparison.Ordinal));
         var before = lines.FindIndex(line => line.Contains("before", StringComparison.Ordinal));
@@ -108,7 +108,7 @@ public sealed class ConversationWordingTests
             [],
             Moves: [Moved]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc, "tax-questions").Select(line => line.Text).ToList();
+        var lines = Reading.Lines(export, PersonClock.Utc, "tax-questions").Select(line => line.Text).ToList();
 
         var note = lines.FindIndex(line => line.Contains("moved here from pricing", StringComparison.Ordinal));
         var own = lines.FindIndex(line => line.Contains("its own", StringComparison.Ordinal));
@@ -123,7 +123,7 @@ public sealed class ConversationWordingTests
     {
         var export = new ConversationExport([Said(1, """{"ask":"what stayed"}""")], [], Moves: [Moved]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc, "pricing").Select(line => line.Text).ToList();
+        var lines = Reading.Lines(export, PersonClock.Utc, "pricing").Select(line => line.Text).ToList();
 
         var note = lines.FindIndex(line => line.Contains("moved from here to tax-questions", StringComparison.Ordinal));
 
@@ -140,7 +140,7 @@ public sealed class ConversationWordingTests
             [],
             Moves: [earlier, later]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc, "pricing").Select(line => line.Text).ToList();
+        var lines = Reading.Lines(export, PersonClock.Utc, "pricing").Select(line => line.Text).ToList();
 
         Assert.InRange(
             lines.FindIndex(line => line.Contains("to stock-questions", StringComparison.Ordinal)),
@@ -160,7 +160,7 @@ public sealed class ConversationWordingTests
             [],
             WroteElsewhere: [new WroteElsewhere(3, 1, AgentName.Create("orders@test"), AgentName.Create("billing@test"), "other")]);
 
-        var lines = Reading.Lines(export, TimeZoneInfo.Utc, "pricing").Select(line => line.Text).ToList();
+        var lines = Reading.Lines(export, PersonClock.Utc, "pricing").Select(line => line.Text).ToList();
         var note = lines.FindIndex(line => line.Contains("orders@test's next message went to billing@test in other", StringComparison.Ordinal));
 
         Assert.InRange(
@@ -187,7 +187,7 @@ public sealed class ConversationWordingTests
             WroteElsewhere: [new WroteElsewhere(3, 1, AgentName.Create("orders@test"), AgentName.Create("billing@test"), "other")]);
 
         Assert.Contains(
-            Reading.Lines(export, TimeZoneInfo.Utc, "pricing"),
+            Reading.Lines(export, PersonClock.Utc, "pricing"),
             line => line.Text.Contains("went to billing@test in other", StringComparison.Ordinal));
     }
 
@@ -198,7 +198,7 @@ public sealed class ConversationWordingTests
             [Said(1, """{"ask":"before"}""")], [], SettledElsewhere: [new SettledElsewhere(3, 4, "other")]);
 
         Assert.Contains(
-            Reading.Lines(export, TimeZoneInfo.Utc, "pricing"),
+            Reading.Lines(export, PersonClock.Utc, "pricing"),
             line => line.Text.Contains("One of them is now in other", StringComparison.Ordinal));
     }
 
@@ -260,6 +260,6 @@ public sealed class ConversationWordingTests
     {
         var export = new ConversationExport([Said(1, """{"ask":"before"}""")], [], Moves: [Moved]);
 
-        Assert.DoesNotContain(Reading.Lines(export, TimeZoneInfo.Utc), line => line.Text.Contains("moved", StringComparison.Ordinal));
+        Assert.DoesNotContain(Reading.Lines(export, PersonClock.Utc), line => line.Text.Contains("moved", StringComparison.Ordinal));
     }
 }

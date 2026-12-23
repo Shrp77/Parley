@@ -248,7 +248,7 @@ public sealed class RoadmapOnThePageTests
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(
-            new Uri($"/Projects/Agents?project={RoadmapConsole.Project}", UriKind.Relative),
+            new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&showAgentOnly=true", UriKind.Relative),
             TestContext.Current.CancellationToken);
 
         Assert.Contains("<span class=\"tag\">item 1 of #1 Billing export</span>", page, StringComparison.Ordinal);

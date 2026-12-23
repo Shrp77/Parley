@@ -22,7 +22,7 @@ else if (Model.Roadmap is { } roadmap && Model.Standing is { } standing)
     {
         @* Read-only: an archived roadmap is edited, checked and started from only once restored (SPEC.md §5.7). *@
         <p class="warning" role="status">
-            Archived @roadmap.ArchivedUtc!.Value.ToLocalTime().ToString("d MMM yyyy, HH:mm", System.Globalization.CultureInfo.CurrentCulture).
+            Archived @(LocalTime.DayMonthYearTime(roadmap.ArchivedUtc!.Value)).
             It is out of the list of roadmaps. Restore it to edit it, ask the agents about it, or start an item.
         </p>
         <p class="actions">

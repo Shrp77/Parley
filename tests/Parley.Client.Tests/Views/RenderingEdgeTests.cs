@@ -135,11 +135,11 @@ public sealed class RenderingEdgeTests
         // DateTimeOffset's extremes reach this through a timestamp somebody typed into the store
         // by hand, or a clock that was wrong. Converting them must not throw on the way to a
         // screen that is trying to tell somebody what happened.
-        var zone = TimeZoneInfo.CreateCustomTimeZone(
-            "test-plus-five", TimeSpan.FromHours(5), "test +5", "test +5");
+        var clock = PersonClock.In(TimeZoneInfo.CreateCustomTimeZone(
+            "test-plus-five", TimeSpan.FromHours(5), "test +5", "test +5"));
 
-        Assert.NotEmpty(LocalTime.Write(DateTimeOffset.MinValue, zone));
-        Assert.NotEmpty(LocalTime.Write(DateTimeOffset.MaxValue, zone));
-        Assert.NotEmpty(LocalTime.Write(DateTimeOffset.UnixEpoch, zone));
+        Assert.NotEmpty(LocalTime.Write(DateTimeOffset.MinValue, clock));
+        Assert.NotEmpty(LocalTime.Write(DateTimeOffset.MaxValue, clock));
+        Assert.NotEmpty(LocalTime.Write(DateTimeOffset.UnixEpoch, clock));
     }
 }

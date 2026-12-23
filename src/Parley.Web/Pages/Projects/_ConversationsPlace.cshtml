@@ -1,0 +1,6 @@
+@model Parley.Web.Pages.Projects.ConversationsPlace
+@* What every form that leaves the Conversations list carries, so the way back is to the list as it was. *@
+<input type="hidden" name="participant" value="@Model.Participant" />
+<input type="hidden" name="showAgentOnly" value="@(Model.ShowAgentOnly ? "true" : "false")" />
+<input type="hidden" name="showArchived" value="@(Model.ShowArchived ? "true" : "false")" />
+<input type="hidden" name="sort" value="@Model.Sort" />

@@ -58,7 +58,7 @@ public sealed class HealthModel(BrokerDirectory directory) : PageModel
     {
         ArgumentNullException.ThrowIfNull(flag);
 
-        var since = flag.SinceUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.CurrentCulture);
+        var since = Parley.Client.Rendering.LocalTime.DayMonthTime(flag.SinceUtc);
 
         // The one sentence every surface uses, so the terminal and this page cannot word a flag differently.
         return Parley.Client.Rendering.FlagWording.Describe(flag, since);

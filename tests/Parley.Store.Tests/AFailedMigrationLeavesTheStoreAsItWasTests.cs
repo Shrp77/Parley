@@ -93,6 +93,11 @@ public sealed class AFailedMigrationLeavesTheStoreAsItWasTests : IDisposable
 
         // Back to schema 7, with a name 008's last statement wants already taken, so 008 fails at its end.
         Exec(connection, """
+            ALTER TABLE agents DROP COLUMN folder_missing_path;
+            ALTER TABLE agents DROP COLUMN folder_missing_utc;
+            ALTER TABLE agents DROP COLUMN moving_from;
+            ALTER TABLE agents DROP COLUMN moving_froze;
+            ALTER TABLE agents DROP COLUMN moving_utc;
             DROP TRIGGER tr_a_deleted_roadmap_is_not_reused;
             DROP TABLE deleted_roadmaps;
             ALTER TABLE roadmaps DROP COLUMN archived_utc;

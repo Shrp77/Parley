@@ -5,7 +5,7 @@ using Xunit;
 namespace Parley.Cli.Tests;
 
 /// <summary>
-/// The command line's help and the Peers block enrolment writes name every kind of file that can be placed.
+/// The command line's help and the <c>.parley/peers.md</c> enrolment writes name every kind of file that can be placed.
 /// </summary>
 /// <remarks>
 /// Both are read by somebody deciding what to hand over: a person at <c>parley --help</c>, an agent reading its
@@ -45,18 +45,18 @@ public sealed class PlaceableTypesAreNamedTests
     }
 
     [Fact]
-    public void The_peers_block_names_every_type_that_can_be_placed()
+    public void The_peers_file_names_every_type_that_can_be_placed()
     {
         // Without the guard every enrolled repository's instructions said only .md and .txt files could be placed, so
         // its agent never handed over an image (review, lens 3 round 36).
         var frame = EnrollmentPlan.Frame;
         var from = frame.IndexOf("Only ", StringComparison.Ordinal);
 
-        Assert.True(from >= 0, "the Peers block no longer says what can be placed");
+        Assert.True(from >= 0, ".parley/peers.md no longer says what can be placed");
 
         var to = frame.IndexOf("placed", from, StringComparison.Ordinal);
 
-        Assert.True(to > from, "the Peers block's sentence about placing does not end");
+        Assert.True(to > from, ".parley/peers.md's sentence about placing does not end");
 
         NamesEveryType(frame[from..to]);
     }

@@ -71,6 +71,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     private readonly Lock _ownLock = new();
     // The count and the list together, replaced whole, so a reader never sees one without the other.
     private volatile BackgroundSnapshot _background = BackgroundSnapshot.None;
+    // When the count last fell to none, by the clock's timestamp; 0 when it never did.
+    private long _backgroundEnded;
     private volatile bool _answeredOnce;
     private volatile OwnWork? _watch;
     private TaskCompletionSource<RunnerEvent?>? _ownTurn;
@@ -101,11 +103,21 @@ public sealed class ResidentAgent : IAsyncDisposable
     private TaskCompletionSource _owedChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _results;
     private long _resultsAtLastPrompt = -1;
+    private long _prompts;
     private long _lines;
 
     // Whether the runner has said that it began a turn since its last result, under _ownLock.
     private bool _begunSinceResult;
     private bool _outputEnded;
+
+    // What the runner last said on its own account, both read and written only on the pump: the error on the turn's latest
+    // top-level assistant line, null once it goes on after one; and when the usage limit it was last refused under resets, until
+    // a model answers.
+    private string? _runnerError;
+    private DateTimeOffset? _limitResets;
+
+    // Whether the runner can take turns, as it last showed; null until it has shown either. Written on the pump.
+    private volatile RunnerStanding? _standing;
 
     private ResidentAgent(
         AgentName name, string workspace, Process process, RunnerKind kind, TimeProvider clock)
@@ -124,9 +136,22 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <summary>How many background tasks the agent last said it has running (SPEC.md §11.6).</summary>
     public int BackgroundTasks => _background.Count;
 
+    /// <summary>Whether the agent has background work, or it ended so lately that the agent may not have taken it up yet.</summary>
+    /// <remarks>
+    /// The runner says its tasks have ended a moment before it begins the turn that takes up what they found. In that moment
+    /// the agent has neither, and reads as idle.
+    /// </remarks>
+    public bool HasBackgroundWork =>
+        BackgroundTasks > 0
+        || (Volatile.Read(ref _backgroundEnded) is not 0 and var ended && _clock.GetElapsedTime(ended) < TakesItUpWithin);
+
+    private static readonly TimeSpan TakesItUpWithin = TimeSpan.FromSeconds(5);
+
     /// <summary>What the agent last said it has running in the background: the count, and each task it could name.</summary>
     public BackgroundSnapshot Background => _background;
 
+    /// <summary>Whether the agent's runner can take turns, as it last showed, or null until it has (SPEC.md §11.6).</summary>
+    public RunnerStanding? Standing => _standing;
 
     /// <summary>How many results the agent has given, of any turn: what <see cref="TurnSettledAsync"/> counts from.</summary>
     public long ResultsGiven
@@ -140,7 +165,78 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>Waits until the agent gives a result after <paramref name="seen"/>, or its process ends.</summary>
+    private long PromptsGiven
+    {
+        get
+        {
+            lock (_ownLock)
+            {
+                return _prompts;
+            }
+        }
+    }
+
+    /// <summary>How long an agent that gave a result, with a reply still owed, is given to say that it began the next turn.</summary>
+    private static readonly TimeSpan Breath = TimeSpan.FromSeconds(5);
+
+    /// <summary>Waits until the agent has finished with a given turn that ran out of time, or its process ends.</summary>
+    /// <param name="late">How the turn came out: timed out.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>A task that completes when the agent is in no turn, has been given another prompt, or is gone.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Asked of the agent, and not counted in results</b>, because the next result need not be this turn's: one queued behind another, or
+    /// given while the agent was in a turn of its own, took that turn's result for its own end, and read as idle while the agent worked on it.
+    /// </para>
+    /// <para>
+    /// A prompt the runner folded into a turn of its own is never answered by itself, and one it queued begins a turn a moment after that
+    /// result. The two look alike until the runner says it began, so a reply still owed is given <see cref="Breath"/>. A later prompt is
+    /// written only once this one is accounted for, so it ends the wait too.
+    /// </para>
+    /// </remarks>
+    public async Task GivenTurnSettledAsync(TurnOutcome late, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(late);
+
+        var rested = false;
+
+        while (true)
+        {
+            Task changed;
+            bool working;
+
+            lock (_ownLock)
+            {
+                working = RunnerInATurn;
+
+                if (_outputEnded || _prompts > late.Prompts || (!working && (_owed == 0 || rested)))
+                {
+                    return;
+                }
+
+                changed = _owedChanged.Task;
+            }
+
+            rested = false;
+
+            if (working)
+            {
+                await changed.WaitAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            try
+            {
+                await changed.WaitAsync(Breath, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                rested = true;
+            }
+        }
+    }
+
+    /// <summary>Waits until the agent gives a result after <paramref name="seen"/>, or its process ends: the end of a turn of its own.</summary>
     /// <param name="seen">How many results it had given, from <see cref="ResultsGiven"/>, before the turn began.</param>
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <returns>A task that completes when the agent has finished something since, or is gone.</returns>
@@ -177,7 +273,7 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <summary>Tells someone what the agent does on its own: its background work and the turns it begins itself.</summary>
     /// <param name="watch">Who to tell.</param>
     /// <remarks>
-    /// Background work already running is told at once, so a watch set a moment after the start misses nothing that
+    /// Background work already running, and how the runner stands, are told at once, so a watch set a moment after the start misses nothing that
     /// counts.
     /// </remarks>
     public void Watch(OwnWork watch)
@@ -189,6 +285,11 @@ public sealed class ResidentAgent : IAsyncDisposable
         if (_background is { Count: > 0 } running)
         {
             Notify(w => w.BackgroundChanged(running));
+        }
+
+        if (_standing is { } standing)
+        {
+            Notify(w => w.RunnerStood?.Invoke(standing) ?? Task.CompletedTask);
         }
     }
 
@@ -453,7 +554,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return new TurnOutcome(
                         Completed: false, IsError: false, StopReason: null,
                         _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
-                        PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+                        PermissionDenials: 0, TimedOut: true, ProcessDied: false) { Prompts = PromptsGiven };
             }
 
             var message = BuildTurnMessage(text, _kind);
@@ -467,6 +568,7 @@ public sealed class ResidentAgent : IAsyncDisposable
             // From here the next reply that is not the agent's own business is this turn's: replies owed to nobody were
             // drained above, before anything was said.
             var reply = new TaskCompletionSource<RunnerEvent?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            long prompt;
 
             lock (_ownLock)
             {
@@ -475,6 +577,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return Died(started);
                 }
 
+                prompt = ++_prompts;
                 _reply = reply;
                 _givenAnswered = false;
                 _resultsAtLastPrompt = _results;
@@ -537,7 +640,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 return new TurnOutcome(
                     Completed: false, IsError: false, StopReason: null,
                     _clock.GetElapsedTime(started), CostUsd: 0, ModelTurns: 0,
-                    PermissionDenials: 0, TimedOut: true, ProcessDied: false);
+                    PermissionDenials: 0, TimedOut: true, ProcessDied: false) { Prompts = prompt };
             }
             catch (OperationCanceledException)
             {
@@ -719,10 +822,7 @@ public sealed class ResidentAgent : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Waits until no turn is in progress, then tells the agent to quit while still holding the turn, so none can begin
-    /// between the two (SPEC.md §11.1's third way a resident ends, a person's stop or restart).
-    /// </summary>
+    /// <summary>Waits until no turn is in progress, then tells the agent to quit, whatever that turn showed.</summary>
     /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
     /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
     /// <param name="letFinish">
@@ -730,6 +830,25 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// such a turn is not waited for.
     /// </param>
     /// <returns><see langword="true"/> if it exited on its own.</returns>
+    public Task<bool> ShutdownWhenIdleAsync(
+        TimeSpan grace, CancellationToken cancellationToken = default, Func<bool>? letFinish = null) =>
+        ShutdownWhenIdleAsync(grace, static () => true, cancellationToken, letFinish);
+
+    /// <summary>
+    /// Waits until no turn is in progress, then tells the agent to quit while still holding the turn, so none can begin
+    /// between the two (SPEC.md §11.1: a person's stop or restart, and the node's own retry of a runner).
+    /// </summary>
+    /// <param name="grace">How long to allow it to exit once told, before killing it.</param>
+    /// <param name="stillWanted">
+    /// Asked once the turn is over and while it is held; false leaves the agent running. It must not wait for anything that
+    /// waits for a turn.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the wait for the turn, which leaves the agent running.</param>
+    /// <param name="letFinish">
+    /// Asked about once a second while the agent works on past the time its turn was given: whether to go on waiting. Left out,
+    /// such a turn is not waited for.
+    /// </param>
+    /// <returns><see langword="true"/> if it exited on its own; false if it was killed or left running.</returns>
     /// <remarks>
     /// <para>
     /// <b>The opposite choice to <see cref="ShutdownAsync"/>, and for the opposite reason.</b> That method refuses to
@@ -739,7 +858,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <para>
     /// <b>A turn past its time lets go of the agent while the agent works on</b>, so the lock does not say that it is over. A
     /// person's stop goes ahead then, because it is their one way to end an agent that is stuck (SPEC.md §11.1). A freeze says
-    /// nothing of the kind and is asked of every agent at once, so it goes on waiting.
+    /// nothing of the kind and is asked of every agent at once, and nobody asks for the replacement of one whose repository was
+    /// moved, so both go on waiting.
     /// </para>
     /// <para>
     /// <b>The turn is held across the stop.</b> Waiting for the lock and then releasing it before stopping would leave a
@@ -749,8 +869,10 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// </para>
     /// </remarks>
     public async Task<bool> ShutdownWhenIdleAsync(
-        TimeSpan grace, CancellationToken cancellationToken = default, Func<bool>? letFinish = null)
+        TimeSpan grace, Func<bool> stillWanted, CancellationToken cancellationToken = default, Func<bool>? letFinish = null)
     {
+        ArgumentNullException.ThrowIfNull(stillWanted);
+
         await _turnLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
         try
@@ -762,7 +884,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            return await ShutdownAsync(grace, CancellationToken.None).ConfigureAwait(false);
+            return stillWanted() && await ShutdownAsync(grace, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -893,6 +1015,12 @@ public sealed class ResidentAgent : IAsyncDisposable
             if (now != _background)
             {
                 now = now with { Sequence = BackgroundSnapshot.NextSequence() };
+
+                if (now.Count == 0)
+                {
+                    Volatile.Write(ref _backgroundEnded, _clock.GetTimestamp());
+                }
+
                 _background = now;
                 Notify(w => w.BackgroundChanged(now));
             }
@@ -900,8 +1028,41 @@ public sealed class ResidentAgent : IAsyncDisposable
             return;
         }
 
+        // The runner says a limit's standing when it changes, not every turn, so it is kept from one turn to the next, until
+        // the runner says otherwise or a model answers.
+        if (evt is { Type: "rate_limit_event", Limit: { } limit })
+        {
+            _limitResets = limit.Rejected ? limit.Resets : null;
+
+            return;
+        }
+
+        // A sub-agent's line is not this turn's: the agent may well finish without it.
+        if (evt is { Type: "assistant", OfSubAgent: false })
+        {
+            _runnerError = evt.Error;
+
+            // A model answering is the limit lifted, whether or not the runner said so: a later limit with no word of when it
+            // resets must not be held to an earlier one's reset, which may be weeks off.
+            if (evt.Error is null)
+            {
+                _limitResets = null;
+            }
+
+            // A model's own line is the proof that the runner works, and it comes long before the turn's end. Told once, and
+            // again only after a problem. A line carrying any error is not one, whatever the error.
+            if (evt.Error is null && _standing is null or { Problem: not null })
+            {
+                Stand(null);
+            }
+
+            return;
+        }
+
         if (evt is { Type: "system", Subtype: "init" })
         {
+            _runnerError = null;
+
             lock (_ownLock)
             {
                 _begunSinceResult = true;
@@ -915,9 +1076,60 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         if (evt.Type == "result")
         {
+            // Every time, not only the first: each failed turn may carry a later reset.
+            if (evt.IsError && Stopped(evt.Result) is { } problem)
+            {
+                Stand(problem);
+            }
+
+            _runnerError = null;
+
             Pair(evt);
             _answeredOnce = true;
         }
+    }
+
+    private void Stand(RunnerProblem? problem)
+    {
+        var standing = new RunnerStanding(problem, BackgroundSnapshot.NextSequence());
+
+        _standing = standing;
+        Notify(w => w.RunnerStood?.Invoke(standing) ?? Task.CompletedTask);
+    }
+
+    /// <summary>Why the runner could not take the turn that just failed, or null when it is an ordinary failed turn.</summary>
+    /// <param name="words">The turn's result text, which is the runner's own when its error was the last thing said.</param>
+    /// <returns>The problem, or null.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Decided by the <c>error</c> member the runner puts on its own line, never by any text</b> (SPEC.md §11.6). A model
+    /// writes the content of a line and cannot write its members, so nothing an agent or a peer says can raise one. An error
+    /// this does not know, including one a later runner adds, is an ordinary failed turn.
+    /// </para>
+    /// <para>
+    /// The runner's vocabulary, so it is here beside the rest of what reads its output: a second runner's errors are named
+    /// where its own lines are read.
+    /// </para>
+    /// </remarks>
+    private RunnerProblem? Stopped(string? words)
+    {
+        RunnerProblemKind? kind = _runnerError switch
+        {
+            "authentication_failed" => RunnerProblemKind.SignedOut,
+            "billing_error" => RunnerProblemKind.OutOfCredit,
+            "rate_limit" => RunnerProblemKind.UsageLimit,
+            _ => null,
+        };
+
+        if (kind is not { } known)
+        {
+            return null;
+        }
+
+        var now = _clock.GetUtcNow();
+
+        // A reset already past is an earlier limit's, and says nothing about this one.
+        return RunnerProblem.Create(known, words, _limitResets is { } at && at > now ? at : null, now);
     }
 
     /// <summary>Gives a result to the turn it ends, or discards it when no turn waits for it.</summary>
@@ -1070,7 +1282,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // its result comes or its process ends, never at the patience (TurnSettledAsync's remarks).
                 // Not on this turn's own ending, which nothing completes once the agent is let go and another turn holds it: on
                 // the next result the agent gives, whichever turn it ends, or its process's end.
-                _ = EndWhenSettledAsync(seen, began, outcome);
+                _ = EndWhenSettledAsync(seen, started, began, outcome);
 
                 return;
             }
@@ -1112,14 +1324,17 @@ public sealed class ResidentAgent : IAsyncDisposable
 
     /// <summary>Says a turn of the agent's own that ran past the patience has ended, once the agent has finished.</summary>
     /// <param name="seen">The results it had given when the turn began.</param>
+    /// <param name="started">When it began, on the clock turns are measured against.</param>
     /// <param name="began">When the turn began, which pairs the end with its start.</param>
-    /// <param name="outcome">How it is reported: timed out.</param>
+    /// <param name="outcome">How it is reported: timed out, with how long it really ran and not how long it was waited for.</param>
     /// <returns>A task that completes when the end has been queued.</returns>
-    private async Task EndWhenSettledAsync(long seen, DateTimeOffset began, TurnOutcome outcome)
+    private async Task EndWhenSettledAsync(long seen, long started, DateTimeOffset began, TurnOutcome outcome)
     {
         await TurnSettledAsync(seen).ConfigureAwait(false);
 
-        Notify(w => w.TurnEnded(began, outcome));
+        var ran = outcome with { Elapsed = _clock.GetElapsedTime(started) };
+
+        Notify(w => w.TurnEnded(began, ran));
     }
 
     /// <summary>Queues one call to whoever watches, so calls are made in order and never on the pump.</summary>
@@ -1332,10 +1547,14 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// Each task that list names, by the runner's id, kind and label (feature 043), at most
     /// <see cref="BackgroundTaskText.MostTasks"/>; null when the line has no list.
     /// </param>
+    /// <param name="Error">The runner's own error on an <c>assistant</c> line, or null on a line a model wrote.</param>
+    /// <param name="OfSubAgent">Whether the line is a sub-agent's, which names the tool call that started it.</param>
+    /// <param name="Limit">The usage limit's standing a <c>rate_limit_event</c> line gives, or null.</param>
     internal sealed record RunnerEvent(
         string? Type, string? Subtype, string? SessionId, bool IsError, string? StopReason, double CostUsd,
         int ModelTurns, int PermissionDenials, string? Result, int? Tasks = null, string? OriginKind = null,
-        IReadOnlyList<BackgroundTask>? Listed = null)
+        IReadOnlyList<BackgroundTask>? Listed = null, string? Error = null, bool OfSubAgent = false,
+        LimitStanding? Limit = null)
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>
@@ -1375,7 +1594,9 @@ public sealed class ResidentAgent : IAsyncDisposable
                 }
 
                 string? type = null, subtype = null, sessionId = null, stopReason = null, result = null, origin = null;
-                var isError = false;
+                string? error = null;
+                bool isError = false, ofSubAgent = false;
+                LimitStanding? limit = null;
                 double cost = 0, turns = 0;
                 var denials = 0;
                 int? tasks = null;
@@ -1403,6 +1624,12 @@ public sealed class ResidentAgent : IAsyncDisposable
                             tasks = List(ref reader, listed);
                             break;
                         case "origin": origin = Kind(ref reader); break;
+                        case "error":
+                            // One that is not a string this can read is still an error, so the line is not a model's.
+                            error = reader.TokenType == JsonTokenType.Null ? null : String(ref reader) ?? string.Empty;
+                            break;
+                        case "parent_tool_use_id": ofSubAgent = reader.TokenType == JsonTokenType.String; break;
+                        case "rate_limit_info": limit = Standing(ref reader); break;
                     }
 
                     // Past whatever value is left; nothing for a value already read to its end.
@@ -1416,7 +1643,8 @@ public sealed class ResidentAgent : IAsyncDisposable
                 }
 
                 return new RunnerEvent(
-                    type, subtype, sessionId, isError, stopReason, cost, (int)turns, denials, result, tasks, origin, listed);
+                    type, subtype, sessionId, isError, stopReason, cost, (int)turns, denials, result, tasks, origin, listed,
+                    error, ofSubAgent, limit);
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
             {
@@ -1436,10 +1664,8 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return null;
                 }
 
-                string? eventName = null, sessionId = null, status = null, stopReason = null, resultText = null, origin = null;
-                bool? explicitError = null;
-                double cost = 0, turns = 0;
-                var denials = 0;
+                string? eventName = null, sessionId = null;
+                var result = default(AntigravityResult);
 
                 while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
                 {
@@ -1450,59 +1676,44 @@ public sealed class ResidentAgent : IAsyncDisposable
                     switch (name)
                     {
                         case "event": eventName = String(ref reader); break;
-                        case "conversation_id": sessionId ??= String(ref reader); break;
-                        case "origin": origin = Kind(ref reader); break;
-                        case "init" when reader.TokenType == JsonTokenType.StartObject:
-                            sessionId ??= ConversationIdIn(ref reader);
-                            break;
+                        case "conversation_id": sessionId = String(ref reader); break;
                         case "result" when reader.TokenType == JsonTokenType.StartObject:
-                            ReadAntigravityResult(
-                                ref reader,
-                                ref sessionId,
-                                ref status,
-                                ref stopReason,
-                                ref resultText,
-                                ref explicitError,
-                                ref cost,
-                                ref turns,
-                                ref denials);
-                            break;
-                        case "result" when reader.TokenType == JsonTokenType.String:
-                            resultText ??= String(ref reader);
-                            break;
-                        case "error" when reader.TokenType == JsonTokenType.String:
-                            resultText ??= String(ref reader);
-                            explicitError ??= true;
+                            result = ReadAntigravityResult(ref reader);
                             break;
                     }
 
+                    // Past whatever value is left; nothing for a value already read to its end.
                     reader.Skip();
                 }
 
+                // Nothing but whitespace may follow the object.
                 if (reader.Read())
                 {
                     return null;
                 }
 
+                // Mapped onto the events Take reads, so the node is one machine whatever runner it holds. Only the documented
+                // fields are read (antigravity.google/docs/cli/headless): no cost, and no origin, so every result ends a turn
+                // the node gave and none is taken for one the runner began itself.
                 return eventName switch
                 {
                     "init" => new RunnerEvent(
                         "system", "init", sessionId, IsError: false, StopReason: null,
-                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null, OriginKind: origin),
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null),
                     "result" => new RunnerEvent(
                         "result",
-                        status,
-                        sessionId,
-                        explicitError ?? (status is not null && !string.Equals(status, "SUCCESS", StringComparison.OrdinalIgnoreCase)),
-                        stopReason ?? status,
-                        cost,
-                        (int)turns,
-                        denials,
-                        resultText,
-                        OriginKind: origin),
+                        result.Status,
+                        result.SessionId ?? sessionId,
+                        IsError: result.Error is not null
+                            || !string.Equals(result.Status, AntigravitySuccess, StringComparison.Ordinal),
+                        StopReason: result.FinishedReason ?? result.Status,
+                        CostUsd: 0,
+                        ModelTurns: result.Turns,
+                        PermissionDenials: result.Denied,
+                        Result: result.Response ?? result.Error),
                     _ => new RunnerEvent(
                         eventName, null, sessionId, IsError: false, StopReason: null,
-                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null, OriginKind: origin),
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null),
                 };
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
@@ -1511,38 +1722,27 @@ public sealed class ResidentAgent : IAsyncDisposable
             }
         }
 
-        private static string? ConversationIdIn(ref Utf8JsonReader reader)
+        /// <summary>The status Antigravity gives a turn that succeeded; any other ends it in error.</summary>
+        private const string AntigravitySuccess = "SUCCESS";
+
+        /// <summary>What an Antigravity <c>result</c> object says, as far as a turn's end uses it.</summary>
+        /// <param name="SessionId">Its <c>conversation_id</c>.</param>
+        /// <param name="Status">Its <c>status</c>: <c>SUCCESS</c>, <c>ERROR</c>, <c>CANCELED</c> and others.</param>
+        /// <param name="FinishedReason">Its <c>finished_reason</c>, which the runner leaves out of a turn that ended normally.</param>
+        /// <param name="Response">Its <c>response</c>, the reply to this turn alone.</param>
+        /// <param name="Error">Its <c>error</c>, present only on a failure; a value that is not a string reads as empty.</param>
+        /// <param name="Turns">Its <c>num_turns</c>, which the runner adds up across a session's turns.</param>
+        /// <param name="Denied">How many entries its <c>denied_actions</c> holds.</param>
+        private readonly record struct AntigravityResult(
+            string? SessionId, string? Status, string? FinishedReason, string? Response, string? Error, int Turns, int Denied);
+
+        // Left on the object's end, as Take's other readers leave theirs.
+        private static AntigravityResult ReadAntigravityResult(ref Utf8JsonReader reader)
         {
-            string? id = null;
+            string? sessionId = null, status = null, finished = null, response = null, error = null;
+            double turns = 0;
+            var denied = 0;
 
-            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
-            {
-                var name = Name(ref reader);
-
-                reader.Read();
-
-                if (name == "conversation_id")
-                {
-                    id ??= String(ref reader);
-                }
-
-                reader.Skip();
-            }
-
-            return id;
-        }
-
-        private static void ReadAntigravityResult(
-            ref Utf8JsonReader reader,
-            ref string? sessionId,
-            ref string? status,
-            ref string? stopReason,
-            ref string? resultText,
-            ref bool? explicitError,
-            ref double cost,
-            ref double turns,
-            ref int denials)
-        {
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
                 var name = Name(ref reader);
@@ -1551,27 +1751,22 @@ public sealed class ResidentAgent : IAsyncDisposable
 
                 switch (name)
                 {
-                    case "conversation_id": sessionId ??= String(ref reader); break;
+                    case "conversation_id": sessionId = String(ref reader); break;
                     case "status": status = String(ref reader); break;
-                    case "stop_reason": stopReason = String(ref reader); break;
-                    case "response": resultText = String(ref reader); break;
-                    case "error" when reader.TokenType == JsonTokenType.String:
-                        resultText ??= String(ref reader);
-                        explicitError ??= true;
+                    case "finished_reason": finished = String(ref reader); break;
+                    case "response": response = String(ref reader); break;
+                    case "error":
+                        // An error of a shape this does not read is still an error.
+                        error = reader.TokenType == JsonTokenType.Null ? null : String(ref reader) ?? string.Empty;
                         break;
-                    case "is_error" when reader.TokenType is JsonTokenType.True or JsonTokenType.False:
-                        explicitError = reader.TokenType == JsonTokenType.True;
-                        break;
-                    case "total_cost_usd": cost = Number(ref reader); break;
                     case "num_turns": turns = Number(ref reader); break;
-                    case "permission_denials":
-                    case "denied_hints":
-                        denials += Count(ref reader);
-                        break;
+                    case "denied_actions": denied = Count(ref reader); break;
                 }
 
                 reader.Skip();
             }
+
+            return new AntigravityResult(sessionId, status, finished, response, error, (int)turns, denied);
         }
 
         private static string? Name(ref Utf8JsonReader reader)
@@ -1629,6 +1824,43 @@ public sealed class ResidentAgent : IAsyncDisposable
 
             return kind;
         }
+
+        // A limit's standing: whether the runner is refused under it, and when it resets (Unix seconds), every other member
+        // passed over; left on the object's end. Null for anything but an object; a time no calendar holds reads as none.
+        private static LimitStanding? Standing(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                return null;
+            }
+
+            var rejected = false;
+            DateTimeOffset? resets = null;
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                switch (name)
+                {
+                    case "status": rejected = String(ref reader) == "rejected"; break;
+                    case "resetsAt":
+                        resets = Number(ref reader) is > 0 and <= LastSecond and var seconds
+                            ? DateTimeOffset.FromUnixTimeSeconds((long)seconds)
+                            : null;
+                        break;
+                }
+
+                reader.Skip();
+            }
+
+            return new LimitStanding(rejected, resets);
+        }
+
+        // The last second of the year 9999, past which a time cannot be made.
+        private const double LastSecond = 253_402_300_799;
 
         // A background_tasks_changed list: every element counted, and each object with an id the node would hold named, to the
         // bound; left on the array's end. Only task_id, task_type and description are read; everything else is passed over.
@@ -1699,6 +1931,11 @@ public sealed class ResidentAgent : IAsyncDisposable
             return count;
         }
     }
+
+    /// <summary>Where the runner says its usage limit stands.</summary>
+    /// <param name="Rejected">Whether it is being refused under the limit.</param>
+    /// <param name="Resets">When the limit resets, or null when it gave no time.</param>
+    internal sealed record LimitStanding(bool Rejected, DateTimeOffset? Resets);
 
     /// <summary>Awaits a pump, discarding any failure.</summary>
     /// <param name="pump">The pump task.</param>

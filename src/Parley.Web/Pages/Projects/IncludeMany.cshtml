@@ -61,7 +61,7 @@ else
                         }
                         else if (pick.Agent?.Row is { } row)
                         {
-                            <p class="why">Joins under the name it has on this machine. No file in <span class="path">@row.Workspace</span> changes, unless its <code>parley</code> entry was edited by hand: that entry is put back to the plain one.</p>
+                            <p class="why">Joins under the name it has on this machine. Nothing in <span class="path">@row.Workspace</span> changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>@System.IO.Path.GetFileName(Parley.Setup.EnrollCommand.InstructionsFile(row.Workspace))</code> if it has no Peers section, and a <code>parley</code> entry edited by hand is put back to the plain one.</p>
                         }
                     </div>
                 </li>

@@ -23,6 +23,9 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     private readonly Wire.Operators.OperatorsClient _operators = operators
         ?? throw new ArgumentNullException(nameof(operators));
 
+    /// <summary>Gets which run of the broker last answered <see cref="RegistryAsync"/> here, or empty before it has been asked.</summary>
+    public string RegistryRun { get; private set; } = string.Empty;
+
     /// <inheritdoc/>
     public async Task<BrokerIdentity> ImplementsAsync(CancellationToken cancellationToken = default)
     {
@@ -39,6 +42,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     public async Task<IReadOnlyList<AgentRecord>> RegistryAsync(CancellationToken cancellationToken = default)
     {
         var reply = await _operators.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: cancellationToken);
+
+        RegistryRun = reply.BrokerRun;
 
         return [.. reply.Rows.Select(row => new AgentRecord(
             Named(row.Name),
@@ -60,13 +65,39 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 row.LastTurnClean,
                 row.LastTurnPermissionDenials,
                 Math.Clamp(row.BackgroundTasks, 0, MostBackgroundTasks),
-                [.. row.RunningTasks.Select(Task)]),
+                [.. row.RunningTasks.Select(Task)],
+                Problem(row.RunnerProblem),
+                Setup(row.SetupProblem),
+                row.SetupRight),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
             Read(row.FrozenUtc),
-            row.KeepFrozen))];
+            row.KeepFrozen,
+            Move(row.Move))
+        {
+            NotStartedHere = row.NotStartedHere,
+        })];
     }
+
+    /// <summary>Reads a move off a registry row.</summary>
+    /// <param name="move">The wire value.</param>
+    /// <returns>The move, or null when none stands. A step this build does not know is read as waiting, never as safe.</returns>
+    private static AgentMove? Move(Wire.AgentMove? move) => move is null || Read(move.StartedUtc) is not { } started ? null : new(
+        started,
+        SetupProblem.Create(SetupProblemKind.FolderMissing, move.From).Path,
+        move.Step switch
+        {
+            Wire.MoveStep.OpenOutside => MoveStep.OpenOutside,
+            Wire.MoveStep.LeftRunning => MoveStep.LeftRunning,
+            Wire.MoveStep.NoNode => MoveStep.NoNode,
+            Wire.MoveStep.Safe => MoveStep.Safe,
+            _ => MoveStep.Stopping,
+        },
+        Read(move.StoppedUtc))
+    {
+        StaysFrozen = move.StaysFrozen,
+    };
 
     /// <summary>Reads how an accepted line was arrived at, off a registry row.</summary>
     /// <param name="source">The wire value.</param>
@@ -91,6 +122,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         DateTimeOffset? untilUtc = null,
         string? pageToken = null,
         bool includeArchived = false,
+        bool omitAgentOnly = false,
         CancellationToken cancellationToken = default)
     {
         var request = new Wire.ListConversationsRequest
@@ -99,7 +131,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             SinceUtc = Render(sinceUtc),
             UntilUtc = Render(untilUtc),
             PageToken = pageToken ?? string.Empty,
-            IncludeArchived = includeArchived
+            IncludeArchived = includeArchived,
+            OmitAgentOnly = omitAgentOnly
         };
 
         var reply = await _operators.ListConversationsAsync(request, cancellationToken: cancellationToken);
@@ -120,7 +153,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return new ConversationPage(
             [.. conversations],
             string.IsNullOrEmpty(reply.NextPageToken) ? null : reply.NextPageToken,
-            reply.ArchivedOmitted);
+            new ConversationsOmitted(reply.ArchivedOmitted, reply.AgentOnlyOmitted, reply.OpenOmitted));
     }
 
     /// <inheritdoc/>
@@ -153,13 +186,27 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> StartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    public Task<StartAnswer> StartAsync(AgentName agent, string because, CancellationToken cancellationToken = default) =>
+        StartAsync(agent, because, string.Empty, cancellationToken);
+
+    /// <summary>Starts an agent, only if the broker is still the run whose registry said it was not running.</summary>
+    /// <param name="agent">Whom.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="readFrom">The <see cref="RegistryRun"/> acted on, or empty to ask whichever run answers.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether a node was asked, or why its setup stopped it.</returns>
+    /// <remarks>
+    /// A call can wait out a broker's restart and reach the next one, where an agent that outlived the last has not attached yet
+    /// and would be started a second time (SPEC.md §11.7).
+    /// </remarks>
+    public async Task<StartAnswer> StartAsync(
+        AgentName agent, string because, string readFrom, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.StartAsync(
-            new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty },
+            new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty, BrokerRun = readFrom ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return reply.Changed;
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
     }
 
     /// <inheritdoc/>
@@ -173,13 +220,13 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    public async Task<StartAnswer> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.RestartAsync(
             new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return reply.Changed;
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
     }
 
     /// <inheritdoc/>
@@ -196,6 +243,24 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             "no_node" => FreezeProcess.NoNode,
             _ => FreezeProcess.NotRunning
         });
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> StartMoveAsync(AgentName agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.StartMoveAsync(
+            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
+
+        return reply.Changed;
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> CancelMoveAsync(AgentName agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.CancelMoveAsync(
+            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
+
+        return reply.Changed;
     }
 
     /// <inheritdoc/>
@@ -894,6 +959,45 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         BackgroundTaskText.Description(row.Description).Text,
         BackgroundTaskText.Link(row.Link),
         row.Said);
+
+    // Held to the rules again, as a task is. A reason this build does not know is none it can draw.
+    private static RunnerProblem? Problem(Wire.RunnerProblem? row)
+    {
+        RunnerProblemKind? kind = row?.Kind switch
+        {
+            Wire.RunnerProblemKind.SignedOut => RunnerProblemKind.SignedOut,
+            Wire.RunnerProblemKind.OutOfCredit => RunnerProblemKind.OutOfCredit,
+            Wire.RunnerProblemKind.UsageLimit => RunnerProblemKind.UsageLimit,
+            _ => null,
+        };
+
+        return kind is { } known
+            ? RunnerProblem.Create(known, row!.Message, Read(row.ResetsUtc), DateTimeOffset.UtcNow, Read(row.SinceUtc))
+            : null;
+    }
+
+    // Held to the rules again, and a reason this build does not know is none it can draw, as for a runner.
+    private static SetupProblem? Setup(Wire.SetupProblem? row)
+    {
+        SetupProblemKind? kind = row?.Kind switch
+        {
+            Wire.SetupProblemKind.OldFormat => SetupProblemKind.OldFormat,
+            Wire.SetupProblemKind.FileMissing => SetupProblemKind.FileMissing,
+            Wire.SetupProblemKind.FileUnreadable => SetupProblemKind.FileUnreadable,
+            Wire.SetupProblemKind.RefusedSetting => SetupProblemKind.RefusedSetting,
+            Wire.SetupProblemKind.SettingTwice => SetupProblemKind.SettingTwice,
+            Wire.SetupProblemKind.NoIdentity => SetupProblemKind.NoIdentity,
+            Wire.SetupProblemKind.RegistryUnreadable => SetupProblemKind.RegistryUnreadable,
+            Wire.SetupProblemKind.NotEnrolled => SetupProblemKind.NotEnrolled,
+            Wire.SetupProblemKind.OtherFolder => SetupProblemKind.OtherFolder,
+            Wire.SetupProblemKind.FolderMissing => SetupProblemKind.FolderMissing,
+            Wire.SetupProblemKind.FileHeld => SetupProblemKind.FileHeld,
+            Wire.SetupProblemKind.FolderUnreadable => SetupProblemKind.FolderUnreadable,
+            _ => null,
+        };
+
+        return kind is { } known ? SetupProblem.Create(known, row!.Path, row.Detail, Read(row.SinceUtc), row.CalledThere) : null;
+    }
 
     private static string Render(DateTimeOffset? instant) =>
         instant?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;

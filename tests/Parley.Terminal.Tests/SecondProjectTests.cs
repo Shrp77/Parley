@@ -83,7 +83,7 @@ public sealed class SecondProjectTests
             (project, agent, _) =>
             {
                 started.Add((project.Name.Value, agent.Value));
-                return Task.FromResult(ProjectRead<bool>.Read(true));
+                return Task.FromResult(ProjectRead<StartAnswer>.Read(new StartAnswer(true)));
             },
             (project, agent, _) =>
             {
@@ -98,6 +98,26 @@ public sealed class SecondProjectTests
         Assert.NotEmpty(asked);
         Assert.All(asked, one => Assert.Equal(("beta", "inventory@" + MachineName.Current), one));
         Assert.Contains("It can be asked and told now", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_added_where_its_setup_is_wrong_is_told_what_to_run_and_not_to_start_it_again()
+    {
+        var project = new ProjectSettings(ProjectName.Create("beta"), string.Empty, "http://127.0.0.1:2", null);
+
+        var said = await Adding.StartAsync(
+            (_, _, _) => Task.FromResult(ProjectRead<StartAnswer>.Read(
+                new StartAnswer(false, SetupProblem.Create(SetupProblemKind.FileMissing, "C:/src/inventory/.mcp.json")))),
+            null,
+            "inventory",
+            project,
+            TestContext.Current.CancellationToken);
+
+        // Nothing has registered it, so it has no row to open the steps from.
+        Assert.Contains("inventory was not started: its setup file is missing.", said, StringComparison.Ordinal);
+        Assert.Contains("parley repair inventory", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Alt+", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(Adding.NotStarted, said, StringComparison.Ordinal);
     }
 
     [Fact]

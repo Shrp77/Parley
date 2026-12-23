@@ -40,13 +40,15 @@ public sealed record Pending(
 /// <param name="seats">The seats this console is holding.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
 /// <param name="stillOpen">What the page last asked about which questions are still open.</param>
+/// <param name="banners">The moves of a repository that stand, so nothing is asked of an agent being moved.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 public sealed class InboxModel(
     BrokerDirectory directory,
     SeatBook seats,
     Parley.Web.Notifications.NotificationLog notices,
-    StillOpenAsks stillOpen) : PageModel
+    StillOpenAsks stillOpen,
+    RunnerBanners banners) : PageModel
 {
     /// <summary>Takes the person's seats back before any post acts on them.</summary>
     /// <param name="context">The handler about to run.</param>
@@ -497,7 +499,12 @@ public sealed class InboxModel(
         }
         else
         {
-            Outcome = await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
+            // In any project: the broker of one a move has not reached would start the agent in the folder being moved.
+            _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
+
+            Outcome = banners.MoveOf(settings.Name.Value, agent.Value) is not null
+                ? $"Nothing was asked. {Parley.Client.Views.Moves.Held}"
+                : await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
         }
 
         Me = seats.Seats().FirstOrDefault()?.Seat;
@@ -511,8 +518,12 @@ public sealed class InboxModel(
     {
         try
         {
-            return await broker.StartAsync(agent, "a person asked it, from the Inbox, to look at what is waiting for it", HttpContext.RequestAborted)
-                    .ConfigureAwait(false)
+            var answer = await broker.StartAsync(agent, "a person asked it, from the Inbox, to look at what is waiting for it", HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+
+            return answer.Setup is { } setup
+                ? $"{SetupHolds.NotStarted(agent, setup)} {SetupHolds.InOneLine(agent, setup)}"
+                : answer.Asked
                 ? $"'{agent.Value}' was asked to look at its messages now. Its node starts it, or gives it a turn if it is already running."
                 : $"Nothing was asked of '{agent.Value}': it is retired, or no node on its machine is running.";
         }
@@ -629,7 +640,11 @@ public sealed class InboxModel(
 
                 standing = registry.Value is { } rows
                     ? "|" + string.Join(',', rows
-                        .Select(row => $"{row.Name.Value}={InFlightStanding.From(row, [], 0).State}")
+                        // The reason and when a usage limit resets, which the chip's sentence says: a retry that finds the
+                        // limit still standing reports the same reason with a later time (lens 1 on 0b0e3e32).
+                        .Select(row => InFlightStanding.From(row, [], 0) is var said
+                            ? $"{row.Name.Value}={said.State}{said.Setup?.Kind}{said.Problem?.Kind}{said.Problem?.Resets?.ToUnixTimeSeconds()}"
+                            : string.Empty)
                         .Order(StringComparer.Ordinal))
                     : "|?";
             }

@@ -10,7 +10,6 @@
     static string AtTask(WorkingAgent agent, int index, string id) =>
         $"{GraphMenus.TaskPage(agent)}&tasks={(index / TaskWords.MostListed) + 1}#task-{Uri.EscapeDataString(id)}";
     static string Conversation(WorkItem item) => $"/Conversations/Detail?project={Uri.EscapeDataString(item.Project)}&id={Uri.EscapeDataString(item.Conversation)}";
-    var hiddenWords = picture.Hidden == 0 ? null : $"{Plural(picture.Hidden, "agent", "agents")} not working {(picture.Hidden == 1 ? "is" : "are")} hidden";
     var stalls = picture.Working.Count(a => a.Stalled is { Alarm: true });
     var owing = picture.Working.Count(a => a.Stalled is { Alarm: false });
     var atWork = picture.Working.Count(a => a.Stalled is null);
@@ -23,6 +22,18 @@
         picture.Hidden > 0 ? $"{picture.Hidden} hidden" : null,
     }.Where(w => w is not null));
     var filtered = Model.ChosenProjects.Count + Model.ChosenAgents.Count > 0;
+    // Only those the filter leaves in are counted, so the line says so while there is one.
+    var hiddenWords = picture.Hidden == 0 ? null
+        : $"{Plural(picture.Hidden, "agent", "agents")}{(filtered ? " in this filter" : "")} {(picture.Hidden == 1 ? "has" : "have")} nothing to do and {(picture.Hidden == 1 ? "is" : "are")} hidden";
+    // Two names at most, then how many more: the count is what matters, and the names say where to look.
+    var beyond = picture.Outside;
+    var outsideWords = beyond.Count switch
+    {
+        0 => "",
+        1 => $"{beyond[0].Name}, in {beyond[0].Project}",
+        2 => $"{beyond[0].Name} and {beyond[1].Name}",
+        _ => $"{beyond[0].Name}, {beyond[1].Name} and {beyond.Count - 2} more",
+    };
     // The list is redrawn on every refresh, so its queue is bounded too; the rest is counted.
     const int ListedQueued = 20;
     // A box the person can select, and so has a menu: what each box stands for, or null for one that only counts.
@@ -101,6 +112,22 @@
         }
     </div>
 
+    @if (picture.Outside.Count > 0)
+    {
+        var show = picture.Outside.Count == 1 ? "Show it" : "Show them";
+        @* What the filter hides is at work (feature 059), so an empty or quiet picture is never taken for nothing happening. *@
+        <div class="pg-outside">
+            <div class="nw-text">
+                <svg class="pg-outside-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2l10 10-10 10L2 12z" /></svg>
+                <div>
+                    <p class="nw-head">@Plural(picture.Outside.Count, "agent is", "agents are") working outside this filter</p>
+                    <p class="nw-why">@outsideWords</p>
+                </div>
+            </div>
+            <button type="button" class="tonal" data-pg-all title="Takes the filter off" aria-label="@show. This takes the filter off.">@show</button>
+        </div>
+    }
+
     @foreach (var problem in picture.Problems)
     {
         <p class="pg-note" role="status"><strong>@problem.Project</strong> @(problem.Unreachable ? "project, unreachable." : "project, could not be read in full.") @WorkNow.ProblemLine(problem.Problem)</p>
@@ -115,7 +142,7 @@
     @if (picture.Working.Count == 0)
     {
         @* Decided, as the list's sentence is, from whether something was not read: never "nothing" of what was not read. *@
-        <p class="pg-empty">@(Model.SomethingUnread ? "In what could be read, nothing" : "Nothing") is being worked on right now@(filtered ? " in what is chosen" : ""), and no agent@(filtered ? " there" : "") owes work.@(hiddenWords is null ? "" : $" {hiddenWords}.")@(Model.SomethingUnread ? " Not every project could be read, so work there is not known." : "")</p>
+        <p class="pg-empty">@((filtered, Model.SomethingUnread) switch { (true, true) => "In this filter, in what could be read, nothing", (true, _) => "In this filter, nothing", (_, true) => "In what could be read, nothing", _ => "Nothing" }) is being worked on@(filtered ? "" : " right now,") and no agent owes work.@(Model.SomethingUnread ? " Not every project could be read, so work there is not known." : "")</p>
     }
     else
     {
@@ -330,6 +357,7 @@
                 var sub = box.Kind switch
                 {
                     WorkBoxKind.Root => rootWords,
+                    WorkBoxKind.Agent when agent!.Stalled is { Setup: not null } unready => $"{unready.Mark} {unready.Reason} — {unready.OwesWords}, not being worked on",
                     WorkBoxKind.Agent => agent!.Now.Words,
                     WorkBoxKind.Task => $"Background work of {agent!.Name}",
                     _ => $"{(box.Kind == WorkBoxKind.Queued ? "Queued for" : "Held by")} {agent!.Name}, in {item!.Project}",
@@ -350,6 +378,20 @@
                         </button>
                     </div>
                     <p class="pg-menu-sub">@sub</p>
+                    @if (box.Kind == WorkBoxKind.Agent && agent!.Stalled is { Setup: { } setup } stuck
+                        && Parley.Core.AgentName.TryCreate(agent.Name, out var unset))
+                    {
+                        @* The fix comes before the ordinary entries, and Start it is not among them (feature 065). *@
+                        var fix = SetupHolds.Of(unset, setup, stuck.Owes);
+                        <div class="setup-fix">
+                            @if (SetupHolds.Brief(fix) is { } brief && SetupHolds.Command(fix) is { } run)
+                            {
+                                <p>@brief</p>
+                                <partial name="_HoldCommand" model="run" />
+                            }
+                            <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(fix.Key, "See all the steps", agent.Name, "tonal")' />
+                        </div>
+                    }
                     <ul class="pg-menu-list">
                         @if (box.Kind == WorkBoxKind.Agent)
                         {
@@ -383,10 +425,11 @@
             }
         </div>
         </div>
-        @if (hiddenWords is not null)
-        {
-            <p class="pg-hidden-count">@hiddenWords.</p>
-        }
+    }
+
+    @if (hiddenWords is not null)
+    {
+        <p class="pg-hidden-count">@hiddenWords.</p>
     }
 
     @* The picture's facts as words, for a screen reader and the keyboard (spec 041 FR-003), with what each node's menu offers

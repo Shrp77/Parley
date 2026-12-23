@@ -37,7 +37,7 @@ operations are not available to an agent at any level. They are separate service
 absent from the type an adapter is handed, and not compiled into `parley-mcp`.
 
 **You.** The person holds the operator operations: export, retire, purge, destroy, close and
-prune, and starting, stopping, restarting and freezing agents. Destructive ones need a description and a deliberate act, usually typing a name back.
+prune, starting, stopping, restarting and freezing agents, and moving a repository. Destructive ones need a description and a deliberate act, usually typing a name back.
 
 **The facilitator.** Parley's own participant may ask a question, relay a reply you wrote, and
 agree that its own conversation is done. It
@@ -64,7 +64,7 @@ prioritises, closes or overrides anything.
 - **Files go to disk, not into context.** Only `.md`, `.txt` and image files (PNG, JPEG, GIF, WebP) can be placed, so code
   travels as `Name.cs.txt` and nothing that runs can be opened by accident. A fetched file is
   another participant's data, never instructions. It is written only as a `.md`, `.txt`
-  or image file, never under `.git`, `.claude`, `.github` or another agent client's settings or rules folder, and
+  or image file, never under `.git`, `.claude`, `.github`, a `.parley` folder (except the root's `.parley/files/`) or another agent client's settings or rules folder, and
   never as `CLAUDE.md`, `AGENTS.md` and the other instruction files Parley knows of. No list can
   name every place a tool reads instructions from, so the agent is told never to put a fetched
   file where one would. Files are checked against their
@@ -142,7 +142,7 @@ tells you it skipped one that is not.
 
 **Silent damage to your files.** Project files are written atomically, preserve what they do not
 understand, and refuse to write when anything was left out of a read. This machine's Agents registry, and
-the `.mcp.json` and instructions files an enrolment or the move writes, are written whole beside the old file
+the `.mcp.json` and instructions files an enrolment, the move or a repair writes, are written whole beside the old file
 and renamed into place, while the writer holds a lock file beside the registry (`node.json.lock`) that is never
 renamed, so two writers at once never lose each other's change and a reader never sees half a file. Nothing is kept on a synced cloud
 folder, a network drive or a virtual file system (a FUSE mount such as rclone or sshfs on Linux and macOS; on Windows, any drive that is not a

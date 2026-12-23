@@ -93,7 +93,73 @@ public sealed class ArchiveTests : IDisposable
         await _conversations.SetArchivedAsync("alpha", true, Now, cancellationToken: Ct);
         await _conversations.SetArchivedAsync("gamma", true, Now, cancellationToken: Ct);
 
-        Assert.Equal(2, await _conversations.CountArchivedAsync(cancellationToken: Ct));
+        Assert.Equal(2, (await _conversations.CountOmittedAsync(cancellationToken: Ct)).Archived);
+    }
+
+    [Fact]
+    public async Task Conversations_between_agents_only_are_left_out_when_asked_and_by_who_is_in_them()
+    {
+        await MixedAsync();
+
+        var everything = await _conversations.ListAsync(includeArchived: true, cancellationToken: Ct);
+        var left = await _conversations.ListAsync(includeArchived: true, omitAgentOnly: true, cancellationToken: Ct);
+
+        Assert.Equal(["theirs", "theirs-filed"], everything.Where(c => c.AgentOnly).Select(c => c.Id).Order());
+
+        // The SQL and the rule in C# are two statements of one thing.
+        Assert.Equal(everything.Where(c => !c.AgentOnly).Select(c => c.Id), left.Select(c => c.Id));
+        Assert.Contains(left, c => c.Id == "look-alike");
+        Assert.Contains(left, c => c.Id == "only-a-file");
+    }
+
+    [Theory]
+    [InlineData(false, false, 2, 0, 2)]
+    [InlineData(false, true, 2, 1, 3)]
+    [InlineData(true, true, 0, 2, 2)]
+    [InlineData(true, false, 0, 0, 0)]
+    public async Task What_is_left_out_is_counted_once_and_adds_up_with_what_is_listed(
+        bool includeArchived, bool omitAgentOnly, int archived, int agentOnly, int open)
+    {
+        await MixedAsync();
+
+        var all = await _conversations.ListAsync(includeArchived: true, cancellationToken: Ct);
+        var listed = await _conversations.ListAsync(includeArchived: includeArchived, omitAgentOnly: omitAgentOnly, cancellationToken: Ct);
+        var omitted = await _conversations.CountOmittedAsync(
+            includeArchived: includeArchived, omitAgentOnly: omitAgentOnly, cancellationToken: Ct);
+
+        Assert.Equal(new Parley.Core.ConversationsOmitted(archived, agentOnly, open), omitted);
+        Assert.Equal(all.Count, listed.Count + omitted.Total);
+    }
+
+    /// <summary>The person's own, one filed; the agents' own, one filed; one holding only a file; and a name that looks like the person's.</summary>
+    private async Task MixedAsync()
+    {
+        Execute("""
+            INSERT INTO agents (name, adapter, tier, status) VALUES
+                ('human-user@shop','parley-console','full','active'),
+                ('human-users@test','test','full','active');
+            """);
+
+        foreach (var (id, at) in new[] { ("mine", 0), ("mine-filed", 1), ("theirs", 2), ("theirs-filed", 3), ("look-alike", 4) })
+        {
+            Discussion(id, at, messages: 1);
+        }
+
+        Execute($"""
+            INSERT INTO conversation_participants (conversation_id, agent, joined_utc) VALUES
+                ('mine', 'human-user@shop', '{Stamp(0)}'),
+                ('mine-filed', 'human-user@shop', '{Stamp(0)}'),
+                ('look-alike', 'human-user@shop', '{Stamp(0)}');
+            INSERT INTO conversation_participants (conversation_id, agent, joined_utc) VALUES
+                ('theirs', 'human-users@test', '{Stamp(0)}');
+            INSERT INTO conversations (id, state, opened_utc, closed_utc) VALUES ('only-a-file', 'OPEN', '{Stamp(5)}', NULL);
+            INSERT INTO conversation_folders (conversation_id, folder, created_utc) VALUES ('only-a-file', 'only-a-file', '{Stamp(5)}');
+            INSERT INTO shared_files (conversation_id, name_key, name, size_bytes, sha256, placed_by, placed_utc, changed_utc, modified_ticks)
+            VALUES ('only-a-file', 'NOTES.MD', 'notes.md', 10, '{new string('a', 64)}', NULL, '{Stamp(5)}', '{Stamp(5)}', 0);
+            """);
+
+        await _conversations.SetArchivedAsync("mine-filed", true, Now, cancellationToken: Ct);
+        await _conversations.SetArchivedAsync("theirs-filed", true, Now, cancellationToken: Ct);
     }
 
     [Fact]
@@ -109,7 +175,7 @@ public sealed class ArchiveTests : IDisposable
 
         Assert.Contains(ordinary, c => c.Id == "alpha");
         Assert.False(ordinary.Single(c => c.Id == "alpha").Archived);
-        Assert.Equal(0, await _conversations.CountArchivedAsync(cancellationToken: Ct));
+        Assert.Equal(0, (await _conversations.CountOmittedAsync(cancellationToken: Ct)).Archived);
     }
 
     [Fact]

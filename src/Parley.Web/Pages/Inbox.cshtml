@@ -274,7 +274,7 @@
                             <span class="faint from-machine">@@@item.Message.From.Machine</span>
                         </span>
                         <span role="cell" class="ig-conv">@(item.Message.ConversationId is { Length: > 0 } c ? c : "") <span class="faint ig-project">@projectName</span></span>
-                        <span role="cell" class="ig-when faint">@item.Message.CreatedUtc.ToLocalTime().ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)</span>
+                        <span role="cell" class="ig-when faint">@LocalTime.DayMonthTime(item.Message.CreatedUtc)</span>
                         @* A to-do is known from the broker's record of its exchange (SPEC.md §5.3), never from its words; what asking
                            did, from the record of the ask (StillOpen.MarkFor). Nothing here is an error, so nothing is in its colour. *@
                         <span role="cell" class="ig-status">
@@ -437,7 +437,7 @@
                                         }
                                     </div>
                                     @* Said when a send did not go, in the console's words; the words stay in the box (owner, exchange 139). *@
-                                    <p class="ob-status ob-failed" role="status" data-not-sent hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.NotSent" /></svg><span><strong>Not sent:</strong> <span data-why></span> Your words are still here; send again when you are ready.</span></p>
+                                    <p class="ob-status ob-failed" role="status" data-not-sent hidden><svg class="svgi" viewBox="0 -960 960 960" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.NotSent" /></svg><span><strong data-not-sent-label>Not sent:</strong> <span data-why></span> Your words are still here<span data-again>; send again when you are ready</span>.</span></p>
                                     <ul class="ob-explain">
                                         @if (item.OwesReply)
                                         {
@@ -558,7 +558,8 @@
                 }
             }
 
-            function unlock(why) {
+            // uncertain: it may have gone, so it is neither said not to have nor offered to send again before looking.
+            function unlock(why, uncertain) {
                 busy = false;
                 // Nothing reloads after a send that did not go, so the place kept when it was pressed is not taken back later.
                 if (window.parleyInboxForgetPlace) { window.parleyInboxForgetPlace(); }
@@ -573,6 +574,8 @@
                 if (sending) { sending.hidden = true; }
                 if (explain) { explain.hidden = false; }
                 if (notSent) {
+                    notSent.querySelector("[data-not-sent-label]").textContent = uncertain ? "May not have been sent:" : "Not sent:";
+                    notSent.querySelector("[data-again]").hidden = !!uncertain;
                     notSent.querySelector("[data-why]").textContent = why;
                     notSent.hidden = false;
                 }
@@ -627,7 +630,8 @@
                             ? "this page could not reach the console."
                             : failure.status < 500
                                 ? "the console refused this page (" + failure.status + "). Copy your words, reload the page and send them again."
-                                : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.");
+                                : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.",
+                            failure.status >= 500);
                     });
             });
 

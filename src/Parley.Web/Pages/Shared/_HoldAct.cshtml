@@ -1,0 +1,10 @@
+@model Parley.Web.Pages.Shared.HoldAct
+@* Opens the banner's steps as a dialog; with no script it goes to the banner, where they open in place. *@
+@if (Model.Page is { } itsPage)
+{
+    <a class="@Model.Classes" href="@itsPage" target="_top">@Model.Label<span class="visually-hidden">: @Model.Who</span></a>
+}
+else
+{
+    <a class="@Model.Classes" href="#runner-@Model.Key" data-runner-open="@Model.Key">@Model.Label<span class="visually-hidden">: @Model.Who</span></a>
+}

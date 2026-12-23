@@ -8,6 +8,7 @@
 @inject Parley.Client.Seating.SeatBook Seats
 @inject Parley.Client.BrokerDirectory Directory
 @inject Parley.Web.Notifications.NotificationLog Notices
+@inject Parley.Web.RunnerBanners RunnerBanners
 @{
     // **The person's seat in every project, taken here with nothing typed**. The broker provides the seat
     // and never releases it; what this does is attach as it, if nothing holds it now, and mark the person here.
@@ -50,6 +51,19 @@
 
     var problems = await problemsCounting;
 
+    // **Agents whose runner cannot take turns, on every page** (feature 049): a sign-in is the machine's, so every project
+    // is read whatever page this is, a few seconds' read serving every page. A page that defers draws what was last read
+    // rather than waiting for a broker, then asks for the region again once it has loaded (the home page's RunnerBanners). Not on an embedded page, whose frame says it already.
+    var banners = embedded
+        ? new Parley.Web.BannersShown([], [])
+        : await RunnerBanners.NowAsync(wait: !deferred, Context.RequestAborted);
+
+    // A move's own page says it all already.
+    if (ViewData["Move"] is Parley.Client.Views.RepositoryMove ownPage)
+    {
+        banners = banners with { Moves = [.. banners.Moves.Where(move => !ownPage.Same(move))] };
+    }
+
     var here = Seats.Seats();
 }
 <!DOCTYPE html>
@@ -57,6 +71,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <partial name="_BrowserClock" />
     @* The theme and density the person chose on the Settings page, set before the stylesheet is read so a page never
        flashes in the other theme. Kept in this browser; with no script, or nothing chosen, the system's theme is used. *@
     <script>
@@ -252,7 +267,7 @@
             [
                 new($"/Projects/Agents?project={q}", "Conversations", "chat_bubble", path == "/Projects/Agents" || path.StartsWith("/Conversations", StringComparison.Ordinal), Bar: true, Short: "Chats"),
                 // One agent's page, its ownership and registering one are all reached from the agents list, so they light it.
-                new($"/?tab=agents&project={q}", "Agents", "group", agentsView || path is "/Projects/Agent" or "/Projects/Ownership" or "/Projects/Register" or "/Projects/Enrol", Bar: true),
+                new($"/?tab=agents&project={q}", "Agents", "group", agentsView || path is "/Projects/Agent" or "/Projects/Move" or "/Projects/Ownership" or "/Projects/Register" or "/Projects/Enrol", Bar: true),
                 new($"/Roadmaps?project={q}", "Roadmaps", "map", path.StartsWith("/Roadmaps", StringComparison.Ordinal)),
                 new($"/Projects/Files?project={q}", "Files", "description", path is "/Projects/Files" or "/Projects/FileProblems"),
                 new($"/Projects/Health?project={q}", "Health", "monitor_heart", path == "/Projects/Health"),
@@ -326,7 +341,7 @@
            Inside the sections, so moving by landmark finds the whole bar. *@
         <details class="rail-more">
             <summary title="More" aria-current="@(more.Any(item => item.Current) ? "page" : null)">
-                @* Drawn, as the conversation's magnifier is: the console's cut-down icon font has neither of these glyphs. *@
+                @* Drawn: the console's cut-down icon font has no three dots (more_horiz). *@
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
                 <span class="rail-label">More</span>
             </summary>
@@ -439,19 +454,35 @@
                     <span class="crumb-sep" aria-hidden="true">/</span>
                     <span class="crumb-here" title="@inConversation">@inConversation</span>
                 }
+                @* On a phone page with no time read, the build goes under the project rather than beside it, so the name keeps
+                   its width (feature 070). The stylesheet draws one of the two build lines, never both. *@
+                <span class="build-under" title="The web console build">Web @Parley.Web.WebBuild.Version</span>
             </span>
         }
         @* Which build is running and when the page's facts were read, stacked at the right of the top bar, small and out of
            the way (the person's feedback on feature 042). The build is how a person tells an install has taken. A page whose
-           title row says when it was read, or whose grid does, draws that there instead. *@
+           title row says when it was read, or whose grid does, draws that there instead. A phone names it shortly, under
+           the time, rather than not at all (feature 070). *@
         <span class="stamps">
-            <span class="build" title="The web console build">parley-web-ui @Parley.Web.WebBuild.Version</span>
+            <span class="build" title="The web console build"><span class="long-label">parley-web-ui</span><span class="short-label">Web</span> @Parley.Web.WebBuild.Version</span>
             @if (ViewData["AsOf"] is string asOf && ViewData["Grid"] is not true && ViewData["AsOfInTitle"] is not true)
             {
                 <span class="as-of" role="status">As of @asOf.</span>
             }
+            @if (!Parley.Web.BrowserClock.Known(Context))
+            {
+                @* Only for a browser that did not say its own time: scripts or cookies are off, or what it said could not be read. *@
+                <span class="as-of">@Parley.Client.Rendering.PersonClock.Here.Note()</span>
+            }
         </span>
         <nav aria-label="Console">
+            @if (ViewData["TopBarFind"] is true)
+            {
+                @* A page that can be searched, on a phone: the bar becomes the search field, so the keyboard never covers
+                   it (feature 070). The page's own script shows it and opens its find; the stylesheet shows it only on a
+                   phone. Drawn as the strip's magnifier is, so the two look the same (the icon font's `search` would do as well). *@
+                <button type="button" class="icon-btn top-find" data-pop="find" data-pop-topbar aria-controls="panel-body" aria-expanded="false" aria-label="Find in this conversation" title="Find in this conversation" hidden><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            }
             @{
                 var unread = Notices.Unread();
                 var recent = Notices.Latest(8);
@@ -516,6 +547,62 @@
         @if (!embedded)
         {
             <p class="file-problems-banner" role="status" data-tidying hidden="@(tidying.Count == 0)">@string.Join(" ", tidying.Select(PersonSeats.TidyingSays))</p>
+        }
+
+        @if (!embedded)
+        {
+            <div class="runner-banners" data-runner-banners>
+                <partial name="_RunnerBanners" model="banners" />
+            </div>
+            <dialog class="runner-dialog" data-runner-dialog aria-label="What to do"></dialog>
+            <script>
+                (function () {
+                    // Sign in again opens its steps as a dialog; with no script, or no dialog in this browser, they open in
+                    // place. Listened for on the document, so a banner the home page draws again later opens the same way.
+                    var dialog = document.querySelector('dialog[data-runner-dialog]');
+                    if (!dialog || typeof dialog.showModal !== 'function') { return; }
+                    document.body.appendChild(dialog);
+                    function show(summary) {
+                        var body = summary.parentNode.querySelector('[data-runner-help-body]');
+                        dialog.replaceChildren(body.cloneNode(true));
+                        dialog.querySelector('[data-runner-close]').addEventListener('click', function () { dialog.close(); });
+                        dialog.addEventListener('close', function () { if (summary.isConnected) { summary.focus(); } }, { once: true });
+                        if (!dialog.open) { dialog.showModal(); }
+                    }
+                    document.addEventListener('click', function (e) {
+                        if (!e.target.closest) { return; }
+                        // Copies the command beside it, wherever one is drawn: the dialog, the graph's menu, the answer to a start.
+                        var copy = e.target.closest('[data-runner-copy]');
+                        if (copy) {
+                            var text = copy.parentNode.querySelector('[data-runner-command]').textContent;
+                            if (navigator.clipboard) {
+                                navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select it and copy'; });
+                            }
+                            return;
+                        }
+                        var summary = e.target.closest('details[data-runner-help] > summary');
+                        // A held agent's own Sign in again opens its machine's banner's steps.
+                        var open = summary ? null : e.target.closest('[data-runner-open]');
+                        if (open) {
+                            var banner = document.getElementById('runner-' + open.getAttribute('data-runner-open'));
+                            summary = banner && banner.querySelector('details[data-runner-help] > summary');
+                        }
+                        if (summary) { e.preventDefault(); show(summary); }
+                    });
+                    // The dialog's own padding is the dialog element too, so only a press and a release outside its box are on
+                    // the backdrop, as the file viewer decides it: a tap near an edge must not take the steps away.
+                    function outsideTheBox(e) {
+                        var box = dialog.getBoundingClientRect();
+                        return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+                    }
+                    var pressedOutside = false;
+                    dialog.addEventListener('pointerdown', function (e) { pressedOutside = e.target === dialog && outsideTheBox(e); });
+                    dialog.addEventListener('click', function (e) {
+                        if (pressedOutside && e.target === dialog && outsideTheBox(e)) { dialog.close(); }
+                        pressedOutside = false;
+                    });
+                })();
+            </script>
         }
 
         @foreach (var (problemProject, problemCount) in problems)
@@ -986,7 +1073,9 @@
        or Ctrl+Enter sends, because a phone's keyboard has no Shift+Enter and its Enter is where a new line is looked for.
        Left alone while an input method is composing, where Enter confirms the text and is not the person's send, and when
        something nearer the box took the key first (the @@name completion list). An empty box sends nothing unless files
-       are attached. *@
+       are attached. A box that holds one line (`data-one-line="true"`, an ownership line) is not the choice's: Enter, with
+       Shift or Ctrl or without, sends it, and nothing makes a line break that would only be refused (the person, exchange
+       216). The value is tested, not the attribute's presence, because Razor writes a `data-` attribute even when null. *@
     <script>
         (function () {
             function lineBreak(box, from, to) {
@@ -1006,6 +1095,14 @@
                 var box = e.target;
 
                 if (!(box instanceof HTMLTextAreaElement) || !box.hasAttribute("data-composer")) { return; }
+
+                if (box.getAttribute("data-one-line") === "true") {
+                    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
+
+                    e.preventDefault();
+                    send(box);
+                    return;
+                }
 
                 if (document.documentElement.getAttribute("data-enter") === "newline") {
                     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || e.altKey || e.metaKey || e.defaultPrevented) { return; }
@@ -1457,6 +1554,8 @@
             }
 
             function write(key, text) {
+                if (!key) { return; }
+
                 try {
                     if (text.trim() === "") { store.removeItem(prefix + key); }
                     else { store.setItem(prefix + key, JSON.stringify({ text: text, at: Date.now() })); }
@@ -1484,7 +1583,8 @@
             // For a page's own script that sent a box's words and was told they went.
             window.parleyDraftSent = function (key) { try { store.removeItem(prefix + key); } catch (e) { } };
 
-            document.querySelectorAll("textarea[data-composer][data-draft]").forEach(function (box) {
+            // A box with no key is drawn `data-draft=""` (Razor writes a data- attribute even when null), and is not a draft.
+            document.querySelectorAll('textarea[data-composer][data-draft]:not([data-draft=""])').forEach(function (box) {
                 var key = box.getAttribute("data-draft");
 
                 if (box.value.trim() !== "") { write(key, box.value); return; }
@@ -1506,14 +1606,14 @@
             document.addEventListener("input", function (e) {
                 var box = e.target;
 
-                if (box instanceof HTMLTextAreaElement && box.hasAttribute("data-draft")) { write(box.getAttribute("data-draft"), box.value); }
+                if (box instanceof HTMLTextAreaElement && box.getAttribute("data-draft")) { write(box.getAttribute("data-draft"), box.value); }
             });
 
             document.addEventListener("submit", function (e) {
                 if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) { return; }
                 if (e.target.hasAttribute("data-draft-until-sent")) { return; }
 
-                e.target.querySelectorAll("textarea[data-draft]").forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
+                e.target.querySelectorAll('textarea[data-draft]:not([data-draft=""])').forEach(function (box) { write(box.getAttribute("data-draft"), ""); });
             });
         })();
     </script>
@@ -1849,6 +1949,13 @@
                     if (z) { var how = z.getAttribute("data-pg-zoom"); if (how === "fit") { whole(); } else { zoom(how === "in" ? 1.2 : 1 / 1.2); } return; }
                     var f = e.target.closest("[data-pg-fold]");
                     if (f) { fold(f.getAttribute("data-pg-fold")); return; }
+                    // Show it takes the whole filter off, so what was left out is drawn whatever left it out. The button goes with the
+                    // notice, so the focus is given to Filter.
+                    if (e.target.closest("[data-pg-all]")) {
+                        state.projects = []; state.agents = []; save();
+                        var summary = body.querySelector(".pg-filter > summary"); if (summary) { summary.focus({ preventScroll: true }); }
+                        read(); return;
+                    }
                     var drop = e.target.closest("[data-pg-drop]");
                     if (drop) {
                         var kind = drop.getAttribute("data-pg-drop") === "agent" ? "agents" : "projects";
@@ -1934,6 +2041,7 @@
                                     : on.getAttribute("data-pg-fold") !== null ? "[data-pg-fold='" + CSS.escape(on.getAttribute("data-pg-fold")) + "']"
                                     : on.getAttribute("data-pg-node") !== null ? "[data-pg-node='" + CSS.escape(on.getAttribute("data-pg-node")) + "']"
                                     : on.hasAttribute("data-pg-grip") ? "[data-pg-grip]"
+                                    : on.hasAttribute("data-pg-all") ? "[data-pg-all]"
                                     : on.classList.contains("pg-canvas") ? ".pg-canvas"
                                     : on.tagName === "SUMMARY" && on.parentElement.getAttribute("data-pg-keep") ? "details[data-pg-keep='" + on.parentElement.getAttribute("data-pg-keep") + "'] > summary"
                                     : null;
@@ -2023,6 +2131,7 @@
             })();
         </script>
     }
+    <partial name="_CopyCode" />
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

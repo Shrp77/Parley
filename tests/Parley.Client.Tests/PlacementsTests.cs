@@ -53,7 +53,7 @@ public sealed class PlacementsTests
 
         var lines = Reading.Lines(
                 export,
-                TimeZoneInfo.Utc,
+                PersonClock.Utc,
                 "pricing",
                 [File("mockup.png", Ten.AddMinutes(5)), File("notes.md", Ten.AddMinutes(20), by: null)])
             .Select(line => line.Text)
@@ -73,7 +73,7 @@ public sealed class PlacementsTests
         var export = new ConversationExport([Said(1, Ten)], []);
 
         Assert.Equal(
-            Reading.Lines(export, TimeZoneInfo.Utc, "pricing").Select(l => l.Text),
-            Reading.Lines(export, TimeZoneInfo.Utc, "pricing", []).Select(l => l.Text));
+            Reading.Lines(export, PersonClock.Utc, "pricing").Select(l => l.Text),
+            Reading.Lines(export, PersonClock.Utc, "pricing", []).Select(l => l.Text));
     }
 }

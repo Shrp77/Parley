@@ -79,8 +79,8 @@ namespace Parley.Core;
 /// </param>
 /// <param name="Identity">
 /// The repository's own identifier (SPEC.md §4.1.1), or the default where the agent presented none. A label the adapter
-/// reports and never an authority: it lets an attach under a new name rename the row it already holds, and only
-/// from the same repository on the same machine. It never decides who may attach.
+/// reports and never an authority: it lets an attach on the same machine rename the row it already holds, or
+/// record the folder its repository was moved to.
 /// </param>
 /// <param name="Unsupervised">
 /// Running as a process a node started and a node that is gone still owns (SPEC.md §11.1): it presented a launch token no
@@ -89,6 +89,7 @@ namespace Parley.Core;
 /// </param>
 /// <param name="KeepFrozen">Whether the person asked that the freeze outlast a logon (SPEC.md §14); false when it is not frozen.</param>
 /// <param name="FrozenUtc">When a person froze it in this project, or null when it is not frozen (SPEC.md §14).</param>
+/// <param name="Move">A person's move of its repository that stands in this project, or null (SPEC.md §14); on the operator's registry only.</param>
 /// <remarks>
 /// Credentials are deliberately not a field here, and should not become one. The broker
 /// persists no credential reference or value for any agent (SPEC.md §12); a field on this
@@ -112,11 +113,25 @@ public sealed record AgentRecord(
     AgentIdentity Identity = default,
     bool Unsupervised = false,
     DateTimeOffset? FrozenUtc = null,
-    bool KeepFrozen = false)
+    bool KeepFrozen = false,
+    AgentMove? Move = null)
 {
     /// <summary>Whether a person has frozen the agent in this project (SPEC.md §14), so nothing starts it until they unfreeze it or, unless <see cref="KeepFrozen"/>, the broker next starts.</summary>
     /// <remarks>Derived from <see cref="FrozenUtc"/>, which is the one fact; a flag beside it would be a second one to disagree.</remarks>
     public bool Frozen => FrozenUtc is not null;
+
+    /// <summary>
+    /// Gets whether its machine's node is joined and does not start it for this project, with no session of it attached, so that work here
+    /// starts nothing (SPEC.md §14): it has left the project on its machine. False says nothing. On the operator's registry only.
+    /// </summary>
+    public bool NotStartedHere { get; init; }
+
+    /// <summary>Whether its process is in a turn with no session attached, so it can be stopped though it reads as not running.</summary>
+    /// <remarks>
+    /// It was started without Parley's tools (SPEC.md §11.6), its session has been refused or lost, or it has only just been
+    /// started. Its node holds it either way, and a stop reaches it (§10.2).
+    /// </remarks>
+    public bool FinishingUnattached => Presence == AgentPresence.Startable && Turns is { RunningSince: not null };
 
     /// <summary>Whether this row is the facilitator's (SPEC.md principle 2.11).</summary>
     /// <remarks>

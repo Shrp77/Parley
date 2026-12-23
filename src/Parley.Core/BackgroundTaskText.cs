@@ -178,7 +178,8 @@ public static class BackgroundTaskText
         return number > 0 ? number : null;
     }
 
-    private static CutText Bounded(string? text, int most)
+    /// <summary>Neutralises text, trims it and cuts it to a bound in characters a person counts, ending it with an ellipsis.</summary>
+    internal static CutText Bounded(string? text, int most)
     {
         if (string.IsNullOrEmpty(text))
         {

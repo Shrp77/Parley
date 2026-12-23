@@ -39,8 +39,8 @@ public static class EnrolmentConsent
         // With no project, nothing is started (review, round 20, PR #122): an agent registers in a project, so it runs
         // once when one includes it, and promising processes now was a count of nothing.
         var starts = project is null
-            ? "No project was named, so nothing is started now; each is started once, so that it registers itself, "
-              + "when a project includes it."
+            ? "No project was named, so nothing is started now; one that is in no project yet is started once, so that it "
+              + "registers itself, when a project includes it."
             : $"Each is then started once so that it registers itself, so expect {count} processes.";
 
         return $"{count} repositories will be configured as agents{of}. This writes into each one, "

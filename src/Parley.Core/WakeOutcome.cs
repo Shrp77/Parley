@@ -110,5 +110,12 @@ public enum WakeOutcome
     /// process open: it finishes the turn it was on when its node went, finds its input ended and exits, and nothing could
     /// prompt it meanwhile. What the sender is owed is the start the broker asks for when it goes.
     /// </remarks>
-    LeftRunning = 7
+    LeftRunning = 7,
+
+    /// <summary>
+    /// A person is moving the recipient's repository to another folder (SPEC.md §14): nobody was asked to start it, and the work
+    /// waits in its mail until the move ends.
+    /// </summary>
+    /// <remarks>Not <see cref="Frozen"/>, which the person ends by unfreezing it: a move ends by itself, in the new folder.</remarks>
+    BeingMoved = 8
 }

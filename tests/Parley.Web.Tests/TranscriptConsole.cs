@@ -68,6 +68,38 @@ public sealed class ScriptedExport : HttpMessageHandler
     /// <summary>The registry rows every <c>DescribeRegistry</c> returns; empty unless a test needs the project's agents.</summary>
     public List<Wire.RegistryRow> Registry { get; } = [];
 
+    /// <summary>The starts asked for.</summary>
+    public List<Wire.StartRequest> Started { get; } = [];
+
+    /// <summary>What an agent's node says is wrong with its checkout when a start is asked, or null when it is set up.</summary>
+    public Wire.SetupProblem? NotSetUp { get; set; }
+
+    /// <summary>The moves of a repository asked for and cancelled, each <c>start</c> or <c>cancel</c> and the agent, and the freezes and unfreezes, which end one.</summary>
+    public List<(string Act, string Agent)> RepositoryMoves { get; } = [];
+
+    /// <summary>The folder a started move leaves.</summary>
+    public string MovesFrom { get; set; } = "C:/src/billing";
+
+    // As the broker does: the row says the move from its next reading on.
+    private Wire.DidItReply RepositoryMove(string act, Wire.AgentRequest asked)
+    {
+        RepositoryMoves.Add((act, asked.Agent));
+
+        var row = Registry.Single(one => one.Name == asked.Agent);
+        row.Move = act == "start"
+            ? new Wire.AgentMove { StartedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), From = MovesFrom, Step = Wire.MoveStep.Stopping }
+            : null;
+
+        return new Wire.DidItReply { Changed = true };
+    }
+
+    private Wire.StartReply Asked(Wire.StartRequest start)
+    {
+        Started.Add(start);
+
+        return new Wire.StartReply { Changed = NotSetUp is null, SetupProblem = NotSetUp };
+    }
+
     /// <summary>Spin-offs asked for.</summary>
     public List<Wire.SpinOffRequest> SpinOffs { get; } = [];
 
@@ -250,6 +282,11 @@ public sealed class ScriptedExport : HttpMessageHandler
                     IdleSeconds = (long)TimeSpan.FromDays(3).TotalSeconds,
                     MaxAgeSeconds = (long)TimeSpan.FromDays(30).TotalSeconds
                 },
+                "/parley.v1.Operators/Start" => Asked(Wire.StartRequest.Parser.ParseFrom(sent.AsSpan(5))),
+                "/parley.v1.Operators/StartMove" => RepositoryMove("start", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
+                "/parley.v1.Operators/CancelMove" => RepositoryMove("cancel", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
+                "/parley.v1.Operators/Freeze" => RepositoryMove("freeze", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
+                "/parley.v1.Operators/Unfreeze" => RepositoryMove("unfreeze", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 _ => null
             };
         }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parley.Client.Rendering;
 using Parley.Core;
 
 namespace Parley.Client.Views;
@@ -32,6 +33,10 @@ public enum Doing
     /// begins a turn of its own when one finishes.
     /// </summary>
     Background = 7,
+
+    /// <summary>Its runner cannot take turns: Claude is signed out, out of credit or at its usage limit (SPEC.md §11.6,
+    /// feature 049), or its checkout is not set up (feature 065). Said instead of anything but working.</summary>
+    Held = 8,
 }
 
 /// <summary>One participant's activity.</summary>
@@ -40,6 +45,8 @@ public enum Doing
 /// <param name="PermissionDenials">Tool calls its last turn had refused for want of permission, when stopped.</param>
 /// <param name="WaitingOn">Who it is waiting on, when waiting.</param>
 /// <param name="BackgroundTasks">How many background tasks it has running, when waiting on its own background work.</param>
+/// <param name="Problem">When <see cref="Doing.Held"/>: why its runner cannot take turns.</param>
+/// <param name="Setup">When <see cref="Doing.Held"/>: what is wrong with its checkout, when that is the reason instead.</param>
 /// <param name="Left">
 /// When <see cref="Doing.Outside"/>: a node that is gone started it, rather than somebody opening it in an editor (SPEC.md §11.1).
 /// </param>
@@ -49,7 +56,9 @@ public sealed record Activity(
     int PermissionDenials = 0,
     AgentName? WaitingOn = null,
     int BackgroundTasks = 0,
-    bool Left = false);
+    bool Left = false,
+    RunnerProblem? Problem = null,
+    SetupProblem? Setup = null);
 
 /// <summary>What a list of agents says about one.</summary>
 /// <param name="Words">What it is doing.</param>
@@ -116,7 +125,7 @@ public static class Activities
         $"{RunningMark} running",
         $"{WorkingMark} working on a turn",
         $"{BackgroundMark} background work running",
-        $"{StoppedMark} stopped, still owes work",
+        $"{StoppedMark} stopped, or held up",
         $"{NotRunningMark} not running",
         $"{OutsideMark} open outside Parley",
     ];
@@ -212,6 +221,8 @@ public static class Activities
             { Doing: Doing.Outside, Left: true } => LeftRunning,
             { Doing: Doing.Outside } => Outside,
             { Doing: Doing.Background } => WaitingOnBackground(activity.BackgroundTasks),
+            { Doing: Doing.Held, Problem: { } problem } => RunnerHolds.State(problem, PersonClock.Here),
+            { Doing: Doing.Held, Setup: { } setup } => SetupHolds.Reason(setup.Kind),
             _ => string.Empty,
         };
     }
@@ -222,7 +233,7 @@ public static class Activities
     public static string Mark(Activity? activity) => activity?.Doing switch
     {
         Doing.Working => WorkingMark,
-        Doing.Stopped => StoppedMark,
+        Doing.Stopped or Doing.Held => StoppedMark,
         Doing.Running or Doing.Waiting => RunningMark,
         Doing.NotRunning => NotRunningMark,
         Doing.Outside => OutsideMark,
@@ -292,6 +303,14 @@ public static class Activities
             return new AgentNow("retired", 3);
         }
 
+        // Ahead of what holds its process: the person is moving its folder, and the steps say what that waits for (SPEC.md §14).
+        if (agent.Move is not null)
+        {
+            return turns is { Reported: true, RunningSince: not null }
+                ? new AgentNow($"{WorkingMark} {Moves.State}", 0, Working: true, Mark: WorkingMark)
+                : new AgentNow($"{NotRunningMark} {Moves.State}", 1);
+        }
+
         if (agent.Unsupervised)
         {
             return new AgentNow("left running by a node that is gone", 2, Mark: OutsideMark);
@@ -311,6 +330,17 @@ public static class Activities
         if (turns.RunningSince is { } running)
         {
             return new AgentNow($"{WorkingMark} working {For(running, now)}", 0, Working: true, Mark: WorkingMark);
+        }
+
+        // Its runner cannot take turns (feature 049): first among the stopped, since nothing runs until the cause has gone.
+        if (RunnerHolds.HeldBy(agent) is { } problem)
+        {
+            return new AgentNow($"{StoppedMark} {RunnerHolds.State(problem, PersonClock.Here)}", 1, Mark: StoppedMark);
+        }
+
+        if (SetupHolds.HeldBy(agent) is { } setup)
+        {
+            return new AgentNow($"{StoppedMark} {SetupHolds.Reason(setup.Kind)}", 1, Mark: StoppedMark);
         }
 
         if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
@@ -355,6 +385,17 @@ public static class Activities
         if (turns.RunningSince is { } running)
         {
             return new Activity(Doing.Working, running);
+        }
+
+        // Its runner cannot take turns: that reason, instead of anything but working (SPEC.md §11.6).
+        if (RunnerHolds.HeldBy(agent) is { } problem)
+        {
+            return new Activity(Doing.Held, Problem: problem);
+        }
+
+        if (SetupHolds.HeldBy(agent) is { } setup)
+        {
+            return new Activity(Doing.Held, Setup: setup);
         }
 
         // Its turn ended but work it started runs on, and it takes that up on its own: neither stopped nor idle.

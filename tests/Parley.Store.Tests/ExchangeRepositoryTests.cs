@@ -412,6 +412,35 @@ public sealed class ExchangeRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sender_holding_a_request_may_name_another_conversation_it_takes_part_in()
+    {
+        // What billing writes about pricing belongs in pricing-boundary, whatever it holds; what it writes with no
+        // conversation named goes with the Request it holds.
+        await Open(Billing, Orders, conversation: "pricing-boundary");
+        await Open(Inventory, Billing, conversation: "stock-levels");
+
+        var named = await _exchanges.AssignConversationAsync(Billing, "pricing-boundary", senderIsPerson: false, cancellationToken: Token);
+        var unnamed = await _exchanges.AssignConversationAsync(Billing, null, senderIsPerson: false, cancellationToken: Token);
+
+        Assert.Equal("pricing-boundary", named.ConversationId);
+        Assert.False(named.Starts);
+        Assert.Equal("stock-levels", unnamed.ConversationId);
+    }
+
+    [Fact]
+    public async Task A_sender_holding_a_request_may_not_name_a_conversation_it_takes_no_part_in()
+    {
+        await Open(Orders, Inventory, conversation: "not-billings");
+        await Open(Billing, Orders, conversation: "pricing-boundary");
+        await Open(Inventory, Billing, conversation: "stock-levels");
+
+        var assigned = await _exchanges.AssignConversationAsync(Billing, "not-billings", senderIsPerson: false, cancellationToken: Token);
+
+        Assert.Equal(RequestRejection.ConversationNotAssignable, assigned.Refusal!.Rejection);
+        Assert.Equal(["pricing-boundary", "stock-levels"], assigned.Refusal.Assignable);
+    }
+
+    [Fact]
     public async Task Waiting_on_a_request_is_not_holding_one()
     {
         // Held means received. Orders waits on billing, and what orders does meanwhile is its own work.

@@ -1,4 +1,5 @@
 ﻿using Parley.Client.Rendering;
+using Parley.Client.Views;
 using Parley.Core;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
@@ -17,7 +18,7 @@ namespace Parley.Terminal;
 /// second renderer, and the two would disagree about visibility on the day it mattered.
 /// </para>
 /// <para>
-/// <b>It does not draw <see cref="Transcript.Write(string, string, ConversationExport)"/></b>, which is the export: one flattened line of JSON
+/// <b>It does not draw <see cref="Transcript.Write(string, string, ConversationExport, PersonClock)"/></b>, which is the export: one flattened line of JSON
 /// per message.
 /// </para>
 /// <para>
@@ -63,6 +64,10 @@ internal sealed class TranscriptRegion : FrameView
 
     private string _written = Nothing;
     private IReadOnlyList<TranscriptLine> _marked = [];
+
+    // This surface's own words under the last message: which agents cannot answer, and why. Apart from the conversation,
+    // so a copy of it holds only what was said in it.
+    private IReadOnlyList<(string Text, Color? Colour)> _under = [];
     private List<Color?> _tints = [];
 
     // Which message each drawn row belongs to, in step with the rows themselves. Swapped with them under the
@@ -151,13 +156,18 @@ internal sealed class TranscriptRegion : FrameView
         var arriving = !string.Equals(Open, conversationId, StringComparison.Ordinal)
             || !string.Equals(OpenIn, project, StringComparison.Ordinal);
 
+        if (arriving || problem is not null)
+        {
+            _under = [];
+        }
+
         Open = problem is null ? conversationId : null;
         OpenIn = problem is null ? project : null;
         Item = problem is null ? export?.Item : null;
         Retitle();
 
         // **Read on screen rather than exported to it.** The export (`Transcript.Write`) is one flattened line
-        // of JSON per message with times in UTC, which suits a file and not a person. `Reading` lays the
+        // of JSON per message, which suits a file and not a person. `Reading` lays the
         // messages out for a person: the author's own line breaks kept, JSON indented, times in the reader's
         // own zone, and every header at column zero so it can be told from body text with all colour stripped.
         //
@@ -261,6 +271,34 @@ internal sealed class TranscriptRegion : FrameView
         Mark(lines);
 
         return true;
+    }
+
+    /// <summary>Says under the last message which agents are not set up, or takes it back (feature 065).</summary>
+    /// <param name="held">The agents, none to take it back.</param>
+    /// <param name="act">What to press, as the key is written.</param>
+    /// <param name="now">Now.</param>
+    internal void SayUnder(IReadOnlyList<NotWorkingHere> held, string act, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        var indent = new string(' ', Reading.Indent);
+        List<(string Text, Color? Colour)> under = [];
+
+        foreach (var agent in held)
+        {
+            under.Add((string.Empty, null));
+            under.Add(($"{Activities.StoppedMark} {Safe.Text(agent.Head())}", Colours.Bad));
+            under.Add((indent + Safe.Text(agent.Why(now)), null));
+            under.Add((indent + act, Colours.Transcript));
+        }
+
+        if (under.SequenceEqual(_under))
+        {
+            return;
+        }
+
+        _under = under;
+        Redraw();
     }
 
     /// <summary>Whether the reader is carried to the end, for a test to read.</summary>
@@ -439,8 +477,8 @@ internal sealed class TranscriptRegion : FrameView
     /// <para>
     /// A heading of its own before the messages, because the export's heading said which
     /// conversation and in which project, and losing that would make a screenshot of a transcript
-    /// unattributable. The zone is said once rather than on every line: repeating an offset per
-    /// message would spend the width a message body needs.
+    /// unattributable. No line says which zone the times are in: they are this machine's, written as it writes them
+    /// (specs/060-local-time).
     /// </para>
     /// <para>
     /// <b>Kept as lines rather than flattened to a string</b>, so the sender's colour slot — which
@@ -453,11 +491,6 @@ internal sealed class TranscriptRegion : FrameView
     [
         new TranscriptLine(
             $"Conversation {conversationId} in project {project}", LineKind.Header, null),
-        // Body rather than an annotation, and the difference is emphasis. `Reading` makes an
-        // annotation for one thing — who was *not* party to a message — the one fact on a transcript
-        // recoverable from nowhere else, drawn to be noticed. The zone this surface renders times in is a
-        // note about the rendering.
-        new TranscriptLine(new string(' ', Reading.Indent) + LocalTime.Note(), LineKind.Body, null),
         .. Related(export),
         new TranscriptLine(string.Empty, LineKind.Blank, null),
         .. Reading.Lines(export, conversation: conversationId, files: files),
@@ -556,7 +589,7 @@ internal sealed class TranscriptRegion : FrameView
         // wanted is a message -- so Enter would otherwise do nothing on the keystroke straight after it.
         //
         // **The first row that is a message, which is not row zero.** A transcript opens with its own
-        // preamble -- the conversation, the project, the zone the times are in -- and those rows belong to no
+        // preamble -- the conversation and the project -- and those rows belong to no
         // message, so landing on one would be a cursor sitting where Enter does nothing.
         if (_folded && _lines.SelectedItem is null && _owners.FindIndex(owner => owner is not null) is >= 0 and var first)
         {
@@ -687,6 +720,7 @@ internal sealed class TranscriptRegion : FrameView
         Open = null;
         OpenIn = null;
         Item = null;
+        _under = [];
         Retitle();
         Say(Nothing, LineKind.Annotation);
     }
@@ -816,6 +850,18 @@ internal sealed class TranscriptRegion : FrameView
                     tints.Add(tint);
                     owners.Add(line.Message);
                 }
+            }
+        }
+
+        foreach (var (text, colour) in _under)
+        {
+            var pieces = Wrap(text, room);
+
+            for (var piece = 0; piece < pieces.Count; piece++)
+            {
+                wrapped.Add(piece == 0 ? pieces[piece] : new string(' ', Reading.Indent) + pieces[piece]);
+                tints.Add(colour);
+                owners.Add(null);
             }
         }
 

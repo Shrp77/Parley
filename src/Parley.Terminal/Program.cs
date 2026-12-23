@@ -89,6 +89,9 @@ if (arguments.Count > 0)
     return 64;
 }
 
+// Times are this machine's, written as its own settings write them (specs/060-local-time).
+Parley.Client.Rendering.PersonClock.UseMachineForm();
+
 string manifestPath;
 
 try

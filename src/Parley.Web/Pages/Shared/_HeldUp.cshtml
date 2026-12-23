@@ -52,6 +52,34 @@ else if (alarmed.Count == 0)
 }
 else
 {
+    @* Start everything that is held up (feature 049): what one press does to each agent listed, and a link to the page that
+       says it again and does it, since this region is refreshed and holds no form. Under a filter, the press still covers
+       every project, so the card says only that and links there. An agent open outside Parley is listed as left alone
+       when the view holds it, with the calm cases shown; the page the button opens reads every one. *@
+    var plan = Parley.Client.Views.StartEverything.Plan(Model.Agents.Select(held => held.Agent));
+    var starts = Parley.Client.Views.StartEverything.Starts(plan);
+    <section class="view-card start-everything" aria-labelledby="start-everything-head" data-start-everything>
+        <h3 id="start-everything-head">Start everything that is held up</h3>
+        @if (Model.Filtered)
+        {
+            <p>One press starts every held-up agent that can start, in every project, not only those this filter shows. Nothing is sent, closed or moved.</p>
+            <a class="button tonal" href="/StartHeld">See what it starts</a>
+        }
+        else
+        {
+            <p>@Parley.Client.Views.StartEverything.Lead</p>
+            <ul>
+                @foreach (var line in plan)
+                {
+                    <li data-start-will="@line.Will"><span class="icon" aria-hidden="true">@(line.Will switch { Parley.Client.Views.StartWill.StartsNow => "check", Parley.Client.Views.StartWill.WaitsForRunner or Parley.Client.Views.StartWill.WaitsForSetup => "warning", _ => "info" })</span><span>@Parley.Client.Views.StartEverything.Says(line)</span></li>
+                }
+            </ul>
+            @if (starts > 0)
+            {
+                <a class="button" href="/StartHeld">@Parley.Client.Views.StartEverything.Button(starts)</a>
+            }
+        }
+    </section>
     <p class="held-intro">
         @Plural(alarmed.Count, "agent is", "agents are") holding up @Plural(exchanges, "exchange", "exchanges") that nothing is
         working on. Some may have been overtaken by events: open one to judge it, then move it, close it or its conversation,

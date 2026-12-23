@@ -209,7 +209,7 @@ as another device, however it is passed on.
 | The page can't be found or times out | Tailscale is off on your phone, or the phone is signed in to a different account. Open the Tailscale app, switch it on, and check that the computer appears in its list. |
 | *Limited to the folders set in Settings*, or a folder is refused | Your phone may browse only the folders you allowed in step 7. Pick one from the list, or add the folder in Settings at the computer. If the refused folder is the one holding your repositories, add it at the computer. |
 | Browse on your phone shows no folders at all | No folder can be shown. Until you save a list, the list is the folder holding the repositories you have added. So there is none when no repository is added yet, when your repositories share no folder but a drive (or `/`) or are on different drives, when one of them leads off the computer or is in a folder this account can't open, or when that folder itself is gone. With a list saved, there is none when every folder in it is gone, can't be opened (a network share, for example) or was removed. Add a folder in Settings at the computer. |
-| It worked, then stopped | The Parley computer is asleep or off, or the broker isn't running. On the computer, `parley autostart status` says whether the broker is set up to start. |
+| It worked, then stopped | The Parley computer is asleep or off, or the broker isn't running. On the computer, `parley broker status` says whether the broker is running, and `parley broker start` starts it. |
 
 ## Keep it private
 

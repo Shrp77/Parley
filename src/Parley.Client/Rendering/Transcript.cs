@@ -45,16 +45,20 @@ public static class Transcript
     /// <param name="conversationId">The conversation's identifier.</param>
     /// <param name="project">The project it was read from.</param>
     /// <param name="export">What the broker exported.</param>
+    /// <param name="clock">The time to write it in, and how; null for UTC, year first.</param>
     /// <returns>The transcript.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="export"/> is null.</exception>
     /// <remarks>
     /// Everything SPEC.md §10.2 says export returns, as the JSON file carries it. A destroyed conversation has no
     /// messages, which is also what a store that lost something would give; without the destroyed record the file
-    /// read as a conversation that never had any. Times stay in UTC, as everywhere else in this file.
+    /// read as a conversation that never had any. A file is read later and by other people, so its second line names the
+    /// zone its times are in, whichever the person chose (specs/060-local-time).
     /// </remarks>
-    public static string Write(string? conversationId, string? project, ConversationExport export)
+    public static string Write(string? conversationId, string? project, ConversationExport export, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(export);
+
+        clock ??= PersonClock.Utc;
 
         var messages = export.Messages;
         var readsBy = (export.Reads ?? []).Where(r => r.ExchangeId is not null).ToLookup(r => r.ExchangeId!.Value);
@@ -62,7 +66,8 @@ public static class Transcript
         // Both can come from a web page's query string, so they are flattened like a payload.
         var heading = new StringBuilder()
             .Append(CultureInfo.InvariantCulture, $"Conversation {OneLine(conversationId)} in project {OneLine(project)}")
-            .AppendLine();
+            .AppendLine()
+            .AppendLine(clock.Note(Written(export)));
 
         // The item's title is the person's text; flattened like a payload, so it cannot put a line of its own here.
         if (export.Item is { } item)
@@ -77,7 +82,7 @@ public static class Transcript
             return heading
                 .Append(
                     CultureInfo.InvariantCulture,
-                    $"Destroyed on {gone.DestroyedUtc.ToString("u", CultureInfo.InvariantCulture)}. ")
+                    $"Destroyed on {LocalTime.Write(gone.DestroyedUtc, clock)}. ")
                 .Append(
                     CultureInfo.InvariantCulture,
                     $"It held {gone.Messages} message{(gone.Messages == 1 ? string.Empty : "s")}, between {between}.")
@@ -100,7 +105,7 @@ public static class Transcript
 
         foreach (var move in export.Moves ?? [])
         {
-            heading.AppendLine(OneLine(ConversationWording.MoveRecordLine(move)));
+            heading.AppendLine(OneLine(ConversationWording.MoveRecordLine(move, clock)));
         }
 
         foreach (var pair in export.SettledElsewhere ?? [])
@@ -143,12 +148,12 @@ public static class Transcript
             written
                 .Append(
                     CultureInfo.InvariantCulture,
-                    $"[{message.CreatedUtc.ToString("u", CultureInfo.InvariantCulture)}] ")
+                    $"[{LocalTime.Write(message.CreatedUtc, clock)}] ")
                 .Append(CultureInfo.InvariantCulture, $"{Speaker.From(message)} -> {Speaker.To(message)} ")
                 .Append(
                     CultureInfo.InvariantCulture,
                     $"({message.Type}, answered by {message.ResponderModel}, "
-                    + $"{Delivery.Of(message, TimeZoneInfo.Utc)})")
+                    + $"{Delivery.Of(message, clock)})")
                 .AppendLine();
 
             if (states.TryGetValue(message.ExchangeId, out var snapshot))
@@ -172,7 +177,7 @@ public static class Transcript
                 written.Append("  ").AppendLine(role);
             }
 
-            if (message.Type == MessageType.Request && Reading.ReadLine(readsBy[message.ExchangeId].ToList(), TimeZoneInfo.Utc) is { } read)
+            if (message.Type == MessageType.Request && Reading.ReadLine(readsBy[message.ExchangeId].ToList(), clock) is { } read)
             {
                 written.Append("  ").AppendLine(read);
             }
@@ -194,6 +199,15 @@ public static class Transcript
 
         return written.ToString();
     }
+
+    // Every time the file holds, so the line naming the zone knows whether a clock change falls among them.
+    private static IEnumerable<DateTimeOffset> Written(ConversationExport export) =>
+    [
+        .. export.Destroyed is { } gone ? [gone.DestroyedUtc] : export.Messages.Select(message => message.CreatedUtc),
+        .. export.Messages.Select(message => message.DeliveredUtc).OfType<DateTimeOffset>(),
+        .. (export.Moves ?? []).Select(move => move.MovedUtc),
+        .. (export.Reads ?? []).Select(read => read.CreatedUtc)
+    ];
 
     /// <summary>Flattens a payload so it cannot occupy a line of its own, or do anything but read as text.</summary>
     /// <param name="payload">The message's payload, as the agent wrote it.</param>

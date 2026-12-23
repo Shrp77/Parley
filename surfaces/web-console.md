@@ -7,9 +7,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
 ## One message view and one text box
 
 - Every message is drawn through `Shared/_MessageBody`
-  (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`) with the
-  terminal's keys, handled once in the layout (unless the browser's choice on Settings is Enter starts a new line,
-  feature 051: then Shift+Enter or Ctrl+Enter sends, still in the one handler). `OneMessageViewAndOneComposerTests` fails on a page with its own.
+  (Markdown by `MarkdownText`), and every box a person types in is `Shared/_Composer` (`ComposerBox`), its keys handled
+  once in the layout as *What Enter does in a message box* below says. `OneMessageViewAndOneComposerTests` fails on a page
+  with its own.
   A box whose words become one of the person's messages (SPEC.md §5.6) is a message box, decided by what it sends and not
   by a list of pages: it is drawn `Attach: true`, its form is multipart, and its handler places files through
   `ComposerFiles`; the paste and drop script lives once in the layout. A box that names or describes something (a
@@ -46,6 +46,17 @@ Read this before adding or changing a page, a box or a handler in the web consol
   folders, or not at all) for any request that is not a loopback name from a loopback address with no forwarder's header
   (`FolderLimit`). This machine is never limited, and from another device the limit only narrows.
 
+## Times
+
+- **Every time a person reads is written by `LocalTime`**, in `PersonClock.Here`: the browser's in a request, the machine's in a
+  tool (`specs/060-local-time/`). `TimesAreWrittenInOnePlaceTests` looks for
+  one formatted by hand. A time under no day heading is `LocalTime.Moment`, which adds the date when it is not today's.
+- The browser says its offsets, zone names and date patterns in the `parley.clock` cookie (`Shared/_BrowserClock.cshtml`),
+  because the build is culture-invariant and .NET then knows no IANA zone on Windows and no culture. `BrowserClock` reads
+  it. It is untrusted, since any program on another loopback port can write it: refused whole if anything is wrong, and only ever text.
+- The first page a browser opens is loaded twice, and only a GET ever is. A browser that can't say gets this machine's zone
+  and a note naming it, never the machine's name.
+
 ## Placed files
 
 - A placed image is served to a browser to be shown only by the console's Media
@@ -67,12 +78,51 @@ Read this before adding or changing a page, a box or a handler in the web consol
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu), kept
   in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu
   (`specs/050-page-commands/`).
+- **A conversation on a phone has no panel and no strip of commands.** The panel's parts are sheets from the bottom,
+  brought up by the dock above the message box (*Waiting on you*, *Linked*, *Details*) and the top bar's Find, which are
+  the panel's own `data-pop` buttons worked by its one script; the script marks the page `.sheets`, and a framed page
+  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`). Every line of what waits on the
+  person names its exchange, at every width.
 - **What Enter does in a message box** is the browser's choice on Settings (Enter sends by default, or Enter starts a new
   line), kept in `localStorage` (`parley.enter`) and set as `data-enter` on the root before the first paint. The one key
-  handler has two paths into one `send`; both key notes are drawn and CSS shows one; every button that sends the person's
+  handler has three paths into one `send`: a box that holds one line (`OneLine`, `data-one-line="true"`) sends on Enter,
+  with or without Shift or Ctrl, whatever the choice (exchange 216), and each choice has its own path. A one-line box draws its own
+  note; any other box draws both key notes and CSS shows one; every button that sends the person's
   words carries `_SendMark`. The terminal always sends on Enter (`specs/051-enter-key/`).
+- **Every code block has a Copy button in its corner**, drawn by `MarkdownText` for a message and a Markdown file alike and
+  worked by one script, `Shared/_CopyCode.cshtml` (`specs/069-copy-code/`). It holds no text, so Find and *Copy text* never
+  meet it, and it is shown only where the script runs.
+- **The Conversations list's place (the agent picked, both switches, the order) is one type, `ConversationsPlace`.** Every
+  link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
+  back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
+  keep it.
+- **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
+  (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
+  other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
+  not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. While Claude cannot work on the agent's machine
+  (`RestReason.Runner`) nothing is offered: the notice says why, and the banner says what to do. The button names a form outside
+  the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in
+  memory, so one press is one start whichever window made it.
+- **An agent that is not set up is a second kind of hold on the same banner** (`WorkHold`, with `RunnerHold` and `SetupHold`;
+  `specs/065-says-why-not-set-up/`). Its words are `SetupHolds`', for every surface, and none is written in a page. It is said of
+  an agent that is not attached, where a runner's hold is said of one that is (`SetupHolds.HeldAcross`: attached in any project, it
+  took its name there and works). Every place that would offer *Start it* (never *Start* on the agent's own page, which reads the setup again) offers *What to do*, which opens the banner's steps
+  (`_HoldAct`). A start that is pressed all the same is asked, since the file may be right by now, and answered with the node's reading of it.
+- **A missing folder has no steps but a question** (`WorkHold.Question`, its words in `MissingFolders`): Parley can't tell moved from deleted, so it gives
+  an answer for each. **A move of a repository has one page and one address** (`/Projects/Move`, `specs/067-moved-folder/`), read from the
+  banners' shared read (`RunnerBanners.MoveOf`); `steps=true` in the address is how a page left open knows that its move has ended. Its words are
+  `Moves`', for every surface, and whether the folder is safe is `RepositoryMove`'s alone: a read that missed a project is never safe.
+- **The graph says what its filter leaves out at work** (`WorkPicture.Outside`), so an empty picture is never taken for nothing happening.
 - **What counts as held up has one rule**, `WorkNow.Stalled`, for the graph and All Agents' Held-up work. Nothing on the
   graph posts anything new: every entry is a page that already asks (`specs/044-graph-actions/`).
+- **When Claude cannot work on a machine, one banner says it**, a machine and a reason, on every page (`RunnerBanners`,
+  `RunnerHolds`, `specs/049-runner-cannot-work/`). Every page shares one read at most every five seconds; a page that waits for
+  brokers waits for that read when it is older, and the home page, which does not, asks for the region once loaded and every 30 seconds after. One project's read is
+  given five seconds (`RunnerReading.ReadFor`), so a hung broker cannot hold every page. Its help is a `<details>` that a script lifts into a dialog, so it works with no script. A held-up card for
+  such an agent links to the banner instead of offering *Start it*. No act the console offers gives a turn to a running agent
+  whose runner cannot take turns (`AgentState.CannotWork`, from `RunnerHolds.HeldBy`, and from `SetupHolds` for a setup that is wrong), since the turn would stop the same
+  way (FR-009): the card's *Start it* and the Inbox's *Ask to look now* are withheld; *Restart* stays. *Start everything* is a page (`/StartHeld`), because
+  the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `StartEverything.PressAsync`, the press the terminal's Alt+h uses too.
 
 ## Somebody else's text
 

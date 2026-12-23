@@ -207,8 +207,8 @@ public sealed class Broker
     /// </param>
     /// <param name="nowUtc">The instant of the Request.</param>
     /// <param name="conversationId">
-    /// The conversation the sender names, or <see langword="null"/>. Whether it may name one, and which,
-    /// depends on what it holds (§5.0).
+    /// The conversation the sender names, or <see langword="null"/>. It may name any open one it
+    /// takes part in, and holding no Request it may name a new one (§5.0).
     /// </param>
     /// <param name="cancellationToken">Cancels the Request.</param>
     /// <returns>The exchange opened and the Request as stored, or the refusal.</returns>

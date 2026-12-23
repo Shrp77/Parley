@@ -202,6 +202,21 @@ internal sealed partial class Shell : IKeyTable<Shell>
             s => s.NeverRegistered().Count > 0,
             Says: s => StartEveryTitle(s.NeverRegistered().Count)),
 
+        // **Claude cannot take turns on a machine** (feature 049): what to do, read-only, offered while the pane says so.
+        // The same key opens the steps of a repository's move (feature 067), named for them when that is all it opens.
+        new(
+            KeyContext.Agents,
+            AgentsRegion.SignInKey,
+            RunnerHelpView.Heading,
+            s => s.OpenWhatToDo(),
+            s => s.Agents.Holds.Count > 0 || s.MovesToOpen().Count > 0,
+            Says: s => s.Agents.Holds.Count > 0 ? RunnerHelpView.Heading : MoveView.Heading),
+
+        // **Start everything that is held up** (feature 049, exchange #196): each held-up agent's own Start, for every one
+        // that can start when pressed, in every project, and what became of the rest said. Always offered on the pane: what
+        // is held up is decided across every project when pressed (WorkNow.Stalled), and this pane sees one.
+        new(KeyContext.Agents, HeldKey, StartHeldTitle, s => s.StartEverythingHeld(), _ => true),
+
         // Never for a seat, whoever holds it: a person leaves a seat, they are not retired (research R7). Withdrawing
         // refuses one reached by any other route as well.
         new(
@@ -328,6 +343,13 @@ internal sealed partial class Shell : IKeyTable<Shell>
             s => s.ToggleArchived(),
             KeyCommand.Always,
             Says: s => s._showArchived ? HideArchivedTitle : ShowArchivedTitle),
+        new(
+            KeyContext.Conversations,
+            'a',
+            ShowAgentOnlyTitle,
+            s => s.ToggleAgentOnly(),
+            KeyCommand.Always,
+            Says: s => s._showAgentOnly ? HideAgentOnlyTitle : ShowAgentOnlyTitle),
 
         // Starting one belongs here rather than in a transcript of a different one. **Offered whenever this terminal
         // can speak as the person at all.**
@@ -365,6 +387,9 @@ internal sealed partial class Shell : IKeyTable<Shell>
         new(KeyContext.Transcript, 'b', SpinningOff.Title, s => s.SpinOff(), s => s.Held is not null && s.Transcript.Open is not null),
         new(KeyContext.Transcript, 'v', Moving.Title, s => s.MoveEntries(), s => s.Transcript.Open is not null),
         new(KeyContext.Transcript, 'l', Shell.RelatedTitle, s => s.GoToRelated(), s => s.Transcript.Open is not null),
+
+        // **An agent here that is not set up** (feature 065): what to do, offered while the transcript's end says so.
+        new(KeyContext.Transcript, WhatToDoKey, RunnerHelpView.Heading, s => s.ShowWhatToDo(s.HeldHere), s => s.Transcript.Open is not null && s.HeldHere.Count > 0),
 
         // Reading only, so it needs no seat: the images and files placed in what is open (SPEC.md §9.5).
         new(KeyContext.Transcript, 'e', Media.Title, s => s.ShowOpenMedia(), s => s.Transcript.Open is not null),

@@ -1,0 +1,69 @@
+@page
+@model Parley.Web.Pages.StartHeldModel
+@using Parley.Client.Views
+@*
+    Start everything that is held up (feature 049). The GET says what one press does to each held-up agent; the POST makes
+    the plan again and starts only those that can start then. Every name and reason is already neutralised.
+*@
+@{
+    ViewData["Title"] = "Start everything that is held up";
+    var starts = StartEverything.Starts(Model.Plan);
+    string Mark(StartWill will) => will switch
+    {
+        StartWill.StartsNow => "check",
+        StartWill.WaitsForRunner or StartWill.WaitsForSetup => "warning",
+        _ => "info",
+    };
+}
+
+<h1>Start everything that is held up</h1>
+
+@if (Model.Done is { } done)
+{
+    <section class="view-card start-everything" role="status" data-start-done>
+        @if (done.Count == 0)
+        {
+            <p>Nothing was started: no held-up agent could start when you pressed.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var (agent, said, started, act) in done)
+                {
+                    <li><span class="icon" aria-hidden="true">@(started ? "check" : "warning")</span><span><strong>@agent</strong>: @said@if (act is not null){<text> </text><partial name="_HoldAct" model="act" />}</span></li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@if (StartEverything.Unread(Model.Unread, Model.Unlisted) is { } unread)
+{
+    <p class="held-problem" role="alert">@unread</p>
+}
+
+@if (Model.Plan.Count == 0)
+{
+    <p class="held-none" role="status">@StartEverything.NothingHeld(Model.Unread, Model.Unlisted)</p>
+}
+else
+{
+    <section class="view-card start-everything" aria-labelledby="start-plan-head" data-start-plan>
+        <h2 id="start-plan-head">@(Model.Done is null ? "What one press does" : "What is held up now")</h2>
+        <p>@StartEverything.Lead</p>
+        <ul>
+            @foreach (var line in Model.Plan)
+            {
+                <li data-start-will="@line.Will"><span class="icon" aria-hidden="true">@Mark(line.Will)</span><span>@StartEverything.Says(line)</span></li>
+            }
+        </ul>
+        @if (starts > 0)
+        {
+            <form method="post">
+                <button type="submit" class="button">@StartEverything.Button(starts)</button>
+            </form>
+        }
+    </section>
+}
+
+<nav class="page-links" aria-label="Back"><a href="/?tab=agents&amp;by=held">Back to Held-up work</a></nav>

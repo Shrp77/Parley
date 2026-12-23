@@ -106,9 +106,9 @@ Then add your repositories. You can do this in the terminal or in the web consol
    repository, or at a folder that holds a lot of them.
 
 Before it writes anything, it shows you exactly what it's about to do. Then, for each repository,
-it gives the repository's `.mcp.json` one plain `parley` entry and an identifier, adds a **Peers**
-section to the repository's instructions, records the agent's name in this machine's **Agents
-registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
+it gives the repository's `.mcp.json` one plain `parley` entry and an identifier, adds one short
+**Peers** line to the repository's instructions pointing the agent to `.parley/peers.md`, writes that
+file and a `.parley/files/.gitignore` that keeps fetched files out of git, records the agent's name in this machine's **Agents registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
 session is already open in one of those repositories, restart it once, so it loads the `parley`
 entry. After that, adding the agent to another project needs no restart.
 
@@ -119,7 +119,7 @@ parley enroll C:/src/orders                 enrol a repository on this machine, 
 parley enroll C:/src/orders --into acme     add it to the project acme (enrols it first if needed)
 ```
 
-That Peers section is the step that matters. An agent that doesn't know it has peers will happily
+That Peers line is the step that matters. An agent that doesn't know it has peers will happily
 guess about everyone else's code, which is the exact thing we were trying to stop. The full
 walk-through is in [Getting started](docs/getting-started.md).
 
@@ -133,9 +133,14 @@ An agent learns about Parley without you having to teach it.
   say which project each message is for.
 - **Each tool explains itself.** The agent sees Parley's tools (`parley_request`, `parley_inbox`,
   `parley_result` and the rest), and each one says what it does and when to use it.
-- **Its repository's instructions** carry the Peers section. That names the other agents and what
-  each one owns, so the agent knows *who* to ask. `/parley:write-peers` fills it in from the live
-  list of agents.
+- **Its repository's instructions** carry one Peers line, which sends it to `.parley/peers.md`
+  before it sends or answers a request. That file says how work and files cross between
+  repositories, and that it must ask rather than guess. It is the same in every repository and
+  short, so your instructions stay small. The agent asks `parley_agents` which agents there are and
+  what each one says it owns, so it always has the current list. Your project can add its own notes
+  about those boundaries at the end of the file.
+- **Files it is sent** go in `.parley/files/` unless it names another place. That folder keeps its
+  own `.gitignore`, so a fetched file never ends up in a commit by accident.
 - **With the Claude Code plugin,** a small hook tells the agent when mail is waiting for it, and
   stops it finishing a turn while somebody still waits on its answer. It only ever gives counts,
   never anybody's words.
@@ -145,8 +150,9 @@ request. When it has lost track of earlier work, after a restart for example, it
 old exchange by its number or search past messages for words. You can see every such lookup.
 
 If you use Claude Code, there is also a [plugin](docs/claude-code.md). It's optional. It adds
-commands such as `/parley:write-peers`, which names the real peers in each repository's Peers
-section.
+commands such as `/parley:write-peers`, which moves a longer Peers section from an older version of
+Parley out of `CLAUDE.md` (or `AGENTS.md` where only that is there) and into `.parley/peers.md`,
+keeping your own lines.
 
 ## Where things are kept
 
@@ -171,7 +177,7 @@ One Parley server serves an agent in every project it is in. Its tools are alway
 ## The command line
 
 Most things are done in the terminal or the web console. The command line keeps what you need to
-set a machine up:
+set a machine up, run its broker, and start or stop its agents:
 
 ```
 parley enroll <folder> [--name <role>]           enrol a repository on this machine, in no project
@@ -184,12 +190,16 @@ parley enroll --forget <folder>                  remove it from the registry (on
 parley enroll <dir> [--into <project>]           find the repositories in a folder and pick some
        [--all | --none] [--describe]             (--describe shows what would change, and changes nothing)
 parley enroll --move [--apply]                   bring repositories set up by an older build up to date
+parley repair [<agent>...]                       put an agent's setup right when Parley refuses it; no name lists them
 parley up [--keep-trying]                        run this machine's agents for every project they are in
                                                  (--keep-trying waits for a broker or a readable registry)
 parley up --project <name> --broker <address>    run them for one project another machine's broker serves
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
 parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
                                                  and every agent finishes its turn first
+parley broker status | log                       whether it runs and who is in a turn; the end of its log
+parley agents                                    every agent, what it is doing and how much waits on it
+parley agents start | stop | restart <agent>...  one agent, several, or --all; also freeze and unfreeze
 parley waiting                                   run in a repository: how much is waiting for its agent
 ```
 
@@ -198,9 +208,14 @@ explains each one.
 
 ## Upgrading from an older build
 
+Older builds also wrote a long **Peers** section into each repository's `CLAUDE.md`. It still works,
+but in each repository that has one, run `/parley:write-peers` once: it moves the section into
+`.parley/peers.md` and leaves one short line in its place
+([A repository set up before](docs/getting-started.md#a-repository-set-up-before)).
+
 Older builds wrote the project and the agent's name into each repository's `.mcp.json`, under
-entries called `parley-<project>`. This build reads none of that. Until a repository is moved, its
-agent starts with no name and says what to run.
+entries called `parley-<project>`. This build reads none of that. Until a repository is moved, Parley
+does not start its agent, and says why and what to run; a session you open there yourself has no name.
 
 The install can do the move for you:
 
@@ -227,6 +242,7 @@ A machine that only runs agents, and reaches its brokers through a tunnel, insta
 | [Using it with Claude Code](docs/claude-code.md) | The plugin, `.mcp.json`, standing instructions, and mail that arrives mid-session |
 | [Configuration](docs/configuration.md) | Projects, the Agents registry, ownership lines, unattended agents, other machines, retention |
 | [Launch configuration](docs/launch-configuration.md) | What a repository's `.mcp.json` holds, and moving one from an older build |
+| [Runners](docs/runners.md) | Running agents with Claude Code or Google's Antigravity CLI, and what each one gets |
 | [Your phone or tablet](docs/remote-access.md) | Opening the web console from another of your devices with Tailscale, step by step, and choosing which folders it can browse |
 | [Running a deployment](docs/operating.md) | The web console, the terminal, your seat, stopping and freezing agents, roadmaps, files, health, and the commands |
 | [Security](docs/security.md) | What Parley protects, what it doesn't, and why it only listens on loopback |
@@ -246,6 +262,8 @@ Parley is early. The specification is settling down, and the code is still movin
   is waiting.
 - Conversations are saved, trimmed by a retention policy, and exportable.
 - A web console and a terminal show every project, agent and conversation, and let you join in.
+- The list of conversations opens on the ones you are in. Conversations only between agents are left out until
+  you ask for them, and the list says how many it left out, so nothing is lost from view.
 - Roadmaps: an agent can propose a list of work, and you decide what happens to it.
 - Agents can hand each other `.md`, `.txt` and image files. Parley never puts the contents into
   anyone's context: a file goes from disk to disk, and an agent reads it only if it opens it.
@@ -262,15 +280,22 @@ Parley is early. The specification is settling down, and the code is still movin
 - A graph, on every page of the web console, shows what is being worked on now: each working
   agent, the work it holds, the work queued for it and its background tasks, each by name, with what the agent says it is doing. You can filter it by
   project and agent. An agent that owes work and that nothing will move on its own, because it is
-  frozen, not running, idle, stranded because its machine's node is gone, or stopped on a refused
-  permission, is drawn first as stalled. One that owes work while it waits on somebody else is
-  drawn calmly, unless it is also frozen, stranded or stopped on a refused permission, which only
-  you can clear, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
+  frozen, not running, idle, stranded because its machine's node is gone, stopped on a refused
+  permission, held because Claude can't take its turns (signed out, out of credit or at its usage
+  limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One whose repository is being moved is drawn calmly. One that owes work while it waits on somebody
+  else is too, unless it is also frozen, stranded or stopped on a refused permission, which
+  only you can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
   that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
   stalled is worked out from every project it is in. Every box for an agent or a piece of work opens a menu of links to the pages that act
   on it; counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. Nothing happens from the menu itself, and a page that changes something asks first.
 - *Held-up work*, in All Agents, lists every stalled agent and each piece of work it owes, with who
   asked and how long ago, so you can judge what still matters and open, move or close it.
+  *Start everything that is held up* starts every one it can in one press.
+- When Claude is signed out on a machine, out of credit, or at its usage limit, every page says
+  so once for that machine, with the steps to fix it. Parley tries again on its own, and the
+  agents carry on with their work as soon as Claude works.
+- When an agent can't start because its setup on a machine is wrong, every page says why and what to do,
+  with the command to run where one helps, and Parley starts the agent by itself once it is fixed.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it
   left off. You see every read.
 - Tidy up many conversations at once: archive, bring back, or end the ones you tick.

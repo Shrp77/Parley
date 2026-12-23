@@ -50,14 +50,21 @@ public static class WorkspacePath
     /// <see langword="true"/> for a pair of unknowns would turn "we cannot tell" into "these
     /// match", the one answer the absence of a workspace does not license.
     /// </remarks>
-    public static bool SameRepository(string? left, string? right)
+    public static bool SameRepository(string? left, string? right) => SameRepository(left, right, anyCase: false);
+
+    /// <summary>Whether two workspaces name the same repository, where it is known whether their machine tells case apart.</summary>
+    /// <param name="left">One workspace, as reported.</param>
+    /// <param name="right">The other.</param>
+    /// <param name="anyCase">Whether two paths that differ only in the case of their letters are one there.</param>
+    /// <returns><see langword="true"/> if they differ only in ways that are spelling rather than identity.</returns>
+    public static bool SameRepository(string? left, string? right, bool anyCase)
     {
         if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
         {
             return false;
         }
 
-        return string.Equals(Canonical(left), Canonical(right), StringComparison.Ordinal);
+        return string.Equals(Canonical(left), Canonical(right), anyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     /// <summary>

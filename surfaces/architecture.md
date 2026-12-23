@@ -18,7 +18,10 @@ moving code between projects, adding a project or adding an operation.
   the manifest; `broker.md` names the writers of the rest). Also where a path may be looked up: OffMachineLinks (no link off this machine),
   LocalOpen (on Windows, a path an agent chose opened part by part, so a link swapped in mid-lookup is
   never followed) and LocalStorage (only this machine's own disks); and where a JSON file somebody else
-  wrote is parsed: StrictJson, which refuses a member named twice and text that is not valid Unicode.
+  wrote is parsed: StrictJson, which refuses a member named twice and text that is not valid Unicode. It also holds
+  ParleyFolder, which makes a repository's `.parley` and `.parley/files` folders and the ignore file in the second.
+  Enrolment and the adapter (Parley.Mcp, for a fetch) both use it; it lives here because Parley.Mcp may not
+  reference Parley.Setup.
 - **src/Parley.Setup** — What a person does to a machine: enrolling a repository, naming projects,
   resolving per-machine paths, the autostart entry, withdrawing an agent. Shared by `parley`,
   `parley-terminal` and the web console, which run the same commands in process. A broker client
@@ -75,12 +78,20 @@ and `DriftTests` asserts both screens bind every `BrokerClient` operation. Every
 does to a deployment is the terminal's, and the web console also creates a project, enrols repositories, and retires,
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
 leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
-The command line keeps `serve`, `up`, `autostart`, `broker`,
-`use`, `project list`, `enroll`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
+The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`,
+`use`, `project list`, `enroll`, `repair`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
 `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe`
-freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it.
+freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
+
+`parley agents [list|start|stop|restart|freeze|unfreeze] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
+project of this machine's it is in, and only where the act can be undone (SPEC.md §10.2). A project on another broker is named, not
+acted on, and with `PARLEY_BROKER` set it refuses. `parley broker status` and `log` read.
+
+`parley repair [<agent>...]` (the owner, 2026-12-18) puts an enrolled agent's `.mcp.json` right by the agent's name, then starts
+it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only
+an old file names is left out, and a file that says it is another agent is left for the person. An agent Parley started is refused it.
 
 - Destructive acts need a description plus a deliberate act, usually a typed name. Retiring,
   reinstating and purging an agent are one implementation, `AgentWithdrawal` in Parley.Setup (the words, the
@@ -101,5 +112,6 @@ freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-
   ownership line and any broker address. One adapter serves all of a checkout's projects on a machine;
   its tools take an optional `project`, and with several, an act that names none is refused. The name is
   only what is shown: the adapter reports the identity on attach as a label, never authority, and an
-  attach under a new name from the same repository on the same machine renames the agent (§4.1.1).
+  attach with the same identity on the same machine under a new name renames the agent, and from a new folder moves
+  it (§4.1.1).
 - No surface writes a launch configuration for an agent whose machine is not this one.

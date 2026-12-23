@@ -1,0 +1,167 @@
+// What a person sees of their own time, in four zones, and where it is asked (specs/060-local-time).
+{
+  "theme": "dark",
+  "scale": 1,
+  "maximumBytes": 819200,
+  "shots": [
+    {
+      "file": "la-conversation.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "A conversation read in Los Angeles: a 12-hour clock, month first.",
+      "zone": "America/Los_Angeles",
+      "locale": "en-US"
+    },
+    {
+      "file": "london-conversation.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "The same conversation read in London: a 24-hour clock, day first.",
+      "zone": "Europe/London",
+      "locale": "en-GB"
+    },
+    {
+      "file": "paris-conversation.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "The same in Paris, whose day heading is in French.",
+      "zone": "Europe/Paris",
+      "locale": "fr-FR"
+    },
+    {
+      "file": "tokyo-conversation.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "The same in Tokyo.",
+      "zone": "Asia/Tokyo",
+      "locale": "ja-JP"
+    },
+    {
+      "file": "la-inbox.png",
+      "width": 1440,
+      "height": 700,
+      "path": "/Inbox?scope={project}",
+      "shows": "The Inbox in Los Angeles.",
+      "zone": "America/Los_Angeles",
+      "locale": "en-US"
+    },
+    {
+      "file": "la-export.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "Export TXT asking which time, my time chosen.",
+      "actions": [
+        {
+          "click": ".export-menu > summary"
+        },
+        {
+          "click": ".export-text > summary"
+        },
+        {
+          "pause": 300
+        }
+      ],
+      "zone": "America/Los_Angeles",
+      "locale": "en-US",
+      "storage": {
+        "parley-convo-panel": "open",
+        "parley-convo-panel-narrow": "open"
+      }
+    },
+    {
+      "file": "london-export-light.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "The same in the light theme, in London.",
+      "theme": "light",
+      "actions": [
+        {
+          "click": ".export-menu > summary"
+        },
+        {
+          "click": ".export-text > summary"
+        },
+        {
+          "pause": 300
+        }
+      ],
+      "zone": "Europe/London",
+      "locale": "en-GB",
+      "storage": {
+        "parley-convo-panel": "open",
+        "parley-convo-panel-narrow": "open"
+      }
+    },
+    {
+      "file": "export-tablet.png",
+      "width": 800,
+      "height": 1280,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "The same on a tablet.",
+      "actions": [
+        {
+          "click": ".export-menu > summary"
+        },
+        {
+          "click": ".export-text > summary"
+        },
+        {
+          "pause": 300
+        }
+      ],
+      "zone": "America/Los_Angeles",
+      "locale": "en-US",
+      "storage": {
+        "parley-convo-panel": "open",
+        "parley-convo-panel-narrow": "open"
+      }
+    },
+    {
+      "file": "export-phone.png",
+      "width": 412,
+      "height": 915,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "The same on a phone.",
+      "actions": [
+        {
+          "click": ".export-menu > summary"
+        },
+        {
+          "click": ".export-text > summary"
+        },
+        {
+          "pause": 300
+        }
+      ],
+      "zone": "America/Los_Angeles",
+      "locale": "en-US",
+      "storage": {
+        "parley-convo-panel": "open",
+        "parley-convo-panel-narrow": "open"
+      }
+    },
+    {
+      "file": "no-scripts.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Conversations/Detail?project={project}&id=expired-card-refunds",
+      "shows": "A browser with scripts off: the zone is named at the top.",
+      "scripts": false
+    },
+    {
+      "file": "la-files.png",
+      "width": 1440,
+      "height": 700,
+      "path": "/Projects/Files?project={project}",
+      "shows": "The Files page, with no line about the zone.",
+      "zone": "America/Los_Angeles",
+      "locale": "en-US"
+    }
+  ]
+}

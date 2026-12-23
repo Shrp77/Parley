@@ -145,28 +145,49 @@ internal static class Adding
     /// <param name="project">The project it would join.</param>
     /// <returns>The paths, and what each would gain.</returns>
     /// <remarks>
-    /// Lists the three files in the order <c>Enrolment</c> writes them. The catalogue is shared by
+    /// Lists the files in the order <c>Enrolment</c> writes them. The catalogue is shared by
     /// every project on the machine, so its line is always described.
     /// </remarks>
     internal static string Describe(
         string workspace, string catalogueFile, string project) =>
         $"{Safe.Text(Enrolment.LaunchPath(workspace))}{Environment.NewLine}"
         + "    which agent this repository is, and Parley's server, if it does not say already; no name and no project"
-        + $"{Environment.NewLine}{Safe.Text(Path.Combine(workspace, Instructions))}{Environment.NewLine}"
-        + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, telling the agent how to "
-        + "use Parley"
+        + $"{Environment.NewLine}{Safe.Text(InstructionsOf(workspace))}{Environment.NewLine}"
+        + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, with one line telling the agent to read "
+        + ".parley/peers.md"
+        + $"{Environment.NewLine}{Safe.Text(ParleyFolder.PeersOf(workspace))}{Environment.NewLine}"
+        + "    how to work with the other repositories' agents, if it is not there already"
+        + $"{Environment.NewLine}{Safe.Text(ParleyFolder.IgnoreOf(workspace))}{Environment.NewLine}"
+        + "    keeps the files a fetch puts in .parley/files out of git, if it is not there already"
         + $"{Environment.NewLine}{Safe.Text(catalogueFile)}{Environment.NewLine}"
         + $"    its name on this machine, and a line saying it is in '{Safe.Text(project)}', so this machine may start "
         + "it when a question arrives for it there"
         + $"{Environment.NewLine}{Environment.NewLine}{Starts}";
 
     /// <summary>The file in a repository that tells its agent how to work.</summary>
+    /// <param name="workspace">The repository.</param>
+    /// <returns><c>CLAUDE.md</c>, or <c>AGENTS.md</c> where only that one is there (SPEC.md §4.1.2).</returns>
     /// <remarks>
+    /// <para>
     /// Enrolment creates or appends to it, so the confirmation must describe it: a surface that
     /// writes a file in somebody's repository has to say so first, and the repository is not the
     /// one the person is looking at.
+    /// </para>
+    /// <para>
+    /// <b>Asked of the command line's own choice</b>, and used both to describe and to write, so the confirmation
+    /// names the file the pointer goes into. A fixed <c>CLAUDE.md</c> here gave a repository that uses
+    /// <c>AGENTS.md</c> a second file its agent never reads, and said so to nobody.
+    /// </para>
     /// </remarks>
-    internal const string Instructions = "CLAUDE.md";
+    internal static string InstructionsOf(string workspace) => EnrollCommand.InstructionsFile(workspace);
+
+    /// <summary>What an include says about the standing instructions of a repository it may not be able to name.</summary>
+    /// <param name="workspace">The repository, or null when the registry's row gave none.</param>
+    /// <returns>The file's name, or the rule that picks it.</returns>
+    private static string InstructionsNamed(string? workspace) =>
+        string.IsNullOrWhiteSpace(workspace)
+            ? "its instructions file (CLAUDE.md, or AGENTS.md where only that is there)"
+            : Path.GetFileName(InstructionsOf(workspace));
 
     /// <summary>What is said about the process this is about to start.</summary>
     /// <remarks>
@@ -218,7 +239,7 @@ internal static class Adding
         IApplication app,
         ProjectSettings project,
         Catalogue catalogue,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -298,7 +319,8 @@ internal static class Adding
         var picking = Prompting.Choose(
             Title,
             $"Pick an agent already on this machine to include in '{Safe.Text(project.Name.Value)}'. Its name and folder "
-            + "are this machine's already, so nothing is asked again and no repository file changes."
+            + "are this machine's already, so nothing is asked again. Nothing in its repository changes, except that the "
+            + ".parley files and the line pointing to .parley/peers.md are written if they are missing."
             + (unusable > 0
                 ? $" {unusable} entr{(unusable == 1 ? "y" : "ies")} on this machine cannot be used and are listed among "
                   + "the agents, saying why."
@@ -342,8 +364,11 @@ internal static class Adding
             + $"{Safe.Text(agent.Row?.Workspace)}.{Environment.NewLine}{Environment.NewLine}"
             + $"{Safe.Text(registryFile)}{Environment.NewLine}"
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
-            + $"for it there{Environment.NewLine}{Environment.NewLine}No file in the repository changes, unless its parley entry was "
-            + $"edited by hand to start more than the plain adapter: that entry is put back to the plain one. {Starts}";
+            + $"for it there{Environment.NewLine}{Environment.NewLine}Nothing else in the repository changes, except that "
+            + ".parley/peers.md and .parley/files/.gitignore are written if they are missing, a line pointing to "
+            + $".parley/peers.md is added to {Safe.Text(InstructionsNamed(agent.Row?.Workspace))} if it has no Peers section, "
+            + "and a parley entry edited by hand to start "
+            + $"more than the plain adapter is put back to the plain one. {Starts}";
     }
 
     /// <summary>Asks before including a picked agent, and includes it through the same enrolment as the command line.</summary>
@@ -381,9 +406,12 @@ internal static class Adding
     /// <summary>Includes a picked agent in the project, starts it once there, and says what came of it.</summary>
     /// <remarks>
     /// <b>The command line's own enrolment, handed the row the registry gave</b>, so there is one implementation of
-    /// including an agent in a project. It writes this machine's registry and no repository file.
+    /// including an agent in a project. It writes this machine's registry, and in the repository only what enrolment
+    /// writes where it is missing: the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c>. What that
+    /// leaves to the person (an older Peers section to move, a <c>.parley</c> left alone) is said after the line saying it
+    /// was added, in the command's own words (<see cref="Onboarding.ToDo"/>).
     /// </remarks>
-    private static async Task IncludeAsync(
+    internal static async Task IncludeAsync(
         ProjectSettings project,
         Catalogue catalogue,
         RegisteredAgent picked,
@@ -426,6 +454,7 @@ internal static class Adding
 
         await done(Reports.Sentences(code == 0
             ? [$"{Added}'{Safe.Text(picked.Name)}' to '{Safe.Text(project.Name.Value)}'.",
+               .. Onboarding.ToDo(outcome),
                .. outcome.Unregistered.Select(missed => $"{Safe.Text(missed.Role)}: {Safe.Text(missed.Why)}")]
             : [.. why, NothingWritten])).ConfigureAwait(false);
     }
@@ -435,7 +464,7 @@ internal static class Adding
         IApplication app,
         ProjectSettings project,
         Catalogue catalogue,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -468,7 +497,7 @@ internal static class Adding
         ProjectSettings project,
         Catalogue catalogue,
         string workspace,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -515,7 +544,7 @@ internal static class Adding
         ProjectSettings project,
         Catalogue catalogue,
         IReadOnlyList<string> values,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
@@ -576,7 +605,7 @@ internal static class Adding
     /// </para>
     /// </remarks>
     internal static async Task<string> StartAsync(
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         string role,
         ProjectSettings project,
@@ -590,9 +619,16 @@ internal static class Adding
         // **Asked, and then looked at.** A node reports that it launched something; whether the adapter
         // attached and registered is a question only the registry answers, so the screen claims the
         // agent can be addressed only once the registry holds it, under the project and role it was added as.
+        var notSetUp = false;
         var was = await Starting.OnceAsync(
             agent,
-            (who, token) => start(project, who, token),
+            async (who, token) =>
+            {
+                var answer = await start(project, who, token).ConfigureAwait(false);
+                notSetUp = answer.Value?.Setup is not null;
+
+                return Starting.Read(who, answer);
+            },
             registered is null
                 ? (_, _) => Task.FromResult(ProjectRead<bool>.Unreachable(Unchecked))
                 : (_, token) => registered(project, agent, token),
@@ -607,6 +643,8 @@ internal static class Adding
         // agent can be addressed; started and not seen, which says exactly that and no more.
         return was switch
         {
+            // Neither opening its repository nor starting it again helps until that is put right.
+            { Launched: false } when notSetUp => $"{Safe.Text(was.Says)} {Later}",
             { Launched: false } => $"{Safe.Text(was.Says)} {NotStarted}",
             { Registered: true } =>
                 $"Started {through} and it registered. It can be asked and told now.",
@@ -656,7 +694,7 @@ internal static class Adding
         string workspace,
         string role,
         string owns,
-        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? start,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
         CancellationToken cancellationToken,
         Func<string, Task> done,
@@ -683,7 +721,7 @@ internal static class Adding
                 entry,
                 project.Name.Value,
                 file,
-                Path.Combine(workspace, Instructions),
+                InstructionsOf(workspace),
                 cancellationToken,
                 catalogue.ManifestPath).ConfigureAwait(false);
 

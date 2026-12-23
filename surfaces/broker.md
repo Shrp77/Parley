@@ -53,9 +53,19 @@ The broker provides two participants in every project, neither with a machine:
   `settings.json`, through `ProjectFolder.Commit`; `node.json` is written by
   `Enrolment.OverwriteRegistryAsync` and by the move's atomic replace, both keeping unknown keys, the byte-order
   mark and the line endings, and both refusing a result over 1 MiB (`Enrolment.RefuseTooLarge`) before anything is
-  written. `.mcp.json` has two writers, both keeping unknown keys: enrolment writes in place, only when its plan
+  written. `.mcp.json` has three writers, all keeping unknown keys: enrolment writes in place, only when its plan
   changes something, with the platform's line ending and no byte-order mark; the move replaces the file whole,
-  keeping its line endings, byte-order mark and mode. `ports.json` keeps unknown keys and writes the platform's
+  keeping its line endings, byte-order mark and mode;
+  `parley repair` writes as the move does, from the registry, and its entry holds only the command and the responder.
+  `.agents/mcp_config.json`, for an agent whose runner is Antigravity (`runners.md`), has the one writer, enrolment, by
+  `.mcp.json`'s enrolment rules, under the registry lock, refusing a `.agents` that is a link, a file or off this machine;
+  the move and `parley repair` do not write it.
+  A repository's `.parley` folder has two writers in code, both through `ParleyFolder` (Parley.Configuration) and both
+  create-only: enrolment writes `.parley/peers.md` and `.parley/files/.gitignore` under the registry lock, and the adapter
+  makes the files folder and its ignore for a fetch; neither writes through a link or over a file already there. The
+  plugin's `/parley:write-peers` is a third, run by an agent from the command's text: it rewrites `.parley/peers.md`'s
+  frame (keeping the project's lines), writes `.parley/files/.gitignore` if it is missing, replaces an older Peers
+  section in the instructions file with the pointer line, and adds the pointer where there is no section. `ports.json` keeps unknown keys and writes the platform's
   line ending. A fix that relaxes a
   reader must be checked against every writer that reads through it.
 
@@ -63,14 +73,14 @@ The broker provides two participants in every project, neither with a machine:
 
 - Schema 1 is fixed and every change is a new migration; the files and their names are in `src/Parley.Store`.
 - Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
-  migration 014.
+  migration 016.
 
 ## What a person may do to an agent, and what an agent may read
 
 - **A person's stop or restart of an agent** its node started (SPEC.md §11.1): the node waits for the turn; it ends a
   process, never work.
 - **A freeze** (SPEC.md §14) is kept per agent in each project that serves it, honoured at the one place the broker asks a
-  node to start an agent (`BrokerRuntime.Ask`), and cleared by a person's `unfreeze` or, unless the person asked it to outlast
+  node to start an agent (`BrokerRuntime.Ask`), and cleared by a person's `unfreeze`, by the end of the move that made it, or, unless the person asked it to outlast
   one, by the broker's next start, which lets it lapse and clears it once the start it owes has been asked.
 - **Background work** is held in the broker's memory, names beside the count, and nothing is stored (SPEC.md §11.6).
 - **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that
@@ -92,6 +102,13 @@ The broker provides two participants in every project, neither with a machine:
   typed (compared by the broker too), keeps every conversation, and never reuses its number (SPEC.md §5.7).
 
 ## Moving a repository to the Agents registry
+
+What makes a checkout set up has one rule, `CheckoutSetup.Read`, which the adapter and the node both use, so the node can say why
+an agent it did not start would have had no name (SPEC.md §11.6). A missing `parley` entry is not a reason: the adapter may be
+configured for the person.
+Where this machine's registry already holds the agent and only its file is wrong, `parley repair <agent>` puts the file right;
+the move would put it back in projects the person has taken it out of. An agent whose client started with no adapter is
+replaced at its next start once the file is right (`NodeCommand.StartAsync`).
 
 A repository from before membership left `.mcp.json` is moved with `parley enroll --move`, then `--apply`, or by
 `install.ps1 -Migrate -Yes`. The plugin's hook finds the agent through `parley waiting` with no agent.

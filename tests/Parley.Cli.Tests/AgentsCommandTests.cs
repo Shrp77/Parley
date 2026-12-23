@@ -1,0 +1,672 @@
+using Grpc.Net.Client;
+using Parley.Client;
+using Parley.Configuration;
+using Parley.Core;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>That <c>parley agents</c> treats an agent as one thing across projects, and does nothing on a name it is unsure of.</summary>
+[Integration]
+public sealed class AgentsCommandTests : IDisposable
+{
+    private const string One = "11111111-1111-4111-8111-111111111111";
+    private const string Two = "22222222-2222-4222-8222-222222222222";
+
+    private readonly Dictionary<string, ScriptedBroker> _brokers = new(StringComparer.Ordinal)
+    {
+        ["alpha"] = new ScriptedBroker(),
+        ["beta"] = new ScriptedBroker(),
+    };
+
+    private readonly StringWriter _output = new();
+    private readonly StringWriter _error = new();
+
+    private ScriptedBroker Alpha => _brokers["alpha"];
+
+    private ScriptedBroker Beta => _brokers["beta"];
+
+    private Task<int> RunAsync(params string[] arguments) => RunAsync(false, arguments);
+
+    private NodeCatalogue _catalogue = NodeCatalogue.Empty;
+
+    private AgentIdentity _checkout;
+
+    private TimeSpan _settling = AgentsCommand.Settling;
+
+    private string _stores = string.Empty;
+
+    private Task<int> RunAsync(bool agent, params string[] arguments) =>
+        new AgentsCommand(
+            () => new BrokerDirectory(
+                [.. _brokers.Keys.Select(name => new ProjectSettings(ProjectName.Create(name), _stores + name + ".db", "http://" + name, null))],
+                address => GrpcChannel.ForAddress(address, new GrpcChannelOptions
+                {
+                    HttpHandler = _brokers[new Uri(address).Host],
+                    DisposeHttpClient = false,
+                })),
+            _catalogue,
+            _output,
+            _error,
+            _settling) { Checkout = _checkout }.RunAsync(
+                [.. arguments.Where(a => a != AgentsCommand.Everyone)],
+                arguments.Contains(AgentsCommand.Everyone),
+                agent,
+                TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task An_agent_in_two_projects_is_listed_once_with_what_it_owes_in_both()
+    {
+        var row = Alpha.Add("orders@pc", running: true, identity: One);
+        row.TurnsReported = true;
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+        _ = Beta.Add("shop@pc", running: true, identity: One);
+        Alpha.Owed = 2;
+        Beta.Owed = 1;
+
+        Assert.Equal(0, await RunAsync());
+
+        var line = Assert.Single(_output.ToString().Split(Environment.NewLine), l => l.StartsWith("orders@pc", StringComparison.Ordinal));
+
+        Assert.Contains("working", line, StringComparison.Ordinal);
+        Assert.Contains("  3  ", line, StringComparison.Ordinal);
+        Assert.Contains("alpha, beta as shop@pc", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_that_is_not_set_up_says_why_in_the_list_and_gives_the_command_on_its_own_line()
+    {
+        var row = Alpha.Add("billing@devbox", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+        Alpha.Owed = 5;
+
+        Assert.Equal(0, await RunAsync());
+
+        var lines = _output.ToString().Split(Environment.NewLine);
+
+        Assert.Contains(lines, l => l.StartsWith("billing@devbox  its setup is out of date  5 ", StringComparison.Ordinal));
+        Assert.Contains("billing@devbox: its setup is out of date, so it can’t collect its messages. On devbox, run:", lines);
+        Assert.Contains("    parley repair billing", lines);
+    }
+
+    [Fact]
+    public async Task The_command_for_one_retired_in_another_project_comes_from_the_row_that_is_not()
+    {
+        Alpha.Add("shop@devbox", running: false, frozen: true, identity: One).Status = Wire.AgentStatus.Retired;
+        var row = Beta.Add("billing@devbox", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("    parley repair billing", _output.ToString().Split(Environment.NewLine));
+
+        // Its state is the one where it is active, so the project it is retired in says so itself.
+        Assert.Contains("alpha as shop@devbox (retired), beta", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_renamed_on_this_machine_is_repaired_and_started_by_the_name_it_has_here()
+    {
+        var row = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json", CalledThere = "invoicing" };
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("    parley repair invoicing", _output.ToString().Split(Environment.NewLine));
+        Assert.Contains($"On {NodeCatalogue.Machine}, run this. billing is now called invoicing there.", _output.ToString(), StringComparison.Ordinal);
+
+        await IncludeAsync("""{ "alpha": {} }""", "invoicing");
+        row.SetupProblem = null;
+
+        Assert.Equal(0, await RunAsync("start", $"invoicing@{NodeCatalogue.Machine}"));
+        Assert.Single(Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task After_a_repair_the_checkout_repaired_is_started_and_not_another_of_its_name()
+    {
+        _ = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: Two);
+        _ = Beta.Add($"orders@{NodeCatalogue.Machine}", running: false, identity: One);
+        _checkout = AgentIdentity.Read(One);
+
+        Assert.Equal(0, await RunAsync("start", $"billing@{NodeCatalogue.Machine}"));
+
+        Assert.Empty(Alpha.Asked);
+        Assert.Single(Beta.Asked);
+    }
+
+    [Fact]
+    public async Task After_a_repair_another_checkout_of_its_name_is_not_started_when_its_own_row_was_not_read()
+    {
+        _ = Alpha.Add($"billing@{NodeCatalogue.Machine}", running: false, identity: Two);
+        _checkout = AgentIdentity.Read(One);
+
+        Assert.Equal(69, await RunAsync("start", $"billing@{NodeCatalogue.Machine}"));
+        Assert.Empty(Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task Starting_one_that_is_not_set_up_fails_and_says_what_to_run()
+    {
+        _ = Alpha.Add("billing@devbox", running: false, identity: One);
+        _ = Beta.Add("billing@devbox", running: false, identity: One);
+        Alpha.NotSetUp = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.OldFormat, Path = "C:/src/billing/.mcp.json" };
+        Beta.NotSetUp = Alpha.NotSetUp;
+
+        Assert.Equal(69, await RunAsync("start", "billing"));
+
+        // One folder serves both projects, so the second broker is not asked to have the same file read again.
+        Assert.Single(Alpha.Asked);
+        Assert.Empty(Beta.Asked);
+        Assert.Equal(
+            string.Join(
+                Environment.NewLine,
+                "billing@devbox: it was not started: its setup is out of date. No turn was used. On devbox, run:",
+                "    parley repair billing",
+                "That puts it right and starts it. Nothing it owes is lost."),
+            (_output.ToString() + _error).Trim());
+    }
+
+    [Fact]
+    public async Task One_whose_folder_is_gone_is_told_where_to_run_the_command()
+    {
+        _ = Alpha.Add("billing@devbox", running: false, identity: One);
+        Alpha.NotSetUp = new Wire.SetupProblem { Kind = Wire.SetupProblemKind.FolderMissing, Path = "C:/src/billing" };
+
+        Assert.Equal(69, await RunAsync("start", "billing"));
+
+        var said = _output.ToString() + _error;
+        Assert.Contains("Parley looks for billing in C:/src/billing on devbox. That folder is not there", said, StringComparison.Ordinal);
+        Assert.Contains("I moved it: On devbox, open a terminal in the folder where billing is now and run this.", said, StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "I deleted it on purpose: Retire billing", said, StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_list_says_whether_a_folder_being_moved_may_be_moved_and_gives_the_command_only_then()
+    {
+        foreach (var broker in new[] { Alpha, Beta })
+        {
+            broker.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+        }
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("moving", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("billing@devbox: safe to move its folder now.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains(Environment.NewLine + "    parley enroll ." + Environment.NewLine, _output.ToString(), StringComparison.Ordinal);
+
+        // One project whose broker has not heard it stop is enough to keep the folder where it is.
+        Beta.Rows[0].Move = Move(Wire.MoveStep.Stopping);
+        _output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("billing@devbox: don’t move its folder yet: waiting for it to stop.", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("parley enroll", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_folder_safe_to_move_names_a_project_on_another_broker_that_can_still_start_the_agent()
+    {
+        // Review, lens 3 run 2 on 5a24f95d.
+        await IncludeAsync("""{ "alpha": {}, "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        Alpha.Add($"orders@{NodeCatalogue.Machine}", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("orders is also in gamma, on another broker: work from there can still start it.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_folder_is_not_called_safe_to_move_while_a_project_did_not_answer()
+    {
+        Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+        Beta.Down = true;
+
+        Assert.Equal(69, await RunAsync("list"));
+        Assert.Contains("billing@devbox: don’t move its folder yet: beta can’t be read just now.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("restart")]
+    [InlineData("freeze")]
+    [InlineData("unfreeze")]
+    public async Task Nothing_starts_or_ends_the_move_of_one_whose_repository_is_being_moved(string action)
+    {
+        Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+
+        Assert.Equal(69, await RunAsync(action, AgentsCommand.Everyone));
+
+        Assert.Empty(Alpha.Asked);
+        Assert.Empty(Alpha.Frozen);
+        Assert.Empty(Alpha.UnfreezesAsked);
+        Assert.Contains("its repository is being moved, so nothing was asked.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Freezing_everyone_freezes_an_agent_in_the_project_its_move_has_not_reached()
+    {
+        // Review, lens 3 run 7 on 6e2a6286: it was left out, and work there could start it.
+        Alpha.Add("billing@devbox", running: false, frozen: true, identity: One).Move = Move(Wire.MoveStep.Safe);
+        _ = Beta.Add("billing@devbox", running: false, identity: One);
+
+        Assert.Equal(0, await RunAsync("freeze", AgentsCommand.Everyone));
+
+        Assert.Empty(Alpha.Frozen);
+        Assert.Single(Beta.Frozen);
+        Assert.Contains("In alpha the move of its repository keeps it stopped.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    private static Wire.AgentMove Move(Wire.MoveStep step) =>
+        new() { StartedUtc = "2026-12-20T09:14:00.0000000+00:00", From = "C:/src/billing", Step = step };
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    public async Task A_running_agent_is_asked_once_whichever_name_is_used(string action)
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Beta.Add("shop@pc", running: true, identity: One);
+
+        Assert.Equal(0, await RunAsync(action, "shop,orders"));
+
+        Assert.Equal([$"{action} orders@pc"], Alpha.Asked);
+        Assert.Empty(Beta.Asked);
+    }
+
+    [Theory]
+    [InlineData("orders", "bilings")]
+    [InlineData("orders", "shared")]
+    public async Task A_name_nobody_has_or_two_agents_share_does_nothing_to_anyone(params string[] names)
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Alpha.Add("shared@pc", running: true, identity: Two);
+        _ = Beta.Add("shared@laptop", running: true, identity: Two);
+
+        Assert.Equal(69, await RunAsync(["stop", .. names]));
+
+        Assert.Empty(Alpha.Asked);
+        Assert.Empty(Beta.Asked);
+        Assert.Contains("nothing was done", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Freezing_everyone_reaches_every_project_and_leaves_the_person_and_the_retired_alone()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Beta.Add("shop@pc", running: true, identity: One);
+        _ = Alpha.Add("human-user@alpha", running: false);
+        Alpha.Add("old@pc", running: false, identity: Two).Status = Wire.AgentStatus.Retired;
+
+        Assert.Equal(0, await RunAsync("freeze", "--all"));
+
+        Assert.Equal(["orders@pc"], Alpha.Frozen);
+        Assert.Equal(["shop@pc"], Beta.Frozen);
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("restart")]
+    public async Task A_frozen_agent_is_not_started(string action)
+    {
+        _ = Alpha.Add("orders@pc", running: action == "restart", frozen: true);
+
+        Assert.Equal(69, await RunAsync(action, "orders"));
+        Assert.Empty(Alpha.Asked);
+        Assert.Contains("frozen", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_frozen_agent_still_in_its_turn_is_not_called_running()
+    {
+        _ = Alpha.Add("orders@pc", running: true, frozen: true);
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+        Assert.Contains("frozen", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_reaches_the_broker_though_the_agent_still_runs_because_a_stop_may_be_waiting_for_it()
+    {
+        _ = Alpha.Add("orders@pc", running: true);
+
+        Assert.Equal(0, await RunAsync("start", "orders"));
+        Assert.Equal(["start orders@pc"], Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task A_named_start_of_a_running_agent_whose_runner_cannot_take_turns_is_asked_and_says_what_a_turn_comes_to()
+    {
+        // Must fail against refusing it: a stop may be waiting for it, which only the start ends, and refusing left it stopped
+        // with its work owed (lens 1 on ac3767c1). And against saying a turn was given as if it would work (lens 3 on
+        // ba3d0fc4).
+        var row = Alpha.Add("orders@pc", running: true);
+        row.TurnsReported = true;
+        row.LastTurnClean = false;
+        row.RunnerProblem = new Wire.RunnerProblem { Kind = Wire.RunnerProblemKind.SignedOut, Message = "Not logged in" };
+
+        Assert.Equal(0, await RunAsync("start", "orders"));
+
+        Assert.Equal(["start orders@pc"], Alpha.Asked);
+        Assert.Contains("cannot take turns (can't sign in to Claude)", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("a turn stops the same way", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_a_dead_node_left_running_is_not_called_fine()
+    {
+        var row = Alpha.Add("orders@pc", running: true);
+        row.OpenOutside = true;
+        row.Unsupervised = true;
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+        Assert.Contains("only Kill ends it", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_act_just_after_a_broker_start_waits_for_agents_already_open_to_connect_again()
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            _stores = folder + Path.DirectorySeparatorChar;
+            _settling = TimeSpan.FromSeconds(1);
+            var open = Alpha.Add("orders@pc", running: false, identity: One);
+            await File.WriteAllTextAsync(_stores + "alpha.db" + StoreFiles.Owner, "pid=1", TestContext.Current.CancellationToken);
+
+            var starting = RunAsync("start", "--all");
+            open.Connected = true;
+            open.OpenOutside = true;
+
+            Assert.Equal(0, await starting);
+            Assert.Empty(Alpha.Asked);
+            Assert.Contains("started a moment ago", _output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("open outside Parley", _output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, true, "open outside Parley", 0)]
+    [InlineData(2, false, "a project's broker started meanwhile", 69)]
+    public async Task A_broker_that_starts_after_the_command_began_is_waited_for_or_asked_nothing_more(
+        int atRequest, bool attachesAgain, string said, int exits)
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            _stores = folder + Path.DirectorySeparatorChar;
+            _settling = TimeSpan.FromSeconds(1);
+
+            var requests = 0;
+            _brokers["alpha"] = new ScriptedBroker
+            {
+                Answering = () =>
+                {
+                    if (++requests == atRequest)
+                    {
+                        File.WriteAllText(_stores + "alpha.db" + StoreFiles.Owner, "pid=1");
+                    }
+                    else if (requests > atRequest && attachesAgain)
+                    {
+                        (Alpha.Rows[1].Connected, Alpha.Rows[1].OpenOutside) = (true, true);
+                    }
+
+                    return true;
+                },
+            };
+            _ = Alpha.Add("billing@pc", running: false, identity: Two);
+            _ = Alpha.Add("orders@pc", running: false, identity: One);
+
+            Assert.Equal(exits, await RunAsync("start", "--all"));
+            Assert.Equal(["start billing@pc"], Alpha.Asked);
+            Assert.Contains(said, _output.ToString() + _error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_freeze_just_after_a_broker_start_is_made_at_once()
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            _stores = folder + Path.DirectorySeparatorChar;
+            _ = Alpha.Add("orders@pc", running: false, identity: One);
+            await File.WriteAllTextAsync(_stores + "alpha.db" + StoreFiles.Owner, "pid=1", TestContext.Current.CancellationToken);
+
+            Assert.Equal(0, await RunAsync("freeze", "orders"));
+            Assert.Equal(["orders@pc"], Alpha.Frozen);
+            Assert.DoesNotContain("started a moment ago", _output.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <remarks>A call can wait out a restart and reach the next broker, which refuses a start that names another run.</remarks>
+    [Fact]
+    public async Task A_start_names_the_run_of_the_broker_that_was_read()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        Alpha.Run = "the run that was read";
+
+        Assert.Equal(0, await RunAsync("start", "orders"));
+        Assert.Equal(["the run that was read"], Alpha.StartedFrom);
+    }
+
+    [Fact]
+    public async Task A_start_one_project_refuses_is_not_asked_of_the_next()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        _ = Beta.Add("orders@pc", running: false, identity: One);
+        Alpha.RefusesAStart = "it is already open outside Parley.";
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+        Assert.Empty(Beta.Asked);
+        Assert.Contains("orders@pc: it is already open outside Parley.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unfreeze_asks_nothing_for_one_that_is_not_frozen()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        _ = Alpha.Add("billing@pc", running: false, frozen: true, identity: Two);
+
+        Assert.Equal(0, await RunAsync("unfreeze", "--all"));
+        Assert.Equal(["billing@pc"], Alpha.UnfreezesAsked);
+        Assert.Contains("orders@pc: it is not frozen.", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("orders")]
+    [InlineData("--all")]
+    public async Task One_finishing_a_turn_with_no_session_attached_is_asked_to_stop(string named)
+    {
+        // Its process works on with no session attached, and its node may be about to replace it.
+        var row = Alpha.Add("orders@pc", running: false, identity: One);
+        row.TurnRunningSinceUtc = "2026-12-13T09:00:00.0000000Z";
+
+        Assert.Equal(0, await RunAsync("stop", named));
+        Assert.Equal(["stop orders@pc"], Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task A_stop_one_project_could_not_pass_on_is_asked_of_the_next()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Beta.Add("orders@pc", running: true, identity: One);
+        Alpha.HoldsNoNode = true;
+
+        Assert.Equal(0, await RunAsync("stop", "orders"));
+        Assert.Equal(["stop orders@pc"], Beta.Asked);
+    }
+
+    [Fact]
+    public async Task Starting_everyone_gives_no_turn_to_those_running()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Alpha.Add("billing@pc", running: false, identity: Two);
+
+        Assert.Equal(0, await RunAsync("start", "--all"));
+        Assert.Equal(["start billing@pc"], Alpha.Asked);
+    }
+
+    [Fact]
+    public async Task Two_agents_of_one_whole_name_are_not_told_to_use_that_name()
+    {
+        _ = Alpha.Add("orders@pc", running: true, identity: One);
+        _ = Beta.Add("orders@pc", running: true, identity: Two);
+
+        Assert.Equal(69, await RunAsync("stop", "orders@pc"));
+        Assert.Contains("No name tells them apart", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task It_is_called_what_it_is_called_where_it_is_active()
+    {
+        Alpha.Add("old@pc", running: false, identity: One).Status = Wire.AgentStatus.Retired;
+        _ = Beta.Add("orders@pc", running: true, identity: One);
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains($"{Environment.NewLine}orders@pc", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_on_another_broker_is_named_by_a_list_and_by_a_freeze_that_misses_it()
+    {
+        await IncludeAsync("""{ "alpha": {}, "beta": { "broker": "http://beta" }, "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        _ = Alpha.Add($"orders@{NodeCatalogue.Machine}", running: true, identity: One);
+
+        Assert.Equal(0, await RunAsync());
+        Assert.Contains("gamma is on another broker", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("beta is on another", _error.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(69, await RunAsync("freeze", "orders"));
+        Assert.Single(Alpha.Frozen);
+        Assert.Contains("Not in gamma, on another broker", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Everyone_names_an_agent_only_another_broker_has()
+    {
+        await IncludeAsync("""{ "alpha": {}, "gamma": { "broker": "http://127.0.0.1:1" } }""");
+        Alpha.Add($"orders@{NodeCatalogue.Machine}", running: false, identity: One).Status = Wire.AgentStatus.Retired;
+
+        Assert.Equal(69, await RunAsync("stop", "--all"));
+        Assert.Contains("orders: it is in gamma", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_terminal_pointed_at_another_broker_is_refused()
+    {
+        var (code, _, error) = ToolProcess.RunFully([("PARLEY_BROKER", "http://127.0.0.1:1")], "agents", "freeze", "orders");
+
+        Assert.Equal(64, code);
+        Assert.Contains("PARLEY_BROKER points this terminal at a broker of its own", error, StringComparison.Ordinal);
+    }
+
+    /// <remarks>
+    /// The variable is set so that a lost refusal is still refused, and <c>log</c> only reads: no run of this test can reach an
+    /// agent or a broker of the machine it is on.
+    /// </remarks>
+    [Theory]
+    [InlineData("`parley agents` takes no --none or --describe", "agents", "stop", "--all", "--describe")]
+    [InlineData("`parley agents` takes no --none or --describe", "agents", "stop", "--none")]
+    [InlineData("`parley broker` takes no --all, --none or --describe", "broker", "log", "--all")]
+    [InlineData("`parley broker` takes no --all, --none or --describe", "broker", "log", "--describe")]
+    public void An_option_of_enrolments_is_refused(string refusal, params string[] arguments)
+    {
+        var (code, _, error) = ToolProcess.RunFully([("PARLEY_BROKER", "http://127.0.0.1:1")], arguments);
+
+        Assert.Equal(64, code);
+        Assert.Contains(refusal, error, StringComparison.Ordinal);
+    }
+
+    private async Task IncludeAsync(string projects, string name = "orders")
+    {
+        var folder = Directory.CreateTempSubdirectory("parley-agents-").FullName;
+
+        try
+        {
+            var path = Path.Combine(folder, NodeCatalogue.DefaultFileName);
+            var agent = $$"""{ "name": "{{name}}", "command": "x", "workspace": {{System.Text.Json.JsonSerializer.Serialize(folder)}}, "projects": {{projects}} }""";
+
+            await File.WriteAllTextAsync(path, $$"""{ "agents": { "{{One}}": {{agent}} } }""", TestContext.Current.CancellationToken);
+            _catalogue = NodeCatalogue.ReadFrom(path);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task One_open_in_an_editor_is_not_stopped_and_that_is_said()
+    {
+        Alpha.Add("orders@pc", running: true).OpenOutside = true;
+
+        Assert.Equal(69, await RunAsync("stop", "orders"));
+        Assert.Empty(Alpha.Asked);
+        Assert.Contains("open outside Parley", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_that_does_not_answer_is_named_and_the_rest_still_done()
+    {
+        _ = Alpha.Add("orders@pc", running: false);
+        Beta.Down = true;
+
+        Assert.Equal(69, await RunAsync("start", "orders"));
+
+        Assert.Equal(["start orders@pc"], Alpha.Asked);
+        Assert.Contains("beta is left out", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_parley_started_may_list_and_not_act()
+    {
+        _ = Alpha.Add("orders@pc", running: true);
+
+        Assert.Equal(69, await RunAsync(true, "stop", "orders"));
+        Assert.Equal(0, await RunAsync(true, "list"));
+        Assert.Empty(Alpha.Asked);
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("stop", "orders", "--all")]
+    [InlineData("list", "orders")]
+    [InlineData("purge", "orders")]
+    [InlineData("kill", "orders")]
+    public async Task Anything_else_is_a_usage_error(params string[] arguments)
+    {
+        _ = Alpha.Add("orders@pc", running: true);
+
+        Assert.Equal(64, await RunAsync(arguments));
+        Assert.Empty(Alpha.Asked);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        foreach (var broker in _brokers.Values)
+        {
+            broker.Dispose();
+        }
+
+        _output.Dispose();
+        _error.Dispose();
+    }
+}

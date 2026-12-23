@@ -6,7 +6,19 @@
 
 <h1>@Model.Action @Model.Subject</h1>
 
-@if (Model.Outcome is { Length: > 0 } outcome)
+@if (Model.Setup is { } setup)
+{
+    @* A start its setup stopped: said as not started, with the steps in place (feature 065). *@
+    <section class="view-card setup-answer" role="status" data-setup-answer="@setup.Key">
+        <p class="setup-answer-head"><span class="icon" aria-hidden="true">warning</span><strong>@Model.Outcome</strong></p>
+        <p>@Parley.Client.Views.SetupHolds.ReadAgain(setup)</p>
+        <div class="runner-help-body">
+            <partial name="_HoldSteps" model="setup" />
+        </div>
+    </section>
+    <nav class="page-links" aria-label="This project"><a href="/Projects/Agents?project=@Model.Project">Back to @Model.Project</a></nav>
+}
+else if (Model.Outcome is { Length: > 0 } outcome)
 {
     <p role="status"><strong>@outcome</strong></p>
     <nav class="page-links" aria-label="This project"><a href="/Projects/Agents?project=@Model.Project">Back to @Model.Project</a></nav>
@@ -53,7 +65,7 @@ else
                else is how a person's line stops being distinguishable from a model's. The agent's own proposal is accepted from the conversation it was
                argued in, which is the terminal's review dialog and not this form. *@
             <p>
-                <partial name="_Composer" model="@(new Parley.Web.ComposerBox("text", Id: "text", Rows: 4, Label: "What does it own, and what does it not?"))" />
+                <partial name="_Composer" model="@(new Parley.Web.ComposerBox("text", Id: "text", Rows: 4, Label: "What does it own, and what does it not?", OneLine: true))" />
             </p>
         }
 
@@ -64,7 +76,7 @@ else
                agent actually said, so nothing in this form decides it. *@
             <p>
                 <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
-                    "text", proposed, Id: "text", Rows: 4, Label: "The agent's words, on one line. Edit if wrong:", Required: false))" />
+                    "text", proposed, Id: "text", Rows: 4, Label: "The agent's words, on one line. Edit if wrong:", Required: false, OneLine: true))" />
             </p>
         }
 

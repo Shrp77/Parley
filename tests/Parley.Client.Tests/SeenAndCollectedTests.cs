@@ -110,7 +110,7 @@ public sealed class SeenAndCollectedTests
         Assert.Equal(Delivery.Waiting, Delivery.Of(Notice("orders@test")));
 
         var collected = Delivery.Of(
-            Notice("orders@test", DateTimeOffset.UnixEpoch.AddHours(2)), TimeZoneInfo.Utc);
+            Notice("orders@test", DateTimeOffset.UnixEpoch.AddHours(2)), PersonClock.Utc);
 
         Assert.StartsWith("collected ", collected, StringComparison.Ordinal);
         Assert.DoesNotContain(Delivery.Waiting, collected, StringComparison.Ordinal);
@@ -125,7 +125,7 @@ public sealed class SeenAndCollectedTests
         // Collected was the worst of the three here. It means the recipient drained its inbox, which for a
         // person is a key they press -- so an answer somebody was reading on screen said "not collected yet"
         // and read as a fault in the deployment rather than as a fact about a keystroke.
-        var lines = Reading.Lines([Notice("orders@test")], TimeZoneInfo.Utc);
+        var lines = Reading.Lines([Notice("orders@test")], PersonClock.Utc);
         var header = lines.First(line => line.Kind == LineKind.Header);
 
         Assert.Contains("arvind@test -> orders@test", header.Text, StringComparison.Ordinal);
@@ -141,7 +141,7 @@ public sealed class SeenAndCollectedTests
         // superfluous beside a header that already names one sender and one recipient -- and beside a room
         // column that lists every participant. The export keeps it, which is where it earns its keep: a file
         // read somewhere else has no column beside it.
-        var lines = Reading.Lines([Notice("orders@test")], TimeZoneInfo.Utc);
+        var lines = Reading.Lines([Notice("orders@test")], PersonClock.Utc);
 
         Assert.DoesNotContain(lines, line => line.Kind == LineKind.Annotation);
     }

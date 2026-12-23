@@ -216,8 +216,6 @@ else if (Model.Listing is { } listing)
             })();
         </script>
 
-        <p class="files-note">@Parley.Client.Rendering.LocalTime.Note()</p>
-
         @if (listing.Page.NextPageToken is { Length: > 0 } next)
         {
             <p><a href="/Projects/Files?project=@Model.Project&amp;conversation=@Model.Conversation&amp;pageToken=@Uri.EscapeDataString(next)">More files</a></p>
