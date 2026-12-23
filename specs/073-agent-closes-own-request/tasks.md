@@ -48,10 +48,10 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
 
 - [x] T015 Test, then `Reading.State` for `accepted`, and the closing note found from the record (the requester's Clarify at
   `closed_utc` of an `accepted` exchange), never from its words.
-- [x] T016 Test, then `Inbox` (`Ending.Accepted`, "Accepted by orders" under Closed) and `TodoEndings` (`TodoEndKind.Accepted`;
+- [x] T016 Test, then `Inbox` (`Ending.Accepted`, "Closed by orders" under Closed) and `TodoEndings` (`TodoEndKind.Accepted`;
   `TodoIcons` gives it the Check icon).
 - [x] T017 Test, then `_Conversation.cshtml`: *Closing note* as the note's type, the pill under it (`p.todo-state.done`,
-  "Accepted by orders · 06:52", the full sentence as its title), the meta line's state, and no *Waiting on you*.
+  "Closed by orders · Dec 23, 06:52", the full sentence as its title), the meta line's state, and no *Waiting on you*.
 - [x] T018 Test, then the terminal: the transcript's line under the note and `ConversationsRegion`'s state.
 - [x] T019 Test: `NotWorkingHere` offers *Start it* for an agent's own Request to the person after the person's reply, and not
   while it waits on the person in another exchange here. Then `Why`'s words for this case ("It read your reply on exchange #N
@@ -62,7 +62,7 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
 ## Version and proof
 
 - [x] T021 `VersionPrefix` 0.78.0, `ProtocolVersion.Current` 0.31, SPEC.md §18 (0.31, schema 16), CLAUDE.md's State line.
-- [ ] T022 Screens: a round in `tools/Parley.Screens/rounds/073-accept/` with the (a) and (b) states, at 1280 and 390, dark and
+- [x] T022 Screens: a round in `tools/Parley.Screens/rounds/073-accept/` with the (a) and (b) states, at 1280 and 390, dark and
   light, compared with the approved mockups.
 - [ ] T023 `pwsh scripts/test.ps1 -Build`, then `-Category Smoke`; the migration tried on a copy of a large store; the 3x Green
   gate; the website's agent asked through Parley; after the merge, install with `install.ps1 -Force -Hidden`.

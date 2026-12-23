@@ -1202,8 +1202,9 @@ it: a conversation's or project's name, an ownership line, a roadmap's text, a r
 takes no attachments.
 
 **A reply does not close the question; the agent does.** After a reply on its exchange the agent decides
-whether it was enough. If it was, it sends the Result. If it was not, it sends another Clarify. The broker
-closes nothing on the agent's behalf (principle 2.5), and no surface does either.
+whether it was enough. If it was, it sends the Result, or, on its own Request to the person, a closing note (below). If
+it was not, it sends another Clarify. The broker closes nothing on the agent's behalf (principle 2.5), and no surface does
+either.
 
 **An agent's own Request to the person ends with the agent once the person has replied.** The person may answer a Request
 of an agent's with a reply rather than a Result, and the reply hands the turn to the agent. If the reply finished the
