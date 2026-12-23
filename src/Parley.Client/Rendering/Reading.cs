@@ -535,7 +535,14 @@ public static class Reading
     /// For example <c>Closed by orders · 23 Dec 06:52</c>, beneath a closing note; <see langword="null"/> for any other
     /// message, and for a to-do's, whose ending is drawn on the to-do itself (<see cref="TodoEndings"/>).
     /// </returns>
-    public static string? ClosedByLine(Message message, ConversationExport export, PersonClock? clock = null)
+    public static string? ClosedByLine(Message message, ConversationExport export, PersonClock? clock = null) =>
+        ClosedBy(message, export) is { } closedBy ? $"{closedBy} · {LocalTime.DayMonthTime(message.CreatedUtc, clock)}" : null;
+
+    /// <summary>Who closed the exchange beneath a closing note, without the time: the one rule every surface draws.</summary>
+    /// <param name="message">A message.</param>
+    /// <param name="export">The conversation it is in.</param>
+    /// <returns>For example <c>Closed by orders</c>; <see langword="null"/> where <see cref="ClosedByLine"/> is.</returns>
+    public static string? ClosedBy(Message message, ConversationExport export)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(export);
@@ -547,7 +554,7 @@ public static class Reading
             return null;
         }
 
-        return $"Closed by {Asker(snapshot)} · {LocalTime.DayMonthTime(message.CreatedUtc, clock)}";
+        return $"Closed by {Asker(snapshot)}";
     }
 
     /// <summary>Who said this to whom, and when.</summary>

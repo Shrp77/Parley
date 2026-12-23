@@ -208,7 +208,7 @@ public sealed class AcceptingTests : IDisposable
     }
 
     [Fact]
-    public async Task Closing_a_todo_the_person_answered_in_words_votes_nothing_for_the_person()
+    public async Task Closing_a_todo_the_person_replied_on_votes_nothing_for_the_person()
     {
         var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
         var result = await _broker.ResultAsync(

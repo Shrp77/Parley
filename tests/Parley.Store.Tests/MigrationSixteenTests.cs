@@ -116,6 +116,10 @@ public sealed class MigrationSixteenTests : IDisposable
             Rows("SELECT * FROM messages ORDER BY id;"),
             Rows("SELECT * FROM result_items ORDER BY message_id, item;"),
             Rows("SELECT * FROM conversation_participants ORDER BY conversation_id, agent;"),
+            Rows("SELECT * FROM conversation_cycles ORDER BY exchange_id;"),
+            Rows("SELECT * FROM ownership_questions ORDER BY id;"),
+            Rows("SELECT * FROM roadmap_checks ORDER BY conversation_id;"),
+            Rows("SELECT * FROM roadmap_check_asked ORDER BY exchange_id;"),
             Rows("SELECT name, seq FROM sqlite_sequence ORDER BY name;"));
     }
 
@@ -143,7 +147,8 @@ public sealed class MigrationSixteenTests : IDisposable
         INSERT INTO agents (name, adapter, tier, status) VALUES
           ('human-user@test', 'parley-console', 'pull', 'active'),
           ('orders@test', 'claude-code', 'full', 'active'),
-          ('billing@test', 'claude-code', 'full', 'active');
+          ('billing@test', 'claude-code', 'full', 'active'),
+          ('parley-facilitator@test', 'parley-facilitator', 'pull', 'active');
         INSERT INTO conversations (id, state, opened_utc) VALUES ('work', 'OPEN', '2026-12-01T09:00:00.0000000+00:00');
         INSERT INTO conversation_participants (conversation_id, agent, joined_utc) VALUES
           ('work', 'orders@test', '2026-12-01T09:00:00.0000000+00:00'),
@@ -170,7 +175,9 @@ public sealed class MigrationSixteenTests : IDisposable
            'CLOSED', NULL, 1000, 2000, '2026-12-01T09:00:00.0000000+00:00', NULL,
            '2026-12-01T09:05:00.0000000+00:00', 'h5', 'settled', 6, 'work'),
           (7, 'human-user@test' || char(31) || 'orders@test', 'orders@test', 'human-user@test', 'human-user@test',
-           'OPEN', 'todo-2', 1000, 2000, '2026-12-01T09:00:00.0000000+00:00', NULL, NULL, 'h7', NULL, NULL, 'work');
+           'OPEN', 'todo-2', 1000, 2000, '2026-12-01T09:00:00.0000000+00:00', NULL, NULL, 'h7', NULL, NULL, 'work'),
+          (8, 'orders@test' || char(31) || 'parley-facilitator@test', 'parley-facilitator@test', 'orders@test', 'orders@test',
+           'OPEN', NULL, 1000, 2000, '2026-12-01T09:00:00.0000000+00:00', NULL, NULL, 'h8', NULL, NULL, 'work');
 
         INSERT INTO messages (id, exchange_id, type, from_agent, to_agent, responder_model, payload_json, content_hash,
                               conversation_id, created_utc)
@@ -184,5 +191,16 @@ public sealed class MigrationSixteenTests : IDisposable
                 '{"outcomes":[{"id":"request","outcome":"done","text":"ok"}]}', printf('%064d', 20), 'work',
                 '2026-12-01T09:02:00.0000000+00:00');
         -- The result's items are written by the store's own trigger.
+
+        -- Rows in other tables that point at exchanges, each behind a trigger 016 drops and makes again.
+        INSERT INTO conversation_cycles (exchange_id, conversation_id, path, recorded_utc)
+        VALUES (2, 'work', 'orders@test > billing@test > orders@test', '2026-12-01T09:02:00.0000000+00:00');
+        INSERT INTO ownership_questions (agent, conversation_id, exchange_id, state, asked_utc)
+        VALUES ('orders@test', 'work', 8, 'asked', '2026-12-01T09:00:00.0000000+00:00');
+        INSERT INTO roadmaps (id, number, title, origin, created_utc, updated_utc)
+        VALUES (1, 1, 'Spring prices', 'edited', '2026-12-01T09:00:00.0000000+00:00', '2026-12-01T09:00:00.0000000+00:00');
+        INSERT INTO roadmap_checks (conversation_id, roadmap_id, merge, created_utc)
+        VALUES ('work', 1, 0, '2026-12-01T09:00:00.0000000+00:00');
+        INSERT INTO roadmap_check_asked (exchange_id, conversation_id) VALUES (6, 'work');
         """;
 }

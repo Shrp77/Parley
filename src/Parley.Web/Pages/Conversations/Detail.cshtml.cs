@@ -861,17 +861,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        if (!Reading.IsClosingNote(message, Whole)
-            || !Exchanges.TryGetValue(message.ExchangeId, out var snapshot)
-            || ResultTodos.IsTodo(snapshot.RequestGroup))
+        // Reading's rule, so the words and who is named agree with the terminal and the written transcript.
+        if (Reading.ClosedBy(message, Whole) is not { } label)
         {
             return null;
         }
 
-        var label = "Closed by " + Reading.Asker(snapshot);
-
-        return (label, label + " on " + LocalTime.Day(message.CreatedUtc, PersonClock.Here) + " at "
-            + LocalTime.ShortClock(message.CreatedUtc, PersonClock.Here)
+        return (label, label + " · " + LocalTime.DayMonthTime(message.CreatedUtc, PersonClock.Here)
             + ": it took your reply as the answer. Nothing waits on you.");
     }
 

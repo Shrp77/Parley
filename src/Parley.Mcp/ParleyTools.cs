@@ -504,6 +504,18 @@ public sealed class ParleyTools
             var sent = await SendResultAsync(link, [answer], exchange_id, responder_model, settles, todos, cancellationToken)
                 .ConfigureAwait(false);
 
+            // Its own request to the person, after their reply: the old words led to a clarify that hands them an empty turn.
+            if (sent.Refused is null && sent.Reply is { Ok: false, Refusal: Wire.TransitionError.OnlyReceiverSendsResult }
+                && await OwnRequestAfterThePersonsReplyAsync(link, exchange_id, cancellationToken).ConfigureAwait(false))
+            {
+                var refusal = Refusal(sent.Reply);
+
+                refusal["why"] = $"You sent exchange #{exchange_id} to the person, so you don't send its Result. If their reply " +
+                                 "finished it, close it with parley_clarify and accept_reply; if you need more, ask with parley_clarify.";
+
+                return Held(sent.Reply.Waited, refusal);
+            }
+
             return Held(
                 sent.Reply?.Waited == true,
                 sent.Refused
@@ -1313,6 +1325,45 @@ public sealed class ParleyTools
         return choice.Link is { } link
             ? Named(choice, await ReadExchangeInAsync(link, exchange_id, after, cancellationToken).ConfigureAwait(false))
             : Refused(choice);
+    }
+
+    /// <summary>Whether an exchange is this agent's own Request to the person and the next word is the agent's (feature 073).</summary>
+    /// <param name="link">The broker.</param>
+    /// <param name="exchange">The exchange.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>False when the exchange cannot be read, so the plain refusal stands.</returns>
+    private async Task<bool> OwnRequestAfterThePersonsReplyAsync(BrokerLink link, long exchange, CancellationToken cancellationToken)
+    {
+        Wire.HistoryMessage? first = null, last = null;
+        long after = 0;
+
+        // An exchange is bounded by its clarification cap, so a few pages hold it; past that the plain words stand.
+        for (var page = 0; page < 10; page++)
+        {
+            var reply = await link.Agents.ReadExchangeAsync(
+                new Wire.ReadExchangeRequest { AskingAs = Options.Agent.Value, ExchangeId = exchange, After = after },
+                cancellationToken: cancellationToken);
+
+            if (reply.Found != Wire.ReadExchangeReply.Types.Found.Found || reply.Messages.Count == 0)
+            {
+                return false;
+            }
+
+            first ??= reply.Messages[0];
+            last = reply.Messages[^1];
+
+            if (reply.NextAfter == 0)
+            {
+                return first.Type == Wire.MessageType.Request
+                       && first.From == Options.Agent.Value
+                       && AgentName.TryCreate(first.To, out var to) && PersonSeat.Is(to)
+                       && last.To == Options.Agent.Value;
+            }
+
+            after = reply.NextAfter;
+        }
+
+        return false;
     }
 
     private async Task<JsonNode> ReadExchangeInAsync(BrokerLink link, long exchange_id, long after, CancellationToken cancellationToken)

@@ -1216,7 +1216,7 @@ message. The person sees it as *Closed by* the agent, for example *Closed by ord
 It is allowed only on a Request the agent sent to the person, while the turn is the agent's, which on such an exchange only
 the person's reply brings about. A Request the person has not replied to is theirs to close. A Request the agent received is
 answered with a Result. The facilitator never accepts. `settles` is not given with it. Each of these is refused whole, with
-nothing stored. A to-do is an agent's Request to the person, so a to-do the person answered in words may be accepted; that is
+nothing stored. A to-do is an agent's Request to the person, so a to-do the person replied on may be accepted; that is
 the agent's act and votes nothing in a closure poll (§5.0).
 
 **A request handed back carries what the person said since.** An agent's context moves on, and a Request

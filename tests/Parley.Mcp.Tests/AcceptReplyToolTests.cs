@@ -93,6 +93,31 @@ public sealed class AcceptReplyToolTests
     }
 
     [Fact]
+    public async Task A_result_on_its_own_request_after_the_persons_reply_points_to_the_closing_note()
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, orders) = await fixture.LaunchAsync("orders@test", Ct);
+
+        var asked = await AsksThePersonAsync(orders, "Merge PR 141");
+
+        // Before their reply the turn is theirs, and the plain words stand.
+        var early = await orders.ResultAsync(asked, "done", "Merged.", cancellationToken: Ct);
+
+        Assert.False((bool)early["ok"]!);
+        Assert.Contains("Use parley_clarify to answer something it asked you.", (string?)early["why"], StringComparison.Ordinal);
+
+        await PersonRepliesAsync(fixture, asked, "141 merged", 5);
+
+        var said = await orders.ResultAsync(asked, "done", "Merged.", cancellationToken: Ct);
+
+        Assert.False((bool)said["ok"]!);
+        Assert.Equal(
+            $"You sent exchange #{asked} to the person, so you don't send its Result. If their reply finished it, close it with "
+            + "parley_clarify and accept_reply; if you need more, ask with parley_clarify.",
+            (string?)said["why"]);
+    }
+
+    [Fact]
     public async Task With_settles_it_is_refused()
     {
         await using var fixture = new ServerFixture(T0);
