@@ -1450,45 +1450,73 @@ else
 
             // Only what a message shows with its details closed is searched: the words in its header's details and its move
             // box are not, even while a panel is open, so a hit is always something the reader can see (specs/071-exchange-chip).
+            // Nor is a header's text that this width does not draw: "to 2 agents" on a wide page, or the names it stands for
+            // on a phone. Which those are changes at the phone's width, so a search that is open runs again when it is crossed.
+            var drawn = document.createRange();
+
+            function drawnText(node) {
+                if (!node.parentElement.closest(".msg-head")) { return true; }
+
+                drawn.selectNodeContents(node);
+
+                return drawn.getClientRects().length > 0;
+            }
+
             function paint(el, needle) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
-                        return node.parentElement && node.parentElement.closest("details.msg-info, label.move-pick")
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick") || !drawnText(node)
                             ? NodeFilter.FILTER_REJECT
                             : NodeFilter.FILTER_ACCEPT;
                     }
                 });
-                // Each text is searched on its own, except that a name in a header (span.nm) is searched whole: the <wbr>
-                // after its at sign splits a full address into two texts, and the reader sees one address.
+                // Each text is searched on its own, except that each part of a header the reader reads as one is searched
+                // whole: the sender, the "to" list and each chip. Their markup splits them into several texts (the <wbr>
+                // after an address's at sign, one span per name, a chip's number in bold), and "orders, billing" or
+                // "#7 · Done" must still be found.
                 var runs = [];
-                var name = null;
+                var unit = null;
 
                 while (walker.nextNode()) {
                     var text = walker.currentNode;
-                    var whole = text.parentElement ? text.parentElement.closest(".msg-head .nm") : null;
+                    var whole = text.parentElement.closest(".msg-head .msg-from, .msg-head .to-names, .msg-head .xc");
 
-                    if (whole && whole === name) {
+                    if (whole && whole === unit) {
                         runs[runs.length - 1].push(text);
                     } else {
                         runs.push([text]);
                     }
 
-                    name = whole;
+                    unit = whole;
                 }
 
                 var found = false;
 
                 runs.forEach(function (run) {
-                    // A no-break space is a space to the reader ("#7 · Done" in a chip), so it matches one; it is one
-                    // character for one, so the place found is the place in the text.
-                    var at = run.map(function (node) { return node.textContent; }).join("").toLowerCase().replace(/\u00a0/g, " ").indexOf(needle);
+                    // Lowered a character at a time, remembering where each lowered character came from: a few letters
+                    // grow when lowered (U+0130 becomes two), and an offset in the lowered words would then mark the
+                    // wrong ones. A no-break space is a space to the reader ("#7 · Done" in a chip), so it matches one.
+                    var said = run.map(function (node) { return node.textContent; }).join("");
+                    var lowered = "";
+                    var place = [];
 
-                    if (at < 0) { return; }
+                    for (var i = 0; i < said.length; i++) {
+                        var low = said.charAt(i).toLowerCase().replace(/\u00a0/g, " ");
+
+                        lowered += low;
+
+                        for (var k = 0; k < low.length; k++) { place.push(i); }
+                    }
+
+                    var hit = lowered.indexOf(needle);
+
+                    if (hit < 0) { return; }
 
                     found = true;
 
                     var start = 0;
-                    var end = at + needle.length;
+                    var at = place[hit];
+                    var end = place[hit + needle.length - 1] + 1;
 
                     run.forEach(function (node) {
                         var length = node.textContent.length;
@@ -1619,6 +1647,11 @@ else
 
             document.addEventListener("parley:followed", run);
             document.addEventListener("parley:filtered", run);
+
+            // A phone draws "to 2 agents" where a wider page names them, so crossing its width changes what can be found.
+            var findWidth = window.matchMedia("(max-width: 37.49rem)");
+
+            findWidth.addEventListener("change", function () { if (box.value.trim()) { run(); } });
         })();
 
         // The box's keys are the frame's, for every composer (ComposerBox): nothing here handles Enter.

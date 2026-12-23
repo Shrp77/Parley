@@ -74,10 +74,19 @@ thread focus. The `open` attribute is not part of the digest.
 On a phone the header row, the summary and the panel's buttons are at least 48 px tall (FR-008). No name is cut short,
 since a full address is shown exactly where the role alone would mislead. Each name is one unit (`span.nm`, the first
 holding its "to"), drawn whole on a line: one that does not fit the room left on a line, beside the info button or after
-another name, moves down a line rather than breaking inside a word. Only a name wider than the whole card wraps, after "to",
-after its `@` (a `<wbr>`), a hyphen or a space, and inside a word only where one part is itself wider than the card. "to 2
-agents" is held whole by no-break spaces. Nothing lowers the narrowest a name may be drawn, so it is never squeezed to a
-letter a line. Find searches each name whole, across its `<wbr>`, and reads a no-break space as a space:
+another name, moves down a line rather than breaking inside a word. Only a name wider than its line wraps, after "to", after
+its `@` (a `<wbr>`), a hyphen or a space, and inside a word only where one part is itself wider than its line. On a card
+under 15rem the names go under the info button, so their line is the whole card. On a wider card, a phone's included, the
+header keeps the button's 2.75rem column on every line. So a part that fits the card but not the card less that column
+breaks inside a word: a 31-letter role with no hyphen at 360 and 412, or at 448 and 600 with larger text, and a long
+machine name with no hyphen. This is a known low, kept. "to 2 agents" is held whole by no-break spaces. Nothing lowers the
+narrowest a name may be drawn, so it is never squeezed to a letter a line.
+
+Find searches each part of a header the reader reads as one whole: the sender, the "to" list and each chip, across their
+`<wbr>`, spans and bold number. It reads a no-break space as a space, and skips a header's text this width does not draw
+("to 2 agents" on a wide page, the names it stands for on a phone), searching again when the phone's width is crossed.
+
+The layout on a phone:
 
 - The names are drawn whole beside the chips or not beside them at all: when they do not fit side by side, the chips move
   under the names, at the right. The names never shrink to make room for a chip.

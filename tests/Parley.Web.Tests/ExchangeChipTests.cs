@@ -344,10 +344,22 @@ public sealed class ExchangeChipTests
             skip.Groups["selectors"].Value.Split(',', StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
         ScriptSource.Once(paint, "NodeFilter.FILTER_REJECT", "a text inside the details is no longer skipped");
 
-        // A name in a header is searched whole: its <wbr> after the @ splits "you@workstation" into two texts, and Find,
-        // searching one text at a time, found only the composer's note and none of the headers.
-        ScriptSource.Once(paint, "var whole = text.parentElement ? text.parentElement.closest(\".msg-head .nm\") : null;", "a header's name is no longer searched whole");
-        ScriptSource.Once(paint, "if (whole && whole === name) { runs[runs.length - 1].push(text); }", "the texts of one name are no longer searched together");
+        // Nor is a header's text this width does not draw: "to 2 agents" on a wide page and the names it stands for on a
+        // phone were counted and stepped to, with a mark nobody could see. Crossing the phone's width searches again.
+        var script = ScriptSource.Code(page, "function paint(");
+
+        ScriptSource.Once(paint, "|| !drawnText(node)", "a header's text that is not drawn is searched again");
+        Assert.Equal(
+            "if (!node.parentElement.closest(\".msg-head\")) { return true; } drawn.selectNodeContents(node); return drawn.getClientRects().length > 0;",
+            ScriptSource.Body(script, "drawnText"));
+        ScriptSource.Once(script, "var findWidth = window.matchMedia(\"(max-width: 37.49rem)\");", "Find no longer watches the phone's width");
+        ScriptSource.Once(script, "findWidth.addEventListener(\"change\", function () { if (box.value.trim()) { run(); } });", "crossing the phone's width no longer searches again");
+
+        // Each part of a header the reader reads as one is searched whole: the sender, the "to" list and each chip. A
+        // <wbr> after an address's @, a span per name and a chip's bold number split them, and "you@workstation",
+        // "orders, billing" and "#1 · Done" were not found.
+        ScriptSource.Once(paint, "var whole = text.parentElement.closest(\".msg-head .msg-from, .msg-head .to-names, .msg-head .xc\");", "a header's parts are no longer searched whole");
+        ScriptSource.Once(paint, "if (whole && whole === unit) { runs[runs.length - 1].push(text); }", "the texts of one part are no longer searched together");
 
         // Its pieces are drawn as one mark: each piece's padding met the next one's and read as a space after the @.
         ScriptSource.Once(paint, "var joined = (start > at ? \"prev \" : \"\") + (start + length < end ? \"next\" : \"\");", "a split match no longer says where its pieces meet");
@@ -359,7 +371,13 @@ public sealed class ExchangeChipTests
         // header; the box's words are read the same way, so a pasted header matches too.
         const string Spaced = ".toLowerCase().replace(/\\u00a0/g, \" \")";
 
-        ScriptSource.Once(paint, ".join(\"\")" + Spaced + ".indexOf(needle)", "Find no longer matches a no-break space as a space");
+        ScriptSource.Once(paint, "var low = said.charAt(i)" + Spaced + ";", "Find no longer matches a no-break space as a space");
+
+        // A letter that grows when lowered (U+0130 becomes two) moved every later offset, and the wrong words were marked:
+        // each lowered character remembers where it came from, and the mark is placed by that.
+        ScriptSource.Once(paint, "for (var k = 0; k < low.length; k++) { place.push(i); }", "a lowered character no longer remembers where it came from");
+        ScriptSource.Once(paint, "var hit = lowered.indexOf(needle);", "Find no longer searches the lowered words");
+        ScriptSource.Once(paint, "var at = place[hit]; var end = place[hit + needle.length - 1] + 1;", "the mark is no longer placed where the match came from");
         ScriptSource.Once(ScriptSource.Code(page, "var needle ="), "var needle = box.value.trim()" + Spaced + ";", "the box's no-break space is no longer a space");
 
         // What is left of an entry once those are skipped is what the message shows: its words and its header, and none of

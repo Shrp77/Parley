@@ -14,8 +14,8 @@ namespace Parley.Web.Pages.Conversations;
 /// <para>
 /// A lead such as "to" goes inside the first name's unit: outside it, a line could break before the unit and leave "to"
 /// alone. Its space is an ordinary one, so the unit breaks after "to" only when it is wider than the card, before it
-/// breaks inside the name. The <c>&lt;wbr&gt;</c> splits an address into two texts, so the page's Find searches a
-/// <c>span.nm</c> whole. Every name is HTML-encoded, so it stays text (FR-009).
+/// breaks inside the name. The <c>&lt;wbr&gt;</c> and the spans split the names into several texts, so the page's Find
+/// searches the sender and the whole "to" list each as one. Every name is HTML-encoded, so it stays text (FR-009).
 /// </para>
 /// </remarks>
 public static class HeaderNames

@@ -4450,10 +4450,12 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 /* A name is never cut short: a full address is shown because a role alone could read as someone else, so a long one
    wraps rather than ending in an ellipsis that would hide the part that tells them apart. Each name (the markup's
    span.nm, the first holding its "to") is drawn whole on a line: one that does not fit the room left on a line, after
-   another name or beside the info button, moves down a line, and only a name wider than the whole card wraps inside
-   itself: after "to", after its @ (the markup's <wbr>), a hyphen or a space, and inside a word only where one part is
-   wider than the card. break-word, unlike anywhere, does not lower the narrowest a name may be drawn, so no name is
-   squeezed to a letter a line. "to 2 agents" is held whole by no-break spaces. When the names and the chips do not fit
+   another name or beside the info button, moves down a line, and only a name wider than its line wraps inside itself:
+   after "to", after its @ (the markup's <wbr>), a hyphen or a space, and inside a word only where one part is wider
+   than its line. Its line is the whole card on a card under 15rem (below the button); on a wider one it is the card
+   less the button's column, kept on every line, so a part that fits the card but not that line still breaks inside a
+   word (a known low, specs/071-exchange-chip). break-word, unlike anywhere, does not lower the narrowest a name may
+   be drawn, so no name is squeezed to a letter a line. "to 2 agents" is held whole by no-break spaces. When the names and the chips do not fit
    side by side, the row wraps and the chips move under the names at the right, rather than squeezing either. The "to"
    list grows to its own width and no further, and the chips take the rest of the row, so a chip whose word grows moves
    nothing while that room lasts. Its width of 100% is never used (the basis and max-content decide), but it caps the
