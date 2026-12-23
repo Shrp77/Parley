@@ -941,6 +941,10 @@ public static class Enrolment
     /// The machine's root, whose lock is held for the length of the call so that deciding from the
     /// catalogue and writing to it are one act. Null where there is none.
     /// </param>
+    /// <param name="instructionsFor">
+    /// Picks the instructions file from the agent's launch command (the one enrolled with, else the one the registry
+    /// holds), under the holds this takes, in place of <paramref name="instructionsPath"/>; null to use that path.
+    /// </param>
     /// <returns>What was decided and what was written.</returns>
     /// <exception cref="InvalidDataException">
     /// A file is in a shape this cannot merge into, or the repository already belongs somewhere.
@@ -956,7 +960,8 @@ public static class Enrolment
         string catalogueFile,
         string instructionsPath,
         CancellationToken cancellationToken,
-        string? manifestPath = null)
+        string? manifestPath = null,
+        Func<string?, string>? instructionsFor = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentException.ThrowIfNullOrWhiteSpace(project);
@@ -1012,31 +1017,44 @@ public static class Enrolment
         {
             using (var launch = await HoldAsync(launchPath, cancellationToken).ConfigureAwait(false))
             {
+                var declared = launch is null
+                    ? null
+                    : await ReadHeldAsync(launch, cancellationToken).ConfigureAwait(false);
+
+                // **The identity is read before the catalogue is asked anything, because it is the
+                // key.** Whether this machine already starts this checkout is not a question about a
+                // name — a name is what one project calls it — so it cannot be asked until the
+                // repository has said which agent it is.
+                var identity = EnrollmentPlan.IdentityIn(declared);
+
+                if (!identity.Known)
+                {
+                    identity = AgentIdentity.Mint();
+                }
+
+                var key = identity.ToString();
+
+                // **The runner decides which instructions file is the agent's (docs/runners.md), so it is known before
+                // that file is held.** Both halves are already held: the registry under its lock above, and the
+                // launch configuration that says which entry is this agent's. Holding the instructions only after
+                // them keeps the order every writer takes (registry, launch, instructions), and picking here, under
+                // the same holds, means the file held is the one written.
+                var existingCommand = agents[key] is JsonObject existingEntry
+                    && existingEntry["command"] is System.Text.Json.Nodes.JsonValue cmdValue
+                    && cmdValue.TryGetValue<string>(out var cmdText)
+                        ? cmdText
+                        : null;
+                var instructions = instructionsFor?.Invoke(entry.Command ?? existingCommand) ?? instructionsPath;
+
                 // The third file, held from here. The frame replaces this file with its own contents plus
                 // the frame, so the read and the write have to be one act as the other two are.
-                var (notes, declined) = await HoldInstructionsAsync(instructionsPath, cancellationToken)
+                var (notes, declined) = await HoldInstructionsAsync(instructions, cancellationToken)
                     .ConfigureAwait(false);
 
                 using (notes)
                 {
                     var mark = notes is not null && HeldHasByteOrderMark(notes);
 
-                    var declared = launch is null
-                        ? null
-                        : await ReadHeldAsync(launch, cancellationToken).ConfigureAwait(false);
-
-                    // **The identity is read before the catalogue is asked anything, because it is the
-                    // key.** Whether this machine already starts this checkout is not a question about a
-                    // name — a name is what one project calls it — so it cannot be asked until the
-                    // repository has said which agent it is.
-                    var identity = EnrollmentPlan.IdentityIn(declared);
-
-                    if (!identity.Known)
-                    {
-                        identity = AgentIdentity.Mint();
-                    }
-
-                    var key = identity.ToString();
                     var listed = WorkspaceOf(agents, identity);
 
                     RefuseACopy(listed, entry.Workspace);
@@ -1079,11 +1097,6 @@ public static class Enrolment
                             + "an agent here with nobody watching");
                     }
 
-                    var existingCommand = agents[key] is JsonObject existingEntry
-                        && existingEntry["command"] is System.Text.Json.Nodes.JsonValue cmdValue
-                        && cmdValue.TryGetValue<string>(out var cmdText)
-                            ? cmdText
-                            : null;
                     var includeClientMcp = AgentRunner.IsAntigravityCommand(entry.Command ?? existingCommand);
                     var clientMcpPath = ClientMcpPath(entry.Workspace);
 
@@ -1096,7 +1109,7 @@ public static class Enrolment
                         entry,
                         declared,
                         notes is null
-                            ? await DeclinedTextAsync(declined, instructionsPath, cancellationToken)
+                            ? await DeclinedTextAsync(declined, instructions, cancellationToken)
                                 .ConfigureAwait(false)
                             : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false),
                         agents.ContainsKey(key),
@@ -1134,12 +1147,12 @@ public static class Enrolment
                         {
                             await OverwriteHeldAsync(
                                 notes,
-                                instructionsPath,
+                                instructions,
                                 appended,
                                 cancellationToken,
                                 mark ? Utf8WithMark : Utf8).ConfigureAwait(false);
 
-                            written.Add(instructionsPath);
+                            written.Add(instructions);
                         }
                     }
 

@@ -75,7 +75,10 @@ never be read.
 - nothing is written when the file is already right, so enrolling again changes nothing;
 - it holds no machine path, project, name or broker, so it is the same on every machine and can be
   committed;
-- it is written under the registry lock, like every file enrolment writes.
+- it is written under the registry lock, like every file enrolment writes;
+- leaving a project, forgetting the agent, retiring or purging it leave it as it is, as they leave
+  `.mcp.json`. `parley repair` does not write it, so a hand-edited one is put right by enrolling
+  again.
 
 If `.agents` is a link, a file, or a folder on another machine, the enrolment is refused and nothing
 is written through it. This is stricter than for `.parley`, where Parley skips the folder and carries

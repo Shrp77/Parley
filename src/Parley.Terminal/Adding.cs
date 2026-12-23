@@ -152,7 +152,11 @@ internal static class Adding
         string workspace, string catalogueFile, string project) =>
         $"{Safe.Text(Enrolment.LaunchPath(workspace))}{Environment.NewLine}"
         + "    which agent this repository is, and Parley's server, if it does not say already; no name and no project"
-        + $"{Environment.NewLine}{Safe.Text(InstructionsOf(workspace))}{Environment.NewLine}"
+        + (AgentRunner.IsAntigravityCommand(RunnerOf(workspace, catalogueFile))
+            ? $"{Environment.NewLine}{Safe.Text(Path.Combine(workspace, AgentRunner.AntigravityMcpRelativePath))}{Environment.NewLine}"
+              + "    the same Parley server, where Antigravity reads its servers, if it does not say already"
+            : string.Empty)
+        + $"{Environment.NewLine}{Safe.Text(InstructionsOf(workspace, catalogueFile))}{Environment.NewLine}"
         + $"    a '{EnrollmentPlan.PeersHeading}' section, if it has none, with one line telling the agent to read "
         + ".parley/peers.md"
         + $"{Environment.NewLine}{Safe.Text(ParleyFolder.PeersOf(workspace))}{Environment.NewLine}"
@@ -179,15 +183,35 @@ internal static class Adding
     /// <c>AGENTS.md</c> a second file its agent never reads, and said so to nobody.
     /// </para>
     /// </remarks>
-    internal static string InstructionsOf(string workspace) => EnrollCommand.InstructionsFile(workspace);
+    internal static string InstructionsOf(string workspace) => InstructionsOf(workspace, registry: null);
+
+    /// <summary>The file in a repository that tells its agent how to work, for the runner this machine starts it with.</summary>
+    /// <param name="workspace">The repository.</param>
+    /// <param name="registry">This machine's Agents registry, or null to take the agent for Claude Code.</param>
+    /// <returns>As <see cref="EnrollCommand.InstructionsFile"/> picks it for the runner the registry holds.</returns>
+    /// <remarks>
+    /// Read without a lock, so it only describes: the write picks again under the enrolment's holds
+    /// (<see cref="Enrolment.AddAsync"/>), and that pick is the one written.
+    /// </remarks>
+    internal static string InstructionsOf(string workspace, string? registry) =>
+        EnrollCommand.InstructionsFile(workspace, RunnerOf(workspace, registry));
+
+    private static string? RunnerOf(string workspace, string? registry) =>
+        registry is not null
+        && LaunchConfiguration.TryRead(workspace, out var declared, out _)
+        && declared.Identity.Known
+        && NodeCatalogue.TryReadFrom(registry, out var held, out _)
+            ? held.CommandFor(declared.Identity)
+            : null;
 
     /// <summary>What an include says about the standing instructions of a repository it may not be able to name.</summary>
     /// <param name="workspace">The repository, or null when the registry's row gave none.</param>
+    /// <param name="registry">This machine's Agents registry, which says which runner starts it.</param>
     /// <returns>The file's name, or the rule that picks it.</returns>
-    private static string InstructionsNamed(string? workspace) =>
+    private static string InstructionsNamed(string? workspace, string registry) =>
         string.IsNullOrWhiteSpace(workspace)
-            ? "its instructions file (CLAUDE.md, or AGENTS.md where only that is there)"
-            : Path.GetFileName(InstructionsOf(workspace));
+            ? "its instructions file (CLAUDE.md, or AGENTS.md where only that is there; AGENTS.md or GEMINI.md for Antigravity)"
+            : Path.GetFileName(InstructionsOf(workspace, registry));
 
     /// <summary>What is said about the process this is about to start.</summary>
     /// <remarks>
@@ -366,7 +390,7 @@ internal static class Adding
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
             + $"for it there{Environment.NewLine}{Environment.NewLine}Nothing else in the repository changes, except that "
             + ".parley/peers.md and .parley/files/.gitignore are written if they are missing, a line pointing to "
-            + $".parley/peers.md is added to {Safe.Text(InstructionsNamed(agent.Row?.Workspace))} if it has no Peers section, "
+            + $".parley/peers.md is added to {Safe.Text(InstructionsNamed(agent.Row?.Workspace, registryFile))} if it has no Peers section, "
             + "and a parley entry edited by hand to start "
             + $"more than the plain adapter is put back to the plain one. {Starts}";
     }
@@ -717,13 +741,16 @@ internal static class Adding
                 Enroll = true,
             };
 
+            // Picked again by the enrolment under its holds, from the runner the registry then holds, so an agent
+            // Antigravity runs gets the pointer in the file Antigravity reads (docs/runners.md).
             var outcome = await Enrolment.AddAsync(
                 entry,
                 project.Name.Value,
                 file,
-                InstructionsOf(workspace),
+                InstructionsOf(workspace, file),
                 cancellationToken,
-                catalogue.ManifestPath).ConfigureAwait(false);
+                catalogue.ManifestPath,
+                command => EnrollCommand.InstructionsFile(workspace, command)).ConfigureAwait(false);
 
             // Remembered only once the files are on disk, so the next search opens beside a
             // repository that really is one of this project's agents.
