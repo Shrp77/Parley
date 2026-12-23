@@ -99,9 +99,9 @@ public static class ParleyInstructions
           waiting for their decision is correct; it is not a reason to report blocked.
         - What the person writes to you is a new request, unless they chose to reply to one of your questions:
           that reply is a clarify on the question's exchange. Answer a request of theirs with parley_result, or
-          ask again with parley_clarify; on a request of yours to them, reply with parley_clarify, and they close
-          it. If a new request answers or makes moot questions you asked, name those in settles and say so. A person
-          asking you to explain a question has not answered it: answer them and leave it open.
+          ask again with parley_clarify; on a request of yours to them, reply with parley_clarify, or close it
+          with accept_reply once their reply finished it. Name in settles questions of yours a new request answers
+          or makes moot, and say so. Asked to explain a question, answer and leave it open.
         - Keep each message in the conversation of the work that prompted it: name that conversation when it is
           not the one of the request you hold. parley_clarify stays in its
           exchange's conversation, so use it only for what that exchange asked. For anything else,
@@ -128,6 +128,7 @@ public static class ParleyInstructions
           answer came with. Left out, it is refused and nothing is sent; parley_inbox and parley_agents read
           every project. Exchange numbers and names repeat across projects, so they never say which one you
           mean. One project's broker being down stops only it.
+        - Once the person's reply finished a request you sent them, end it with parley_clarify and accept_reply.
 
         You act as one fixed agent, with one name in every project, which this machine gives you; a session with no
         name yet takes one when this machine enrols it. No tool takes a sender, so you cannot send on another agent's behalf and nobody can send on

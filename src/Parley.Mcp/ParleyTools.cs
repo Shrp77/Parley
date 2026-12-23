@@ -268,6 +268,7 @@ public sealed class ParleyTools
     /// <param name="text">What is needed, or what was asked for.</param>
     /// <param name="responder_model">What produced this, if the caller says.</param>
     /// <param name="settles">On a reply to the person, the agent's own questions to them that this settles.</param>
+    /// <param name="accept_reply">On the agent's own request to the person after their reply: close it with this note.</param>
     /// <param name="project">The project it goes to; required only when the agent is in several.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Confirmation, or the refusal.</returns>
@@ -286,6 +287,10 @@ public sealed class ParleyTools
 
         Replying to the person, you can also say which of your own questions to them their words settled:
         see settles.
+
+        On your own request to the person, after they replied: if their reply finished it, set accept_reply.
+        Your text is your closing note; the exchange closes and nothing goes back to them. Don't send a reply
+        that only says it is finished: that gives them a turn with nothing to do.
         """)]
     public async Task<JsonNode> ClarifyAsync(
         [Description("The exchange id, from your inbox.")] long exchange_id,
@@ -298,18 +303,28 @@ public sealed class ParleyTools
             "handed back to you instead, and you then answer it with parley_result. Asking you to explain a question " +
             "does not settle it. Say in your reply which ones you settled.")]
         long[]? settles = null,
+        [Description(
+            "Optional. Only on a request you sent to the person (human-user) that they replied on: close it with this " +
+            "note as your last word. Not with settles.")]
+        bool accept_reply = false,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
         using var choice = Choose(project);
 
         return choice.Link is { } link
-            ? Named(choice, await ClarifyInAsync(link, exchange_id, text, responder_model, settles, cancellationToken).ConfigureAwait(false))
+            ? Named(choice, await ClarifyInAsync(link, exchange_id, text, responder_model, settles, accept_reply, cancellationToken).ConfigureAwait(false))
             : Refused(choice);
     }
 
     private async Task<JsonNode> ClarifyInAsync(
-        BrokerLink link, long exchange_id, string text, string? responder_model, long[]? settles, CancellationToken cancellationToken)
+        BrokerLink link,
+        long exchange_id,
+        string text,
+        string? responder_model,
+        long[]? settles,
+        bool accept_reply,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -335,20 +350,30 @@ public sealed class ParleyTools
                 From = Options.Agent.Value,
                 ExchangeId = exchange_id,
                 ResponderModel = Responder(responder_model),
-                PayloadJson = json
+                PayloadJson = json,
+                AcceptReply = accept_reply
             };
 
             clarify.Settles.AddRange(settles ?? []);
 
             var outcome = await link.Agents.ClarifyAsync(clarify, cancellationToken: cancellationToken);
 
-            return Held(
-                outcome.Waited,
-                outcome.Ok
-                    ? Noted(
-                        json.Length,
-                        WithSettled(new JsonObject { ["ok"] = true, ["turn_is_now_with"] = "the other party" }, outcome))
-                    : Refusal(outcome));
+            if (!outcome.Ok)
+            {
+                return Held(outcome.Waited, Refusal(outcome, accept_reply ? exchange_id : null));
+            }
+
+            // A closing note hands nothing on: say the exchange closed, so the agent does not wait for a turn (SPEC.md §5.6).
+            var confirmation = outcome.Accepted
+                ? new JsonObject
+                {
+                    ["ok"] = true,
+                    ["exchange"] = "closed",
+                    ["note"] = "Your note closed it. Nothing went back to the person, and nothing more is owed on it."
+                }
+                : new JsonObject { ["ok"] = true, ["turn_is_now_with"] = "the other party" };
+
+            return Held(outcome.Waited, Noted(json.Length, WithSettled(confirmation, outcome)));
         }
         catch (RpcException failure)
         {
@@ -2886,8 +2911,9 @@ public sealed class ParleyTools
 
     /// <summary>Renders a refused Clarify or Result.</summary>
     /// <param name="reply">The refused reply.</param>
+    /// <param name="accepting">The exchange, when the refused Clarify was a closing note (SPEC.md §5.6); null otherwise.</param>
     /// <returns>The refusal, with what to do instead.</returns>
-    private static JsonNode Refusal(Wire.SayReply reply)
+    private static JsonNode Refusal(Wire.SayReply reply, long? accepting = null)
     {
         var refusal = new JsonObject
         {
@@ -2895,6 +2921,16 @@ public sealed class ParleyTools
             ["refused"] = reply.Refusal.ToString().ToLowerInvariant(),
             ["why"] = reply.Refusal switch
             {
+                Wire.TransitionError.NotYourTurn when accepting is { } exchange =>
+                    $"The person has not replied on exchange #{exchange}. They close it; nothing to do until they reply.",
+                Wire.TransitionError.CannotAccept => reply.CannotAccept switch
+                {
+                    Wire.AcceptProblem.NotYourRequest =>
+                        $"Exchange #{accepting} is a request you received. Answer it with parley_result.",
+                    Wire.AcceptProblem.WithSettles => "accept_reply cannot be given with settles. Send them apart.",
+                    _ => "Only a request you sent to the person ends this way. Between agents, the receiver's Result " +
+                         "closes it.",
+                },
                 Wire.TransitionError.ExchangeNotOpen =>
                     "That exchange is closed: its Result was sent, or its conversation was closed.",
                 Wire.TransitionError.NotYourTurn =>

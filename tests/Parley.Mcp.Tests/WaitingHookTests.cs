@@ -260,4 +260,12 @@ public sealed class WaitingHookTests
     {
         Assert.Contains("if event == \"Stop\" and work:", Code, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_stop_names_the_closing_note_for_a_request_the_persons_reply_finished()
+    {
+        // Feature 073: an agent whose own request to the person was answered owes the next word, and the way out that
+        // hands the person nothing is a closing note (SPEC.md §5.6).
+        Assert.Contains("`accept_reply` when the person's reply already finished it", Code, StringComparison.Ordinal);
+    }
 }
