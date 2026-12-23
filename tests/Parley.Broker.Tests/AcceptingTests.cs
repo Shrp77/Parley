@@ -245,6 +245,23 @@ public sealed class AcceptingTests : IDisposable
     }
 
     [Fact]
+    public async Task Closing_the_last_todo_while_a_request_of_the_persons_is_open_votes_nothing()
+    {
+        // Agreement would close the person's own Request unanswered (SPEC.md §5.0).
+        var first = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
+        _ = await AskAsync(Person, Billing, "and check the tax lines", 2);
+        var result = await _broker.ResultAsync(
+            first, Billing, Requests.Model, Requests.Result(), T0.AddMinutes(3), Ct, todos: ["Merge billing PR #152"]);
+        var todo = Assert.Single(result.Todos).ExchangeId;
+
+        Assert.True((await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(4), Ct)).Succeeded);
+        Assert.True((await SayAsync(todo, Person, "merged it", 5)).Succeeded);
+        Assert.True((await AcceptAsync(todo, Billing, 6)).Succeeded);
+        Assert.Null(VoteOf(Person));
+        Assert.NotEqual("CLOSED", StateOf(Conversation));
+    }
+
+    [Fact]
     public async Task Closing_an_ordinary_question_to_the_person_votes_nothing()
     {
         var asked = await AskAsync(Billing, Person, "gross or net?", 1);

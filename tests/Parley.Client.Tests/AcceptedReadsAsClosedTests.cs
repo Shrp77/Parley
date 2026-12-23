@@ -89,6 +89,36 @@ public sealed class AcceptedReadsAsClosedTests
     }
 
     [Fact]
+    public void A_todo_the_agent_closed_has_no_closed_by_line_beneath_its_note()
+    {
+        // Its ending is drawn on the to-do itself; a second line beneath the note would say it twice.
+        var export = Accepted(ResultTodos.GroupFor(2));
+        var note = export.Messages[2];
+
+        Assert.True(Reading.IsClosingNote(note, export));
+        Assert.Null(Reading.ClosedBy(note, export));
+        Assert.Null(Reading.ClosedByLine(note, export));
+        Assert.DoesNotContain(Reading.Lines(export), l => l.Message == 3 && l.Text.Contains("Closed by orders", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_inbox_lists_an_accepted_request_under_closed_with_who_closed_it()
+    {
+        var export = Accepted() with
+        {
+            Messages = [.. Accepted().Messages.Select(m => m with { DeliveredUtc = m.CreatedUtc })],
+        };
+
+        var reading = Inbox.Build(Person, [], [export], [], [], 7, 0, T0.AddDays(-7), T0.AddDays(1));
+        var row = Assert.Single(reading.In(InboxView.Closed));
+
+        Assert.Empty(reading.In(InboxView.WaitingOnYou));
+        Assert.Equal(4L, row.Exchange);
+        Assert.Equal(Ending.Accepted, row.Ended?.How);
+        Assert.Equal("Closed by orders", row.Ended?.Words);
+    }
+
+    [Fact]
     public void The_inbox_says_closed_by_the_agent()
     {
         var ending = new ExchangeEnding(T0, Ending.Accepted, null, Orders);
