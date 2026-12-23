@@ -699,11 +699,12 @@ is an ordinary attachment (§4.0) and speaks the same protocol.
 | **Clarify** | No | flips `owed_by` within the exchange; nobody, for a closing note: it closes the exchange (§5.6) | either party |
 | **Result** | No — it closes the exchange | nobody | receiver → requester |
 
-**Nothing is sent that expects nothing back.** A Request always ends in a Result. A Clarify
-always gets a reply in the same exchange, except a closing note, which ends it. A Result closes its exchange, and the requester
-collects it. The one other close by a participant is the requester's own: once the person has replied on an agent's
-Request to them, the agent may end it with a closing note (§5.6). An announcement is a Request like any other (§5.4), and nothing times out, so
-there is no notice that an answer will never come (§14).
+**Nothing is sent that expects nothing back.** A Request ends in a Result, except a question to the person that a later
+request settles, or that its agent ends with a closing note (§5.6). A Clarify always gets a reply in the same exchange,
+except a closing note, which ends it. A Result closes its exchange, and the requester collects it. The one other close
+by a participant is the requester's own: once the person has replied on an agent's Request to them, the agent may end
+it with a closing note (§5.6). An announcement is a Request like any other (§5.4), and nothing times out, so there is no
+notice that an answer will never come (§14).
 
 **The broker writes no message on anyone's behalf,** with one exception: when the person
 running the deployment closes a conversation or one Request, the broker records a `closed` result on every

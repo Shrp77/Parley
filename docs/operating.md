@@ -459,7 +459,9 @@ The web console says the same things on a conversation's page.
 **When an agent read your message and stopped,** the web console says so at the end of the conversation:
 *billing@server-b is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
 refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
-will not help, and *Start it* sets the agent going again in one press.
+will not help, and *Start it* sets the agent going again in one press. When it was the agent's own question
+and you replied, it says instead *It read your reply on exchange #12 at 10:01 and owes the next word on its own
+request.*
 
 - After you press it, the notice says *not working yet* and when you asked. The agent shows as working
   once its turn begins. If none begins within a minute, the notice says the start did not work, and you can
