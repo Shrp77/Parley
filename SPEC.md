@@ -699,12 +699,11 @@ is an ordinary attachment (§4.0) and speaks the same protocol.
 | **Clarify** | No | flips `owed_by` within the exchange; nobody, for a closing note: it closes the exchange (§5.6) | either party |
 | **Result** | No — it closes the exchange | nobody | receiver → requester |
 
-**Nothing is sent that expects nothing back.** A Request ends in a Result, except a question to the person that a later
-request settles, or that its agent ends with a closing note (§5.6). A Clarify always gets a reply in the same exchange,
-except a closing note, which ends it. A Result closes its exchange, and the requester collects it. The one other close
-by a participant is the requester's own: once the person has replied on an agent's Request to them, the agent may end
-it with a closing note (§5.6). An announcement is a Request like any other (§5.4), and nothing times out, so there is no
-notice that an answer will never come (§14).
+**Nothing is sent that expects nothing back.** A Request ends in a Result, except an agent's question or to-do to the
+person, which a later request may settle, or which its agent may end with a closing note once the person has replied
+(§5.6). A Clarify always gets a reply in the same exchange, except a closing note, which ends it. A Result closes its
+exchange, and the requester collects it. An announcement is a Request like any other (§5.4), and nothing times out, so
+there is no notice that an answer will never come (§14).
 
 **The broker writes no message on anyone's behalf,** with one exception: when the person
 running the deployment closes a conversation or one Request, the broker records a `closed` result on every
@@ -1143,7 +1142,7 @@ had the better answer.
 **The sender decides what the Results add up to.** A request about one machine's domain
 controller is answered by the agent on that machine, and the others say `acknowledged`; a
 request to update every machine needs every `done`. Nothing in the protocol can know which it
-is. The broker reports how many were asked and how many have sent a Result: the sender is told
+is. The broker reports how many were asked and how many have answered: the sender is told
 how many were asked when it sends, and each Result it collects for one of them carries both numbers
 as they stand at that delivery. A person reading the conversation sees the same beneath the
 Request. An answer is an exchange a Result closed, complete or blocked, or one its requester accepted after the person's
