@@ -27,7 +27,7 @@ sent, which is the empty turn above.
 
 `orders` asks the person to merge a pull request and close the request. The person replies "141 merged". `orders` judges that
 this finishes it. It sends one short closing note with `accept_reply` set. The exchange closes. The person sees the note as the
-last message, marked *Accepted by orders*, and nothing waits on them.
+last message, marked *Closed by orders*, and nothing waits on them.
 
 **Why this priority**: it is what the person asked for, and it removes both failures above: the empty to-do and the held
 exchange.
@@ -107,7 +107,7 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
 - **The person closes the Request while the agent writes its note.** The first write wins. A note that arrives after is
   refused as not open, and nothing is stored.
 - **A to-do.** A to-do is an agent's Request to the person. If the person answers it with words, the turn goes to the agent,
-  and the agent may accept as on any of its Requests to them. The to-do then shows the ending *Accepted by orders*.
+  and the agent may accept as on any of its Requests to them. The to-do then shows the ending *Closed by orders*.
   Accepting votes nothing for the person in a closure poll (SPEC.md §5.0): only the person's own end of a to-do does.
 - **A Request to the role `human-user`.** It is one exchange with the person, in a group of one. An accepted exchange counts
   as answered in the group's count (§5.5).
@@ -139,10 +139,10 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
   not the facilitator.
 - **FR-006** Nothing is added to what waits on the person. The wait-for graph, the waiting counts, *Waiting on you*, the
   graph and All Agents' Held-up work lose the exchange the moment it closes.
-- **FR-007** Every surface says how it ended, from the record: the conversation page's meta line ("accepted by orders after
-  your reply"), a line under the note in the to-do ending's style (*Accepted by orders · 06:52*), the Inbox's Closed list,
+- **FR-007** Every surface says how it ended, from the record: the conversation page's meta line ("closed by orders after
+  your reply"), a line under the note in the to-do ending's style (*Closed by orders · 06:52*), the Inbox's Closed list,
   a to-do's ending, the terminal and `export`. The note is drawn as the last message of the exchange.
-- **FR-008** Where feature 071's chips are built, the exchange's chip reads `#N · Accepted`.
+- **FR-008** Where feature 071's chips are built, the exchange's chip reads `#N · Closed`.
 - **FR-009** The *Start it* offer covers an agent's own Request to the person that waits on the agent after the person's reply,
   under every condition SPEC.md §11.6 sets today. The notice says it read the person's reply on that exchange, when, and that
   it owes the next word on its own request.
@@ -178,10 +178,9 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
   would decide for that agent what its work came to. An agent can always send its own Result, so nothing strands there the
   way the person's reply does. The plan argues this in full.
 
-## Open questions for the person
+## Decisions of the person (exchange #379, 2026-12-23)
 
-1. **[NEEDS CLARIFICATION: the word]** The outcome is named `accepted`, drawn *Accepted by orders*. Other words were
-   *Ended by orders* and *Closed by orders*. "Closed" is already the person's own close, and "ended" says less about who
-   decided. Default: *Accepted*.
-2. **[NEEDS CLARIFICATION: to-dos]** May an agent accept the person's worded reply on a to-do it left them? Default: yes,
-   since the same empty turn happens there, and the to-do then shows *Accepted by orders*.
+1. **The word.** The person sees *Closed by orders*. The outcome stored and on the wire stays `accepted`, because `closed`
+   is already the person's own close and the broker's, and two outcomes must not share a token (plan D1).
+2. **To-dos.** Yes: an agent may close a to-do it left the person once the person has answered it in words. The to-do then
+   shows the ending *Closed by orders*.

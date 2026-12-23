@@ -395,10 +395,21 @@ public sealed class Broker
     /// <param name="nowUtc">The instant.</param>
     /// <param name="cancellationToken">Cancels the clarification.</param>
     /// <param name="settles">Exchanges the person's Request settled, on a reply to one (SPEC.md §5.6); empty otherwise.</param>
+    /// <param name="acceptReply">
+    /// Whether this is the requester's closing note on its own Request to the person, after their reply: it closes the
+    /// exchange as <see cref="ExchangeOutcome.Accepted"/> and hands nothing back (SPEC.md §5.6).
+    /// </param>
     /// <returns>The message as stored, or why the exchange refused it.</returns>
     /// <remarks>
+    /// <para>
     /// One operation for both directions, because which it is depends only on who is speaking. A
     /// clarification from the receiver counts against any cap set; the requester's reply does not.
+    /// </para>
+    /// <para>
+    /// <b>A closing note is a Clarify that closes.</b> The note is stored as the requester's Clarify and the exchange closes
+    /// in the same write, at the note's instant, so storage can check the one against the other. The broker never reads
+    /// the note's words (§13). Anywhere it may not close, it is refused whole and nothing is stored.
+    /// </para>
     /// </remarks>
     public Task<SayOutcome> ClarifyAsync(
         long exchangeId,
@@ -407,11 +418,28 @@ public sealed class Broker
         string payloadJson,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<long>? settles = null) =>
-        SayAsync(
+        IReadOnlyList<long>? settles = null,
+        bool acceptReply = false)
+    {
+        if (!acceptReply)
+        {
+            return SayAsync(
+                exchangeId, from, MessageType.Clarify, responderModel, payloadJson, nowUtc,
+                (exchange, speaker) => exchange.Clarify(speaker, nowUtc),
+                settles ?? [], cancellationToken);
+        }
+
+        if (settles is { Count: > 0 })
+        {
+            // A closing note ends the agent's own Request; what the person's words settled elsewhere is said apart.
+            return Task.FromResult(SayOutcome.RefusedToAccept(AcceptProblem.WithSettles));
+        }
+
+        return SayAsync(
             exchangeId, from, MessageType.Clarify, responderModel, payloadJson, nowUtc,
-            (exchange, speaker) => exchange.Clarify(speaker, nowUtc),
-            settles ?? [], cancellationToken);
+            (exchange, speaker) => exchange.Accept(speaker, nowUtc),
+            [], cancellationToken, accepting: true);
+    }
 
     /// <summary>Sends the Result of a Request, closing its exchange (§5.3).</summary>
     /// <param name="exchangeId">The exchange.</param>
@@ -540,6 +568,7 @@ public sealed class Broker
     /// <param name="cancellationToken">Cancels the move.</param>
     /// <param name="todos">What a Result hands the person to do, already checked (SPEC.md §5.3); null for none.</param>
     /// <param name="marksDone">Whether this is a Result whose every outcome is <c>done</c>, which on a to-do marks it done.</param>
+    /// <param name="accepting">Whether this is a closing note, which closes the exchange as accepted (SPEC.md §5.6).</param>
     /// <returns>The message as stored, or why the move was refused.</returns>
     /// <remarks>
     /// <para>
@@ -569,7 +598,8 @@ public sealed class Broker
         IReadOnlyList<long> settles,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? todos = null,
-        bool marksDone = false)
+        bool marksDone = false,
+        bool accepting = false)
     {
         RequireStarted(type == MessageType.Result ? "sending a result" : "clarifying");
         RequireAdapterResponder(responderModel);
@@ -591,7 +621,9 @@ public sealed class Broker
 
         if (!moved.Succeeded)
         {
-            return SayOutcome.Refused(moved.Error);
+            return moved.Error == TransitionError.CannotAccept && exchange.WhyNotAccepted(from) is { } problem
+                ? SayOutcome.RefusedToAccept(problem)
+                : SayOutcome.Refused(moved.Error);
         }
 
         // After the transition, so only the exchange's own receiver learns it was Parley's question: anybody else is told
@@ -626,6 +658,11 @@ public sealed class Broker
         }
 
         var said = SayOutcome.Said(appended.Message, appended.Stored);
+
+        if (accepting)
+        {
+            said = said.AsAccepted();
+        }
 
         if (settles.Count > 0)
         {

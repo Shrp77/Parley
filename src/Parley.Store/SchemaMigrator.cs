@@ -111,54 +111,135 @@ public static class SchemaMigrator
                 continue;
             }
 
-            // IMMEDIATE, so the write lock is taken before the decision to apply rather than at
-            // the first CREATE TABLE. A deferred transaction acquires nothing until it writes,
-            // which leaves the version read above outside any lock at all.
-            using var transaction = connection.BeginTransaction(
-                IsolationLevel.Serializable, deferred: false);
+            var rebuilds = sql.StartsWith(RebuildsAReferencedTable, StringComparison.Ordinal);
 
-            // Read again inside the lock. Two processes opening one project at the same moment
-            // both see an empty database and both decide to apply 001; SQLite serialises them, so
-            // the second arrives holding the lock with the tables already created. Every agent has
-            // its own process, so this is the ordinary case after a reboot.
-            if (version <= GetUserVersion(connection, transaction))
+            try
             {
-                transaction.Rollback();
-                continue;
-            }
-
-            using (var command = connection.CreateCommand())
-            {
-                command.Transaction = transaction;
-                command.CommandText = sql;
-
-                // Step every statement here rather than with ExecuteNonQuery. An ADD COLUMN on a STRICT table reads as
-                // a statement that returns rows, and the provider then runs the rest while the reader is disposed and
-                // swallows their errors: a disk filling up during 008 committed the column without its backfill and
-                // reported the store upgraded (review, lens 2 round 34). NextResult runs the next statement and throws.
-                using var reader = command.ExecuteReader();
-
-                while (reader.NextResult())
+                if (rebuilds)
                 {
+                    // Before the transaction: SQLite ignores this pragma inside one. With keys on, dropping a table other
+                    // tables reference deletes or refuses every child row, so a rebuild runs with them off and checks every
+                    // key itself before it commits.
+                    SetForeignKeys(connection, on: false);
+                }
+
+                if (Apply(connection, version, sql, rebuilds))
+                {
+                    applied++;
                 }
             }
-
-            using (var bump = connection.CreateCommand())
+            finally
             {
-                bump.Transaction = transaction;
-
-                // PRAGMA does not accept parameters. The value is an integer parsed from an
-                // embedded resource name, never from user input, so interpolation is safe
-                // here in a way it would not be for any other statement in the codebase.
-                bump.CommandText = FormattableString.Invariant($"PRAGMA user_version = {version};");
-                bump.ExecuteNonQuery();
+                if (rebuilds)
+                {
+                    SetForeignKeys(connection, on: true);
+                }
             }
-
-            transaction.Commit();
-            applied++;
         }
 
         return applied;
+    }
+
+    /// <summary>The first line of a migration that rebuilds a table other tables reference by key.</summary>
+    /// <remarks>
+    /// Such a migration runs with foreign keys off, as SQLite's own procedure for changing a table requires, and the
+    /// migrator checks every key inside its transaction before it commits, so a row left pointing at nothing refuses the
+    /// whole migration and the store stays at its old schema.
+    /// </remarks>
+    internal const string RebuildsAReferencedTable = "-- parley: rebuilds a referenced table";
+
+    /// <summary>Turns foreign key enforcement on or off for a connection, outside any transaction.</summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="on">Whether keys are enforced.</param>
+    private static void SetForeignKeys(SqliteConnection connection, bool on)
+    {
+        using var command = connection.CreateCommand();
+        if (on)
+        {
+            command.CommandText = "PRAGMA foreign_keys = ON;";
+        }
+        else
+        {
+            command.CommandText = "PRAGMA foreign_keys = OFF;";
+        }
+
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Applies one migration and its version bump in one transaction, unless another process already has.</summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="version">The migration's number.</param>
+    /// <param name="sql">Its statements.</param>
+    /// <param name="checkKeys">Whether every foreign key is checked before it commits.</param>
+    /// <returns>Whether it was applied here.</returns>
+    /// <exception cref="InvalidOperationException">A row points at nothing after a rebuild; nothing was applied.</exception>
+    [SuppressMessage(
+        "Security",
+        "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "The same statements as Migrate's, which carries the justification: embedded migrations and an int.")]
+    private static bool Apply(SqliteConnection connection, int version, string sql, bool checkKeys)
+    {
+        // IMMEDIATE, so the write lock is taken before the decision to apply rather than at
+        // the first CREATE TABLE. A deferred transaction acquires nothing until it writes,
+        // which leaves the version read above outside any lock at all.
+        using var transaction = connection.BeginTransaction(
+            IsolationLevel.Serializable, deferred: false);
+
+        // Read again inside the lock. Two processes opening one project at the same moment
+        // both see an empty database and both decide to apply 001; SQLite serialises them, so
+        // the second arrives holding the lock with the tables already created. Every agent has
+        // its own process, so this is the ordinary case after a reboot.
+        if (version <= GetUserVersion(connection, transaction))
+        {
+            transaction.Rollback();
+            return false;
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = sql;
+
+            // Step every statement here rather than with ExecuteNonQuery. An ADD COLUMN on a STRICT table reads as
+            // a statement that returns rows, and the provider then runs the rest while the reader is disposed and
+            // swallows their errors: a disk filling up during 008 committed the column without its backfill and
+            // reported the store upgraded (review, lens 2 round 34). NextResult runs the next statement and throws.
+            using var reader = command.ExecuteReader();
+
+            while (reader.NextResult())
+            {
+            }
+        }
+
+        if (checkKeys)
+        {
+            using var check = connection.CreateCommand();
+            check.Transaction = transaction;
+            check.CommandText = "SELECT count(*) FROM pragma_foreign_key_check;";
+
+            var broken = Convert.ToInt64(check.ExecuteScalar(), CultureInfo.InvariantCulture);
+
+            if (broken > 0)
+            {
+                // Not committed, so the rebuild goes with it and the store stays at its old schema.
+                throw new InvalidOperationException(FormattableString.Invariant(
+                    $"Migration {version:D3} would leave {broken} row(s) pointing at nothing, so it was not applied and the store is as it was. A row pointing at nothing was there before the upgrade; `PRAGMA foreign_key_check` on a copy of the store names it."));
+            }
+        }
+
+        using (var bump = connection.CreateCommand())
+        {
+            bump.Transaction = transaction;
+
+            // PRAGMA does not accept parameters. The value is an integer parsed from an
+            // embedded resource name, never from user input, so interpolation is safe
+            // here in a way it would not be for any other statement in the codebase.
+            bump.CommandText = FormattableString.Invariant($"PRAGMA user_version = {version};");
+            bump.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return true;
     }
 
     /// <summary>The statement that wipes a store of deleted text: a rewrite, then the log copied in and emptied.</summary>

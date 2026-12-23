@@ -38,11 +38,12 @@ public sealed class MigrationDiscoveryTests
     /// project's past for the person to see. <c>010</c> indexes how messages are read, and <c>011</c> adds a person's freeze on an agent. <c>012</c> adds the project's
     /// coordinator and the roadmap checks the person sent, and <c>013</c> lets the person archive and delete a roadmap. <c>014</c> keeps
     /// when a folder was first found missing, and a person's move of it. <c>015</c> makes the person a participant of every
-    /// conversation holding a file they placed. **The next change to the schema is migration 016**, and this number
-    /// moving to 16 is how that is noticed.
+    /// conversation holding a file they placed. <c>016</c> rebuilds <c>exchanges</c> so an agent's own Request to the person
+    /// may close <c>accepted</c>. **The next change to the schema is migration 017**, and this number moving to 17 is how
+    /// that is noticed.
     /// </para>
     /// </remarks>
-    private const int Expected = 15;
+    private const int Expected = 16;
 
     [Fact]
     public void Every_migration_in_the_folder_is_embedded_and_reachable()

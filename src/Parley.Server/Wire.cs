@@ -284,6 +284,7 @@ internal static class Conversions
         ExchangeOutcome.Blocked => Wire.ExchangeOutcome.Blocked,
         ExchangeOutcome.Closed => Wire.ExchangeOutcome.Closed,
         ExchangeOutcome.Settled => Wire.ExchangeOutcome.Settled,
+        ExchangeOutcome.Accepted => Wire.ExchangeOutcome.Accepted,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a defined outcome.")
     };
 
@@ -298,6 +299,19 @@ internal static class Conversions
         SettleProblem.NotOpen => Wire.SettleProblem.NotOpen,
         SettleProblem.NotBetweenYou => Wire.SettleProblem.NotBetweenYou,
         SettleProblem.NotTheirMove => Wire.SettleProblem.NotTheirMove,
+        _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Not a defined problem.")
+    };
+
+    /// <summary>Converts why a closing note could not close its exchange for the wire (SPEC.md §5.6).</summary>
+    /// <param name="problem">The problem, or <see langword="null"/> for none.</param>
+    /// <returns>The wire value; <c>UNSPECIFIED</c> for none.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The problem is not a defined member.</exception>
+    public static Wire.AcceptProblem Out(AcceptProblem? problem) => problem switch
+    {
+        null => Wire.AcceptProblem.Unspecified,
+        AcceptProblem.NotYourRequest => Wire.AcceptProblem.NotYourRequest,
+        AcceptProblem.NotToThePerson => Wire.AcceptProblem.NotToThePerson,
+        AcceptProblem.WithSettles => Wire.AcceptProblem.WithSettles,
         _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Not a defined problem.")
     };
 
@@ -474,6 +488,7 @@ internal static class Conversions
         TransitionError.ClarifyDepthExceeded => Wire.TransitionError.ClarifyDepthExceeded,
         TransitionError.ClosedIsTheBrokers => Wire.TransitionError.ClosedIsTheBrokers,
         TransitionError.CannotSettle => Wire.TransitionError.CannotSettle,
+        TransitionError.CannotAccept => Wire.TransitionError.CannotAccept,
         _ => throw new ArgumentOutOfRangeException(nameof(error), error, "Not a defined error.")
     };
 

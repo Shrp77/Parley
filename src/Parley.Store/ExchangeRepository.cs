@@ -747,7 +747,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
             new CommandDefinition(
                 """
                 SELECT COUNT(*) AS Asked,
-                       COUNT(CASE WHEN member.outcome IN ('complete', 'blocked') THEN 1 END) AS Answered
+                       COUNT(CASE WHEN member.outcome IN ('complete', 'blocked', 'accepted') THEN 1 END) AS Answered
                   FROM exchanges AS this
                   JOIN exchanges AS member ON member.request_group = this.request_group
                  WHERE this.id = @Exchange AND this.request_group IS NOT NULL

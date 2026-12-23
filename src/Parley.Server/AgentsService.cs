@@ -240,10 +240,17 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
         var (outcome, waited) = await Send(
             from,
             (broker, now, ct) => broker.ClarifyAsync(
-                request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles]),
+                request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles],
+                request.AcceptReply),
             context).ConfigureAwait(false);
 
         await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+
+        // A closing note may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.6).
+        if (outcome is { Accepted: true, Message: { } note, Stored: true })
+        {
+            await WakeSilentVotersAsync(note.ConversationId, context).ConfigureAwait(false);
+        }
 
         return Said(outcome, waited);
     }
@@ -833,7 +840,9 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             Refusal = Conversions.Out(outcome.Error),
             Deduplicated = outcome.Succeeded && !outcome.Stored,
             MessageId = outcome.Message?.Id ?? 0,
-            Waited = waited
+            Waited = waited,
+            CannotAccept = Conversions.Out(outcome.CannotAccept),
+            Accepted = outcome.Accepted
         };
 
         reply.CannotSettle.AddRange(outcome.CannotSettle.Select(c => new Wire.SettleRefusal

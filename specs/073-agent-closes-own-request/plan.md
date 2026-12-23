@@ -15,7 +15,8 @@ as the end of its own Request. No Result is written for it. Other names were wei
 - `withdrawn` says the work was dropped, which is usually the opposite of what happened.
 - `ended` is true but says nothing about who decided.
 
-The person sees *Accepted by orders*. This is open question 1 in the spec.
+The person sees *Closed by orders*: the person chose that word on exchange #379. The token stays `accepted`, so it
+is not confused with the person's own `closed`.
 
 **D2. The tool is a flag on `parley_clarify`: `accept_reply: true`.** Not a new tool, and not a Result.
 
@@ -48,7 +49,7 @@ person reads. It is bounded like any Clarify (rule 8.4). How the exchange ended 
 
 **D6. A to-do may be accepted.** A to-do is an agent's Request to the person, and the person may answer one in words (§5.3),
 which gives the same empty turn. Accepting is the agent's act, so it votes nothing in a closure poll: only the person's own
-end of a to-do does (§5.0). Open question 2 in the spec.
+end of a to-do does (§5.0). The person agreed on exchange #379.
 
 **D7. A Request to the role `human-user` counts an accepted exchange as answered** (§5.5): its requester judged it so.
 
@@ -72,9 +73,9 @@ field, a new outcome and a new refusal are visible on the wire. Schema 16.
 ## Feature 071
 
 Feature 071 (PR #167, not merged) draws `#N · <state>` chips. When both are in, the chip for an accepted exchange reads
-`#N · Accepted`, with 071's Done icon (a check in a circle) and Done's colour, because the work came to an end. The word, not
-the icon, tells it apart from Done. Its info panel's full state says "accepted by orders after your reply". A to-do's ending
-chip says Accepted too. Whichever merges second adds the row to `ChipOf`; the mockups are drawn against main's header.
+`#N · Closed`, with 071's Done icon (a check in a circle) and Done's colour, because the work came to an end. The word, not
+the icon, tells it apart from Done. Its info panel's full state says "closed by orders after your reply". A to-do's ending
+chip says Closed too. Whichever merges second adds the row to `ChipOf`; the mockups are drawn against main's header.
 
 ## Where it lives
 
@@ -87,8 +88,8 @@ chip says Accepted too. Whichever merges second adds the row to `ChipOf`; the mo
 | `Parley.Server` | `Wire.cs` maps the field, the outcome and the refusal. |
 | `Parley.Mcp` | `parley_clarify` gains `accept_reply`; its description; the refusal's words; the reply says the exchange closed. `ParleyInstructions`: one short line at the end, and the in-window bullet reworded at no greater length. |
 | `plugins/parley/hooks/parley_waiting.py` | `unfinished()` names `accept_reply` for a request the agent sent that the person replied on. |
-| `Parley.Client` | `Reading.State` ("accepted by the agent that asked, after the person's reply"); `Reading` marks the closing note from the record (the requester's Clarify at `closed_utc` of an `accepted` exchange); `Inbox.Ending.Accepted` ("Accepted by orders"); `TodoEndings` (`TodoEndKind.Accepted`); `NotWorkingHere.Why` words for an agent's own Request. |
-| `Parley.Web` | `_Conversation.cshtml`: under the note, the ending line in the to-do ending's style (`p.todo-state.done`, Check icon, "Accepted by orders · 06:52", its title the full sentence); the meta line's state from `Reading.State`; the type word *Closing note* for the note; `TodoIcons` for the new kind. |
+| `Parley.Client` | `Reading.State` ("accepted by the agent that asked, after the person's reply"); `Reading` marks the closing note from the record (the requester's Clarify at `closed_utc` of an `accepted` exchange); `Inbox.Ending.Accepted` ("Closed by orders"); `TodoEndings` (`TodoEndKind.Accepted`); `NotWorkingHere.Why` words for an agent's own Request. |
+| `Parley.Web` | `_Conversation.cshtml`: under the note, the ending line in the to-do ending's style (`p.todo-state.done`, Check icon, "Closed by orders · 06:52", its title the full sentence); the meta line's state from `Reading.State`; the type word *Closing note* for the note; `TodoIcons` for the new kind. |
 | `Parley.Terminal` | The same words from `Reading`; the transcript line under the note; `ConversationsRegion`'s state. |
 | `SPEC.md` | As drafted in `spec-change.md`, applied in the same change as the code. |
 
@@ -156,14 +157,14 @@ The refusal words (`RenderRefusal`):
 
 | Where | Words |
 |---|---|
-| Conversation, meta line of each message of the exchange | "exchange 4, accepted by orders after your reply" |
-| Conversation, under the note | pill *Accepted by orders · 06:52*, title "Accepted by orders on <day> at <time>: it took your reply as the answer. Nothing waits on you." |
+| Conversation, meta line of each message of the exchange | "exchange 4, closed by orders after your reply" |
+| Conversation, under the note | pill *Closed by orders · 06:52*, title "Closed by orders on <day> at <time>: it took your reply as the answer. Nothing waits on you." |
 | Conversation, the note's type word | *Closing note* (stored as a Clarify; the record says which) |
-| Inbox, Closed | "Accepted by orders" |
-| A to-do's ending | "Accepted by orders" |
-| Terminal transcript | the same line under the note; state "accepted by orders" |
+| Inbox, Closed | "Closed by orders" |
+| A to-do's ending | "Closed by orders" |
+| Terminal transcript | the same line under the note; state "closed by orders" |
 | `export` | outcome `accepted` |
-| 071 chip, once merged | `#4 · Accepted` |
+| 071 chip, once merged | `#4 · Closed` |
 | *Start it* notice, own Request | "orders is not working." / "It read your reply on exchange #4 at 06:52 and owes the next word on its own request." |
 
 Nothing lands in *Waiting on you*, the dock's count, the Inbox's waiting list, the graph or All Agents' Held-up work: each reads
@@ -203,5 +204,5 @@ that is open is told something arrived (§5.4), and it is listed under Closed.
   the migration is one transaction. Test it on a copy of a large store too, not only a fixture.
 - **Agents that do not read the flag** keep sending empty Clarifies. The tool description is the only place every client
   shows; the hook catches the rest at Stop.
-- **Agents that accept too early**, closing a Request whose real work is left. The note and *Accepted by orders* make it
+- **Agents that accept too early**, closing a Request whose real work is left. The note and *Closed by orders* make it
   visible; the person writes again, which is a new Request. Nothing reopens (§9.3).

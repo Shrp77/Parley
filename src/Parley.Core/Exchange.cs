@@ -352,6 +352,75 @@ public sealed class Exchange
         return TransitionResult.Ok;
     }
 
+    /// <summary>Closes the requester's own Request to the person, because the person's reply on it finished it.</summary>
+    /// <param name="from">The participant closing it. Must be the requester, holding the turn.</param>
+    /// <param name="nowUtc">The instant, which is also the instant of the closing note written beside it.</param>
+    /// <returns>
+    /// <see cref="TransitionResult.Ok"/>, or why the move was refused; for <see cref="TransitionError.CannotAccept"/>,
+    /// <see cref="WhyNotAccepted"/> says which rule it met.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>The person replies through a box, not a tool that names an exchange</b> (SPEC.md §5.6), so after their reply the
+    /// turn is the agent's, and a reply that only says "finished" would hand the person a turn with nothing to do. This is
+    /// the agent saying so and ending it. On a Request to the person only the person's reply gives the requester the turn,
+    /// so the turn being the requester's is the whole of "the person replied".
+    /// </para>
+    /// <para>
+    /// Nothing passes back and the depth does not move: the turn stays where it was when the exchange closed, which is what
+    /// storage checks the outcome against.
+    /// </para>
+    /// </remarks>
+    public TransitionResult Accept(AgentName from, DateTimeOffset nowUtc)
+    {
+        if (State != ExchangeState.Open)
+        {
+            return TransitionResult.Fail(TransitionError.ExchangeNotOpen);
+        }
+
+        if (!Involves(from))
+        {
+            return TransitionResult.Fail(TransitionError.NotAParticipant);
+        }
+
+        if (WhyNotAccepted(from) is not null)
+        {
+            return TransitionResult.Fail(TransitionError.CannotAccept);
+        }
+
+        if (OwedBy != from)
+        {
+            return TransitionResult.Fail(TransitionError.NotYourTurn);
+        }
+
+        State = ExchangeState.Closed;
+        ClosedUtc = nowUtc;
+        Outcome = ExchangeOutcome.Accepted;
+        return TransitionResult.Ok;
+    }
+
+    /// <summary>Says why a participant of this exchange may never close it with a closing note.</summary>
+    /// <param name="from">A participant of the exchange.</param>
+    /// <returns>The rule it meets, or <see langword="null"/> when only the turn or the state could stand in the way.</returns>
+    /// <remarks>
+    /// From the names alone: the person's seat and Parley's are told apart by their reserved roles. Between agents the
+    /// receiver can always send its own Result, so nothing strands there that only its requester could end (§5.6).
+    /// </remarks>
+    public AcceptProblem? WhyNotAccepted(AgentName from)
+    {
+        if (from != Requester)
+        {
+            return AcceptProblem.NotYourRequest;
+        }
+
+        if (!PersonSeat.Is(Receiver) || Facilitation.Is(Requester))
+        {
+            return AcceptProblem.NotToThePerson;
+        }
+
+        return null;
+    }
+
     /// <summary>Hands the turn back to the receiver, on a request whose requester the receiver asked back.</summary>
     /// <param name="from">The participant taking the turn. Must be the receiver, with the turn the requester's.</param>
     /// <returns><see cref="TransitionResult.Ok"/>, or why the move was refused.</returns>

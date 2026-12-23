@@ -1,7 +1,8 @@
 # SPEC.md change draft for feature 073
 
-A draft, not yet applied. Each item says where, what it says now (shortened where long), and what it becomes. Applied in
-the same change as the code (tasks T001). Words in **bold** below are bold in SPEC.md too.
+Applied to SPEC.md in the same change as the code (tasks T001). Each item says where, what it said (shortened where
+long), and what it became. The person chose on exchange #379 that an `accepted` exchange is shown as *Closed by orders*,
+and that a to-do may be accepted; SPEC.md §5.3 and §5.6 say both. Words in **bold** below are bold in SPEC.md too.
 
 ## §5, the table of message types
 
@@ -36,8 +37,8 @@ The roll-up paragraph. Now: "…otherwise complete; or `settled`, which no Resul
 Becomes: "…otherwise complete; or `settled` or `accepted`, which no Result writes (§5.6)."
 
 The to-do bullet "How a to-do ended is shown on the to-do…". Now: "…done, closed, closed with the conversation, settled, or
-how the person's worded answer came out…". Becomes: "…done, closed, closed with the conversation, settled, accepted by the
-agent after the person's words, or how the person's worded answer came out…".
+how the person's worded answer came out…". Becomes: "…done, closed, closed with the conversation, settled, closed by
+the agent after the person's words (`accepted`), or how the person's worded answer came out…".
 
 ## §5.5, the count
 
@@ -149,4 +150,5 @@ it says the agent read the person's reply and owes the next word on it, not that
 - §7.3: debts first already covers an exchange the agent owes on its own Request, and attach's re-delivery covers it too.
 - §15: the outcome breakdown by `responder_model` reads Results, and an accepted exchange writes none, so it is not counted
   there, as `settled` is not.
-- §17: no open question is answered or added. The two questions this feature raises are in `spec.md` for the person.
+- §17: no open question is answered or added. The two questions this feature raised were answered by the person on
+  exchange #379 and are recorded in `spec.md`.

@@ -1369,7 +1369,7 @@ public sealed class RoadmapRepository(SqliteConnection connection)
                        (SELECT COUNT(*) FROM exchanges WHERE conversation_id = @C AND state = 'OPEN'
                            AND delivered_utc IS NULL)                                                   AS Uncollected,
                        (SELECT COUNT(*) FROM exchanges WHERE conversation_id = @C
-                           AND outcome IN ('complete', 'settled'))                                      AS Complete,
+                           AND outcome IN ('complete', 'settled', 'accepted'))                          AS Complete,
                        -- How many agents' latest answered exchange on the person's request here ended blocked. Latest is
                        -- the one that closed last, since the agent, not the person, chooses which it answers first.
                        -- Answered is any Result: done, answered and acknowledged all roll up to complete (SPEC.md §5.3),

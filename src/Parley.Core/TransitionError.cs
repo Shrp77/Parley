@@ -36,5 +36,9 @@ public enum TransitionError
 
     /// <summary>A reply named an exchange in <c>settles</c> that it may not settle (SPEC.md §5.6).</summary>
     /// <remarks>The whole reply is refused and nothing is stored; the refusal says, for each exchange, why.</remarks>
-    CannotSettle
+    CannotSettle,
+
+    /// <summary>A closing note was sent where none may close the exchange (SPEC.md §5.6).</summary>
+    /// <remarks>Nothing is stored; <see cref="AcceptProblem"/> says why.</remarks>
+    CannotAccept
 }
