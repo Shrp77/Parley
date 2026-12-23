@@ -64,8 +64,9 @@ be safe before it is useful.
    **Then** it is refused as not its turn: the person closes that one.
 2. **Given** the person's own Request to the agent, **When** the agent tries to accept, **Then** it is refused, saying to
    answer it with `parley_result`.
-3. **Given** a Request between two agents, either side, **When** either tries to accept, **Then** it is refused, saying
-   only a Request to the person ends this way.
+3. **Given** a Request between two agents, either side, **When** either tries to accept, **Then** it is refused: the requester is
+   told only a Request to the person ends this way, and the receiver that it received the request and answers it with
+   parley_result.
 4. **Given** an exchange that is closed, **When** the agent tries to accept, **Then** it is refused as not open.
 5. **Given** `accept_reply` together with `settles`, **Then** the whole call is refused and nothing is stored.
 
@@ -116,7 +117,8 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
   and it sends no Clarify through an adapter. Storage refuses `accepted` on an exchange whose requester is the facilitator.
 - **A moved exchange.** Accepting works wherever the exchange is now; the note takes its current conversation.
 - **A closure poll.** Accepting is not a Request, so it does not void a poll. If it closes the last open exchange of a polled
-  conversation, the conversation waits only on votes and is flagged as today (§6).
+  conversation, the conversation waits only on votes and is flagged as today (§6), unless it was the person's last
+  to-do, whose note is their yes (exchange #383) and may close the conversation by consensus in the same write.
 - **Retention.** Pruning the note's text leaves the outcome `accepted` on the exchange.
 - **Two sessions of one agent.** Both may try to accept. The second is refused as not open.
 - **An empty note.** Refused, as any Clarify without text is.
@@ -169,7 +171,8 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
 - **SC-003** Each refusal in User Story 2 stores nothing, checked by counting messages and reading the exchange.
 - **SC-004** A schema 15 store with open, closed, settled and to-do exchanges upgrades to 16 with every row the same and the
   shape check clean.
-- **SC-005** The first 4096 characters of the server instructions are no longer than at 0.77.0.
+- **SC-005** The instructions up to the end of the reworded bullet, the part inside the 4096 characters a client shows,
+  are no longer than at 0.77.0 (3831 characters).
 
 ## Assumptions
 
