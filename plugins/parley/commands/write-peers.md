@@ -61,8 +61,9 @@ Then:
    project's lines after them, leaving out any it already holds.
 2. Replace the whole section in the standing instructions with the pointer above. Leave the rest
    of the file untouched.
-3. Show the person, in your reply, every line you carried across, and separately every line you
-   could not place, so they can see nothing of theirs was lost.
+3. Show the person, in your reply, every line you carried across, separately every line you
+   could not place, and separately every roster line you dropped, word for word, so they can see
+   nothing of theirs was lost and can carry back anything a roster line said about this repository.
 
 ## 3. Refresh the peers file
 
