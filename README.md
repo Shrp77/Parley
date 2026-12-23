@@ -108,7 +108,7 @@ Then add your repositories. You can do this in the terminal or in the web consol
 Before it writes anything, it shows you exactly what it's about to do. Then, for each repository,
 it gives the repository's `.mcp.json` one plain `parley` entry and an identifier, adds one short
 **Peers** line to the repository's instructions pointing the agent to `.parley/peers.md`, writes that
-file, records the agent's name in this machine's **Agents registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
+file and a `.parley/files/.gitignore` that keeps fetched files out of git, records the agent's name in this machine's **Agents registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
 session is already open in one of those repositories, restart it once, so it loads the `parley`
 entry. After that, adding the agent to another project needs no restart.
 
