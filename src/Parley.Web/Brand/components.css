@@ -1884,6 +1884,9 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 }
 .todo-state .when { font-weight: 400; }
 .todo-state.done { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+/* Feature 073: on a phone the closing note's pill wraps between its parts, never inside "Closed by orders" or its time. */
+.todo-state.closed-by { flex-wrap: wrap; column-gap: 0.4rem; row-gap: 0; }
+.todo-state.closed-by > span { white-space: nowrap; }
 .reply-to { cursor: pointer; border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--accent); }
 .composer-replying { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--accent); background: var(--quiet-wash); }
 .composer-replying[hidden] { display: none; }

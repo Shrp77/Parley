@@ -177,6 +177,22 @@ public sealed class AcceptingTests : IDisposable
     }
 
     [Fact]
+    public async Task With_settles_on_the_persons_own_request_it_is_told_the_request_is_not_its_own()
+    {
+        // Gate round 3: settles belongs to a reply on the person's Request, so the note's own rule is said first; told
+        // "with settles", the agent would drop them and be refused again, then send a plain reply: the empty turn.
+        var other = await AskAsync(Orders, Person, "which schema?", 1);
+        var theirs = await AskAsync(Person, Orders, "move the prices", 2);
+        var before = Messages();
+
+        var said = await AcceptAsync(theirs, Orders, 3, settles: [other]);
+
+        Assert.Equal(TransitionError.CannotAccept, said.Error);
+        Assert.Equal(AcceptProblem.NotYourRequest, said.CannotAccept);
+        Assert.Equal(before, Messages());
+    }
+
+    [Fact]
     public async Task The_persons_close_first_leaves_the_note_refused_as_not_open()
     {
         var asked = await RepliedAsync();

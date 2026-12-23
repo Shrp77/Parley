@@ -307,17 +307,27 @@ public sealed record NotWorkingHere(
                     .ToList()))
                 .Where(entry => entry.To.Count > 0)
                 .GroupBy(entry => entry.WaitedOn)
-                .Select(agent => new Owed(
-                    agent.Key,
-                    agent.Max(entry => entry.To[^1].DeliveredUtc),
-                    agent.Sum(entry => entry.To.Count(message => message.DeliveredUtc is null)),
-                    agent.Max(entry => entry.To[^1].CreatedUtc),
-                    OwnRequestOf(agent.MaxBy(entry => entry.To[^1].Id)))),
+                .Select(agent =>
+                {
+                    var latest = agent.MaxBy(entry => entry.To[^1].Id);
+                    var own = OwnRequestOf(latest);
+
+                    // Said only of a reply it collected, and then with when it collected that reply: a reply still
+                    // waiting for it, or the time it read something else, would make both halves untrue.
+                    return new Owed(
+                        agent.Key,
+                        own is null ? agent.Max(entry => entry.To[^1].DeliveredUtc) : latest.To[^1].DeliveredUtc,
+                        agent.Sum(entry => entry.To.Count(message => message.DeliveredUtc is null)),
+                        agent.Max(entry => entry.To[^1].CreatedUtc),
+                        own);
+                }),
         ];
 
-        // The latest it owes a word on is the person's reply on a Request of its own to them (feature 073).
+        // The latest it owes a word on is the person's reply on a Request of its own to them, and it collected it (feature 073).
         long? OwnRequestOf((AgentName WaitedOn, long ExchangeId, List<Message> To) latest) =>
-            open[latest.ExchangeId].Requester == latest.WaitedOn && latest.To[^1].From == me ? latest.ExchangeId : null;
+            open[latest.ExchangeId].Requester == latest.WaitedOn && latest.To[^1].From == me && latest.To[^1].DeliveredUtc is not null
+                ? latest.ExchangeId
+                : null;
     }
 
     /// <summary>When, as short as it can be: the time of day today, with the day before it on any other.</summary>

@@ -276,7 +276,8 @@ public sealed class ParleyTools
     [Description(
         """
         Ask the agent that sent you a request for something only it can give you, or answer a
-        clarification it asked you. Stays inside the exchange and hands the turn to the other party.
+        clarification it asked you. Stays inside the exchange and hands the turn to the other party (except a
+        closing note, below).
 
         For anyone other than your requester — another agent that owns part of the work or knows what you
         need — send parley_request instead, in the same conversation. Don't make your requester relay it.
@@ -1337,12 +1338,23 @@ public sealed class ParleyTools
         Wire.HistoryMessage? first = null, last = null;
         long after = 0;
 
-        // An exchange is bounded by its clarification cap, so a few pages hold it; past that the plain words stand.
+        // Nothing caps an exchange by default, so ten pages is this read's own limit: past it, or on any failure, the plain
+        // words stand.
         for (var page = 0; page < 10; page++)
         {
-            var reply = await link.Agents.ReadExchangeAsync(
-                new Wire.ReadExchangeRequest { AskingAs = Options.Agent.Value, ExchangeId = exchange, After = after },
-                cancellationToken: cancellationToken);
+            Wire.ReadExchangeReply reply;
+
+            try
+            {
+                reply = await link.Agents.ReadExchangeAsync(
+                    new Wire.ReadExchangeRequest { AskingAs = Options.Agent.Value, ExchangeId = exchange, After = after },
+                    cancellationToken: cancellationToken);
+            }
+            catch (RpcException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // The Result was refused and nothing was stored: a failed read must not turn that into an unknown outcome.
+                return false;
+            }
 
             if (reply.Found != Wire.ReadExchangeReply.Types.Found.Found || reply.Messages.Count == 0)
             {
@@ -2979,7 +2991,8 @@ public sealed class ParleyTools
                 {
                     Wire.AcceptProblem.NotYourRequest =>
                         $"Exchange #{accepting} is a request you received. Answer it with parley_result.",
-                    Wire.AcceptProblem.WithSettles => "accept_reply cannot be given with settles. Send them apart.",
+                    Wire.AcceptProblem.WithSettles =>
+                        "settles only works when you reply to a request the person sent you. Close this one with accept_reply alone.",
                     _ => "Only a request you sent to the person ends this way. Between agents, the receiver's Result " +
                          "closes it.",
                 },
@@ -3019,7 +3032,8 @@ public sealed class ParleyTools
                     Wire.SettleProblem.OtherConversation => "It is in a different conversation from this reply.",
                     Wire.SettleProblem.NotOpen => "It is already closed, or there is no such exchange.",
                     Wire.SettleProblem.NotBetweenYou => "It is not between you and the person.",
-                    _ => "The person does not owe the next move on it.",
+                    _ => "The person does not owe the next move on it. If it is a request you sent them and their reply finished it, " +
+                         "close it with parley_clarify and accept_reply.",
                 }
             })]);
         }

@@ -130,7 +130,7 @@ public sealed class AcceptReplyToolTests
         var said = await orders.ClarifyAsync(asked, "Thanks.", settles: [other], accept_reply: true, cancellationToken: Ct);
 
         Assert.False((bool)said["ok"]!);
-        Assert.Contains("cannot be given with settles", (string?)said["why"], StringComparison.Ordinal);
+        Assert.Contains("settles only works when you reply to a request the person sent you.", (string?)said["why"], StringComparison.Ordinal);
     }
 
     [Fact]

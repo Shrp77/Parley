@@ -429,16 +429,12 @@ public sealed class Broker
                 settles ?? [], cancellationToken);
         }
 
-        if (settles is { Count: > 0 })
-        {
-            // A closing note ends the agent's own Request; what the person's words settled elsewhere is said apart.
-            return Task.FromResult(SayOutcome.RefusedToAccept(AcceptProblem.WithSettles));
-        }
-
+        // settles given with it is refused only after the closing note's own rules: settles belongs to a reply on the person's
+        // Request, so a note on one of those is told it is not the agent's request, not to drop settles and send it again.
         return SayAsync(
             exchangeId, from, MessageType.Clarify, responderModel, payloadJson, nowUtc,
             (exchange, speaker) => exchange.Accept(speaker, nowUtc),
-            [], cancellationToken, accepting: true);
+            settles ?? [], cancellationToken, accepting: true);
     }
 
     /// <summary>Sends the Result of a Request, closing its exchange (§5.3).</summary>
@@ -624,6 +620,13 @@ public sealed class Broker
             return moved.Error == TransitionError.CannotAccept && exchange.WhyNotAccepted(from) is { } problem
                 ? SayOutcome.RefusedToAccept(problem)
                 : SayOutcome.Refused(moved.Error);
+        }
+
+        if (accepting && settles.Count > 0)
+        {
+            // A closing note settles nothing: settles works only on a reply to a request the person sent. Nothing is written,
+            // and the scope is left uncompleted.
+            return SayOutcome.RefusedToAccept(AcceptProblem.WithSettles);
         }
 
         // After the transition, so only the exchange's own receiver learns it was Parley's question: anybody else is told
