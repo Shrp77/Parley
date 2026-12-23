@@ -311,7 +311,7 @@ public sealed class TwoProjectsTests : IAsyncDisposable
                 new EnrollmentEntry(Workspace, "orders", null, Unattended: false) { Enroll = true },
                 project.Name.Value,
                 CatalogueFor(project.Name.Value),
-                Path.Combine(Workspace, Adding.Instructions),
+                Adding.InstructionsOf(Workspace),
                 token,
                 Root),
             token)));

@@ -35,6 +35,11 @@ namespace Parley.Mcp;
 /// says the same at the moment it matters, and this is what an agent without the plugin is told.
 /// </para>
 /// <para>
+/// <b>The opening paragraph ends by pointing to <c>.parley/peers.md</c></b> (spec 072, FR-007), before every bullet, so
+/// it is inside the part every client shows and covers answering a request as well as sending one. The repository's own
+/// pointer line says the same; this reaches an agent that skipped it, or whose instructions file has none.
+/// </para>
+/// <para>
 /// <b>The bullets an agent most needs come first</b>: collecting the inbox, answering every request, not ending a turn
 /// with work held, and reporting a refusal. Claude Code shows only the first 4096 characters of a server's instructions,
 /// and a bullet added above them once pushed the inbox bullet out of view (lens 3); the tests hold each inside it.
@@ -55,6 +60,7 @@ public static class ParleyInstructions
         Parley connects you to the agents that own the other repositories in each Parley project this
         repository is in, and to the person running it, so that work spanning repositories gets done. You
         change only your own repository; work crosses between repositories as requests and results.
+        Before you send or answer a request, read `.parley/peers.md` if your repository has one.
 
         - Call parley_inbox when you start work, and whenever you are told work is waiting. What you owe
           comes first. A <channel> event from this server is that telling: it carries only counts, never

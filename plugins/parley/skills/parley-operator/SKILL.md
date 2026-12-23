@@ -234,8 +234,10 @@ Given a folder of repositories instead of one, it offers them in a picker. The t
 same from inside a project, as *Enroll agents from folders* (Alt+f in the agents list), and Alt+a
 adds one repository from the registry. The name is unique on this machine; `--rename` changes it
 from the agent's next start. Nothing about a name, a project, a broker or an ownership line is
-ever written into a repository, so enrolling the same repository on another machine or into
-another project changes no file in it.
+ever written into a repository. Enrolling the same repository on another machine or into another
+project changes nothing else in it, except that `.parley/peers.md` and `.parley/files/.gitignore`
+are written if they are missing, and a line pointing to `.parley/peers.md` is added to its
+instructions file (`CLAUDE.md`, or `AGENTS.md` where only that is there) if it has no Peers section.
 
 **A repository set up before the Agents registry** has `.mcp.json` entries named
 `parley-<project>`. Its Parley server attaches nothing until it is moved: `parley enroll --move`
@@ -247,9 +249,11 @@ Claude Code settings the person must change (tool permissions become `mcp__parle
 peer's request in that project with nobody watching, which spends whatever that agent costs to run.
 The command says so and names the count before it configures anything.
 
-**It never writes an `owns` line, and never rewrites a `## Peers` section it did not write.** The
-agent is asked what it owns once it is running. Reading the roster is still `/parley:write-peers`,
-and it comes last: every agent that registers makes every block already written out of date.
+**It never writes an `owns` line, and never rewrites an older `## Peers` section.** The agent is
+asked what it owns once it is running. Enrolling gives the standing instructions one line pointing
+to `.parley/peers.md`, and writes that file and `.parley/files/.gitignore` when they are missing; no
+roster is written anywhere. A repository with an older section is named, and `/parley:write-peers`,
+run in that repository's session, moves its project's lines to `.parley/peers.md`.
 
 ## Starting the broker at logon
 

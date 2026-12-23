@@ -207,9 +207,11 @@ const string Help = """
     one name on this machine, and names no project. Including it in a project is a separate small
     act, --into, which asks for nothing the registry already holds and starts the agent once so it
     registers there; --into on a checkout not yet enrolled does both. A repository's .mcp.json is
-    given only its identity and one plain `parley` entry, and only when it has none: enrolling
-    again, or on another machine, or into another project, changes no repository file. A name is
-    unique on this machine; one another checkout holds is refused and the holder named. --leave
+    given only its identity and one plain `parley` entry, and only when it has none. Enrolling
+    again, or on another machine, or into another project, changes nothing else in the repository,
+    except that .parley/peers.md and .parley/files/.gitignore are written if they are missing, and
+    a line pointing to .parley/peers.md is added to its instructions file (CLAUDE.md, or AGENTS.md
+    where only that is there) if it has no Peers section. A name is unique on this machine; one another checkout holds is refused and the holder named. --leave
     takes this machine's agent out of one project and leaves its others alone; --rename takes
     effect at the agent's next start in each project; --forget is refused while the agent is in a
     project. Given a folder of checkouts rather than one, enroll offers the git repositories in it;
@@ -218,10 +220,10 @@ const string Help = """
 
     Enrolling a repository is the consent to start it: an enrolled checkout can be started by a
     peer's request in a project it is in, with nobody watching. The command says so, and names the
-    count, before it configures anything. It never composes an owns line and never rewrites a
-    `## Peers` section it did not write. Reading the roster is still /parley:write-peers, run once
-    per repository after the last one has registered -- every agent that registers makes every
-    block already written stale.
+    count, before it configures anything. It never composes an owns line. A repository's standing
+    instructions gain one `## Peers` line pointing to .parley/peers.md, which is written with
+    .parley/files/.gitignore when either is missing; no roster is written anywhere. An older
+    `## Peers` section is left as it is and named: /parley:write-peers moves it to .parley/peers.md.
 
     project names deployments so that a machine running more than one stops being told its paths
     a flag at a time. Each project carries a store and an endpoint. What this machine can start is
@@ -1588,7 +1590,8 @@ if (verb == "repair")
 // different questions, and answering the second from a terminal's PARLEY_PROJECT would add agents nobody named.
 //
 // Beside `serve` and `autostart` because it is not a client either: it writes this machine's registry, and a launch
-// configuration and the placeholder peers block when a repository has none, and needs no broker to do any of it.
+// configuration, the line pointing to .parley/peers.md and the .parley files when a repository has none, and needs no
+// broker to do any of it.
 if (verb == "enroll")
 {
     if (!string.IsNullOrWhiteSpace(projectName))

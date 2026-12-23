@@ -1,5 +1,6 @@
 @page
 @model Parley.Web.Pages.Projects.EnrolModel
+@using Parley.Configuration
 @using Parley.Setup
 @{
     ViewData["Title"] = $"Register agents in {Model.Project}";
@@ -22,6 +23,16 @@
         @foreach (var not in waiting.Unregistered)
         {
             <p class="unreachable" role="alert">@not.Role was written but has not registered yet: @not.Why Until it has, it cannot be asked or told. Check <a href="/?tab=agents&amp;project=@Model.Project">the agents</a> shortly.</p>
+        }
+    }
+
+    @* What a repository still needs from the person, in parley enroll's own words: an older Peers section for
+       /parley:write-peers to move, or a .parley folder or file left alone. *@
+    @if (Model.Outcome is { Notices.Count: > 0 } left)
+    {
+        @foreach (var notice in left.Notices)
+        {
+            <p class="unreachable" role="alert">@notice.Role: @notice.Says</p>
         }
     }
 
@@ -102,8 +113,8 @@ else if (Model.Problems.Count > 0 && (!Model.FolderMode || Model.Entries.Count =
 }
 else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
 {
-    @* An agent already on this machine: its name and folder are this machine's already, so nothing is asked and no file in
-       its repository changes but a hand-edited parley entry, put back to the plain one. Only this machine's registry gains a line, and the agent is started once there. *@
+    @* An agent already on this machine: its name and folder are this machine's already, so nothing is asked. In its repository
+       only the .parley files and the pointer line are written where they are missing, and a hand-edited parley entry is put back to the plain one. Only this machine's registry gains a line, and the agent is started once there. *@
     <form method="post" asp-page-handler="Apply" class="view-card include-card">
         <input type="hidden" name="Project" value="@Model.Project" />
         <input type="hidden" name="Agent" value="@Model.Agent" />
@@ -115,7 +126,7 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
             <dt>Agent</dt>
             <dd><code>@picked.Name</code><span class="why">The same name in every project it is in.</span></dd>
             <dt>Repository</dt>
-            <dd><span class="path">@row.Workspace</span><span class="why">No file in it changes, unless its <code>parley</code> entry was edited by hand to start more than the plain adapter: that entry is put back to the plain one.</span></dd>
+            <dd><span class="path">@row.Workspace</span><span class="why">Nothing in it changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>@System.IO.Path.GetFileName(EnrollCommand.InstructionsFile(row.Workspace))</code> if it has no Peers section, and a <code>parley</code> entry edited by hand to start more than the plain adapter is put back to the plain one.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
             @if (picked.Projects.Count > 0)
@@ -216,7 +227,11 @@ else
             <dt>Launch</dt>
             <dd><span class="path">@Enrolment.LaunchPath(Model.Workspace!.Trim())</span><span class="why">Says which agent this repository is, and starts Parley's server, if it does not already. It names no project and no name.</span></dd>
             <dt>Instructions</dt>
-            <dd><span class="path">@EnrollCommand.InstructionsFile(Model.Workspace!.Trim())</span><span class="why">A <code>@EnrollmentPlan.PeersHeading</code> section, if it has none.</span></dd>
+            <dd><span class="path">@EnrollCommand.InstructionsFile(Model.Workspace!.Trim())</span><span class="why">A <code>@EnrollmentPlan.PeersHeading</code> section, if it has none, with one line telling the agent to read <code>.parley/peers.md</code>.</span></dd>
+            <dt>Peers</dt>
+            <dd><span class="path">@ParleyFolder.PeersOf(Model.Workspace!.Trim())</span><span class="why">How to work with the other repositories' agents, if it is not there already.</span></dd>
+            <dt>Fetched files</dt>
+            <dd><span class="path">@ParleyFolder.IgnoreOf(Model.Workspace!.Trim())</span><span class="why">Keeps the files a fetch puts in <code>.parley/files</code> out of git, if it is not there already.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Records it as <code>@Model.Role</code>, in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
         </dl>

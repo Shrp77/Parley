@@ -19,7 +19,8 @@ namespace Parley.Setup;
 /// <para>
 /// <b>The repository is told only which agent it is.</b> Its <c>.mcp.json</c> gains an identity and one plain
 /// <c>parley</c> entry when it has none, and nothing else; everything that differs between machines or projects is in
-/// the registry. Enrolling it again, on this machine or another, changes no repository file.
+/// the registry. Enrolling it again, on this machine or another, changes nothing else in the repository, except that
+/// the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c> are written if they are missing.
 /// </para>
 /// <para>
 /// <b>It is here rather than in a script beside the plugin because .NET is the only runtime a
@@ -525,7 +526,7 @@ public static class EnrollCommand
     /// <para>
     /// <b>Picking an agent from the registry is this same act.</b> A surface that offers an enrolled agent for a project
     /// hands back the row <see cref="Registered"/> gave it; enrolling an agent already enrolled changes nothing but its
-    /// inclusion, so there is one implementation of including, and it is this one.
+    /// inclusion and the <c>.parley</c> files or pointer line it is missing, so there is one implementation of including, and it is this one.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -567,7 +568,8 @@ public static class EnrollCommand
     /// <para>
     /// <b>What a surface picks from when a person includes an agent in a project.</b> Each usable row carries the name
     /// and folder the registry holds, so nothing is asked again; handed to <see cref="EnrolAsync"/> it includes the agent
-    /// and changes no repository file.
+    /// and changes nothing in the repository, except that the <c>.parley</c> files and the line pointing to
+    /// <c>.parley/peers.md</c> are written if they are missing.
     /// </para>
     /// <para>
     /// <b>An entry that cannot be used is a row, never a gap.</b> A bad name, an entry not yet moved or a hand edit is
@@ -1269,9 +1271,10 @@ public static class EnrollCommand
         // yet include: the files first, the start last.
         var enrolled = new List<string>();
 
-        // Those of them that were in projects before this run, when it names none; and whether any was given a Peers block.
+        // Those of them that were in projects before this run, when it names none; and whether any still holds an older
+        // Peers section, which only /parley:write-peers can move.
         var already = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var peersWritten = false;
+        var olderPeers = false;
 
         // The registry, written once for every row whose files were written. Also reached when a later row stops the
         // run: the rows before it have their files and have printed "node.json: add", and since 034 the registry is the
@@ -1321,6 +1324,7 @@ public static class EnrollCommand
             {
                 var identity = EnrollmentPlan.IdentityIn(launch);
                 var held = identity.Known ? listed[identity.ToString()] as JsonObject : null;
+                var (hasPeers, hasIgnore) = Enrolment.ParleyFilesThere(entry.Workspace);
 
                 var decided = EnrollmentPlan.Describe(
                     entry,
@@ -1329,7 +1333,9 @@ public static class EnrollCommand
                     held is not null,
                     nodeWorkspace: held?["workspace"] is JsonValue where && where.TryGetValue<string>(out var path)
                         ? path
-                        : null);
+                        : null,
+                    hasPeersFile: hasPeers,
+                    hasFilesIgnore: hasIgnore);
 
                 // Asked here, once the repository has said which agent it is and before either file is written, so a
                 // refused name leaves the repository as it was and the run stops saying why.
@@ -1505,7 +1511,17 @@ public static class EnrollCommand
                 already[entry.Agent] = kept;
             }
 
-            peersWritten |= wrote.Contains(instructionsPath, StringComparer.Ordinal);
+            olderPeers |= plan.Notes.Contains(EnrollmentPlan.OlderPeersNote, StringComparer.Ordinal);
+
+            // **The sentences above that ask something of the person, handed to a surface as facts.** The terminal and the
+            // console show no standard output, so without this they enrolled a repository with an older Peers section, or a
+            // .parley that is a file, and said nothing (spec 072, FR-006; SPEC.md §4.1.2). Same words, in the same order.
+            foreach (var note in plan.Notes
+                         .Where(note => string.Equals(note, EnrollmentPlan.OlderPeersNote, StringComparison.Ordinal))
+                         .Concat(said))
+            {
+                outcome?.Noticed(entry.Agent, note);
+            }
         }
 
         if (!write)
@@ -1541,7 +1557,7 @@ public static class EnrollCommand
         {
             await output.WriteLineAsync(
                 $"\nEnrolled {entries.Length} {(entries.Length == 1 ? "repository" : "repositories")} ({written} files written)."
-                + (peersWritten ? " Last, run /parley:write-peers in each one whose instructions file was written." : string.Empty))
+                + (olderPeers ? $" Last, run /parley:write-peers in each one {OlderPeersWhere}." : string.Empty))
                 .ConfigureAwait(false);
 
             return 0;
@@ -1573,11 +1589,9 @@ public static class EnrollCommand
             "Next, in this order:\n" +
             start +
             chase +
-            $"  {(unsettled > 0 ? 3 : 2)}. Last, /parley:write-peers in each one.\n\n" +
-            "That is last on purpose. Every agent that registers makes every block already\n" +
-            "written stale, so reading the roster once at the end is the only way each\n" +
-            "repository's block is true when it is written — including the repositories that\n" +
-            "were already agents before this run.").ConfigureAwait(false);
+            (olderPeers
+                ? $"  {(unsettled > 0 ? 3 : 2)}. Last, /parley:write-peers in each one {OlderPeersWhere}.\n"
+                : string.Empty)).ConfigureAwait(false);
 
         return 0;
     }
@@ -1975,11 +1989,11 @@ public static class EnrollCommand
     /// </summary>
     /// <remarks>
     /// A project that uses AGENTS.md and is given a CLAUDE.md beside it has gained a second file
-    /// its agent may never read — which is the failure the peers frame exists to prevent, wearing
+    /// its agent may never read — which is the failure the pointer to <c>.parley/peers.md</c> exists to prevent, wearing
     /// a different hat.
     /// </remarks>
     /// <param name="workspace">The repository.</param>
-    /// <returns>The file the peers frame goes into.</returns>
+    /// <returns>The file the pointer goes into.</returns>
     public static string InstructionsFile(string workspace)
     {
         foreach (var name in (string[])["CLAUDE.md", "AGENTS.md"])
@@ -1996,6 +2010,10 @@ public static class EnrollCommand
 
         return Path.Combine(workspace, "CLAUDE.md");
     }
+
+    // Which repositories /parley:write-peers is still owed in: only one whose older section enrolment left alone. A
+    // repository given the pointer needs nothing more, since no roster is written into it any longer.
+    private const string OlderPeersWhere = "whose instructions file has an older ## Peers section, to move it to .parley/peers.md";
 
     // A refusal's reason as one sentence. Some reasons end in a period and some do not, and a period added to every
     // one printed two after half of them.

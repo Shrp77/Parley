@@ -41,8 +41,8 @@ public sealed record EnrollmentEntry(
     /// <para>
     /// <b>False by default, and that is the whole of the field.</b> Scanning a directory finds
     /// every checkout under it, and most are usually not meant to be agents. Enrolling what was
-    /// merely found would write a launch configuration and a peers block into repositories
-    /// nobody considered.
+    /// merely found would write a launch configuration, a line pointing to <c>.parley/peers.md</c> and the
+    /// <c>.parley</c> files into repositories nobody considered.
     /// </para>
     /// <para>
     /// It cannot be inferred from <see cref="Owns"/> being filled in, which is the tempting
@@ -92,6 +92,8 @@ public sealed record EnrollmentEntry(
 /// <param name="Identity">
 /// Which agent this repository is: the one it already declared, or the one this enrolment mints for it.
 /// </param>
+/// <param name="PeersFile">The contents of a new <c>.parley/peers.md</c>, or null when one is already there.</param>
+/// <param name="FilesIgnore">The contents of a new <c>.parley/files/.gitignore</c>, or null when one is already there.</param>
 /// <remarks>
 /// <b><see cref="Identity"/> is reported rather than passed in, because the repository is where it lives.</b>
 /// A checkout that already carries one keeps it — that is what makes a move or a rename cost
@@ -103,4 +105,6 @@ public sealed record RepositoryPlan(
     string? LaunchConfiguration,
     string? Instructions,
     bool AddsNodeEntry,
-    AgentIdentity Identity = default);
+    AgentIdentity Identity = default,
+    string? PeersFile = null,
+    string? FilesIgnore = null);

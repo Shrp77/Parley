@@ -590,8 +590,8 @@ shows only the folders allowed in Settings (see
 [Choose which folders your phone can see](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
 Enrolling a repository happens once per machine. The repository's `.mcp.json` gets one plain
-`parley` entry and an identifier, and only if it has none. Its `CLAUDE.md` gains a section about
-using Parley. This machine's **Agents registry** (`node.json`) records the agent's name and how to
+`parley` entry and an identifier, and only if it has none. Its `CLAUDE.md` (or `AGENTS.md` where
+only that is there) gains a line pointing to `.parley/peers.md`, which says how to use Parley. This machine's **Agents registry** (`node.json`) records the agent's name and how to
 start it. No project is named in the repository: which projects an agent is in is this machine's
 to say, and the registry holds it. Adding the agent to a project is then a small separate step. It
 asks for nothing the registry already holds, and starts the agent once so it registers there.
@@ -1235,7 +1235,10 @@ broker. A repository's `.mcp.json` is written only when something in it needs fi
 no `parley` entry, or no identifier, or its `parley` entry starts something besides the plain
 adapter, or sets `PARLEY_` variables Parley refuses there (every one but the responder's).
 Enrolling a repository whose file is already right, again, on another machine, or into
-another project, changes no repository file.
+another project, changes nothing else in it, except that `.parley/peers.md` and
+`.parley/files/.gitignore` are written if they are missing, and a line pointing to
+`.parley/peers.md` is added to its instructions file (`CLAUDE.md`, or `AGENTS.md` where only
+that is there) if it has no Peers section.
 
 ### A machine that only runs agents
 

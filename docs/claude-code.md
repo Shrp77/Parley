@@ -21,8 +21,8 @@ The plugin does not install the server. Until the first release you build the to
 |---|---|
 | `/parley:setup` | Sets this repository up as a Parley agent: checks the tools, writes the launch configuration, and sends you to restart |
 | `/parley:setup-many` | Does the same for several repositories at once |
-| `/parley:write-peers` | Writes or refreshes the Peers section in the repository's standing instructions, from the live list of agents |
-| `/parley:status` | Reports whether Parley is working here: tools bound, agent registered, and the Peers section matching the live list |
+| `/parley:write-peers` | Writes or refreshes `.parley/peers.md`, and moves an older Peers section out of the standing instructions into it, keeping your own lines word for word |
+| `/parley:status` | Reports whether Parley is working here: tools bound, agent registered, and the pointer to `.parley/peers.md` in place |
 | `/parley:files-place`, `-list`, `-remove`, `-prune`, `-open`, `-folder`, `-problems` | Place your own files, manage the files agents have placed, and see what Parley found changed in the file location. A person has to type these; a model cannot run them |
 | `parley-operator` skill | Lets you ask for a roster, what was said, or what is waiting in words instead of remembering command flags, and points you to the terminal for the rest |
 | A hook | Tells an open session when mail is waiting, keeps it from going idle with mail uncollected, and asks it once to carry on when it is about to finish with work still waiting on it |
@@ -37,21 +37,19 @@ this machine already gives it or, failing that, its folder's name; give another 
 attaches, Parley asks the agent, and its answer becomes its ownership line (automatically, unless
 you turned Auto Accept off, in which case you accept it).
 
-In the session that comes back, run `/parley:write-peers`. It reads the live list of agents
-through the Parley tools and writes the Peers section. The order matters. The command reads the
-list through the tools the restart adds, so there is nothing for it to read before then.
+Enrolling adds one line to `CLAUDE.md` (or `AGENTS.md` where only that is there) that tells the agent to
+read `.parley/peers.md`, and writes that file. You only need `/parley:write-peers` if the repository
+was set up before, and still has a longer Peers section in that file: enrolling says so. Run it in the session that comes back
+after the restart, because it needs the Parley tools.
 
 ## Setting up many repositories
 
 For more than three or four repositories, use `/parley:setup-many`. It finds the repositories
 under a folder, lets you tick the ones to include, and does the file writes for all of them. It
-never writes an ownership line, never replaces a Peers section, and never replaces an existing
-`.mcp.json`. Then you read the list of agents once, at the end, so each Peers section is written
-once and is correct.
-
-Doing them one at a time is slower for a real reason. `/parley:write-peers` builds its section
-from the live list of agents, and every new agent makes the sections already written out of
-date.
+never writes an ownership line, never rewrites an older Peers section, and never replaces an existing
+`.mcp.json`. No list of agents is written into any repository, so adding an agent later changes
+none of these files. Run `/parley:write-peers` afterwards only in the repositories it says still
+have an older Peers section.
 
 Before anything is written, it tells you how many repositories will be listed as startable. A
 peer's request can start each of them while nobody is watching. `parley enroll --describe`
@@ -100,24 +98,26 @@ The server tells every client that connects what Parley is for: peers exist in o
 repositories, guessing at their code is the mistake to avoid, the inbox is pull, and a request
 has to say what it wants. Each tool also describes itself.
 
-What the server cannot know is **which** peers this repository has and **which** boundaries it
-does not own. Only you can say that, and it goes in the file your client reads as standing
-instructions: `CLAUDE.md` for Claude Code, `AGENTS.md` for several other tools, or a system prompt
-or project rules file:
+Enrolling adds one short line to the repository's standing instructions, `CLAUDE.md`, or `AGENTS.md` where
+only that one is there (a tool that reads only `AGENTS.md` will not see a line in `CLAUDE.md`):
 
 ```markdown
 ## Peers
 
-`billing` owns invoicing and tax. This repository computes a net order total and does not
-apply VAT.
-
-**Do not guess at billing's behaviour and do not edit its repository.** Ask it, with
-`parley_request`.
+Other repositories' agents are reachable through Parley: read `.parley/peers.md` before you send or answer a Parley request.
 ```
 
-Naming the peer and the boundary is most of the value. Without it an agent confidently invents
-the other side's behaviour, which is the failure Parley exists to prevent. Having the tools
-bound is not enough on its own. `/parley:write-peers` writes this section for you.
+`.parley/peers.md` says how work and files cross between repositories, and that the agent must not
+guess at another repository but ask it. It is the same in every repository and is meant to be
+committed. It does not list the other agents: `parley_agents` does that whenever the agent asks,
+with what each one says it owns. Your instructions stay small however many agents there are.
+
+What Parley cannot know is how **your** project reads those boundaries: which document wins when a
+peer's claim conflicts with it, or which boundaries are still open. Add lines like that to the end
+of `.parley/peers.md`. `/parley:write-peers` keeps them, word for word, whenever it refreshes the file.
+
+Files fetched without a destination go in `.parley/files/`, which has its own `.gitignore`, so they
+never show in `git status`. Copy one where it belongs if you want to keep it.
 
 ## Mail that arrives while a session is open
 
