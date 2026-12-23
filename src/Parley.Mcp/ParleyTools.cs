@@ -2922,7 +2922,8 @@ public sealed class ParleyTools
             ["why"] = reply.Refusal switch
             {
                 Wire.TransitionError.NotYourTurn when accepting is { } exchange =>
-                    $"The person has not replied on exchange #{exchange}. They close it; nothing to do until they reply.",
+                    $"Exchange #{exchange} is waiting on the person, not you. Close it with accept_reply only after their reply, " +
+                    "when it is your turn.",
                 Wire.TransitionError.CannotAccept => reply.CannotAccept switch
                 {
                     Wire.AcceptProblem.NotYourRequest =>
@@ -2931,6 +2932,8 @@ public sealed class ParleyTools
                     _ => "Only a request you sent to the person ends this way. Between agents, the receiver's Result " +
                          "closes it.",
                 },
+                Wire.TransitionError.ExchangeNotOpen when accepting is { } closed =>
+                    $"Exchange #{closed} is already closed. Nothing more is owed on it.",
                 Wire.TransitionError.ExchangeNotOpen =>
                     "That exchange is closed: its Result was sent, or its conversation was closed.",
                 Wire.TransitionError.NotYourTurn =>

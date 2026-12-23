@@ -237,7 +237,8 @@ message ClarifyRequest {
 
   // The requester's closing note on its own Request to the person, after the person's reply (section 5.6): payload_json is
   // the note, and the exchange closes as ACCEPTED in the same write, handing nothing back. Refused, with nothing stored,
-  // anywhere else and with settles: the reply says why in cannot_accept.
+  // anywhere else and with settles: the reply says why in cannot_accept, which names only these accept-specific
+  // reasons. An exchange not open, or not the sender's turn, is refused as for any Clarify, with a transition error.
   bool accept_reply = 6;
 }
 
@@ -709,7 +710,8 @@ message DeliveredMessage {
 
 message RoleRequestProgress {
   int32 asked = 1;
-  int32 answered = 2;               // members closed by a Result, complete or blocked
+  int32 answered = 2;               // members closed by a Result, complete or blocked, or closed by their requester
+                                    // after the person's reply (accepted)
 }
 
 message AnswerSince {

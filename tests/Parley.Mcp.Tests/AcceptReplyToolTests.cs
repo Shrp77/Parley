@@ -54,6 +54,12 @@ public sealed class AcceptReplyToolTests
         Assert.Null(said["turn_is_now_with"]);
         Assert.Equal("accepted", fixture.Connection.ExecuteScalar<string>(
             "SELECT outcome FROM exchanges WHERE id = @X;", new { X = asked }));
+
+        // A closing note sent again, as after a lost reply, is told it is already closed, not that a Result was sent.
+        var again = await orders.ClarifyAsync(asked, "Thanks, that's what I needed.", accept_reply: true, cancellationToken: Ct);
+
+        Assert.False((bool)again["ok"]!);
+        Assert.Equal($"Exchange #{asked} is already closed. Nothing more is owed on it.", (string?)again["why"]);
     }
 
     [Fact]
@@ -67,7 +73,7 @@ public sealed class AcceptReplyToolTests
         var said = await orders.ClarifyAsync(asked, "Thanks.", accept_reply: true, cancellationToken: Ct);
 
         Assert.False((bool)said["ok"]!);
-        Assert.Contains($"The person has not replied on exchange #{asked}", (string?)said["why"], StringComparison.Ordinal);
+        Assert.Contains($"Exchange #{asked} is waiting on the person, not you.", (string?)said["why"], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -42,6 +42,20 @@ public sealed class MigrationSixteenTests : IDisposable
     }
 
     [Fact]
+    public void An_id_a_purge_removed_is_not_given_again_after_the_upgrade()
+    {
+        // The counter is past every surviving id, as after a purge of the newest exchanges.
+        _connection.Execute("UPDATE sqlite_sequence SET seq = 500 WHERE name = 'exchanges';");
+
+        SchemaMigrator.Migrate(_connection);
+
+        Assert.Equal(500L, _connection.ExecuteScalar<long>("SELECT seq FROM sqlite_sequence WHERE name = 'exchanges';"));
+        Assert.Equal(
+            0L,
+            _connection.ExecuteScalar<long>("SELECT count(*) FROM sqlite_sequence WHERE name GLOB 'exchanges_*';"));
+    }
+
+    [Fact]
     public void After_the_upgrade_an_exchange_may_close_accepted()
     {
         SchemaMigrator.Migrate(_connection);

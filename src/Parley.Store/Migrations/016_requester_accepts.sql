@@ -60,6 +60,15 @@ SELECT id, pair_key, requester, receiver, owed_by, state, request_group, clarify
   FROM exchanges
  ORDER BY id;
 
+-- An id once used is never given again. The new table's counter knows only the highest id that survived, and a purge
+-- removes exchanges, so the old counter is carried across, as 005 does.
+INSERT INTO sqlite_sequence (name, seq)
+SELECT 'exchanges_016', 0 WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'exchanges_016');
+
+UPDATE sqlite_sequence
+   SET seq = max(seq, coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'exchanges'), 0))
+ WHERE name = 'exchanges_016';
+
 DROP TRIGGER tr_a_reserved_conversation_opens_with_the_person;
 DROP TRIGGER tr_question_is_the_facilitators;
 DROP TRIGGER tr_a_check_asks_with_the_persons_requests;

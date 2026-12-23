@@ -45,7 +45,8 @@ an answer by guesswork, because you might be answering one question, asking some
 talking about something else. Only the agent knows what its own questions were for.
 
 **The agent decides when a question is answered.** After your reply it either sends its result or
-asks again. When it replies to one of your new requests, it can say which of its questions your
+asks again. On a request it sent you, it may instead close it with a short note once your reply
+finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". When it replies to one of your new requests, it can say which of its questions your
 words settled, and those close. The transcript shows which ones, taken from the record and not
 from the agent's words. If an agent settles a question you did not mean to answer, tell it. That
 is a new request too.

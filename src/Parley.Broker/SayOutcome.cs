@@ -33,7 +33,7 @@ public sealed record SayOutcome
     public AcceptProblem? CannotAccept { get; private init; }
 
     /// <summary>Gets a value indicating whether this message was a closing note that closed its exchange as accepted.</summary>
-    /// <value><see langword="true"/> only when it was stored as one, or is the retry of one (SPEC.md §5.6).</value>
+    /// <value><see langword="true"/> only when it was stored as one (SPEC.md §5.6). A retry finds the exchange closed and is refused.</value>
     public bool Accepted { get; private init; }
 
     /// <summary>The same outcome, marked as the closing note that closed its exchange.</summary>
