@@ -106,9 +106,9 @@ Then add your repositories. You can do this in the terminal or in the web consol
    repository, or at a folder that holds a lot of them.
 
 Before it writes anything, it shows you exactly what it's about to do. Then, for each repository,
-it gives the repository's `.mcp.json` one plain `parley` entry and an identifier, adds a **Peers**
-section to the repository's instructions, records the agent's name in this machine's **Agents
-registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
+it gives the repository's `.mcp.json` one plain `parley` entry and an identifier, adds one short
+**Peers** line to the repository's instructions pointing the agent to `.parley/peers.md`, writes that
+file and a `.parley/files/.gitignore` that keeps fetched files out of git, records the agent's name in this machine's **Agents registry**, adds it to the project, and starts it once so it registers itself. If a Claude Code
 session is already open in one of those repositories, restart it once, so it loads the `parley`
 entry. After that, adding the agent to another project needs no restart.
 
@@ -119,7 +119,7 @@ parley enroll C:/src/orders                 enrol a repository on this machine, 
 parley enroll C:/src/orders --into acme     add it to the project acme (enrols it first if needed)
 ```
 
-That Peers section is the step that matters. An agent that doesn't know it has peers will happily
+That Peers line is the step that matters. An agent that doesn't know it has peers will happily
 guess about everyone else's code, which is the exact thing we were trying to stop. The full
 walk-through is in [Getting started](docs/getting-started.md).
 
@@ -133,9 +133,14 @@ An agent learns about Parley without you having to teach it.
   say which project each message is for.
 - **Each tool explains itself.** The agent sees Parley's tools (`parley_request`, `parley_inbox`,
   `parley_result` and the rest), and each one says what it does and when to use it.
-- **Its repository's instructions** carry the Peers section. That names the other agents and what
-  each one owns, so the agent knows *who* to ask. `/parley:write-peers` fills it in from the live
-  list of agents.
+- **Its repository's instructions** carry one Peers line, which sends it to `.parley/peers.md`
+  before it sends or answers a request. That file says how work and files cross between
+  repositories, and that it must ask rather than guess. It is the same in every repository and
+  short, so your instructions stay small. The agent asks `parley_agents` which agents there are and
+  what each one says it owns, so it always has the current list. Your project can add its own notes
+  about those boundaries at the end of the file.
+- **Files it is sent** go in `.parley/files/` unless it names another place. That folder keeps its
+  own `.gitignore`, so a fetched file never ends up in a commit by accident.
 - **With the Claude Code plugin,** a small hook tells the agent when mail is waiting for it, and
   stops it finishing a turn while somebody still waits on its answer. It only ever gives counts,
   never anybody's words.
@@ -145,8 +150,9 @@ request. When it has lost track of earlier work, after a restart for example, it
 old exchange by its number or search past messages for words. You can see every such lookup.
 
 If you use Claude Code, there is also a [plugin](docs/claude-code.md). It's optional. It adds
-commands such as `/parley:write-peers`, which names the real peers in each repository's Peers
-section.
+commands such as `/parley:write-peers`, which moves a longer Peers section from an older version of
+Parley out of `CLAUDE.md` (or `AGENTS.md` where only that is there) and into `.parley/peers.md`,
+keeping your own lines.
 
 ## Where things are kept
 
@@ -200,6 +206,11 @@ parley waiting                                   run in a repository: how much i
 explains each one.
 
 ## Upgrading from an older build
+
+Older builds also wrote a long **Peers** section into each repository's `CLAUDE.md`. It still works,
+but in each repository that has one, run `/parley:write-peers` once: it moves the section into
+`.parley/peers.md` and leaves one short line in its place
+([A repository set up before](docs/getting-started.md#a-repository-set-up-before)).
 
 Older builds wrote the project and the agent's name into each repository's `.mcp.json`, under
 entries called `parley-<project>`. This build reads none of that. Until a repository is moved, Parley

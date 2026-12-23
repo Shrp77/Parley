@@ -82,6 +82,11 @@ public sealed class SetupSurfaceTests
                 // time.
                 "EnrolmentConsent",
 
+                // One thing the person must still do in a repository that was enrolled, in `parley enroll`'s own sentence.
+                // `EnrolmentOutcome` lists them, so the terminal and the web console say what the command printed (spec 072,
+                // FR-006), each in its own place.
+                "EnrolmentNotice",
+
                 // **What an enrolment did, as facts, and what it is doing while it does it.** The
                 // terminal must not reprint everything the command wrote for a shell into a one-row
                 // message line, nor say nothing while each agent is started and waited for. Public because `Parley.Terminal` builds its one-line

@@ -247,8 +247,17 @@ internal static class Onboarding
                 saying?.Invoke(entry.Agent, Waiting);
             }
 
-            queue(cancellationToken =>
-                RunAsync(wanted, project, deployment, manifestPath, done, saying, cancellationToken));
+            // The node catalogue is resolved the way every other command resolves it, so a machine
+            // configured by environment or by project gets the same answer here as from a shell. Resolved
+            // here and handed in, never read at the bottom of the call (surfaces/building.md).
+            queue(cancellationToken => RunAsync(
+                wanted,
+                project,
+                ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, manifestPath),
+                manifestPath,
+                done,
+                saying,
+                cancellationToken));
         };
     }
 
@@ -266,10 +275,10 @@ internal static class Onboarding
     /// did not work, and a summary of it would take away which rule was broken.
     /// </para>
     /// </remarks>
-    private static async Task RunAsync(
+    internal static async Task RunAsync(
         IReadOnlyList<EnrollmentEntry> wanted,
         ProjectSettings? project,
-        IReadOnlyList<ProjectSettings>? deployment,
+        Resolved nodeConfig,
         string? manifestPath,
         Func<string, Task> done,
         Action<string, string>? saying,
@@ -277,11 +286,6 @@ internal static class Onboarding
     {
         var said = new StringWriter();
         var complained = new StringWriter();
-
-        // The node catalogue is resolved the way every other command resolves it, so a machine
-        // configured by environment or by project gets the same answer here as from a shell.
-        var nodeConfig = ProjectResolution.NodeConfig(
-            null, Environment.GetEnvironmentVariable, manifestPath);
 
         // The command says which agent it is starting and what it is waiting on, as it happens.
         var outcome = new EnrolmentOutcome(saying);
@@ -302,16 +306,19 @@ internal static class Onboarding
         await done(Summary(code, outcome, complained.ToString())).ConfigureAwait(false);
     }
 
-    /// <summary>What the message line says when an enrolment is over: nothing, unless it failed.</summary>
+    /// <summary>
+    /// What the message line says when an enrolment is over: what the person must still do, and why it failed if it did.
+    /// </summary>
     /// <param name="code">The command's exit code.</param>
     /// <param name="outcome">What it recorded.</param>
     /// <param name="complained">What it wrote as errors.</param>
-    /// <returns>Why nothing was enrolled, or empty when something was.</returns>
+    /// <returns>Why nothing was enrolled, or what is left to the person, or empty when neither.</returns>
     /// <remarks>
     /// <para>
-    /// <b>A success says nothing here.</b> Each agent's row showed what was happening to it while it happened,
-    /// and the list drawn afterwards shows where each one landed -- running, or never run yet. A sentence
-    /// restating that is clutter.
+    /// <b>A success says only what is left to the person.</b> Each agent's row showed what was happening to it while it
+    /// happened, and the list drawn afterwards shows where each one landed -- running, or never run yet. A sentence
+    /// restating that is clutter. An older Peers section to move, or a <c>.parley</c> left alone, is on no row, so it is
+    /// said here in the command's own words (<see cref="ToDo"/>).
     /// </para>
     /// <para>
     /// A failure still says why, in the command's own words: nothing is on any row to say it, and a summary of
@@ -326,7 +333,7 @@ internal static class Onboarding
 
         if (code == 0 && outcome.EnrolledAgents.Count > 0)
         {
-            return string.Empty;
+            return Reports.Sentences(ToDo(outcome));
         }
 
         var why = complained
@@ -334,6 +341,22 @@ internal static class Onboarding
             .Select(line => line.TrimEnd())
             .ToList();
 
-        return Reports.Sentences(why.Count > 0 ? [.. why, "Nothing was enrolled."] : ["Nothing was enrolled."]);
+        // A run stopped by a later repository has still enrolled the ones before it, and what they need is still true.
+        return Reports.Sentences([.. why, "Nothing was enrolled.", .. ToDo(outcome)]);
+    }
+
+    /// <summary>What the person must still do in the repositories an enrolment wrote into, one sentence each.</summary>
+    /// <param name="outcome">What the enrolment recorded.</param>
+    /// <returns>Each of <see cref="EnrolmentOutcome.Notices"/>, after its role.</returns>
+    /// <remarks>
+    /// The command's sentence word for word, so what the documentation quotes from <c>parley enroll</c> is what this
+    /// surface shows; the role goes first because the command says it in a heading above the sentence. Neutralised,
+    /// since a path in one is the repository's own.
+    /// </remarks>
+    internal static IEnumerable<string> ToDo(EnrolmentOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        return outcome.Notices.Select((EnrolmentNotice notice) => $"{Safe.Text(notice.Role)}: {Safe.Text(notice.Says)}");
     }
 }

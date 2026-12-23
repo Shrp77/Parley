@@ -18,7 +18,10 @@ moving code between projects, adding a project or adding an operation.
   the manifest; `broker.md` names the writers of the rest). Also where a path may be looked up: OffMachineLinks (no link off this machine),
   LocalOpen (on Windows, a path an agent chose opened part by part, so a link swapped in mid-lookup is
   never followed) and LocalStorage (only this machine's own disks); and where a JSON file somebody else
-  wrote is parsed: StrictJson, which refuses a member named twice and text that is not valid Unicode.
+  wrote is parsed: StrictJson, which refuses a member named twice and text that is not valid Unicode. It also holds
+  ParleyFolder, which makes a repository's `.parley` and `.parley/files` folders and the ignore file in the second.
+  Enrolment and the adapter (Parley.Mcp, for a fetch) both use it; it lives here because Parley.Mcp may not
+  reference Parley.Setup.
 - **src/Parley.Setup** — What a person does to a machine: enrolling a repository, naming projects,
   resolving per-machine paths, the autostart entry, withdrawing an agent. Shared by `parley`,
   `parley-terminal` and the web console, which run the same commands in process. A broker client

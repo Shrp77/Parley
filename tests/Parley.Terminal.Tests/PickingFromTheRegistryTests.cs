@@ -137,13 +137,45 @@ public sealed class PickingFromTheRegistryTests : IAsyncDisposable
         // Straight to the confirmation, which names the folder from the registry: no form asked for a name or a path.
         var asking = (ChoiceDialog)driving.Find(Adding.IncludeTitle);
 
-        Assert.Contains("No file in the repository changes", asking.Described, StringComparison.Ordinal);
+        Assert.Contains(
+            "Nothing else in the repository changes, except that .parley/peers.md and .parley/files/.gitignore are written "
+            + "if they are missing",
+            asking.Described,
+            StringComparison.Ordinal);
         Assert.False(driving.Has(Browsing.Name), "a folder was asked for although the registry holds it");
 
         driving.Row(asking.Choices, Adding.NotNow);
         await driving.PressThenSettleAsync(Key.Enter, () => shell.Settled);
 
         Assert.Equal(Adding.NothingWritten, shell.Said);
+    }
+
+    [Fact]
+    public async Task Including_an_agent_whose_repository_uses_AGENTS_md_names_that_file()
+    {
+        // Enrolment puts the pointer in AGENTS.md where only that one is there (SPEC.md §4.1.2), and the confirmation said
+        // CLAUDE.md whatever the repository used, so the person was told of a file that would never be written.
+        await File.WriteAllTextAsync(
+            Path.Combine(Workspace, "AGENTS.md"), "# infra\n", TestContext.Current.CancellationToken);
+        await RegistryAsync("beta");
+
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving);
+
+        await shell.Add();
+
+        var picking = (ChoiceDialog)driving.Find(Adding.Title);
+
+        driving.Row(picking.Choices, "network");
+        driving.Enter();
+
+        var asking = (ChoiceDialog)driving.Find(Adding.IncludeTitle);
+
+        Assert.Contains("is added to AGENTS.md if it has no Peers section", asking.Described, StringComparison.Ordinal);
+        Assert.DoesNotContain("CLAUDE.md", asking.Described, StringComparison.Ordinal);
+
+        driving.Row(asking.Choices, Adding.NotNow);
+        await driving.PressThenSettleAsync(Key.Enter, () => shell.Settled);
     }
 
     [Fact]

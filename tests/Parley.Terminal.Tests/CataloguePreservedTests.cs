@@ -172,7 +172,7 @@ public sealed class CataloguePreservedTests : IDisposable
     {
         // The other half, and the one the documentation and the code disagreed about until this was
         // written: `Enrolment` says the instructions file is never touched by either half, and
-        // `EnrollmentPlan` appends the peers frame when there is no section to refuse. Both cannot
+        // `EnrollmentPlan` appends the pointer line when there is no section to refuse. Both cannot
         // be true. What the code does is the narrower thing -- it appends and never rewrites -- so
         // what is asserted here is that, and the remark has been corrected to say it.
         await File.WriteAllTextAsync(

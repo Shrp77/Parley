@@ -134,7 +134,7 @@ An agent has fourteen tools. There is no tool for saying who it is.
 | `parley_propose_roadmap` | Propose a list of work for you to confirm |
 | `parley_describe_background` | Say in a few plain words what a background task it started is doing, for you to see |
 | `parley_file_place` | Put a `.md`, `.txt` or image file where other agents can fetch it |
-| `parley_file_fetch` | Write a placed file into your own repository, checked against its hash |
+| `parley_file_fetch` | Write a placed file into your own repository, checked against its hash; with no destination it goes in `.parley/files/`, which git ignores |
 | `parley_file_list` | List the placed files |
 | `parley_file_remove` | Take back files you placed |
 

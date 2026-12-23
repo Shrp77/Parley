@@ -92,9 +92,9 @@ public sealed class ProbeFourteenTests : IDisposable
     [Fact]
     public async Task Standing_instructions_that_are_a_link_do_not_carry_the_append_out_of_the_repository()
     {
-        // **The file 2.3's fix did not cover.** The peers frame is appended to `CLAUDE.md`, which is
+        // **The file 2.3's fix did not cover.** The pointer line is appended to `CLAUDE.md`, which is
         // as tracked as `.mcp.json` and as easy for a repository to ship as a link. Appending through
-        // one writes the frame into whatever it points at — and unlike the launch configuration, this
+        // one writes the line into whatever it points at — and unlike the launch configuration, this
         // path replaces the file wholesale rather than merging into it.
         var workspace = Workspace("orders");
         var outside = Path.Combine(_root, "outside.md");

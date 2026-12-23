@@ -134,6 +134,15 @@ public sealed class FileToolTests : IDisposable
     [InlineData(".continue/rules/notes.md")]
     [InlineData("docs/CONVENTIONS.md")]
     [InlineData("run.ps1:x.md")]
+    [InlineData(".parley/peers.md")]
+    [InlineData(".parley/x.md")]
+    [InlineData(".parley/files")]
+    [InlineData(".PARLEY/peers.md")]
+    [InlineData(".parley/notes/x.md")]
+    [InlineData("sub/.parley/peers.md")]
+    [InlineData("sub/.PARLEY/x.md")]
+    [InlineData("sub/.parley/files/x.md")]
+    [InlineData(".parley/files/.parley/x.md")]
     public async Task A_fetch_is_never_written_as_configuration_hooks_or_code(string destination)
     {
         // Found by review, round 62: a peer's file was written wherever the destination said, a settings file holding a
@@ -210,6 +219,187 @@ public sealed class FileToolTests : IDisposable
 
         Assert.Equal("written", fetched["outcome"]?.GetValue<string>());
         Assert.Equal(PeerWords, await File.ReadAllTextAsync(Path.Combine(OrdersRepository, "notes.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_fetch_with_no_destination_lands_in_the_parley_files_folder_which_git_ignores()
+    {
+        // Spec 072, FR-009 and FR-008: the folder and its ignore file are made, and the file keeps its placed name.
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var fetched = await orders.FileFetchAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.True(fetched["ok"]!.GetValue<bool>(), fetched.ToJsonString());
+        Assert.Equal(Path.Combine(".parley", "files", "notes.md"), fetched["path"]!.GetValue<string>());
+        Assert.Equal(PeerWords, await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", "notes.md"), Ct));
+        Assert.Equal("*\n!.gitignore\n", await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", ".gitignore"), Ct));
+        // Nothing else: the temporary the bytes streamed into was made beside the file and moved onto it.
+        Assert.Equal(
+            new string?[] { ".gitignore", "notes.md" },
+            Directory.GetFiles(Path.Combine(OrdersRepository, ".parley", "files")).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task A_fetch_naming_a_path_in_the_parley_files_folder_makes_the_folder_and_its_ignore_file()
+    {
+        // Named rather than defaulted, into a folder that is not there yet: made as a default fetch makes it, so the file
+        // is not left in a `.parley/files` that git does not ignore.
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        Assert.False(Directory.Exists(Path.Combine(OrdersRepository, ".parley")), "the folder was there before the fetch");
+
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var fetched = await orders.FileFetchAsync("notes.md", ".parley/files/kept.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.True(fetched["ok"]!.GetValue<bool>(), fetched.ToJsonString());
+        Assert.Equal(PeerWords, await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", "kept.md"), Ct));
+        Assert.Equal("*\n!.gitignore\n", await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", ".gitignore"), Ct));
+    }
+
+    [Fact]
+    public async Task A_files_folder_ignore_already_there_is_never_written_over()
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        Directory.CreateDirectory(Path.Combine(OrdersRepository, ".parley", "files"));
+        await File.WriteAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", ".gitignore"), "*.png\n", Ct);
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var fetched = await orders.FileFetchAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.True(fetched["ok"]!.GetValue<bool>(), fetched.ToJsonString());
+        Assert.Equal("*.png\n", await File.ReadAllTextAsync(Path.Combine(OrdersRepository, ".parley", "files", ".gitignore"), Ct));
+    }
+
+    [Fact]
+    public async Task A_folder_that_only_begins_with_parley_is_an_ordinary_destination()
+    {
+        // The refusal is of the whole part `.parley`, so a folder of the project's own that begins with it is not it.
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var fetched = await orders.FileFetchAsync("notes.md", ".parley-notes/x.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.True(fetched["ok"]!.GetValue<bool>(), fetched.ToJsonString());
+        Assert.True(File.Exists(Path.Combine(OrdersRepository, ".parley-notes", "x.md")));
+    }
+
+    [Fact]
+    public async Task A_parley_folder_that_is_a_link_takes_no_default_fetch()
+    {
+        // Spec 072, FR-011: nothing is written through it, and the refusal says why.
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        var elsewhere = Path.Combine(_root, "elsewhere");
+
+        Directory.CreateDirectory(elsewhere);
+
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(OrdersRepository, ".parley"), elsewhere);
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            Assert.Skip($"this machine will not create a symbolic link for a test ({refused.GetType().Name}).");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var refusedFetch = await orders.FileFetchAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.Equal("notadestination", refusedFetch["refused"]!.GetValue<string>());
+        Assert.Contains("is a link", refusedFetch.ToJsonString(), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
+    }
+
+    [Fact]
+    public async Task A_file_fetched_with_no_destination_never_appears_in_git_status()
+    {
+        // Spec 072, SC-004, asked of git itself rather than of the ignore file's text.
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchInAsync("billing@test", BillingRepository, Ct);
+        var (_, orders) = await fixture.LaunchInAsync("orders@test", OrdersRepository, Ct);
+
+        if (Git(OrdersRepository, "init", "--quiet") is null)
+        {
+            Assert.Skip("git is not on this machine's path.");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(BillingRepository, "notes.md"), PeerWords, Ct);
+        _ = await billing.FilePlaceAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        var fetched = await orders.FileFetchAsync("notes.md", conversation_id: "pricing", cancellationToken: Ct);
+
+        Assert.True(fetched["ok"]!.GetValue<bool>(), fetched.ToJsonString());
+
+        var status = Git(OrdersRepository, "status", "--porcelain", "--untracked-files=all");
+
+        Assert.NotNull(status);
+        Assert.DoesNotContain("notes.md", status, StringComparison.Ordinal);
+        Assert.Contains(".parley/files/.gitignore", status, StringComparison.Ordinal);
+    }
+
+    /// <summary>Runs git in a folder, with nothing of the developer's own configuration.</summary>
+    /// <param name="folder">Where it runs.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <returns>What it wrote, or null when git could not be started or failed.</returns>
+    private static string? Git(string folder, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        start.Environment["GIT_CONFIG_GLOBAL"] = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
+
+        try
+        {
+            using var git = System.Diagnostics.Process.Start(start);
+
+            if (git is null)
+            {
+                return null;
+            }
+
+            var output = git.StandardOutput.ReadToEnd();
+
+            _ = git.StandardError.ReadToEnd();
+            git.WaitForExit();
+
+            return git.ExitCode == 0 ? output : null;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
     }
 
     [Fact]

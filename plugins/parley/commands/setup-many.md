@@ -7,19 +7,16 @@ disable-model-invocation: true
 
 `/parley:setup` enrolls one repository, running the same `parley enroll` this command does, and ends with a restart. Running
 it once per repository works, and stops working somewhere around the fourth: it costs a session,
-a restart and a person's attention each time, and `/parley:write-peers` has to be run again in
-every repository already done, because each new agent makes every block already written stale.
-
-Onboarding *n* repositories one at a time does not cost *n* roster passes. The first repository's
-block is rewritten *n* times. Registering everything first and reading the roster once at the end
-costs *n*, and the blocks that come out are the only ones that were ever true.
+a restart and a person's attention each time.
 
 This command does the part that batches. `parley enroll` writes this machine's Agents registry
-(`node.json`), each repository's plain `parley` entry and identity, and the placeholder peers
-frame - none of which need the tools bound,
-which is why they can all happen before any restart. What it does not do is the two things that
-cannot be batched: the `owns` line, which each agent is asked for once it is running, and
-`/parley:write-peers`, which needs a live session per repository.
+(`node.json`), each repository's plain `parley` entry and identity, the one line in its standing
+instructions pointing to `.parley/peers.md`, and `.parley/peers.md` and `.parley/files/.gitignore`
+when they are missing - none of which need the tools bound, which is why they can all happen before
+any restart. No roster is written into any repository, so an agent joining later changes none of
+these files. What it does not do is the two things that cannot be batched: the `owns` line, which
+each agent is asked for once it is running, and moving an older Peers section with
+`/parley:write-peers`, which needs a live session in that repository.
 
 It is a verb on the `parley` command rather than a script beside this file, because .NET is the
 only runtime a deployment is guaranteed to have - nothing is an agent without `parley-mcp` on
@@ -86,11 +83,12 @@ in front of it - on a machine where the user is at a keyboard, that is the easie
 **`--describe` says what would change and changes nothing.** Read it with the user before the real
 run. Three behaviours are worth knowing so the output is not surprising:
 
-- **An existing `## Peers` section is left exactly as found.** That block holds three kinds of
+- **An older `## Peers` section is left exactly as found.** That block holds three kinds of
   line and only two of them belong to any tool: the frame, the roster, and whatever the project
   has added about how the roster is to be read. Nothing there can tell the third from the second,
-  so it never rewrites any of them - it reports and moves on. Those repositories still need
-  `/parley:write-peers` in step 3; they just do not get a placeholder they did not need.
+  so it never rewrites any of them - it says the repository has an older section and moves on.
+  Those repositories need `/parley:write-peers` in step 3, which moves the project's lines to
+  `.parley/peers.md` and leaves the pointer in their place.
 - **`.mcp.json` is given only an identity and one plain `parley` entry.** It is written only when
   something in it needs fixing: no `parley` entry, no identity, a `parley` entry that starts
   something besides the plain adapter, or `PARLEY_` settings Parley refuses there. Other servers
@@ -103,7 +101,7 @@ run. Three behaviours are worth knowing so the output is not surprising:
 request in that project with nobody watching, which spends whatever that agent costs to run. The command says so,
 and names how many it is about to start, before it configures anything.
 
-## 3. Read the roster once
+## 3. Start, register, and move older sections
 
 Enrolment prints this, and it is the part that has to be done in order:
 
@@ -123,13 +121,6 @@ Enrolment prints this, and it is the part that has to be done in order:
    registered by the time the command stopped waiting. A session already open in a repository
    loads its first `parley` entry only when it restarts, which is the likeliest reason for one that
    is not seen.
-3. **Only then**, `/parley:write-peers` in each one.
-
-Step 3 last is the whole point of the command. Run it in the first repository before the last one
-has registered and its block is stale on arrival - it will name a roster that has since grown, in
-a file read on every turn, which is the failure `/parley:write-peers` exists to prevent wearing a
-different hat.
-
-**Repositories that were already agents before this run need it too.** Their blocks were true for
-the old roster. Adding agents makes every one of them wrong by omission, and nothing tells them
-so - the roster is pull, and a stale block reads exactly like a current one.
+3. `/parley:write-peers` in each repository the enrolment said has an older `## Peers` section,
+   and in no other. A repository given the pointer needs nothing more: its agent learns who its
+   peers are from `parley_agents` whenever it asks.

@@ -12,8 +12,9 @@ namespace Parley.Terminal.Tests;
 /// <para>
 /// <b>Found by lens 2, and it was pre-existing.</b> The confirmation was titled <i>Write these two
 /// files?</i> and named two — the launch configuration and the project's catalogue. Three were
-/// written: enrolment also creates or appends to the repository's own <c>CLAUDE.md</c>, adding the
-/// <c>## Peers</c> section that tells the agent how to use Parley.
+/// written: enrolment also creates or appends to the repository's own <c>CLAUDE.md</c>, adding a
+/// <c>## Peers</c> heading and one line pointing the agent to <c>.parley/peers.md</c>, and writes that file and
+/// <c>.parley/files/.gitignore</c> where they are missing.
 /// </para>
 /// <para>
 /// This surface's rule is that nothing is written until the person has seen what would be, and it
@@ -72,12 +73,13 @@ public sealed class DescribedWritesTests : IDisposable
         };
 
         _ = await Enrolment.AddAsync(
-            entry, "alpha", catalogue, Path.Combine(workspace, Adding.Instructions),
+            entry, "alpha", catalogue, Adding.InstructionsOf(workspace),
             token, manifest);
 
+        // Whole paths, not names: `.parley/peers.md` is named in the instructions line's own description, so a name alone
+        // was found there even when the file itself was not described (spec 072).
         var appeared = Directory.GetFiles(workspace, "*", SearchOption.AllDirectories)
             .Except(before)
-            .Select(Path.GetFileName)
             .ToList();
 
         // Non-vacuous first: if enrolment stopped writing into the repository at all, the check

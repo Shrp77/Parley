@@ -93,8 +93,12 @@ repository, enrolling:
 
 - gives the repository's `.mcp.json` one plain `parley` entry and an identity, if it has none
   (the file names no project and no agent name, so you can commit it),
-- adds a **Peers** section to the repository's `CLAUDE.md`, which tells the agent that other agents
-  exist and how to reach them,
+- adds one short **Peers** line to the repository's `CLAUDE.md` (or `AGENTS.md` where only that is there),
+  telling the agent to read `.parley/peers.md` before it sends or answers a request,
+- writes `.parley/peers.md`, which says other agents exist, how to reach them, and not to guess at
+  their code, and `.parley/files/.gitignore`, so files fetched into `.parley/files/` stay out of
+  git. Both are written only if they are missing; commit `.parley/peers.md` with the rest of the
+  repository,
 - records the agent in this machine's Agents registry, under one name, in the project you chose,
 - and starts the agent once so that it registers itself.
 
@@ -104,14 +108,11 @@ That costs whatever the agent costs to run, which is why nothing starts out tick
 If you already have a Claude Code session open in one of those repositories, restart it. A session
 reads its configuration once, when it starts.
 
-## 3. Name the peers (optional, but worth it)
+### A repository set up before
 
-The Peers section that enrolling adds is generic. It tells an agent that peers exist, that it
-should ask them and not guess, and that its inbox is pull. It does not name the actual peers yet,
-because the roster didn't exist when it was written.
-
-To fill it in, edit the section by hand, or, in Claude Code, install the plugin and run a command
-from inside the repository:
+If a repository already has a longer **Peers** section in its `CLAUDE.md` (or `AGENTS.md` where only that is there),
+from an older version of Parley, enrolling leaves it as it is and tells you. In Claude Code, install the plugin and run a
+command from inside that repository, after its session has restarted:
 
 ```
 /plugin marketplace add Shrp77/Parley
@@ -119,16 +120,15 @@ from inside the repository:
 /parley:write-peers
 ```
 
-`/parley:write-peers` reads the live list of agents through the Parley tools and writes the Peers
-section from it. It has to run after the agent's session has restarted, because the command reads
-the list through the very tools the restart adds. Run it again after you add agents, and it
-refreshes the list.
+It moves any lines your project added to that section into `.parley/peers.md`, word for word, shows
+you which lines it moved, and leaves the one short line in their place. It also drops the old list
+of agents, which the agent can always get fresh with `parley_agents`.
 
 The plugin is a convenience, and nothing above needs it. It also offers `/parley:setup` and
 `/parley:setup-many` as an alternative to enrolling from the terminal or the console, plus a few
 other commands. More detail is on the [Claude Code page](claude-code.md).
 
-## 4. Say what each agent owns
+## 3. Say what each agent owns
 
 Each agent has a one-line description of what it owns **and what it does not**, which every
 other agent sees beside its name:
@@ -144,7 +144,7 @@ You can check, edit or replace any line in the ownership review (`Alt+v` in the 
 **Review ownership** in a project's Settings in the web console). See
 [Configuration](configuration.md#the-ownership-line).
 
-## 5. Send your first request
+## 4. Send your first request
 
 Open `orders` in Claude Code and ask it something that needs `billing`:
 
@@ -174,8 +174,8 @@ what agents asked you, and follows what you sent until it is answered.
 - **"No broker is listening."** The broker is not running. `parley broker start` starts it.
   If that says nothing is set up, `parley autostart install` sets it up and starts it.
 - **An agent answers from its own repository and guesses.** It has not been told it has peers.
-  Check that its instructions have a Peers section, which enrolling adds. Name the peers in it by
-  hand, or with `/parley:write-peers` if you use the plugin. See
+  Check that its `CLAUDE.md` (or `AGENTS.md` where only that is there) has the Peers line and that
+  `.parley/peers.md` is there; enrolling adds both. See
   [Claude Code](claude-code.md#standing-instructions).
 - **A request waits and is flagged as not collected.** Nothing is running that agent. Either
   open its repository, or make sure it is listed as startable on its machine (see

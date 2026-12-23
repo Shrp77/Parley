@@ -257,10 +257,17 @@ public sealed class EnrollCommandTests : IDisposable
             await File.ReadAllTextAsync(NodePath, TestContext.Current.CancellationToken),
             StringComparison.Ordinal);
         Assert.Contains(
-            "The roster has not been read yet",
+            EnrollmentPlan.PointerLine,
             await File.ReadAllTextAsync(
                 Path.Combine(Checkouts, "Acme.Orders", "CLAUDE.md"), TestContext.Current.CancellationToken),
             StringComparison.Ordinal);
+
+        // The frame goes in the repository's .parley folder now, beside the ignore for fetched files (spec 072).
+        Assert.Equal(
+            EnrollmentPlan.Frame,
+            await File.ReadAllTextAsync(
+                Path.Combine(Checkouts, "Acme.Orders", ".parley", "peers.md"), TestContext.Current.CancellationToken));
+        Assert.True(File.Exists(Path.Combine(Checkouts, "Acme.Orders", ".parley", "files", ".gitignore")));
     }
 
     [Fact]
@@ -282,7 +289,7 @@ public sealed class EnrollCommandTests : IDisposable
 
         Assert.Equal<byte[]>([0xEF, 0xBB, 0xBF], raw[..3]);
         Assert.Contains(
-            "The roster has not been read yet",
+            EnrollmentPlan.PointerLine,
             Encoding.UTF8.GetString(raw),
             StringComparison.Ordinal);
     }

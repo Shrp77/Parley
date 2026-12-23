@@ -56,7 +56,13 @@ The broker provides two participants in every project, neither with a machine:
   written. `.mcp.json` has three writers, all keeping unknown keys: enrolment writes in place, only when its plan
   changes something, with the platform's line ending and no byte-order mark; the move replaces the file whole,
   keeping its line endings, byte-order mark and mode;
-  `parley repair` writes as the move does, from the registry, and its entry holds only the command and the responder. `ports.json` keeps unknown keys and writes the platform's
+  `parley repair` writes as the move does, from the registry, and its entry holds only the command and the responder.
+  A repository's `.parley` folder has two writers in code, both through `ParleyFolder` (Parley.Configuration) and both
+  create-only: enrolment writes `.parley/peers.md` and `.parley/files/.gitignore` under the registry lock, and the adapter
+  makes the files folder and its ignore for a fetch; neither writes through a link or over a file already there. The
+  plugin's `/parley:write-peers` is a third, run by an agent from the command's text: it rewrites `.parley/peers.md`'s
+  frame (keeping the project's lines), writes `.parley/files/.gitignore` if it is missing, replaces an older Peers
+  section in the instructions file with the pointer line, and adds the pointer where there is no section. `ports.json` keeps unknown keys and writes the platform's
   line ending. A fix that relaxes a
   reader must be checked against every writer that reads through it.
 
