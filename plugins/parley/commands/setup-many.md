@@ -18,6 +18,11 @@ these files. What it does not do is the two things that cannot be batched: the `
 each agent is asked for once it is running, and moving an older Peers section with
 `/parley:write-peers`, which needs a live session in that repository.
 
+When the repositories are Antigravity agents, add `--command agy` to the enrolment, so each one's
+pointer line goes into `AGENTS.md` (or `GEMINI.md` where only that one is there) and its plain
+`parley` entry also goes into `.agents/mcp_config.json`, where Antigravity reads its servers.
+Without it, the pointer would go into `CLAUDE.md`, which Antigravity does not read.
+
 It is a verb on the `parley` command rather than a script beside this file, because .NET is the
 only runtime a deployment is guaranteed to have - nothing is an agent without `parley-mcp` on
 PATH, and that arrives through `dotnet tool install`. The `parley_waiting` hook is Python and is

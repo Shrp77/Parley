@@ -492,6 +492,19 @@ and roster a tool wrote; the plan names it, and the plugin's `/parley:write-peer
 `.parley/files` that is a link, a file or a folder off this machine: that write is declined with a sentence and the rest
 of the enrolment goes on. `.mcp.json` stays at the root, and `.parley` holds nothing about the machine or its memberships.
 
+**A runner that reads its servers from a file of its own is given the same entry there.** The registry's `command` says
+which runner starts the agent (§11.1). Claude Code reads `.mcp.json`. Google's Antigravity CLI (`agy`) reads a workspace's
+servers from `.agents/mcp_config.json`, the only workspace file its documentation names, and its standing instructions
+from `AGENTS.md` or `GEMINI.md`, never `CLAUDE.md`. So enrolling an agent whose command starts `agy` also writes the plain
+`parley` entry into `.agents/mcp_config.json`, by the rules `.mcp.json` follows: every other server and member is kept, a
+`parley` entry Parley did not write is refused, one that starts anything besides the plain adapter is replaced and the
+plan says so, and nothing is written when it is already right. Its pointer goes into `AGENTS.md`, or `GEMINI.md` where only
+that one is there. The file holds no identifier, project, machine or name: `.mcp.json` is still written for every runner
+and is still the one file that says which agent the repository is. It sits where its runner reads it, outside `.parley`,
+for the reason `.mcp.json` does. Nothing is written through a `.agents` that is a link, a file or a folder off this
+machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
+no tools to say what is wrong.
+
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
 
@@ -529,7 +542,7 @@ as it was and says why, and an enrolment that would do it writes no repository a
 
 **The registry is never seen half-written.** A writer holds `node.json.lock` beside it for the whole read, change
 and write, a file that is never renamed or removed, and the files it writes into a repository meanwhile (a
-`.mcp.json`, an instructions file, the files in `.parley`, a client's approvals) are covered by the same lock, so no lock file lands in a
+`.mcp.json`, an instructions file, the files in `.parley`, a runner's own server file, a client's approvals) are covered by the same lock, so no lock file lands in a
 checkout. Every write is a complete file put beside the old one and renamed onto its name, so a reader, which takes
 no lock, sees the old file or the new one, whole, and a process killed part way leaves the old one. A new file is
 put only where nothing is, so two writers creating one never both succeed.
@@ -4110,7 +4123,7 @@ other could.
 | `unfreeze(agent)` | Clear a freeze, and with it any move of the agent's repository (§14). Returns whether there was one: a freeze that lapsed when the broker started is none, and the start it owes is left to it (§14). The agent is then asked to start if it owes open work and the resume policy allows (§14), as after a restart, or if anything is waiting for it that it has not collected (a message, or a closure poll waiting on its vote), whatever the policy: each of those had its wake declined while the agent was frozen. One with nothing to do stays as it is until work arrives. |
 | `start_move(agent)` | Start a move of the agent's repository (§14): freeze it, kept through a start of the broker, record the move and the folder it leaves, and have its node stop it once its turn is over. Returns whether one was started; asked again while one stands, it changes nothing in the store and asks the node again. Refused for a name nothing has registered under, a retired agent, one whose node has not said where it is, and one whose folder is missing already. Made in every project that lists the agent, as a freeze is. While it stands, `registry()` says when it began, the folder it leaves, what it waits for (its process, a session the person opened, a process left running, its machine, or nothing: *safe*), when its process was heard to go, and whether the person had frozen it before, so that it is still frozen when the move ends. The person's alone. |
 | `cancel_move(agent)` | End a move with the folder where it was: the freeze the move made is lifted as `unfreeze` lifts one, and a freeze the person had made before stays. Returns whether one stood. The person's alone. |
-| `kill(agent)` | Ask the node on this agent's machine to end, now, the process a node that is gone left running (§11.1). Returns whether a node was asked. Only for an agent whose attachment presented a launch token no node now holds (§11.7). Refused, with a sentence, for one open in somebody's editor, which has no token, for one a node holds, which `stop` ends once its turn is over, for an adapter that did not say which process hosts it, for the person seat and the facilitator, and where its machine has no node joined. It does not wait for a turn, so what the process was part-way through is lost; what the agent owes stays owed and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. The node checks what it is told to end and ends only a running process named for an agent's own kind (`claude`), never itself and never one it hosts. |
+| `kill(agent)` | Ask the node on this agent's machine to end, now, the process a node that is gone left running (§11.1). Returns whether a node was asked. Only for an agent whose attachment presented a launch token no node now holds (§11.7). Refused, with a sentence, for one open in somebody's editor, which has no token, for one a node holds, which `stop` ends once its turn is over, for an adapter that did not say which process hosts it, for the person seat and the facilitator, and where its machine has no node joined. It does not wait for a turn, so what the process was part-way through is lost; what the agent owes stays owed and the next work for it starts it again unless it is frozen (§14): retirement gates routing, and a freeze gates starting. The node checks what it is told to end and ends only a running process named for a runner (`claude` or `agy`, §11.1), never itself and never one it hosts. |
 | `place_persons_file(conversation_id, name, bytes)` | Place a file as the person, into a conversation that exists, under §9.5's rules for a placement: renamed for its characters, refused when the name already holds other content or a file nothing placed, and already current when it is the person's own with the same content. The file is the person's, and the person becomes a participant of the conversation (§5.0). Named apart from §10.1's `file_place`, which is an agent's. |
 | `list_shared_files(conversation_id?, page)` | Every file in the location, with its conversation, size, content hash, placer and when, totals per conversation and overall, how many placements and bytes each agent has made, and how many files in the folders listed are not listed because nothing placed them, which the next sweep deletes (§9.5). Paged, and the broker bounds the page whatever is asked for. Named apart from §10.1's `file_list`, which does not report placement counts. |
 | `remove_files(files)` | Remove any files, whichever agent placed them (§9.5). A name held by several conversations must name one; names not present are reported without preventing the rest. Named apart from §10.1's `file_remove`, which removes only the caller's own. |
@@ -4398,6 +4411,26 @@ configuration on the machine it applies to, and it stays there. The broker asks 
 of its agents; the node decides whether it knows how, and refuses if it does not. Nothing in the
 store holds an executable command line, which is a smaller trusted surface than any arrangement
 where it does — and an agent that has never run needs no record of how to start it.
+
+**A runner is the program a node starts as an agent, and the launch command's executable says which.** One named `agy`,
+in any case and with or without `.exe` or `.cmd`, is Google's Antigravity CLI; anything else is Claude Code, which every
+command written before there were two is. The runners differ in three places and nowhere else: what the node adds to the
+command, the line that gives a turn, and how the lines that come back are read. Residency, the prompt and the report of a
+turn (§11.6) are the same for both.
+
+| | Claude Code | Antigravity |
+|---|---|---|
+| Added to the command | `-p --input-format stream-json --output-format stream-json --verbose`, and `-n <name>` unless the command names one | `--input-format stream-json --output-format stream-json`, and the checkout as `--add-dir <folder>` unless the command names one. No name: it has no flag for one |
+| A turn | `{"type":"user","message":{"role":"user","content":[{"type":"text","text":…}]}}` | `{"event":"user","message":{"content":…}}` |
+| A turn's end | the `result` line: `is_error`, `stop_reason`, `total_cost_usd`, `num_turns`, `permission_denials`, `origin` | the `result` event: any `status` but `SUCCESS`, or an `error`, is an error; `finished_reason`, `num_turns`, `denied_actions`; no cost and no origin |
+
+A command that names its own `--input-format` is taken at its word and nothing is added. An Antigravity command that names
+an output format other than `stream-json` is refused, since Antigravity reads stream-json turns only with stream-json
+output. What Antigravity reports is read from the fields its documentation names, and nothing more: it reports no cost, so
+a turn costs nothing; it names no origin, so every turn reads as one the node gave; and none of the reasons a runner cannot
+take turns (§11.6), the background tasks it runs or its usage limit is read from it, because those are read from Claude
+Code's own lines. A node's `kill` ends only a process named for a runner (§10.2). The Antigravity half rests on Google's
+documentation and has not been run against `agy` itself; what it has not confirmed is listed in `docs/runners.md`.
 
 **Consent is installing the node.** A machine runs a node because somebody put it there and listed
 the repositories on it, and that listing is the permission: these agents may be started when a

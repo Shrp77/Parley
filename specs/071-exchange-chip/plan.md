@@ -127,4 +127,4 @@ Existing tests that read `p.meta`, `.spin-off`, `.thread-focus` or `.move-pick` 
 
 ## Version
 
-`VersionPrefix` patch bump after 072's 0.77.0 (0.77.1): a page change, no breaking contract.
+`VersionPrefix` patch bump after 072's 0.77.0 and the Antigravity runner's 0.77.2 (0.77.3): a page change, no breaking contract.

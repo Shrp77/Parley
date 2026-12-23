@@ -1193,6 +1193,7 @@ An agent is enrolled once on a machine, and then added to as many projects as yo
 parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project.
                                                  `.` means the folder you are in.
                                                  --name says what it is called here
+       [--command <cmd>]                         which CLI starts it, Claude Code by default, agy for Antigravity
 parley enroll <folder> --into <project>          add it to a project, enrolling it first if it is
                                                  not, and start it once there
 parley enroll <folder> --into <project>          add it to a project this machine reaches only by
@@ -1305,6 +1306,11 @@ and closes, with the web server's own account of resets. Use it when a broker st
 nothing says why. Each heartbeat gives the gap since the last one: a gap well over a second means
 the process was starved or paused. The heartbeat makes the log grow by about a line a second per
 project, so turn it off again when you are done.
+
+An agent's `command` in the registry says which program runs it: `claude` (the default) or `agy`
+for Google's Antigravity CLI, set with `parley enroll <folder> --command agy`.
+[Runners](runners.md) explains the difference and what Antigravity support has not yet been checked
+against.
 
 ## Install options
 

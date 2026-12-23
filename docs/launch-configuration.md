@@ -226,6 +226,7 @@ Run that once for each project the agent should be in on that machine.
 
 ```text
 parley enroll <folder> [--name <role>]           enrol a checkout on this machine, in no project
+       [--command <cmd>]                         which CLI starts it, Claude Code by default, agy for Antigravity
 parley enroll <folder> --into <project>          include it in a project, enrolling it first if need be
 parley enroll <folder> --leave <project>         take this machine's agent out of one project
 parley enroll --rename <folder> --name <role>    give it a new name here, from its next start
@@ -265,6 +266,12 @@ For each repository, enrolling:
    instructions file if it has no `## Peers` section, and writes `.parley/peers.md` and
    `.parley/files/.gitignore` if they are missing. A `## Peers` section already there is never
    rewritten; an older one is named, and `/parley:write-peers` moves it to `.parley/peers.md`.
+
+An agent enrolled with `--command agy` runs on Google's Antigravity CLI. It gets `.mcp.json` as
+above, and two differences: the plain `parley` entry is also written into
+`.agents/mcp_config.json`, which is where Antigravity reads its servers, and the pointer goes into
+`AGENTS.md` (or `GEMINI.md`), because Antigravity does not read `CLAUDE.md`. That file follows the
+same rules as `.mcp.json`. [Runners](runners.md) has the details, and what is not yet checked.
 
 The whole set is checked before anything is written. Two repositories with one name, two names
 over one folder, a folder that is not there, a folder not on this machine's own disks, and a name
