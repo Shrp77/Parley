@@ -24,6 +24,9 @@ public enum TodoEndKind
     /// <summary>The agent settled it as its own question to the person (SPEC.md §5.6).</summary>
     Settled,
 
+    /// <summary>The agent closed it with its note after the person's words on it (SPEC.md §5.6).</summary>
+    Accepted,
+
     /// <summary>It closed blocked. No surface lets the person send that today; drawn honestly if a store holds one.</summary>
     Blocked,
 }
@@ -75,6 +78,7 @@ public static class TodoEndings
             ExchangeOutcome.Complete => CompleteKind(snapshot.ExchangeId, export),
             ExchangeOutcome.Closed => ClosedKind(snapshot.ExchangeId, export),
             ExchangeOutcome.Settled => TodoEndKind.Settled,
+            ExchangeOutcome.Accepted => TodoEndKind.Accepted,
             ExchangeOutcome.Blocked => TodoEndKind.Blocked,
             // A closed exchange with no outcome is a store older than outcomes; the person's Result is all that closes a to-do.
             _ => TodoEndKind.Done,
@@ -184,6 +188,7 @@ public static class TodoEndings
                 ? string.Create(CultureInfo.InvariantCulture, $"Settled by {agent.Value} in exchange #{by}")
                 : string.Create(CultureInfo.InvariantCulture, $"Settled in exchange #{by}"),
             TodoEndKind.Settled => "Settled",
+            TodoEndKind.Accepted => ending.Agent is { } closer ? $"Closed by {closer.Role}" : "Closed by the agent",
             _ => "Blocked",
         };
     }

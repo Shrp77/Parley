@@ -29,7 +29,7 @@ public static class TodoIcons
     /// <returns>The path data.</returns>
     public static string For(TodoEndKind kind) => kind switch
     {
-        TodoEndKind.Done => Done,
+        TodoEndKind.Done or TodoEndKind.Accepted => Done,
         TodoEndKind.Closed => Closed,
         TodoEndKind.ClosedWithConversation => Lock,
         _ => Info,

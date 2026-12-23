@@ -214,6 +214,11 @@ public static class Reading
                 lines.Add(new TranscriptLine(Pad(SettledLine(settled)), LineKind.Annotation, null, id));
             }
 
+            if (ClosedByLine(message, export, clock) is { } closedBy)
+            {
+                lines.Add(new TranscriptLine(Pad(closedBy), LineKind.Annotation, null, id));
+            }
+
             if (RoleRequest(message, export) is { } role)
             {
                 lines.Add(new TranscriptLine(Pad(role), LineKind.Annotation, null, id));
@@ -308,7 +313,7 @@ public static class Reading
         }
 
         var answered = export.Exchanges.Count(e => members.Contains(e.ExchangeId)
-                                                    && e.Outcome is ExchangeOutcome.Complete or ExchangeOutcome.Blocked);
+                                                    && e.Outcome is ExchangeOutcome.Complete or ExchangeOutcome.Blocked or ExchangeOutcome.Accepted);
 
         return RoleRequestLine(message.To.Role, members.Count, answered);
     }
@@ -482,8 +487,67 @@ public static class Reading
                 ExchangeOutcome.Blocked => "closed, blocked",
                 ExchangeOutcome.Closed => "closed before it finished",
                 ExchangeOutcome.Settled => $"settled by the agent that asked, in exchange {snapshot.SettledBy}",
+                ExchangeOutcome.Accepted => $"closed by {Asker(snapshot)} after your reply",
                 _ => "closed"
             };
+    }
+
+    /// <summary>Who asked, as an accepted exchange names it: the requester's role, or a phrase when the record lacks it.</summary>
+    /// <param name="snapshot">The exchange.</param>
+    /// <returns>For example <c>orders</c>.</returns>
+    public static string Asker(ExchangeSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        return snapshot.Requester is { } requester ? requester.Role : "the agent that asked";
+    }
+
+    /// <summary>Whether a message is the closing note that closed its exchange as accepted (SPEC.md §5.6).</summary>
+    /// <param name="message">A message.</param>
+    /// <param name="export">The conversation it is in.</param>
+    /// <returns>
+    /// <see langword="true"/> for the requester's Clarify written at the instant its exchange closed <c>accepted</c>.
+    /// </returns>
+    /// <remarks>
+    /// From the record, never the note's words: the broker writes the note and the close in one write at one instant,
+    /// and storage refuses the outcome without the requester's Clarify at that instant, so the match is exact.
+    /// </remarks>
+    public static bool IsClosingNote(Message message, ConversationExport export)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(export);
+
+        return message.Type == MessageType.Clarify
+            && export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is
+            {
+                Outcome: ExchangeOutcome.Accepted, ClosedUtc: { } closed
+            } snapshot
+            && closed == message.CreatedUtc
+            && (snapshot.Requester is null || snapshot.Requester == message.From)
+            && !PersonSeat.Is(message.From);
+    }
+
+    /// <summary>The line beneath a closing note: who closed the exchange, and when.</summary>
+    /// <param name="message">A message.</param>
+    /// <param name="export">The conversation it is in.</param>
+    /// <param name="clock">The zone to show the time in, or <see langword="null"/> for this machine's.</param>
+    /// <returns>
+    /// For example <c>Closed by orders · 23 Dec 06:52</c>, beneath a closing note; <see langword="null"/> for any other
+    /// message, and for a to-do's, whose ending is drawn on the to-do itself (<see cref="TodoEndings"/>).
+    /// </returns>
+    public static string? ClosedByLine(Message message, ConversationExport export, PersonClock? clock = null)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(export);
+
+        if (!IsClosingNote(message, export)
+            || export.Exchanges.First(e => e.ExchangeId == message.ExchangeId) is not { } snapshot
+            || ResultTodos.IsTodo(snapshot.RequestGroup))
+        {
+            return null;
+        }
+
+        return $"Closed by {Asker(snapshot)} · {LocalTime.DayMonthTime(message.CreatedUtc, clock)}";
     }
 
     /// <summary>Who said this to whom, and when.</summary>

@@ -38,6 +38,8 @@ namespace Parley.Core;
 /// the person sees. It says too when an agent's checkout is not set up, so its tools would have no name, and the answer to a
 /// person's start carries that reason. It says where each of its agents is and whether it has a process of it, so a person who
 /// moves an agent's repository is told when the folder is free, and the move ends when the agent is found in another folder.
+/// An agent whose own Request the person replied on may close it with a closing note, a Clarify that sets
+/// <c>accept_reply</c>; the exchange ends <c>accepted</c> and nothing goes back to the person.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -47,5 +49,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.30";
+    public const string Current = "0.31";
 }

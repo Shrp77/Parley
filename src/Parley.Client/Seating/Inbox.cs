@@ -213,6 +213,9 @@ public enum Ending
 
     /// <summary>Closed with no answer: by the person, or by a conversation ending.</summary>
     Closed = 5,
+
+    /// <summary>The agent closed its own request with its note after the person's reply (SPEC.md §5.6).</summary>
+    Accepted = 6,
 }
 
 /// <summary>How a closed exchange ended, and when.</summary>
@@ -231,6 +234,7 @@ public sealed record ExchangeEnding(DateTimeOffset ClosedUtc, Ending How, string
         Ending.Blocked when Blocker is { } kind => $"Blocked: {kind}",
         Ending.Blocked => "Blocked",
         Ending.Settled => "Settled by the agent",
+        Ending.Accepted => By is { } closer ? $"Closed by {closer.Role}" : "Closed by the agent",
         _ => "Closed without an answer",
     };
 }
@@ -493,6 +497,11 @@ public static class Inbox
         if (exchange.Outcome == ExchangeOutcome.Settled)
         {
             return new ExchangeEnding(closed, Ending.Settled, null, other);
+        }
+
+        if (exchange.Outcome == ExchangeOutcome.Accepted)
+        {
+            return new ExchangeEnding(closed, Ending.Accepted, null, exchange.Requester ?? other);
         }
 
         // **Closed without an answer is the exchange's outcome, not a Result's.** Closing a request or a conversation

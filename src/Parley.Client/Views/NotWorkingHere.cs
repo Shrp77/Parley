@@ -47,6 +47,8 @@ public enum RestReason
 /// <param name="Runner">Why its runner cannot take turns, when <see cref="RestReason.Runner"/>.</param>
 /// <param name="Setup">What is wrong with its checkout, when <see cref="RestReason.Setup"/>.</param>
 /// <param name="Uncollected">How many messages to it here it has not collected, when <see cref="RestReason.Setup"/>.</param>
+/// <param name="OwnRequest">The exchange, when the latest message it owes a word on is the person's reply on its own Request to them
+/// (feature 073): it then owes the next word, not an answer.</param>
 /// <remarks>
 /// Not the same as work held up (<see cref="WorkNow.Stalled"/>): an agent that waits on somebody in another conversation is calm there,
 /// and is still not working on what it read here.
@@ -63,7 +65,8 @@ public sealed record NotWorkingHere(
     string? FrozenIn = null,
     RunnerProblem? Runner = null,
     SetupProblem? Setup = null,
-    int Uncollected = 0)
+    int Uncollected = 0,
+    long? OwnRequest = null)
 {
     /// <summary>Gets whether it is frozen because a person is moving its repository.</summary>
     public bool Moving { get; init; }
@@ -119,7 +122,7 @@ public sealed record NotWorkingHere(
             {
                 found.Add(new NotWorkingHere(
                     agent, owing.Collected ?? owing.Sent, RestReason.Setup, 0, null, null, unready.Turns?.LastEnded, WorkNow.Key(unready),
-                    Setup: setup, Uncollected: owing.Uncollected));
+                    Setup: setup, Uncollected: owing.Uncollected, OwnRequest: owing.OwnRequest));
                 continue;
             }
 
@@ -162,7 +165,8 @@ public sealed record NotWorkingHere(
             // With no process attached there is no turn to miss, and only a freeze is not known.
             if (attached && rest.Offers.Missing is { } missing)
             {
-                found.Add(new NotWorkingHere(agent, collected, RestReason.Unsure, 0, null, missing, last?.LastEnded, key));
+                found.Add(new NotWorkingHere(
+                    agent, collected, RestReason.Unsure, 0, null, missing, last?.LastEnded, key, OwnRequest: owing.OwnRequest));
                 continue;
             }
 
@@ -179,7 +183,8 @@ public sealed record NotWorkingHere(
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
                 own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project,
-                reason == RestReason.Runner ? held : null)
+                reason == RestReason.Runner ? held : null,
+                OwnRequest: owing.OwnRequest)
             {
                 Moving = rest.Offers.Moving,
             });
@@ -239,7 +244,7 @@ public sealed record NotWorkingHere(
                 + (SetupHolds.Mends(setup.Kind) ? $"One command on {Agent.Machine} fixes it and starts {Agent.Role}. " : string.Empty)
                 + Uncollected switch
                 {
-                    0 => $"It read this {When(Read, now, clock)} and still owes you an answer.",
+                    0 => Owes(now, clock),
                     1 => "It has not collected your message yet. It is kept.",
                     var n => $"It has not collected your {n.ToString(CultureInfo.InvariantCulture)} messages yet. They are kept.",
                 };
@@ -262,15 +267,22 @@ public sealed record NotWorkingHere(
         };
 
         return (failed is { } tried ? $"The start you asked for {When(tried, now, clock)} did not work. " : string.Empty)
-            + did + $"It read this {When(Read, now, clock)} and still owes you an answer.";
+            + did + Owes(now, clock);
     }
+
+    /// <summary>When it read what it owes a word on, and which word: an answer, or the next word on its own request (SPEC.md §11.6).</summary>
+    private string Owes(DateTimeOffset now, PersonClock? clock) => OwnRequest is { } exchange
+        ? $"It read your reply on exchange #{exchange.ToString(CultureInfo.InvariantCulture)} {When(Read, now, clock)} and owes the next "
+            + "word on its own request."
+        : $"It read this {When(Read, now, clock)} and still owes you an answer.";
 
     /// <summary>One agent the person waits on here.</summary>
     /// <param name="Agent">The agent.</param>
     /// <param name="Collected">When it collected the latest message it owes an answer to, or null when it collected none.</param>
     /// <param name="Uncollected">How many messages to it on those exchanges it has not collected.</param>
     /// <param name="Sent">When the latest of them was sent.</param>
-    private sealed record Owed(AgentName Agent, DateTimeOffset? Collected, int Uncollected, DateTimeOffset Sent);
+    /// <param name="OwnRequest">The exchange, when the latest of them is the person's reply on its own Request to them.</param>
+    private sealed record Owed(AgentName Agent, DateTimeOffset? Collected, int Uncollected, DateTimeOffset Sent, long? OwnRequest);
 
     /// <summary>Each agent the person waits on here, and what it has collected, unless it waits on somebody here.</summary>
     private static List<Owed> Owing(
@@ -289,7 +301,7 @@ public sealed record NotWorkingHere(
         [
             .. here
                 .Where(edge => edge.Waiter == me && edge.WaitedOn != me && !asking.Contains(edge.WaitedOn))
-                .Select(edge => (edge.WaitedOn, To: export.Messages
+                .Select(edge => (edge.WaitedOn, edge.ExchangeId, To: export.Messages
                     .Where(message => message.ExchangeId == edge.ExchangeId && message.To == edge.WaitedOn)
                     .OrderBy(message => message.Id)
                     .ToList()))
@@ -299,8 +311,13 @@ public sealed record NotWorkingHere(
                     agent.Key,
                     agent.Max(entry => entry.To[^1].DeliveredUtc),
                     agent.Sum(entry => entry.To.Count(message => message.DeliveredUtc is null)),
-                    agent.Max(entry => entry.To[^1].CreatedUtc))),
+                    agent.Max(entry => entry.To[^1].CreatedUtc),
+                    OwnRequestOf(agent.MaxBy(entry => entry.To[^1].Id)))),
         ];
+
+        // The latest it owes a word on is the person's reply on a Request of its own to them (feature 073).
+        long? OwnRequestOf((AgentName WaitedOn, long ExchangeId, List<Message> To) latest) =>
+            open[latest.ExchangeId].Requester == latest.WaitedOn && latest.To[^1].From == me ? latest.ExchangeId : null;
     }
 
     /// <summary>When, as short as it can be: the time of day today, with the day before it on any other.</summary>

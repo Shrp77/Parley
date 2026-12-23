@@ -169,6 +169,34 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
+    public void One_that_read_the_persons_reply_on_its_own_request_owes_the_next_word_and_can_be_started()
+    {
+        // Feature 073: its own Request to the person waits on it once the person replied.
+        var asked = new Message(1, 1, MessageType.Request, Billing, Me, "", """{"ask":"Which refunds?"}""", "refunds", Read.AddMinutes(-5), Read.AddMinutes(-4));
+        var reply = new Message(2, 1, MessageType.Clarify, Me, Billing, "", """{"text":"All of them."}""", "refunds", Read.AddMinutes(-1), Read);
+        var own = new ConversationExport(
+            [asked, reply], [new ExchangeSnapshot(1, ExchangeState.Open, Read.AddMinutes(-5), null, Requester: Billing)], null);
+        var said = Assert.Single(NotWorkingHere.Of(own, [Owed], Me, "alpha", Alone(Row(Ended)), Now));
+
+        Assert.Equal(RestReason.Stopped, said.Reason);
+        Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
+        Assert.Equal("billing@server-b is not working.", said.Head());
+        Assert.Equal("It read your reply on exchange #1 at 10:01 and owes the next word on its own request.", said.Why(Now, clock: PersonClock.Utc));
+
+        // Not while it waits on the person in another exchange here.
+        var question = own with
+        {
+            Messages = [asked, reply, Sent(3, 2, Billing, Me, null)],
+            Exchanges = [.. own.Exchanges, new ExchangeSnapshot(2, ExchangeState.Open, Read, null, Requester: Billing)],
+        };
+
+        Assert.Empty(NotWorkingHere.Of(question, [Owed, new WaitingEdge(Billing, Me, 2)], Me, "alpha", Alone(Row(Ended)), Now));
+
+        // A Request of the person's still says it owes them an answer.
+        Assert.EndsWith("and still owes you an answer.", Assert.Single(Said(Alone(Row(Ended)))).Why(Now), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void What_another_agent_waits_for_is_not_said_to_the_person()
     {
         var export = new ConversationExport(

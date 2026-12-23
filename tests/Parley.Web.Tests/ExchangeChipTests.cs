@@ -159,6 +159,39 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
+    public async Task A_request_the_agent_closed_after_the_persons_reply_reads_closed_by_it_beneath_its_note()
+    {
+        // Feature 073: orders asked, the person replied, and orders' closing note closed it (SPEC.md §5.6). The person chose
+        // the words "Closed by orders" (exchange #379). Read from the record: the note's own words say nothing of closing.
+        using var console = new TranscriptConsole();
+
+        console.Broker.Request(1, Orders, Person, "Merge PR 141");
+        Said(console, 2, 1, Person, Orders, "test", "{\"text\":\"141 merged\"}", "2026-09-16T10:02:00Z");
+        Said(console, 3, 1, Orders, Person, "test", "{\"text\":\"Thanks.\"}", "2026-09-16T10:05:00Z");
+        console.Broker.Messages[^2].Type = Wire.MessageType.Clarify;
+        console.Broker.Messages[^1].Type = Wire.MessageType.Clarify;
+        Close(console, 1, Wire.ExchangeOutcome.Accepted);
+        console.Broker.Exchanges.Single(e => e.ExchangeId == 1).Requester = Orders;
+
+        var page = await PageAsync(console);
+        var note = Entry(page, 3);
+        var chip = Part(Head(Entry(page, 1)), "<span class=\"xc [a-z]+\">.*?</span>");
+
+        Assert.Contains("class=\"xc done\"", chip, StringComparison.Ordinal);
+        Assert.Equal("#1 · Closed", Read(chip));
+        Assert.Contains($"d=\"{TodoIcons.Done}\"", chip, StringComparison.Ordinal);
+
+        var pill = Part(note, "<p class=\"todo-state done closed-by\".*?</p>");
+
+        Assert.Contains("Closed by orders", Read(pill), StringComparison.Ordinal);
+        Assert.Contains("Nothing waits on you.", pill, StringComparison.Ordinal);
+        Assert.Contains("Closing note", Read(Info(note)), StringComparison.Ordinal);
+        Assert.Contains("closed by orders after your reply", Read(Info(note)), StringComparison.Ordinal);
+        Assert.DoesNotContain("Closed by orders", Read(Entry(page, 2)), StringComparison.Ordinal);
+        Assert.DoesNotContain("<strong>Waiting on you</strong>", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_agent_whose_role_reads_as_the_person_is_named_in_full()
     {
         using var console = new TranscriptConsole();

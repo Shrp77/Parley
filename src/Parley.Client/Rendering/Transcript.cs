@@ -172,6 +172,11 @@ public static class Transcript
                 written.Append("  ").AppendLine(OneLine(Reading.SettledLine(settled)));
             }
 
+            if (Reading.ClosedByLine(message, whole, clock) is { } closedBy)
+            {
+                written.Append("  ").AppendLine(closedBy);
+            }
+
             if (Reading.RoleRequest(message, whole) is { } role)
             {
                 written.Append("  ").AppendLine(role);
