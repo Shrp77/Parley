@@ -29,7 +29,7 @@ word, the icon path), read from the exchange's record as `StateOf` is today, nev
 | finished blocked | Blocked | block |
 | closed with outcome `closed`, by the person or by the agents' consensus (SPEC.md §5.0) | Closed | minus in a circle |
 | settled by another exchange's Result | Settled in #M | arrow |
-| a to-do's ending | its `TodoEndings` word (Done, Closed) | `TodoIcons.For(kind)` |
+| a to-do's ending | its ending: Done, Closed, Answered, Acknowledged or Settled in #M (a to-do closed with its conversation says Closed) | `TodoIcons.For(kind)` |
 | not in the export | no chip, `#N` only | none |
 
 Colour, from the console's tokens only, adds to the word and icon (FR-002). The chip says Closed and not who closed it,
@@ -39,8 +39,8 @@ consensus; the panel's full state says what the record says.
 ## The info panel: `<details>`
 
 The info button is the `<summary>` of a `<details class="msg-info">` placed right after the header row, so it works with no
-script, is one tab stop, and opens with Enter or Space (FR-007). The summary is drawn at the header's right edge (the bubble
-is `position: relative`; the summary sits in the header row's reserved space) and the panel's body opens under the header,
+script, is one tab stop, and opens with Enter or Space (FR-007). The summary is drawn at the header's right edge (it
+is placed against `.msg-top`, which is `position: relative`; the summary sits in the header row's reserved space) and the panel's body opens under the header,
 above the words, as in the mockup (a3, a5). The summary's accessible name is "Details of #N" (or "Details of exchanges #N,
 #M"), and the chips carry their state in text, so a screen reader hears sender, time, each exchange and its state, and
 that details can be shown.
@@ -76,7 +76,7 @@ since a full address is shown exactly where the role alone would mislead. Each n
 holding its "to"), drawn whole on a line: one that does not fit the room left on a line, beside the info button or after
 another name, moves down a line rather than breaking inside a word. Only a name wider than its line wraps, after "to", after
 its `@` (a `<wbr>`), a hyphen or a space, and inside a word only where one part is itself wider than its line. On a card
-under 15rem the names go under the info button, so their line is the whole card. On a wider card, a phone's included, the
+under 15rem the names flow around the floated info button, and under 7rem they start below it, so their line is the whole card. On a wider card, a phone's included, the
 header keeps the button's 2.75rem column on every line. So a part that fits the card but not the card less that column
 breaks inside a word: a 31-letter role with no hyphen at 360 and 412, or at 448 and 600 with larger text, and a long
 machine name with no hyphen. This is a known low, kept. "to 2 agents" is held whole by no-break spaces. Nothing lowers the

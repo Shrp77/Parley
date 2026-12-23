@@ -14,11 +14,11 @@ same exchange ("I like A"). Mockups: `artifacts/mockups/361-meta-line/a/` (place
 
 - **FR-001** Each message's header shows the sender's short name, who it went to ("to you", a short name, or "to N agents" on a
   phone), the time, and at its right a chip per exchange: `#N · <state>`, with an info button beside it. A short name is the role alone; the full address is shown instead when the role is `you` or `parley` (in any case), or when two participants share the role.
-- **FR-002** The states and their words: Open, Done, Blocked, Closed, Settled in #M, and a to-do's ending (Done, Closed).
+- **FR-002** The states and their words: Open, Done, Blocked, Closed, Settled in #M, and a to-do's ending (Done, Closed, Answered, Acknowledged, Settled in #M).
   Closed does not say who closed it, because outcome `closed` is written both when the person closes an exchange and when
   the agents close their conversation by consensus (SPEC.md §5.0); the full state behind the info button says what the
   record says. Each has its own icon and word; colour, from the console's own palette only, only adds to them.
-- **FR-003** The grey line under each message is gone. Nothing it said is lost: it moves behind the info button.
+- **FR-003** The grey line under each message is gone. What it said moves behind the info button, except its "closed by a person" tag: a closed exchange's chip says Closed and its details say "closed before it finished", because the same outcome is also written for a close everyone agreed to.
 - **FR-004** The info button opens the full header under the name, above the words: Type, From and To in full, Written by,
   the exchange's state in full, how a to-do ended (where it came from stays beneath the Request), history reads on a Request, Sent (full date and time), and the
   buttons Spin off, Thread (N) and Move. Opening and closing it changes nothing else on the page. History reads stay in the full
@@ -35,7 +35,7 @@ same exchange ("I like A"). Mockups: `artifacts/mockups/361-meta-line/a/` (place
 
 - **SC-001** In a conversation at 448 by 997, every message's exchange number and state sit at the right of its header, and the
   message has no line under it besides its own buttons.
-- **SC-002** Everything today's grey line says is in the opened header.
+- **SC-002** Everything today's grey line says is in the opened header, except the "closed by a person" tag (FR-003).
 - **SC-003** The phone audit reports no new problem at 360, 412 and 448, normal and 130% text.
 
 ## Out of scope
