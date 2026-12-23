@@ -1446,9 +1446,10 @@ times and when the first and the newest was; and for each agent's searches, how 
 they found (`history_reads`, §9.2). It holds no message text. A number that names nothing is counted nowhere, so it cannot later be
 shown against an exchange that did not exist at the time. It is a tally and not a log: its size is bounded by the agents and the
 exchanges whatever one agent reads, and a count is the count. The
-console, the terminal and the text export show it where the person already reads the exchange, as "Read by `x` at t" beneath its
-first message, with one entry for each reader and how often, at most five readers named and the rest counted. Beside each conversation
-they show one line for each agent that searched: how many searches it has made and its newest words and matches, at most eight lines and
+terminal and the text export show it where the person already reads the exchange, as "Read by `x` at t" beneath its first
+message, and the web console in that message's full header, behind its info button; each has one entry for each reader and how
+often, at most five readers named and the rest counted. Beside each conversation
+all three show one line for each agent that searched: how many searches it has made and its newest words and matches, at most eight lines and
 a last line counting the agents past those.
 A search belongs to no one exchange, and a reader is shown once however much it reads, so no agent can push its own reads out of
 view. No agent can read these records, and a record is not a message, a participant or a debt, so it moves nothing.
