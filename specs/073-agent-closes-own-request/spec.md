@@ -108,7 +108,8 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
   refused as not open, and nothing is stored.
 - **A to-do.** A to-do is an agent's Request to the person. If the person answers it with words, the turn goes to the agent,
   and the agent may accept as on any of its Requests to them. The to-do then shows the ending *Closed by orders*.
-  Accepting votes nothing for the person in a closure poll (SPEC.md §5.0): only the person's own end of a to-do does.
+  When it was the last thing the person owed or was owed in the conversation, accepting it is their yes to a closure poll
+  waiting on them, as Mark done is (SPEC.md §5.0, exchange #383).
 - **A Request to the role `human-user`.** It is one exchange with the person, in a group of one. An accepted exchange counts
   as answered in the group's count (§5.5).
 - **The facilitator.** It never asks the person through this path (its replies come as `parley:person` on its own exchange),
@@ -183,4 +184,5 @@ first 4096 characters) is no longer than before; the Stop hook names `accept_rep
 1. **The word.** The person sees *Closed by orders*. The outcome stored and on the wire stays `accepted`, because `closed`
    is already the person's own close and the broker's, and two outcomes must not share a token (plan D1).
 2. **To-dos.** Yes: an agent may close a to-do it left the person once the person has answered it in words. The to-do then
-   shows the ending *Closed by orders*.
+   shows the ending *Closed by orders*. Exchange #383 (option 2): when it is the person's last to-do in a conversation
+   being polled for closure, that counts as their yes, as Mark done does; an ordinary question closed this way votes nothing.

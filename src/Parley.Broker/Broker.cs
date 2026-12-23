@@ -692,6 +692,14 @@ public sealed class Broker
             await _conversations.AgreeOnTheLastTodoAsync(exchange.Id, from, nowUtc, scope.Transaction, cancellationToken)
                 .ConfigureAwait(false);
         }
+        else if (accepting)
+        {
+            // A to-do its agent closed with a closing note after the person's reply is their yes when it was the last thing
+            // they owed or were owed there, as Mark done is (owner, exchange #383). The receiver is the person: only a
+            // Request to them is accepted. Anything not a to-do finds no conversation and votes nothing.
+            await _conversations.AgreeOnTheLastTodoAsync(
+                exchange.Id, exchange.Receiver, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
+        }
 
         // The last answer a roadmap check waited on sends its merge, in this transaction, so the merge needs no console open
         // and never costs this Result (SPEC.md §5.7).

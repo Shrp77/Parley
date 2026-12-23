@@ -224,22 +224,56 @@ public sealed class AcceptingTests : IDisposable
     }
 
     [Fact]
-    public async Task Closing_a_todo_the_person_replied_on_votes_nothing_for_the_person()
+    public async Task Closing_the_persons_last_todo_with_a_note_is_their_yes_to_the_poll()
+    {
+        // Owner, exchange #383 (option 2): as Mark done on the last to-do is, so the conversation closes by consensus.
+        var todo = await PolledTodoAsync("Merge billing PR #152");
+
+        Assert.True((await AcceptAsync(todo, Billing, 5)).Succeeded);
+        Assert.Equal("done", VoteOf(Person));
+        Assert.Equal("CLOSED", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task Closing_a_todo_that_is_not_the_persons_last_votes_nothing()
+    {
+        var todo = await PolledTodoAsync("Merge billing PR #152", "Approve the 4.2 deploy");
+
+        Assert.True((await AcceptAsync(todo, Billing, 5)).Succeeded);
+        Assert.Null(VoteOf(Person));
+        Assert.NotEqual("CLOSED", StateOf(Conversation));
+    }
+
+    [Fact]
+    public async Task Closing_an_ordinary_question_to_the_person_votes_nothing()
+    {
+        var asked = await AskAsync(Billing, Person, "gross or net?", 1);
+
+        Assert.True((await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(2), Ct)).Succeeded);
+        Assert.True((await SayAsync(asked, Person, "net", 3)).Succeeded);
+        Assert.True((await AcceptAsync(asked, Billing, 4)).Succeeded);
+        Assert.Null(VoteOf(Person));
+        Assert.NotEqual("CLOSED", StateOf(Conversation));
+    }
+
+    // The person's Request answered with to-dos, a poll begun, and the person's words on the first to-do.
+    private async Task<long> PolledTodoAsync(params string[] todos)
     {
         var asked = await AskAsync(Person, Billing, "fix the invoice rounding", 1);
         var result = await _broker.ResultAsync(
-            asked, Billing, Requests.Model, Requests.Result(), T0.AddMinutes(2), Ct, todos: ["Merge billing PR #152"]);
-        var todo = Assert.Single(result.Todos).ExchangeId;
+            asked, Billing, Requests.Model, Requests.Result(), T0.AddMinutes(2), Ct, todos: todos);
+        var todo = result.Todos[0].ExchangeId;
 
         Assert.True((await _broker.ConcludeAsync(Conversation, Billing, finished: true, T0.AddMinutes(3), Ct)).Succeeded);
         Assert.True((await SayAsync(todo, Person, "merged it, and tagged 4.2 too", 4)).Succeeded);
 
-        var said = await AcceptAsync(todo, Billing, 5);
-
-        Assert.True(said.Succeeded, $"refused: {said.Error} {said.CannotAccept}");
-        Assert.Equal("accepted", OutcomeOf(todo));
-        Assert.Null(_connection.ExecuteScalar<string?>(
-            "SELECT vote FROM conversation_participants WHERE conversation_id = @C AND agent = @A;",
-            new { C = Conversation, A = Person.Value }));
+        return todo;
     }
+
+    private string? VoteOf(AgentName agent) => _connection.ExecuteScalar<string?>(
+        "SELECT vote FROM conversation_participants WHERE conversation_id = @C AND agent = @A;",
+        new { C = Conversation, A = agent.Value });
+
+    private string StateOf(string conversation) => _connection.ExecuteScalar<string>(
+        "SELECT state FROM conversations WHERE id = @C;", new { C = conversation })!;
 }

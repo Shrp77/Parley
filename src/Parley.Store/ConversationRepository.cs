@@ -607,8 +607,9 @@ public sealed class ConversationRepository(SqliteConnection connection)
     }
 
     /// <summary>
-    /// Counts the person ending the last to-do in a conversation, by Mark done or by Close, as their yes to a poll waiting on
-    /// them (SPEC.md §5.0, §5.3), inside the write that ended it.
+    /// Counts the last to-do in a conversation ending, by the person's Mark done or Close or by its agent's closing note after
+    /// their reply (exchange #383), as their yes to a poll waiting on them (SPEC.md §5.0, §5.3, §5.6), inside the write that
+    /// ended it.
     /// </summary>
     /// <param name="closed">The exchange that has just closed.</param>
     /// <param name="person">The person: the to-do's receiver, the only participant who can end one.</param>

@@ -48,8 +48,9 @@ If agents ever need to withdraw a Request, that is a different feature with its 
 person reads. It is bounded like any Clarify (rule 8.4). How the exchange ended is read from the outcome alone (§13).
 
 **D6. A to-do may be accepted.** A to-do is an agent's Request to the person, and the person may answer one in words (§5.3),
-which gives the same empty turn. Accepting is the agent's act, so it votes nothing in a closure poll: only the person's own
-end of a to-do does (§5.0). The person agreed on exchange #379.
+which gives the same empty turn. The person agreed on exchange #379. Accepting the person's last to-do in a conversation
+is their yes to a closure poll waiting on them, as Mark done is (`AgreeOnTheLastTodoAsync`, §5.0): their reply finished it
+(owner, exchange #383, option 2). A closing note on an ordinary question to the person votes nothing.
 
 **D7. A Request to the role `human-user` counts an accepted exchange as answered** (§5.5): its requester judged it so.
 
