@@ -1,0 +1,148 @@
+// Feature 073: the two states, at 1280 and 390, dark and light.
+{
+  "theme": "dark",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "closed-by-1280-dark.png",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update",
+      "shows": "The closing note, with Closed by orders beneath it and the chip #N \u00b7 Closed.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "closed-by-1280-light.png",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update",
+      "shows": "The closing note, with Closed by orders beneath it and the chip #N \u00b7 Closed.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "closed-by-390-dark.png",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update",
+      "shows": "The closing note, with Closed by orders beneath it and the chip #N \u00b7 Closed.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "closed-by-390-light.png",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update",
+      "shows": "The closing note, with Closed by orders beneath it and the chip #N \u00b7 Closed.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "start-it-1280-dark.png",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "path": "/Conversations/Detail?project={project}&id=spring-release-tag",
+      "shows": "orders read the person's reply on its own request and stopped: Start it, and the words for its own request.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "wait": "li.notworking"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "start-it-1280-light.png",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "path": "/Conversations/Detail?project={project}&id=spring-release-tag",
+      "shows": "orders read the person's reply on its own request and stopped: Start it, and the words for its own request.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "wait": "li.notworking"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "start-it-390-dark.png",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "path": "/Conversations/Detail?project={project}&id=spring-release-tag",
+      "shows": "orders read the person's reply on its own request and stopped: Start it, and the words for its own request.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "wait": "li.notworking"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "start-it-390-light.png",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "path": "/Conversations/Detail?project={project}&id=spring-release-tag",
+      "shows": "orders read the person's reply on its own request and stopped: Start it, and the words for its own request.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "wait": "li.notworking"
+        },
+        {
+          "pause": 800
+        }
+      ]
+    }
+  ]
+}

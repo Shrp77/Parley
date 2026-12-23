@@ -1,0 +1,25 @@
+// Feature 073: (a) an agent's own request to the person, closed by its closing note after their reply; (b) the same kind of
+// request where the agent read the reply and stopped, so the console offers Start it. Every name and fact here is invented.
+{
+  "project": "storefront",
+  "machine": "workstation",
+  "description": "The online shop: checkout, pricing and the storefront.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "orders", "to": "person", "conversation": "spring-price-update", "label": "merge",
+      "text": "Please merge pull request #141 (the spring price change), then close this with a result." },
+    { "do": "clarify", "from": "person", "exchange": "merge", "text": "141 merged" },
+    { "do": "collect", "agent": "orders" },
+    { "do": "clarify", "from": "orders", "exchange": "merge", "accept": true,
+      "text": "Thanks. #141 is in main, and checkout charges the new price. Nothing more is needed, so I have closed this." },
+
+    { "do": "request", "from": "orders", "to": "person", "conversation": "spring-release-tag", "label": "tag",
+      "text": "Please merge pull request #142 (the spring banner), then tell me when it is in." },
+    { "do": "clarify", "from": "person", "exchange": "tag", "text": "142 merged. Please tag the release as spring-2027 too." },
+    { "do": "collect", "agent": "orders" },
+    { "do": "turn", "agent": "orders", "phase": "working" },
+    { "do": "turn", "agent": "orders", "phase": "ended" }
+  ]
+}

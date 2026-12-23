@@ -149,6 +149,7 @@ internal sealed class Seeder : IAsyncDisposable
                         ResponderModel = _scenario.ModelOf(step.From!),
                         ExchangeId = ExchangeOf(step.Exchange!),
                         PayloadJson = new JsonObject { ["text"] = step.Text }.ToJsonString(),
+                        AcceptReply = step.Accept,
                     },
                     cancellationToken: cancellationToken).ConfigureAwait(false));
                 break;
