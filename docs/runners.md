@@ -182,7 +182,7 @@ A new runner touches these places, and they change together:
    `AgentRunner`, `EnrollmentPlan.DescribeClientMcp` and `Enrolment`.
 5. **Tests**: `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` and
    `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` show the set to copy.
-6. **Words**: `SPEC.md` (§4.1.2 and §11.1), this page, `surfaces/runners.md`, and the `--command`
+6. **Words**: `SPEC.md` (where it names the runners and how a node starts one), this page, `surfaces/runners.md`, and the `--command`
    line in the help.
 
 Anything that is a plugin for the runner itself, rather than how Parley starts it, belongs beside

@@ -38,7 +38,11 @@ public static class AgentRunner
             return RunnerKind.Claude;
         }
 
-        var stem = Path.GetFileNameWithoutExtension(fileName.Trim());
+        // Both separators on every platform: Path only splits on '\' on Windows, so a Windows path read on Linux or
+        // macOS would keep its folders in the name and never be agy.
+        var trimmed = fileName.Trim();
+        var name = trimmed[(trimmed.LastIndexOfAny(['/', '\\']) + 1)..];
+        var stem = Path.GetFileNameWithoutExtension(name);
 
         return string.Equals(stem, "agy", StringComparison.OrdinalIgnoreCase)
             ? RunnerKind.Antigravity
