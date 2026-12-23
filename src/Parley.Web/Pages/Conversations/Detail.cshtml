@@ -1458,26 +1458,60 @@ else
                             : NodeFilter.FILTER_ACCEPT;
                     }
                 });
-                var texts = [];
+                // Each text is searched on its own, except that a name in a header (span.nm) is searched whole: the <wbr>
+                // after its at sign splits a full address into two texts, and the reader sees one address.
+                var runs = [];
+                var name = null;
 
-                while (walker.nextNode()) { texts.push(walker.currentNode); }
+                while (walker.nextNode()) {
+                    var text = walker.currentNode;
+                    var whole = text.parentElement ? text.parentElement.closest(".msg-head .nm") : null;
+
+                    if (whole && whole === name) {
+                        runs[runs.length - 1].push(text);
+                    } else {
+                        runs.push([text]);
+                    }
+
+                    name = whole;
+                }
 
                 var found = false;
 
-                texts.forEach(function (node) {
-                    var at = node.textContent.toLowerCase().indexOf(needle);
+                runs.forEach(function (run) {
+                    // A no-break space is a space to the reader ("#7 · Done" in a chip), so it matches one; it is one
+                    // character for one, so the place found is the place in the text.
+                    var at = run.map(function (node) { return node.textContent; }).join("").toLowerCase().replace(/\u00a0/g, " ").indexOf(needle);
 
                     if (at < 0) { return; }
 
                     found = true;
 
-                    var tail = node.splitText(at);
-                    tail.splitText(needle.length);
+                    var start = 0;
+                    var end = at + needle.length;
 
-                    var wrap = document.createElement("mark");
-                    wrap.setAttribute("data-found", "");
-                    tail.replaceWith(wrap);
-                    wrap.appendChild(tail);
+                    run.forEach(function (node) {
+                        var length = node.textContent.length;
+                        var from = Math.max(at, start) - start;
+                        var to = Math.min(end, start + length) - start;
+                        // A match split across texts is drawn as one: the pieces meet with no gap (data-joined).
+                        var joined = (start > at ? "prev " : "") + (start + length < end ? "next" : "");
+
+                        start += length;
+
+                        if (from >= to) { return; }
+
+                        var tail = node.splitText(from);
+                        tail.splitText(to - from);
+
+                        var wrap = document.createElement("mark");
+                        wrap.setAttribute("data-found", "");
+
+                        if (joined) { wrap.setAttribute("data-joined", joined.trim()); }
+
+                        tail.replaceWith(wrap);
+                        wrap.appendChild(tail);
+                    });
                 });
 
                 return found;
@@ -1497,7 +1531,7 @@ else
             function run() {
                 var rail = document.querySelector(".timeline");
                 var turns = [].slice.call(document.querySelectorAll("li.turn:not(.filtered-out)"));
-                var needle = box.value.trim().toLowerCase();
+                var needle = box.value.trim().toLowerCase().replace(/\u00a0/g, " ");
 
                 if (!rail) { return; }
 

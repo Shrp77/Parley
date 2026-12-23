@@ -164,12 +164,13 @@ else
                     <div class="msg-top">
                         <div class="msg-head">
                             <p class="msg-who">
-                                <strong class="msg-from">@Parley.Web.Pages.Conversations.NameBreaks.At(Model.ShortFrom(message))</strong>
+                                <strong class="msg-from">@Parley.Web.Pages.Conversations.HeaderNames.Each([Model.ShortFrom(message)])</strong>
                                 <span class="msg-sub">
                                     @* One send to several agents is one message: a phone says how many, a wider page names them. A
-                                       no-break space keeps "to you" and "2 agents" whole; a long name may still break after its @. *@
-                                    <span class="msg-to">to&nbsp;<span class="to-names">@Parley.Web.Pages.Conversations.NameBreaks.At(string.Join(", ", turn.Select(Model.ShortTo)))</span>@if (turn.Count > 1)
-                                    {<span class="to-count">@turn.Count&nbsp;agents</span>}</span><span class="msg-sep" aria-hidden="true">&nbsp;· </span>
+                                       no-break space keeps "to 2 agents" whole. Each name is drawn whole on a line, the first with its
+                                       "to", so "to" is never left alone; one wider than the card breaks, after "to" and its @ first. *@
+                                    <span class="msg-to"><span class="to-names">@Parley.Web.Pages.Conversations.HeaderNames.Each(turn.Select(Model.ShortTo), Parley.Web.Pages.Conversations.HeaderNames.To)</span>@if (turn.Count > 1)
+                                    {<span class="to-count">to&nbsp;@turn.Count&nbsp;agents</span>}</span><span class="msg-sep" aria-hidden="true">&nbsp;· </span>
                                     @* The reader's own clock (specs/060-local-time). What is stored stays UTC. *@
                                     <span class="stamp">@Parley.Client.Rendering.LocalTime.ShortClock(message.CreatedUtc)</span>
                                 </span>
@@ -192,12 +193,12 @@ else
                                     <dt>Type</dt>
                                     <dd>@Model.TypeOf(turn)</dd>
                                     <dt>From</dt>
-                                    <dd>@Parley.Web.Pages.Conversations.NameBreaks.At(Parley.Web.Pages.Conversations.DetailModel.Address(Speaker.From(message), message.From))</dd>
+                                    <dd>@Parley.Web.Pages.Conversations.HeaderNames.Each([Parley.Web.Pages.Conversations.DetailModel.Address(Speaker.From(message), message.From)])</dd>
                                     <dt>To</dt>
                                     <dd>
                                         @foreach (var to in turn)
                                         {
-                                            <span class="info-line">@Parley.Web.Pages.Conversations.NameBreaks.At(Parley.Web.Pages.Conversations.DetailModel.Address(Speaker.To(to), to.To))</span>
+                                            <span class="info-line">@Parley.Web.Pages.Conversations.HeaderNames.Each([Parley.Web.Pages.Conversations.DetailModel.Address(Speaker.To(to), to.To)])</span>
                                         }
                                     </dd>
                                     <dt>Written by</dt>

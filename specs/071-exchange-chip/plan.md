@@ -72,9 +72,12 @@ thread focus. The `open` attribute is not part of the digest.
 ## Phone
 
 On a phone the header row, the summary and the panel's buttons are at least 48 px tall (FR-008). No name is cut short,
-since a full address is shown exactly where the role alone would mislead: names wrap, but only after the `@` (a `<wbr>`), a
-hyphen or a space, and "to you" and "2 agents" are held whole by a no-break space. Nothing lowers the narrowest a name may be
-drawn, so it is never squeezed to a letter a line:
+since a full address is shown exactly where the role alone would mislead. Each name is one unit (`span.nm`, the first
+holding its "to"), drawn whole on a line: one that does not fit the room left on a line, beside the info button or after
+another name, moves down a line rather than breaking inside a word. Only a name wider than the whole card wraps, after "to",
+after its `@` (a `<wbr>`), a hyphen or a space, and inside a word only where one part is itself wider than the card. "to 2
+agents" is held whole by no-break spaces. Nothing lowers the narrowest a name may be drawn, so it is never squeezed to a
+letter a line. Find searches each name whole, across its `<wbr>`, and reads a no-break space as a space:
 
 - The names are drawn whole beside the chips or not beside them at all: when they do not fit side by side, the chips move
   under the names, at the right. The names never shrink to make room for a chip.
@@ -90,6 +93,7 @@ drawn, so it is never squeezed to a letter a line:
 
 On a wide page the names, the chips and the time share a row that wraps the same way: the "to" list grows only to its own
 width and gives way first, the chips take the rest of the row, and the chips and the time move under the names together.
+The list is never wider than the row, so a long address wraps and the page never scrolls sideways.
 
 Checked with the phone audit at 360, 412 and 448, normal and 130% (SC-003), and against 070's dock and sheets.
 

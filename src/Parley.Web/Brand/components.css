@@ -1700,6 +1700,10 @@ mark[data-found] {
     border-radius: var(--md-sys-shape-corner-extra-small);
     padding: 0 0.15em;
 }
+/* A match split across texts (a full address in a header, around its <wbr>) is drawn as one mark, with no gap where the
+   pieces meet. */
+mark[data-found][data-joined~="next"] { padding-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+mark[data-found][data-joined~="prev"] { padding-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 
 .timeline.searching .tick:not(.hit) { opacity: 0.12; }
 
@@ -4444,15 +4448,20 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
 /* Where the line under the name is drawn (a phone, a narrow card), it is one small grey line that wraps between words. */
 .msg-sub { overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
 /* A name is never cut short: a full address is shown because a role alone could read as someone else, so a long one
-   wraps rather than ending in an ellipsis that would hide the part that tells them apart. It wraps only where a reader
-   expects it, after the @ (the markup's <wbr>), a hyphen or a space; break-word, unlike anywhere, does not lower the
-   narrowest the name may be drawn, so no name is squeezed to a letter a line, and only a part wider than the whole
-   card is broken. "to you" and "2 agents" are held whole by a no-break space. When the names and the chips do not fit
+   wraps rather than ending in an ellipsis that would hide the part that tells them apart. Each name (the markup's
+   span.nm, the first holding its "to") is drawn whole on a line: one that does not fit the room left on a line, after
+   another name or beside the info button, moves down a line, and only a name wider than the whole card wraps inside
+   itself: after "to", after its @ (the markup's <wbr>), a hyphen or a space, and inside a word only where one part is
+   wider than the card. break-word, unlike anywhere, does not lower the narrowest a name may be drawn, so no name is
+   squeezed to a letter a line. "to 2 agents" is held whole by no-break spaces. When the names and the chips do not fit
    side by side, the row wraps and the chips move under the names at the right, rather than squeezing either. The "to"
    list grows to its own width and no further, and the chips take the rest of the row, so a chip whose word grows moves
-   nothing while that room lasts. */
+   nothing while that room lasts. Its width of 100% is never used (the basis and max-content decide), but it caps the
+   narrowest the list may be at the row: without it a long address drew it wider than the card and the page scrolled
+   sideways. */
 .msg-from { order: 1; flex: 0 1 auto; max-width: 100%; overflow-wrap: break-word; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
-.msg-to { order: 2; flex: 1000 1 4rem; max-width: max-content; overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.msg-to { order: 2; flex: 1000 1 4rem; width: 100%; max-width: max-content; overflow-wrap: break-word; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.msg-head .nm { display: inline-block; max-width: 100%; }
 .msg-to .to-count, .msg-sep { display: none; }
 /* The chips grow to the right of their row, so they stay beside the time when both move under the names; a time that moves
    alone sits at the right, under the chips. */
@@ -4565,7 +4574,8 @@ details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container)
 
 /* A card too narrow for the names, the chips and the info button side by side, such as a reply's card on a small phone or
    with larger text: the names flow around the info button and take the card's whole width below it, and the chips have a
-   row of their own under them, at the right, so neither is squeezed and a chip's word never moves the names. */
+   row of their own under them, at the right, so neither is squeezed and a chip's word never moves the names. A name too
+   long for the line beside the button goes under it whole (each span.nm is one unit), rather than broken inside a word. */
 @container msg-top (max-width: 15rem) {
     .msg-head { display: block; padding-right: 0; }
     .msg-head::before { content: ""; float: right; width: 2.75rem; height: 3rem; }
@@ -4580,7 +4590,7 @@ details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container)
     .msg-info .info { padding-inline: 0.5rem; }
 }
 /* Narrower still (a reply's card on the smallest phone with larger text), the names start under the info button and take
-   the card's whole width, so a long role is not broken inside a word. */
+   the card's whole width, so the button never leaves them a sliver of a line. */
 @container msg-top (max-width: 7rem) {
     .msg-who { clear: right; }
 }

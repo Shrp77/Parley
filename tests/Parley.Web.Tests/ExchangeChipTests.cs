@@ -183,7 +183,7 @@ public sealed class ExchangeChipTests
         // and "You" was drawn a letter a line. They wrap only where a reader expects, and a word wider than the card breaks.
         var rules = Regex.Matches(
             Stylesheet(),
-            "(?<selector>[^{};/]*(?:\\.msg-(?:from|to|sub|who)\\b|\\.msg-info dd\\b)[^{};]*)\\{(?<body>[^}]*)\\}",
+            "(?<selector>[^{};/]*(?:\\.msg-(?:from|to|sub|who)\\b|\\.nm\\b|\\.msg-info dd\\b)[^{};]*)\\{(?<body>[^}]*)\\}",
             RegexOptions.None,
             TimeSpan.FromSeconds(2));
 
@@ -225,11 +225,22 @@ public sealed class ExchangeChipTests
         // Settled in #N) moves nothing while it fits there.
         Assert.Contains("flex: 1 0 auto", Rule(phone, ".msg-head .chips"), StringComparison.Ordinal);
 
-        // On a wide page the "to" list grows only to its own width, and the chips take the rest.
+        // On a wide page the "to" list grows only to its own width, and the chips take the rest. Its width caps the
+        // narrowest it may be at the row: without it "to parley@" and a long machine ran past the card, and the page
+        // scrolled sideways.
         var to = Rule(css, ".msg-to");
 
         Assert.Contains("max-width: max-content", to, StringComparison.Ordinal);
+        Assert.Matches("(?<![a-z-])width: 100%", to);
         Assert.Contains("flex: 1 1 auto", Rule(css, ".msg-head .chips"), StringComparison.Ordinal);
+
+        // Each name is one unit on a line, no wider than its line: one that does not fit the room left beside the info
+        // button or after another name moves down a line instead of breaking inside a word, and only a name wider than the
+        // whole card wraps inside itself.
+        var name = Rule(css, ".msg-head .nm");
+
+        Assert.Contains("display: inline-block", name, StringComparison.Ordinal);
+        Assert.Contains("max-width: 100%", name, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -263,7 +274,7 @@ public sealed class ExchangeChipTests
     }
 
     [Fact]
-    public async Task A_full_address_may_break_after_its_at_and_to_you_stays_whole()
+    public async Task Each_name_is_one_unit_that_may_break_after_its_at_and_to_you_stays_whole()
     {
         using var console = new TranscriptConsole();
 
@@ -275,20 +286,24 @@ public sealed class ExchangeChipTests
         var single = Head(Entry(page, 1));
         var several = Head(Entry(page, 2));
 
-        Assert.Contains("<strong class=\"msg-from\">you@<wbr>test</strong>", single, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"msg-to\">to&nbsp;<span class=\"to-names\">you</span>", single, StringComparison.Ordinal);
+        // Each name is its own span.nm, drawn whole on a line: a name that does not fit beside the info button goes under
+        // it rather than breaking inside a word. Only one wider than the card breaks, first after its @. "to" is inside
+        // the first name's unit: outside it, the line broke before the unit and left "to" alone.
+        Assert.Contains("<strong class=\"msg-from\"><span class=\"nm\">you@<wbr>test</span></strong>", single, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"msg-to\"><span class=\"to-names\"><span class=\"nm\">to you</span></span>", single, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"to-names\"><span class=\"nm\">to orders</span>, <span class=\"nm\">billing</span></span>", several, StringComparison.Ordinal);
         Assert.Contains("you@<wbr>test", Info(Entry(page, 1)), StringComparison.Ordinal);
-        Assert.Contains("<span class=\"to-count\">2&nbsp;agents</span>", several, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"to-count\">to&nbsp;2&nbsp;agents</span>", several, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_name_drawn_to_break_after_its_at_stays_text()
+    public void A_name_drawn_as_one_unit_stays_text()
     {
         using var written = new StringWriter();
 
-        NameBreaks.At("<b>x</b>@y@z").WriteTo(written, System.Text.Encodings.Web.HtmlEncoder.Default);
+        HeaderNames.Each(["<b>x</b>@y@z", "w"], HeaderNames.To).WriteTo(written, System.Text.Encodings.Web.HtmlEncoder.Default);
 
-        Assert.Equal("&lt;b&gt;x&lt;/b&gt;@<wbr>y@<wbr>z", written.ToString());
+        Assert.Equal("<span class=\"nm\">to &lt;b&gt;x&lt;/b&gt;@<wbr>y@<wbr>z</span>, <span class=\"nm\">w</span>", written.ToString());
     }
 
     [Fact]
@@ -328,6 +343,24 @@ public sealed class ExchangeChipTests
             new[] { "details.msg-info", "label.move-pick" },
             skip.Groups["selectors"].Value.Split(',', StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
         ScriptSource.Once(paint, "NodeFilter.FILTER_REJECT", "a text inside the details is no longer skipped");
+
+        // A name in a header is searched whole: its <wbr> after the @ splits "you@workstation" into two texts, and Find,
+        // searching one text at a time, found only the composer's note and none of the headers.
+        ScriptSource.Once(paint, "var whole = text.parentElement ? text.parentElement.closest(\".msg-head .nm\") : null;", "a header's name is no longer searched whole");
+        ScriptSource.Once(paint, "if (whole && whole === name) { runs[runs.length - 1].push(text); }", "the texts of one name are no longer searched together");
+
+        // Its pieces are drawn as one mark: each piece's padding met the next one's and read as a space after the @.
+        ScriptSource.Once(paint, "var joined = (start > at ? \"prev \" : \"\") + (start + length < end ? \"next\" : \"\");", "a split match no longer says where its pieces meet");
+        ScriptSource.Once(paint, "if (joined) { wrap.setAttribute(\"data-joined\", joined.trim()); }", "a split match's pieces are no longer marked as joined");
+        Assert.Contains("padding-right: 0", Rule(Stylesheet(), "mark[data-found][data-joined~=\"next\"]"), StringComparison.Ordinal);
+        Assert.Contains("padding-left: 0", Rule(Stylesheet(), "mark[data-found][data-joined~=\"prev\"]"), StringComparison.Ordinal);
+
+        // A no-break space reads as a space, so "· done" finds a chip's "#1 ·&nbsp;Done" and "to 2 agents" a phone's
+        // header; the box's words are read the same way, so a pasted header matches too.
+        const string Spaced = ".toLowerCase().replace(/\\u00a0/g, \" \")";
+
+        ScriptSource.Once(paint, ".join(\"\")" + Spaced + ".indexOf(needle)", "Find no longer matches a no-break space as a space");
+        ScriptSource.Once(ScriptSource.Code(page, "var needle ="), "var needle = box.value.trim()" + Spaced + ";", "the box's no-break space is no longer a space");
 
         // What is left of an entry once those are skipped is what the message shows: its words and its header, and none of
         // the words only its details hold.
