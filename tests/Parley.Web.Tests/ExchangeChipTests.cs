@@ -348,10 +348,20 @@ public sealed class ExchangeChipTests
         // phone were counted and stepped to, with a mark nobody could see. Crossing the phone's width searches again.
         var script = ScriptSource.Code(page, "function paint(");
 
-        ScriptSource.Once(paint, "|| !drawnText(node)", "a header's text that is not drawn is searched again");
-        Assert.Equal(
-            "if (!node.parentElement.closest(\".msg-head\")) { return true; } drawn.selectNodeContents(node); return drawn.getClientRects().length > 0;",
-            ScriptSource.Body(script, "drawnText"));
+        ScriptSource.Once(paint, "|| hidden.has(node)", "a header's text that is not drawn is searched again");
+
+        var undrawn = ScriptSource.Body(script, "undrawn");
+
+        ScriptSource.Once(undrawn, "turn.querySelectorAll(\".msg-head\")", "which header texts are drawn is no longer read from the headers");
+        ScriptSource.Once(undrawn, "if (drawn.getClientRects().length === 0) { hidden.add(texts.currentNode); }", "a header's text that is not drawn is no longer set aside");
+
+        // Which are drawn is read once, before any mark is written. Asked while marks went in, each question laid the page
+        // out afresh: 480 messages froze the tab for 15 seconds.
+        Assert.DoesNotContain("getClientRects", paint, StringComparison.Ordinal);
+        Assert.True(
+            ScriptSource.Once(script, "var hidden = undrawn(turns); turns.forEach(function (turn) {", "the header texts that are not drawn are no longer read before marking")
+                < ScriptSource.Once(script, "if (!paint(turn, needle, hidden)) { return; }", "a message is no longer marked with what is drawn"),
+            "the header texts are read after marking has begun");
         ScriptSource.Once(script, "var findWidth = window.matchMedia(\"(max-width: 37.49rem)\");", "Find no longer watches the phone's width");
         ScriptSource.Once(script, "findWidth.addEventListener(\"change\", function () { if (box.value.trim()) { run(); } });", "crossing the phone's width no longer searches again");
 
@@ -371,13 +381,17 @@ public sealed class ExchangeChipTests
         // header; the box's words are read the same way, so a pasted header matches too.
         const string Spaced = ".toLowerCase().replace(/\\u00a0/g, \" \")";
 
-        ScriptSource.Once(paint, "var low = said.charAt(i)" + Spaced + ";", "Find no longer matches a no-break space as a space");
+        // The words are lowered whole, as the box's are: lowered a unit at a time, "ΟΔΟΣ" lost its final sigma and a
+        // letter outside the basic plane was never lowered, so neither was found.
+        ScriptSource.Once(paint, "var lowered = said" + Spaced + ";", "the words are no longer lowered whole, as the box's are");
 
         // A letter that grows when lowered (U+0130 becomes two) moved every later offset, and the wrong words were marked:
-        // each lowered character remembers where it came from, and the mark is placed by that.
-        ScriptSource.Once(paint, "for (var k = 0; k < low.length; k++) { place.push(i); }", "a lowered character no longer remembers where it came from");
+        // then, and only then, each letter is lowered on its own and remembers where it came from.
+        ScriptSource.Once(paint, "if (lowered.length !== said.length) {", "a letter that grows when lowered is no longer noticed");
+        ScriptSource.Once(paint, "Array.from(said).forEach(function (letter) { var low = letter" + Spaced + ";", "the words are no longer lowered a letter at a time when one grows");
+        ScriptSource.Once(paint, "for (var k = 0; k < low.length; k++) { starts.push(i); ends.push(i + letter.length); }", "a lowered character no longer remembers where it came from");
         ScriptSource.Once(paint, "var hit = lowered.indexOf(needle);", "Find no longer searches the lowered words");
-        ScriptSource.Once(paint, "var at = place[hit]; var end = place[hit + needle.length - 1] + 1;", "the mark is no longer placed where the match came from");
+        ScriptSource.Once(paint, "var at = starts ? starts[hit] : hit; var end = ends ? ends[hit + needle.length - 1] : hit + needle.length;", "the mark is no longer placed where the match came from");
         ScriptSource.Once(ScriptSource.Code(page, "var needle ="), "var needle = box.value.trim()" + Spaced + ";", "the box's no-break space is no longer a space");
 
         // What is left of an entry once those are skipped is what the message shows: its words and its header, and none of

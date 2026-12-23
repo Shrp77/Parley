@@ -1452,20 +1452,32 @@ else
             // box are not, even while a panel is open, so a hit is always something the reader can see (specs/071-exchange-chip).
             // Nor is a header's text that this width does not draw: "to 2 agents" on a wide page, or the names it stands for
             // on a phone. Which those are changes at the phone's width, so a search that is open runs again when it is crossed.
-            var drawn = document.createRange();
+            //
+            // They are all found in one read, before any mark is written: asking whether a text is drawn while marks are
+            // being added lays the page out afresh on every question, and 480 messages froze the tab for seconds.
+            function undrawn(turns) {
+                var drawn = document.createRange();
+                var hidden = new Set();
 
-            function drawnText(node) {
-                if (!node.parentElement.closest(".msg-head")) { return true; }
+                turns.forEach(function (turn) {
+                    turn.querySelectorAll(".msg-head").forEach(function (head) {
+                        var texts = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
 
-                drawn.selectNodeContents(node);
+                        while (texts.nextNode()) {
+                            drawn.selectNodeContents(texts.currentNode);
 
-                return drawn.getClientRects().length > 0;
+                            if (drawn.getClientRects().length === 0) { hidden.add(texts.currentNode); }
+                        }
+                    });
+                });
+
+                return hidden;
             }
 
-            function paint(el, needle) {
+            function paint(el, needle, hidden) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
-                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick") || !drawnText(node)
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick") || hidden.has(node)
                             ? NodeFilter.FILTER_REJECT
                             : NodeFilter.FILTER_ACCEPT;
                     }
@@ -1493,19 +1505,31 @@ else
                 var found = false;
 
                 runs.forEach(function (run) {
-                    // Lowered a character at a time, remembering where each lowered character came from: a few letters
-                    // grow when lowered (U+0130 becomes two), and an offset in the lowered words would then mark the
-                    // wrong ones. A no-break space is a space to the reader ("#7 · Done" in a chip), so it matches one.
+                    // The words are lowered whole, as the box's are, so a final sigma and letters outside the basic plane
+                    // lower alike on both sides. A no-break space is a space to the reader ("#7 · Done" in a chip), so it
+                    // matches one. A few letters grow when lowered (U+0130 becomes two), and an offset in the lowered words
+                    // would then mark the wrong ones: only then are they lowered a letter at a time, each lowered character
+                    // remembering which letter it came from.
                     var said = run.map(function (node) { return node.textContent; }).join("");
-                    var lowered = "";
-                    var place = [];
+                    var lowered = said.toLowerCase().replace(/\u00a0/g, " ");
+                    var starts = null;
+                    var ends = null;
 
-                    for (var i = 0; i < said.length; i++) {
-                        var low = said.charAt(i).toLowerCase().replace(/\u00a0/g, " ");
+                    if (lowered.length !== said.length) {
+                        var i = 0;
 
-                        lowered += low;
+                        lowered = "";
+                        starts = [];
+                        ends = [];
+                        Array.from(said).forEach(function (letter) {
+                            var low = letter.toLowerCase().replace(/\u00a0/g, " ");
 
-                        for (var k = 0; k < low.length; k++) { place.push(i); }
+                            lowered += low;
+
+                            for (var k = 0; k < low.length; k++) { starts.push(i); ends.push(i + letter.length); }
+
+                            i += letter.length;
+                        });
                     }
 
                     var hit = lowered.indexOf(needle);
@@ -1515,8 +1539,8 @@ else
                     found = true;
 
                     var start = 0;
-                    var at = place[hit];
-                    var end = place[hit + needle.length - 1] + 1;
+                    var at = starts ? starts[hit] : hit;
+                    var end = ends ? ends[hit + needle.length - 1] : hit + needle.length;
 
                     run.forEach(function (node) {
                         var length = node.textContent.length;
@@ -1579,12 +1603,13 @@ else
                 }
 
                 var hits = 0;
+                var hidden = undrawn(turns);
 
                 turns.forEach(function (turn) {
                     // Each message is searched as it shows: what was said, the numbered points, the
                     // consequences, and the names and chips in its header -- because "who said this"
                     // is as much a thing to look for as "what did they say". Its details are not.
-                    if (!paint(turn, needle)) { return; }
+                    if (!paint(turn, needle, hidden)) { return; }
 
                     hits++;
                     turn.classList.add("hit");
