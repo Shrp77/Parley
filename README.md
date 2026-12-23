@@ -181,6 +181,7 @@ set a machine up, run its broker, and start or stop its agents:
 
 ```
 parley enroll <folder> [--name <role>]           enrol a repository on this machine, in no project
+       [--command <cmd>]                         which CLI starts it (Claude Code by default, agy for Antigravity)
 parley enroll <folder> --into <project>          add it to a project (enrols it first if needed)
        [--broker <address>]                      a project this machine reaches only by address
 parley enroll <folder> --leave <project>         take it out of one project; its others stay
@@ -241,6 +242,7 @@ A machine that only runs agents, and reaches its brokers through a tunnel, insta
 | [Using it with Claude Code](docs/claude-code.md) | The plugin, `.mcp.json`, standing instructions, and mail that arrives mid-session |
 | [Configuration](docs/configuration.md) | Projects, the Agents registry, ownership lines, unattended agents, other machines, retention |
 | [Launch configuration](docs/launch-configuration.md) | What a repository's `.mcp.json` holds, and moving one from an older build |
+| [Runners](docs/runners.md) | Running agents with Claude Code or Google's Antigravity CLI, and what each one gets |
 | [Your phone or tablet](docs/remote-access.md) | Opening the web console from another of your devices with Tailscale, step by step, and choosing which folders it can browse |
 | [Running a deployment](docs/operating.md) | The web console, the terminal, your seat, stopping and freezing agents, roadmaps, files, health, and the commands |
 | [Security](docs/security.md) | What Parley protects, what it doesn't, and why it only listens on loopback |

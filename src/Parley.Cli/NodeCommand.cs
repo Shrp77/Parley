@@ -1028,8 +1028,8 @@ public static class NodeCommand
 
             try
             {
-                var invocation = InvocationCommand.Parse(command);
                 var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
+                var invocation = InvocationCommand.Parse(command, workspace: workspace);
 
                 // Named to the broker first, so the process it starts is known as Parley's (SPEC.md §11.7). Numbered before
                 // it starts, and every project is told that number, so a reading the process makes before another project
@@ -1679,7 +1679,7 @@ public static class NodeCommand
         {
             try
             {
-                if (!string.Equals(process.ProcessName, "claude", StringComparison.OrdinalIgnoreCase))
+                if (!InvocationCommand.IsAgentProcessName(process.ProcessName))
                 {
                     return $"not ended: process {id} is '{Inert.Line(process.ProcessName)}', not an agent's own kind of process.";
                 }
@@ -2523,14 +2523,15 @@ public static class NodeCommand
                 : await reporter.LaunchAsync(agent, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
             ResidentAgent restarted;
             var adapter = StartsAdapter(catalogue.WorkspaceFor(identity));
+            var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
 
             try
             {
                 restarted = Watched(
                     ResidentAgent.Start(
                         agent,
-                        InvocationCommand.Parse(command),
-                        catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory(),
+                        InvocationCommand.Parse(command, workspace: workspace),
+                        workspace,
                         TimeProvider.System,
                         launched),
                     identity,
