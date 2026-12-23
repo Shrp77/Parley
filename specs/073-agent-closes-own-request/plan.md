@@ -181,7 +181,7 @@ that is open is told something arrived (§5.4), and it is listed under Closed.
   was the person's. A migration that fails part way leaves schema 15 and its rows.
 - **Broker**: the accept path closes at the note's instant, flips nothing, moves no depth, writes no Result; each refusal
   stores nothing (count messages); a race with the person's `close_request` leaves one winner; a role group counts it
-  answered; a poll is not voided; a to-do accepted votes nothing.
+  answered; a poll is not voided; accepting the last to-do is the person's yes, any other accepted exchange votes nothing (D6, exchange #383).
 - **Server/wire**: the field, the outcome and each refusal round-trip.
 - **Mcp**: the tool takes `accept_reply`; the refusal words; the description names it; SC-005.
 - **Hook**: `unfinished()` names `accept_reply` (the plugin's Python tests).

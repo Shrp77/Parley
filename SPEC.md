@@ -5233,8 +5233,8 @@ Result — resuming from the stored `session_ref` where the adapter supports it.
 never registered is refused every operation until its own adapter registers it (§12.3).
 
 **Nothing that happens to a process ends a piece of work.** An exchange is open until its receiver
-sends a Result, a later request settles it, its requester closes it with a closing note, or the person closes it or its
-conversation (§6), and attaching, detaching, crashing,
+sends a Result, a later request settles it, its requester closes it with a closing note, the person closes it, or its
+conversation closes, by the person or by consensus (§5.0, §6), and attaching, detaching, crashing,
 restarting and a machine switching off are none of those. What a restart changes is who is
 available to do the work, never whether the work exists.
 

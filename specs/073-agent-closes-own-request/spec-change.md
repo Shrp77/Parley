@@ -60,7 +60,7 @@ reply (§5.6), read from how it closed…"
 > the person's reply brings about. A Request the person has not replied to is theirs to close. A Request the agent received is
 > answered with a Result. The facilitator never accepts. `settles` is not given with it. Each of these is refused whole, with
 > nothing stored. A to-do is an agent's Request to the person, so a to-do the person answered in words may be accepted; that is
-> the agent's act and votes nothing in a closure poll (§5.0).
+> the agent's act; on the person's last to-do it is their yes in a closure poll (§5.0; changed by exchange #383).
 
 The paragraph "Only questions to the person can be settled this way." Now ends: "…its question is answered." Add:
 

@@ -34,7 +34,7 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
   depth change, no Result; each refusal stores nothing (count messages before and after).
 - [x] T010 Test: the person's `close_request` and an accept racing leave one winner and one refusal `EXCHANGE_NOT_OPEN`.
 - [x] T011 Test: a Request to the role `human-user` counts an accepted exchange as answered (§5.5); an accept does not void a
-  poll; an accepted to-do votes nothing for the person (§5.0).
+  poll; accepting the person's last to-do is their yes, any other accept votes nothing (§5.0, exchange #383).
 
 ## The adapter and the hook (US4)
 

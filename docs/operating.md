@@ -291,7 +291,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   the whole conversation.
   If the agents have asked to close the conversation while it waited on you, marking done or closing
   the last thing you owe or are owed there also says yes for you, so the conversation can close
-  without you closing it.
+  without you closing it. So does the agent closing that last to-do with a short note after your reply.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
