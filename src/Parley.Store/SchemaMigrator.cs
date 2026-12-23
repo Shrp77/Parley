@@ -222,8 +222,10 @@ public static class SchemaMigrator
             if (broken > 0)
             {
                 // Not committed, so the rebuild goes with it and the store stays at its old schema.
+                // The hint is a plain literal: InterpolatedSqlHolesTests reads an interpolated string naming a pragma as SQL.
                 throw new InvalidOperationException(FormattableString.Invariant(
-                    $"Migration {version:D3} would leave {broken} row(s) pointing at nothing, so it was not applied and the store is as it was. A row pointing at nothing was there before the upgrade; `PRAGMA foreign_key_check` on a copy of the store names it."));
+                    $"Migration {version:D3} would leave {broken} row(s) pointing at nothing, so it was not applied and the store is as it was. ")
+                    + "A row pointing at nothing was there before the upgrade; `PRAGMA foreign_key_check` on a copy of the store names it.");
             }
         }
 

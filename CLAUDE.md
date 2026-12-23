@@ -27,6 +27,7 @@ These are as binding as this file. A new rule for one area goes there, not here.
 | where code lives, a project, an operation, what a surface offers, any destructive act | `surfaces/architecture.md` |
 | exchanges, seats, ownership, turns, freezes, roadmaps, names, a migration | `surfaces/broker.md` |
 | enrolment, or a writer of `.mcp.json`, `node.json`, `project.json`, `settings.json` | `surfaces/broker.md` |
+| how a node starts or speaks to an agent (Claude Code, Antigravity), `--command` | `surfaces/runners.md` |
 | the terminal | `surfaces/terminal.md` |
 | the web console, or how a placed file is shown | `surfaces/web-console.md` |
 | any C# file or test, a build file, a package; or a test run is odd | `surfaces/building.md` |

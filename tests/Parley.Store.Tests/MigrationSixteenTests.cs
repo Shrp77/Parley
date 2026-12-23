@@ -32,7 +32,7 @@ public sealed class MigrationSixteenTests : IDisposable
     {
         var before = Snapshot();
 
-        Assert.Equal(1, SchemaMigrator.Migrate(_connection));
+        Assert.Equal(SchemaMigrator.LatestVersion - 15, SchemaMigrator.Migrate(_connection));
 
         Assert.Equal(16, SchemaMigrator.GetUserVersion(_connection));
         Assert.Equal(before, Snapshot());
