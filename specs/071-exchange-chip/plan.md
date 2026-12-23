@@ -29,7 +29,7 @@ word, the icon path), read from the exchange's record as `StateOf` is today, nev
 | finished blocked | Blocked | block |
 | closed with outcome `closed`, by the person or by the agents' consensus (SPEC.md §5.0) | Closed | minus in a circle |
 | settled by another exchange's Result | Settled in #M | arrow |
-| a to-do's ending | its ending: Done, Closed, Answered, Acknowledged or Settled in #M (a to-do closed with its conversation says Closed) | `TodoIcons.For(kind)` |
+| a to-do's ending | its ending: Done, Closed, Answered, Acknowledged or Settled in #M (a to-do closed with its conversation says Closed) | the chip's own icon for that ending: Done for Done, Answered and Acknowledged; Closed; Settled; Blocked (the to-do mark under the entry keeps `TodoIcons.For(kind)`, so the two can differ) |
 | not in the export | no chip, `#N` only | none |
 
 Colour, from the console's tokens only, adds to the word and icon (FR-002). The chip says Closed and not who closed it,
