@@ -76,7 +76,8 @@ The broker provides two participants in every project, neither with a machine:
 - Schema 1 is fixed and every change is a new migration; the files and their names are in `src/Parley.Store`.
 - A migration that rebuilds a table other tables reference by key (016 rebuilds `exchanges`) starts with the line
   `-- parley: rebuilds a referenced table`. The migrator then runs it with foreign keys off and checks every key before it
-  commits. It drops and recreates every trigger of another table that reads the rebuilt one, listed from `sqlite_schema`.
+  commits. The migrator touches no trigger: the migration itself drops and recreates every trigger of another table that
+  reads the rebuilt one, listed from `sqlite_schema` when it is written.
 - Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
   migration 017.
 
