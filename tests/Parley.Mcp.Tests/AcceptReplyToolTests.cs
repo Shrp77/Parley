@@ -93,28 +93,31 @@ public sealed class AcceptReplyToolTests
     }
 
     [Fact]
-    public async Task A_result_on_its_own_request_after_the_persons_reply_points_to_the_closing_note()
+    public async Task A_result_on_its_own_request_points_to_the_closing_note_and_reads_nothing()
     {
         await using var fixture = new ServerFixture(T0);
         var (_, orders) = await fixture.LaunchAsync("orders@test", Ct);
 
         var asked = await AsksThePersonAsync(orders, "Merge PR 141");
+        const string Words = "You sent that request, so its receiver sends the Result. If you sent it to the person and their "
+            + "reply finished it, close it with parley_clarify and accept_reply; otherwise use parley_clarify to answer what "
+            + "they asked.";
 
-        // Before their reply the turn is theirs, and the plain words stand.
+        // The same words before and after their reply: true in every case, without reading the exchange.
         var early = await orders.ResultAsync(asked, "done", "Merged.", cancellationToken: Ct);
 
         Assert.False((bool)early["ok"]!);
-        Assert.Contains("Use parley_clarify to answer something it asked you.", (string?)early["why"], StringComparison.Ordinal);
+        Assert.Equal(Words, (string?)early["why"]);
 
         await PersonRepliesAsync(fixture, asked, "141 merged", 5);
 
         var said = await orders.ResultAsync(asked, "done", "Merged.", cancellationToken: Ct);
 
         Assert.False((bool)said["ok"]!);
-        Assert.Equal(
-            $"You sent exchange #{asked} to the person, so you don't send its Result. If their reply finished it, close it with "
-            + "parley_clarify and accept_reply; if you need more, ask with parley_clarify.",
-            (string?)said["why"]);
+        Assert.Equal(Words, (string?)said["why"]);
+
+        // Gate round 4: a read on the agent's behalf would show the person "Read by orders" for a read it never made.
+        Assert.Equal(0L, fixture.Connection.ExecuteScalar<long>("SELECT count(*) FROM history_reads;"));
     }
 
     [Fact]
