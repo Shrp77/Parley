@@ -19,6 +19,20 @@ longer than the window. The conversation page becomes a column at least as tall 
 space left above it. No fixed position: sticky, the folded box, `--composer-h` and the phone's bar of pages keep working.
 Measure it in a real browser at the three sizes of SC-003; a style rule read in a test is not proof.
 
+**D3a. What differs from the spec's words or the boards, and why.**
+
+- *Being worked on* is a tick, because the filters beside it are ticks a script works and not links. The bar's *Show* and *Show
+  everything* are links to `working=true` in the address, which the server draws, so the filter works with no script (FR-007).
+- The filter keeps Requests an agent is at work on. A strip that says only that an agent stopped is not kept, since nothing is being
+  worked on there. Notes and placed files are hidden while it is on.
+- "At work" is read from what an agent holds (SPEC.md §5.0), not from who waits on whom, so a progress note does not take the strip
+  away. An agent that holds nothing here and owes a word on its own Request is said on that one.
+- An agent that stopped after the person's reply is said to have read the reply, not the Request the strip is on.
+- The whole row opens the list of helpers, not only its chip, so the target is large on a phone.
+- The strip and the bar are not live regions: a screen reader would read them again each minute. The page's own announcer is used.
+- The terminal keeps the notice about an agent's setup at the end of the conversation, with its command. It is an act of the
+  person's, not who is working.
+
 **D4. Stacking.** This branch is on `fix/name-the-conversation`, which is on feature 073. The conversation page is redesigned
 next (exchange #386), so the strip and the bar are partials of their own, and nothing else on the page moves.
 

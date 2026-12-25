@@ -100,7 +100,18 @@ Read this before adding or changing a page, a box or a handler in the web consol
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
   keep it.
-- **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
+- **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`, `specs/076-work-in-the-request/`).
+  `WorkHere` decides where, for this page and the terminal's room; whether an agent is busy is `Activities`', and whether it has
+  stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the Request's bubble and in the followed region; the bar
+  (`_WorkBar.cshtml`) is the first row of the message box and is swapped beside it by the follow, which puts back the lists that
+  were open and the focus. A minute that passes moves the digest, so neither is a live region.
+- ***Being worked on* has two forms of one choice**: a tick in the filter row, kept in `localStorage` with the others, and
+  `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. It keeps the
+  Requests an agent is at work on and each one's latest message, and hides notes and placed files.
+- **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
+  the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
+  need it so. Measure a change to it in a real browser, short and long, at the three sizes.
+- **An agent that read the person's message and stopped is said in the same strip**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
   other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
   not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. While Claude cannot work on the agent's machine

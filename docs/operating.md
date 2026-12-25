@@ -63,6 +63,8 @@ the way a mail app does: the type, both addresses in full, the model that wrote 
 a to-do ended, who read it, the date and time to the second, and the buttons **Spin off**,
 **Thread** (when the thread has more than one entry) and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
 
+The message box is always at the bottom of the screen, however short the conversation is. On a phone it is above the bar of pages.
+
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
 The panel starts closed. Its boxes are the conversation's commands: the conversation's name and actions, find, the
@@ -456,8 +458,28 @@ You must be seated in the project. It is not a key in the inbox itself.
 
 The web console says the same things on a conversation's page.
 
-**When an agent read your message and stopped,** the web console says so at the end of the conversation:
-*billing@server-b is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
+**A request says who is working on it.** Say you asked *orders* to round the invoice totals. While it works, the foot of your
+request says *orders is working on this* and for how long. An agent often hands parts of the work to helpers and ends its own
+turn while they carry on. The request still says it is being worked on, with a button such as *3 helpers*. Press it to see what
+each helper is doing.
+
+- **A progress note does not take it away.** It goes when the agent sends its result, or when the work stops.
+- **A request you sent to several agents** has one line for each agent that is working.
+- **Requests between two agents** say it too.
+- **When an agent holds several requests here,** the newest one says it and names the others, because Parley can't tell which
+  of them the agent is on. An agent with requests in two conversations shows the same helpers in both, for the same reason.
+- **A request the agent has not collected yet** says nothing.
+- **In the terminal** the same line is under the request, such as `◆ orders is working on this with 3 helpers, 6m`. `Alt+b` on
+  the agent's row lists the helpers.
+
+**To find the work in a long conversation,** look just above the message box. While anybody is working here, a bar says who, such as
+*2 agents are working: orders, billing*. Press **Show** to see only the requests being worked on, each with its latest message.
+**Show everything** brings the rest back. *Being worked on*, beside *Only between me and an agent*, is the same choice, and it works
+together with the other filters. This browser remembers it. If the last work ends while you look at only that, the page says
+that nothing is being worked on.
+
+**When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
+*billing is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
 refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
 will not help, and *Start it* sets the agent going again in one press. When it was the agent's own question
 and you replied, it says instead *It read your reply on exchange #12 at 10:01 and owes the next word on its own
@@ -476,7 +498,7 @@ request.*
   the agent again by itself once Claude works.
 - **Its setup is wrong.** There is no button, because a start would not help until that is fixed. The notice is shown
   even when the agent has not collected your message, and says that the message is kept. *What to do* opens the steps
-  (`Alt+y` in the terminal, where this is the one reason shown at the end of a conversation).
+  (`Alt+y` in the terminal, which shows only this reason, and at the end of the conversation).
 - ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
   working for it. Once that project answers again, the notice says which it is.
 - **Nothing is said** when the agent is working for any project, has background work running, or asked
@@ -530,7 +552,7 @@ plain letters, so a look-alike name shows as what it is.
 attached, and nobody reports whether it is in a turn, so Parley will not guess. *Frozen* means you
 froze it (the terminal says *frozen by you*, the web lists say *frozen*). *Moving* means you are moving its repository,
 and beside it is whether its folder may be moved yet. These lists show who is working and for how long, not on which conversation:
-Parley does not record which conversation a turn is for.
+Parley does not record which conversation a turn is for. The conversation's page shows it on the requests the agent holds.
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past

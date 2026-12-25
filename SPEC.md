@@ -4669,10 +4669,22 @@ it is in, and answers all of them in whatever turn it has. So a surface that ser
 turn of the same agent in the others before it shows an agent attached in one of them as not working there. A project that
 does not answer at once says nothing, and the agent then reads as its own project reports it.
 
+**A conversation says who is at work on each open Request.** The Request an agent holds (§5.0) is the place: an agent that
+collected it, has sent no Result for it, and has a turn or background work running, is said on that Request to be working on
+it, with how many background tasks, and what each says it is doing. This is so whoever sent the Request, another agent
+included, and a progress note does not end it: only the end of the work, or of the exchange, does. A Request not collected is
+not said to be worked on. An agent that holds none in the conversation, and owes the next word on a Request of its own whose
+reply it collected, is said on that Request.
+
+Nothing reported says which Request the work is for. So an agent that holds several in one conversation is said on the newest
+of them, with the others named and with the words that Parley cannot tell which it is on; and one that holds Requests in
+several conversations is said, with the same background tasks, in each. A surface claims no more than this. A label or a
+description of a background task is another participant's text (§13).
+
 **A surface may say that an agent took the person's message and stopped.** Where an agent collected a Request of the
 person's and still owes the Result, or collected the person's reply on a Request of its own to them and still owes the
 next word, is not retired there, and has neither a turn nor background work running in any
-project, a surface may say in that conversation that it is not working, and since when it has had the message.
+project, a surface may say, on that Request, that it is not working, and since when it has had the message.
 For its own Request, it says the agent read the person's reply and owes the next word on it, not that it owes them an
 answer. It says
 nothing where the facts do not settle it: an agent whose turns nobody reports, an attached agent with no turn known to
