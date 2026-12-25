@@ -90,7 +90,7 @@
                 else if (rest.Who.Start is not null)
                 {
                     <button type="submit" form="start-agent" name="agent" value="@entry.Agent.Value" data-start
-                            class="@(rest.Who.Reason == RestReason.Refused ? "quiet" : "tonal")" aria-label="Start it: @entry.Agent.Value">Start it</button>
+                            class="@(rest.Who.Reason == RestReason.Refused ? "quiet" : "tonal")" aria-label="@(rest.Ended is null ? "Start it" : "Start it again"): @entry.Agent.Value">@(rest.Ended is null ? "Start it" : "Start it again")</button>
                 }
             </div>
         }

@@ -4787,7 +4787,8 @@ that conversation and waits for the answer. While a project cannot be read, an a
 project asked for, and a surface says no more than that it may not be working. It may offer the person a start, which
 is a turn and no message: it puts no word in the conversation. It offers none while a project cannot be read, since
 the agent may be frozen there. The offer is decided again when the person takes it, and a start that no turn follows
-is said not to have worked. This is never a timeout: the exchange stays open and nothing is sent.
+is said not to have worked. One whose turn ended with the word still owed is said to have started and stopped, with both
+times, and never only that the agent is not working. This is never a timeout: the exchange stays open and nothing is sent.
 
 **A report is accepted only for an agent on the reporting node's machine, from a node that is joined.**
 Anything else is ignored and nothing is stored. §16 concedes that anything able to reach a broker can

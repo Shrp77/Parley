@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Parley.Client.Views;
 
 namespace Parley.Web;
 
@@ -37,7 +38,7 @@ public sealed class StartsAsked(TimeProvider? clock = null)
             },
             (_, before) =>
             {
-                begun = before.Refused || now - before.At >= Patience;
+                begun = before.Refused || before.Ended is not null || now - before.At >= Patience;
                 return begun ? new Asked(now) : before;
             });
 
@@ -58,26 +59,36 @@ public sealed class StartsAsked(TimeProvider? clock = null)
     /// <summary>What to say of the last start asked.</summary>
     /// <param name="agent">The agent, by its key in every project (<see cref="Parley.Client.Views.NotWorkingHere.Key"/>).</param>
     /// <param name="lastTurn">When its last turn ended, or null when not known.</param>
-    /// <returns>When one under way was asked, or when one that did not work was; both null where there is nothing to say.</returns>
-    public (DateTimeOffset? Starting, DateTimeOffset? Failed) Of(string agent, DateTimeOffset? lastTurn)
+    /// <returns>When one under way was asked, when one that did not work was, or one whose turn has ended; all null where there is
+    /// nothing to say.</returns>
+    /// <remarks>Asked only of an agent that still owes a word, so a turn that ended left the work unfinished. That was once thrown
+    /// away as a start that took, and the person who pressed twice was told only that the agent was not working.</remarks>
+    public (DateTimeOffset? Starting, DateTimeOffset? Failed, StartEnded? Ended) Of(string agent, DateTimeOffset? lastTurn)
     {
         if (!asked.TryGetValue(agent, out var last))
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         var since = clock.GetUtcNow() - last.At;
 
-        // A turn that ended after it was asked is a start that took: the agent is at rest again for a reason of its own.
-        if (lastTurn > last.At || since >= Kept)
+        if (since >= Kept)
         {
             _ = asked.TryRemove(new KeyValuePair<string, Asked>(agent, last));
 
-            return (null, null);
+            return (null, null, null);
         }
 
-        return since < Patience && !last.Refused ? (last.At, null) : (null, last.At);
+        // A turn that ended after it was asked is a start that took, and may be asked again at once.
+        if (lastTurn is { } ended && ended > last.At)
+        {
+            _ = asked.TryUpdate(agent, last with { Ended = ended }, last);
+
+            return (null, null, new StartEnded(last.At, ended));
+        }
+
+        return since < Patience && !last.Refused ? (last.At, null, null) : (null, last.At, null);
     }
 
-    private sealed record Asked(DateTimeOffset At, bool Refused = false);
+    private sealed record Asked(DateTimeOffset At, bool Refused = false, DateTimeOffset? Ended = null);
 }

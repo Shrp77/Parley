@@ -1604,9 +1604,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
                 {
                     // One that may be working says neither that its start is under way nor that it did not work.
-                    var (starting, failed) = who.Reason == RestReason.Unsure ? (null, null) : starts.Of(who.Key, who.LastTurn);
+                    var (starting, failed, ended) = who.Reason == RestReason.Unsure ? (null, null, null) : starts.Of(who.Key, who.LastTurn);
 
-                    return new RestingHere(who, ShortName(who.Agent), starting, failed);
+                    return new RestingHere(who, ShortName(who.Agent), starting, failed, ended);
                 })];
             Work = WorkHere.Of(read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)]);
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(

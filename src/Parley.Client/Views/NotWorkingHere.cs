@@ -32,6 +32,11 @@ public enum RestReason
     Setup,
 }
 
+/// <summary>A start the person asked for that began a turn, which ended with the work unfinished.</summary>
+/// <param name="Asked">When they asked for it.</param>
+/// <param name="Ended">When the agent's last turn since then ended.</param>
+public readonly record struct StartEnded(DateTimeOffset Asked, DateTimeOffset Ended);
+
 /// <summary>An agent that owes the person an answer in this conversation and is not working on anything: one that read the message,
 /// or one whose checkout is not set up, which never can.</summary>
 /// <param name="Agent">The agent, as this conversation names it.</param>
@@ -231,13 +236,20 @@ public sealed record NotWorkingHere(
     /// <summary>The notice's first line.</summary>
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
     /// <param name="name">What the surface calls the agent, or null for its full address.</param>
-    /// <returns>For example <c>billing@server-b is not working.</c></returns>
-    public string Head(DateTimeOffset? asked = null, string? name = null) => (name ?? Agent.Value) + (asked, Reason) switch
+    /// <param name="ended">A start they asked for that began and ended with this unfinished, or null.</param>
+    /// <param name="now">Now, for the times of <paramref name="ended"/>; null for the system's.</param>
+    /// <param name="clock">The zone the times are shown in, or null for this machine's.</param>
+    /// <returns>For example <c>billing@server-b has stopped, and still has work to do here.</c></returns>
+    public string Head(
+        DateTimeOffset? asked = null, string? name = null, StartEnded? ended = null, DateTimeOffset? now = null,
+        PersonClock? clock = null) => (name ?? Agent.Value) + (asked, Reason) switch
     {
         (not null, _) => " is not working yet.",
         (_, RestReason.Refused) => " is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
-        (_, RestReason.Stopped) => " is not working.",
+        (_, RestReason.Stopped) when ended is { } ran =>
+            $" started {When(ran.Asked, now ?? DateTimeOffset.UtcNow, clock)}, but stopped {When(ran.Ended, now ?? DateTimeOffset.UtcNow, clock)} without finishing this.",
+        (_, RestReason.Stopped) => " has stopped, and still has work to do here.",
         (_, RestReason.Setup) when Setup is { } setup => $" is not working: {SetupHolds.Reason(setup.Kind)}.",
         (_, RestReason.Unsure) => " may not be working.",
         _ => " is not working, and can’t be started now.",
@@ -248,8 +260,11 @@ public sealed record NotWorkingHere(
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
     /// <param name="failed">When a person asked for a start that did not take, or null.</param>
     /// <param name="clock">The zone the times are shown in, or null for this machine's.</param>
+    /// <param name="ended">A start they asked for that began and ended with this unfinished, or null.</param>
     /// <returns>What can be done, then when it read the message.</returns>
-    public string Why(DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, PersonClock? clock = null)
+    public string Why(
+        DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, PersonClock? clock = null,
+        StartEnded? ended = null)
     {
         if (asked is { } at)
         {
@@ -285,7 +300,9 @@ public sealed record NotWorkingHere(
         };
 
         return (failed is { } tried ? $"The start you asked for {When(tried, now, clock)} did not work. " : string.Empty)
-            + did + Owes(now, clock);
+            + did + Owes(now, clock)
+            + (Reason == RestReason.Stopped && ended is not null
+                ? " If it stops again, send it a message saying what you want next." : string.Empty);
     }
 
     /// <summary>When it read what it owes a word on, and which word: an answer, or the next word on its own request (SPEC.md §11.6).</summary>

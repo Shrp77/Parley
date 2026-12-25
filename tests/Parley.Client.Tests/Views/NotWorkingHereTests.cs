@@ -49,7 +49,7 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal(RestReason.Stopped, said.Reason);
         Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
-        Assert.Equal("billing@server-b is not working.", said.Head());
+        Assert.Equal("billing@server-b has stopped, and still has work to do here.", said.Head());
         Assert.Equal("It read this at 10:01 and still owes you an answer.", said.Why(Now, clock: PersonClock.Utc));
     }
 
@@ -180,7 +180,7 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal(RestReason.Stopped, said.Reason);
         Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
-        Assert.Equal("billing@server-b is not working.", said.Head());
+        Assert.Equal("billing@server-b has stopped, and still has work to do here.", said.Head());
         Assert.Equal("It read your reply on exchange #1 at 10:01 and owes the next word on its own request.", said.Why(Now, clock: PersonClock.Utc));
 
         // Not while it waits on the person in another exchange here.
@@ -247,7 +247,7 @@ public sealed class NotWorkingHereTests
             null);
 
         Assert.Equal("It read your reply at 10:05 and still owes you an answer.", On(answered, Row(Ended)).Why(Now, clock: PersonClock.Utc));
-        Assert.Equal("billing is not working.", On(answered, Row(Ended)).Head(name: "billing"));
+        Assert.Equal("billing has stopped, and still has work to do here.", On(answered, Row(Ended)).Head(name: "billing"));
     }
 
     [Fact]
@@ -374,6 +374,22 @@ public sealed class NotWorkingHereTests
         Assert.Equal(
             "You asked for it to start at 10:17. It shows as working here once it begins.", said.Why(Now, asked: Now, clock: PersonClock.Utc));
         Assert.StartsWith("The start you asked for at 10:15 did not work. It read this", said.Why(Now, failed: Now.AddMinutes(-2), clock: PersonClock.Utc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_start_whose_turn_ended_with_the_work_unfinished_says_both_times_and_that_work_is_left()
+    {
+        var said = Assert.Single(Said(Alone(Row(Ended))));
+        var ran = new StartEnded(Now.AddMinutes(-2), Now.AddMinutes(-1));
+
+        Assert.Equal(
+            "billing started at 10:15, but stopped at 10:16 without finishing this.",
+            said.Head(name: "billing", ended: ran, now: Now, clock: PersonClock.Utc));
+
+        var why = said.Why(Now, clock: PersonClock.Utc, ended: ran);
+
+        Assert.Contains("and still owes you an answer.", why, StringComparison.Ordinal);
+        Assert.EndsWith(" If it stops again, send it a message saying what you want next.", why, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -7,13 +7,14 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="Name">What this page calls the agent.</param>
 /// <param name="Starting">When a start still under way was asked, or null.</param>
 /// <param name="Failed">When a start that did not work was asked, or null.</param>
-public sealed record RestingHere(NotWorkingHere Who, string Name, DateTimeOffset? Starting, DateTimeOffset? Failed)
+/// <param name="Ended">A start that began and ended with the work unfinished, or null.</param>
+public sealed record RestingHere(NotWorkingHere Who, string Name, DateTimeOffset? Starting, DateTimeOffset? Failed, StartEnded? Ended = null)
 {
     /// <summary>The notice's first line.</summary>
-    public string Head => Who.Head(Starting, Name);
+    public string Head => Who.Head(Starting, Name, Ended);
 
     /// <summary>What the notice says under it.</summary>
-    public string Why => Who.Why(DateTimeOffset.UtcNow, Starting, Failed);
+    public string Why => Who.Why(DateTimeOffset.UtcNow, Starting, Failed, ended: Ended);
 
     /// <summary>The path of the notice's icon, which repeats its words.</summary>
     public string Icon => Starting is null && Who.Reason == RestReason.Refused ? "lock"

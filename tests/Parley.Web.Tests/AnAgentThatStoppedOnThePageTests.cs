@@ -76,7 +76,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         var notice = Notice().Match(page);
 
         Assert.InRange(notice.Index, page.IndexOf("<li id=\"m1\"", StringComparison.Ordinal), page.IndexOf("</ol>", StringComparison.Ordinal));
-        Assert.Contains(">orders is not working.</p>", notice.Value, StringComparison.Ordinal);
+        Assert.Contains(">orders has stopped, and still has work to do here.</p>", notice.Value, StringComparison.Ordinal);
         Assert.Contains("and still owes you an answer.</p>", notice.Value, StringComparison.Ordinal);
         Assert.Matches("""<button type="submit" form="start-agent" name="agent" value="orders@server-b" data-start\s+class="tonal" """, notice.Value);
         Assert.Matches("""<form method="post" id="start-agent"[^>]*handler=Start""", page);
@@ -120,9 +120,38 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         using var reply = await StartAsync(client);
         var notice = await NoticeAsync(client);
 
-        Assert.Contains(">orders is not working.", notice, StringComparison.Ordinal);
+        Assert.Contains(">orders has stopped, and still has work to do here.", notice, StringComparison.Ordinal);
         Assert.Contains("did not work.", notice, StringComparison.Ordinal);
         Assert.Contains(">Start it</button>", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_that_ran_and_left_the_work_says_so_and_is_offered_again_at_once()
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        using var first = await StartAsync(client);
+
+        // Its turn began and ended, and it answered nothing: the end the node reports is after the press.
+        console.Broker.Registry[0].LastTurnEndedUtc = Utc(DateTimeOffset.UtcNow.AddSeconds(1));
+        await Task.Delay(1100, Ct);
+
+        var notice = string.Empty;
+
+        // Not said for the few seconds an agent is given between two turns.
+        for (var tries = 0; tries < 30 && !notice.Contains("without finishing this.", StringComparison.Ordinal); tries++)
+        {
+            await Task.Delay(500, Ct);
+            notice = Notice().Match(await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct)).Value;
+        }
+
+        Assert.Matches(">orders started at [^<]+, but stopped at [^<]+ without finishing this.</p>", notice);
+        Assert.Contains(">Start it again</button>", notice, StringComparison.Ordinal);
+
+        using var second = await StartAsync(client);
+
+        Assert.Equal(2, console.Broker.Started.Count);
     }
 
     [Fact]
