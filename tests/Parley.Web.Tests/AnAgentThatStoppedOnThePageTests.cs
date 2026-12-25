@@ -20,7 +20,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)""")]
     private static partial Regex Token();
 
-    [GeneratedRegex("""<li id="notworking-orders@server-b".*?</li>""", RegexOptions.Singleline)]
+    [GeneratedRegex("""<div class="work-agent work-rest" id="work-orders@server-b".*?</li>""", RegexOptions.Singleline)]
     private static partial Regex Notice();
 
     private static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
@@ -67,7 +67,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     }
 
     [Fact]
-    public async Task It_is_said_last_in_the_conversation_with_a_button_that_works_with_no_script()
+    public async Task It_is_said_in_its_request_with_a_button_that_works_with_no_script()
     {
         using var console = Stopped();
         using var client = console.CreateClient();
@@ -75,8 +75,8 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
         var notice = Notice().Match(page);
 
-        Assert.True(notice.Index > page.IndexOf("id=\"m1\"", StringComparison.Ordinal), "the notice is not after the message");
-        Assert.Contains("orders@server-b is not working.</p>", notice.Value, StringComparison.Ordinal);
+        Assert.InRange(notice.Index, page.IndexOf("<li id=\"m1\"", StringComparison.Ordinal), page.IndexOf("</ol>", StringComparison.Ordinal));
+        Assert.Contains(">orders is not working.</p>", notice.Value, StringComparison.Ordinal);
         Assert.Contains("and still owes you an answer.</p>", notice.Value, StringComparison.Ordinal);
         Assert.Matches("""<button type="submit" form="start-agent" name="agent" value="orders@server-b" data-start\s+class="tonal" """, notice.Value);
         Assert.Matches("""<form method="post" id="start-agent"[^>]*handler=Start""", page);
@@ -104,7 +104,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
 
         var notice = await NoticeAsync(client);
 
-        Assert.Contains("orders@server-b is not working yet.", notice, StringComparison.Ordinal);
+        Assert.Contains(">orders is not working yet.", notice, StringComparison.Ordinal);
         Assert.Contains("It shows as working here once it begins.", notice, StringComparison.Ordinal);
         Assert.Contains("data-start aria-disabled=\"true\"", notice, StringComparison.Ordinal);
         Assert.DoesNotContain("type=\"submit\"", notice, StringComparison.Ordinal);
@@ -120,7 +120,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         using var reply = await StartAsync(client);
         var notice = await NoticeAsync(client);
 
-        Assert.Contains("orders@server-b is not working.", notice, StringComparison.Ordinal);
+        Assert.Contains(">orders is not working.", notice, StringComparison.Ordinal);
         Assert.Contains("did not work.", notice, StringComparison.Ordinal);
         Assert.Contains(">Start it</button>", notice, StringComparison.Ordinal);
     }
@@ -136,7 +136,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         using var second = await StartAsync(client);
 
         _ = Assert.Single(console.Broker.Started);
-        Assert.Contains("orders@server-b is not working yet.", await NoticeAsync(client), StringComparison.Ordinal);
+        Assert.Contains(">orders is not working yet.", await NoticeAsync(client), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -193,7 +193,8 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
 
         var follow = await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct);
 
-        Assert.DoesNotContain("notworking-", follow, StringComparison.Ordinal);
-        Assert.Contains("id=\"working-orders@server-b\"", follow, StringComparison.Ordinal);
+        Assert.DoesNotMatch(Notice(), follow);
+        Assert.Contains("id=\"work-orders@server-b\" data-work", follow, StringComparison.Ordinal);
+        Assert.Contains("is working on this", follow, StringComparison.Ordinal);
     }
 }

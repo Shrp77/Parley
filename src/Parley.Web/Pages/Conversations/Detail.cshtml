@@ -203,6 +203,7 @@
                  data-human="@(Model.Participants.Where(p => p.Role == "human-user").Select(p => p.Value).FirstOrDefault() ?? Model.Seat?.Name.Value)">
                 <span class="filter-title">Show</span>
                 <label class="only-me"><input type="checkbox" id="only-me" /> Only between me and an agent</label>
+                <label class="only-me"><input type="checkbox" id="being-worked-on" /> Being worked on</label>
                 <details class="pick" id="pick">
                     <summary id="pick-summary">Any agent</summary>
                     <div class="menu" id="pick-menu"></div>
@@ -277,6 +278,12 @@ else
             }
         } catch (e) { }
     </script>
+
+    @* First in the box and never folded away with it, so it stays on screen however far the transcript is scrolled. *@
+    @if (Model.Problem is null)
+    {
+        <partial name="_FollowedWork" model="Model" />
+    }
 
     @* Who it goes to is chosen in the tree beside the transcript, whose boxes belong to this form. Said here as
        well, because the boxes can be a long way from the button. The button needs the page's script, so it starts
@@ -410,7 +417,7 @@ else
 </form>
 
 @* Submitted by "Start it" on an agent that stopped, which sits in the followed region. *@
-<form method="post" id="start-agent" asp-page-handler="Start" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden></form>
+<form method="post" id="start-agent" asp-page-handler="Start" asp-route-project="@Model.Project" asp-route-id="@Model.Id" asp-route-working="@(Model.Working ? "true" : null)" hidden></form>
 <p id="not-working-said" class="visually-hidden" role="status"></p>
 </div>
 </div>
@@ -663,25 +670,28 @@ else
             // Why the last press from this page did not reach the console, by agent: the conversation read next cannot know it.
             var trouble = {};
 
-            function agentOf(button) { return button.closest("li").getAttribute("data-agent"); }
+            function rowOf(agent) { return document.getElementById("work-" + agent); }
+
+            function agentOf(button) { return button.closest("[data-work]").getAttribute("data-work"); }
 
             function startOf(target) { return target && target.closest ? target.closest("button[data-start]") : null; }
 
-            // The tile itself counts: the focus goes to it when the turn begins, and is kept there through the next redraw.
+            // The row itself counts: the focus goes to it when the turn begins, and is kept there through the next redraw.
             document.addEventListener("focusin", function (e) {
                 var b = startOf(e.target);
-                var tile = !b && e.target.matches && e.target.matches("li.turn.working, li.turn.notworking");
+                var row = !b && e.target.matches && e.target.matches("[data-work]");
 
-                on = b ? agentOf(b) : tile ? e.target.getAttribute("data-agent") : null;
+                on = b ? agentOf(b) : row ? e.target.getAttribute("data-work") : null;
             });
             document.addEventListener("pointerdown", function (e) { if (!startOf(e.target)) { on = null; } });
 
             function now() {
                 var states = {};
 
-                region.querySelectorAll("li.turn.working").forEach(function (li) { states[li.getAttribute("data-agent")] = ""; });
-                region.querySelectorAll("li.turn.notworking").forEach(function (li) {
-                    states[li.getAttribute("data-agent")] = li.querySelector(".nw-head").textContent + " " + li.querySelector(".nw-why").textContent;
+                region.querySelectorAll("[data-work]").forEach(function (row) {
+                    var head = row.querySelector(".nw-head");
+
+                    states[row.getAttribute("data-work")] = head ? head.textContent + " " + row.querySelector(".nw-why").textContent : "";
                 });
 
                 return states;
@@ -691,10 +701,10 @@ else
 
             document.addEventListener("parley:followed", function () {
                 Object.keys(trouble).forEach(function (agent) {
-                    var li = document.getElementById("notworking-" + agent);
+                    var row = rowOf(agent);
 
                     // Until it works, or is starting after all: the console took the press before it failed.
-                    if (li && li.querySelector("button[type=submit]")) { li.querySelector(".nw-why").textContent = trouble[agent]; }
+                    if (row && row.querySelector("button[type=submit]")) { row.querySelector(".nw-why").textContent = trouble[agent]; }
                     else { delete trouble[agent]; }
                 });
 
@@ -702,17 +712,17 @@ else
 
                 // Once for each change, and never for one that was there when the page opened.
                 var news = Object.keys(after).filter(function (a) { return after[a] !== before[a] && (after[a] || before[a]); })
-                    .map(function (a) { return after[a] || a + " is working."; });
+                    .map(function (a) { return after[a] || rowOf(a).getAttribute("data-name") + " is working."; });
 
                 before = after;
 
                 if (news.length) { said.textContent = news.join(" "); }
 
                 if (on && (!document.activeElement || document.activeElement === document.body)) {
-                    var li = document.getElementById("notworking-" + on) || document.getElementById("working-" + on);
-                    var to = li && (li.querySelector("button[data-start]") || li);
+                    var row = rowOf(on);
+                    var to = row && (row.querySelector("button[data-start]") || row);
 
-                    if (to === li && li) { li.tabIndex = -1; }
+                    if (row && to === row) { row.tabIndex = -1; }
                     if (to) { to.focus({ preventScroll: true }); }
                 }
             });
@@ -739,13 +749,13 @@ else
 
                 window.parleyPost(form.action, data)
                     .catch(function (failure) {
-                        var li = document.getElementById("notworking-" + agent);
+                        var row = rowOf(agent);
                         var why = !failure.status ? "This page could not reach the console, so the start may not have been asked."
                             : failure.status < 500 ? "The console refused this page (" + failure.status + "), so nothing was started. Reload the page and try again."
                             : "The console failed (" + failure.status + "), so the start may not have been asked.";
 
                         trouble[agent] = why;
-                        if (li) { li.querySelector(".nw-why").textContent = why; }
+                        if (row && row.querySelector(".nw-why")) { row.querySelector(".nw-why").textContent = why; }
                         before = now();
                         said.textContent = why;
                     })
@@ -787,6 +797,7 @@ else
         (function () {
             var region = document.getElementById("followed");
             var side = document.getElementById("followed-side");
+            var work = document.getElementById("followed-work");
             var uncertain = document.getElementById("uncertain");
             var between = document.getElementById("between");
 
@@ -887,32 +898,59 @@ else
                 });
             }
 
-            // **A message's details stay open across a read** (specs/071-exchange-chip). The region is replaced whole, so a
-            // <details> the reader opened would close at every change; which were open is kept by the turn they belong to, and
-            // the open attribute is no part of the digest, which the server computes over what it rendered.
-            function openInfo() {
-                return [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); });
+            // **What the reader opened stays open across a read**: a message's details (specs/071-exchange-chip) and an agent's
+            // list of helpers (feature 076). The region is replaced whole, so a <details> the reader opened would close at
+            // every change; which were open is kept by the turn or the agent they belong to, and the open attribute is no part
+            // of the digest, which the server computes over what it rendered.
+            function opened() {
+                return {
+                    turns: [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); }),
+                    agents: [].map.call(region.querySelectorAll("[data-work] > details[open]"), function (d) { return d.parentNode.getAttribute("data-work"); })
+                };
             }
 
-            function reopenInfo(turns) {
-                turns.forEach(function (turn) {
-                    var again = turn ? region.querySelector("details.msg-info[data-turn=\"" + turn + "\"]") : null;
-
-                    if (again) { again.open = true; }
+            function reopen(were) {
+                region.querySelectorAll("details.msg-info").forEach(function (d) {
+                    if (were.turns.indexOf(d.getAttribute("data-turn")) >= 0) { d.open = true; }
+                });
+                region.querySelectorAll("[data-work] > details").forEach(function (d) {
+                    if (were.agents.indexOf(d.parentNode.getAttribute("data-work")) >= 0) { d.open = true; }
                 });
             }
 
-            function apply(fresh, freshSide) {
+            // The keyboard's place in an agent's row, or in the bar above the message box, which are both drawn again under it.
+            // Start it keeps its own.
+            function focusHeld() {
+                var at = document.activeElement;
+                var row = at && at.closest ? at.closest("[data-work]") : null;
+
+                if (work && work.contains(at)) { return function () { return work.querySelector(".work-bar:not([hidden]) a"); }; }
+
+                if (!row || !region.contains(row) || at.hasAttribute("data-start")) { return null; }
+
+                var agent = row.getAttribute("data-work");
+                var place = [].indexOf.call(row.querySelectorAll("summary, a"), at);
+
+                return function () {
+                    var again = document.getElementById("work-" + agent);
+
+                    return again && place >= 0 ? again.querySelectorAll("summary, a")[place] : null;
+                };
+            }
+
+            function apply(fresh, freshSide, freshWork) {
                 var bottom = atBottom();
                 var end = pageEnd();
                 var held = anchor();
                 var kept = window.parleyTree ? window.parleyTree.snapshot() : null;
-                var opened = openInfo();
+                var were = opened();
+                var focused = focusHeld();
 
                 replaceRegion(fresh);
-                reopenInfo(opened);
+                reopen(were);
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
+                if (work && freshWork) { work.replaceChildren.apply(work, moved(freshWork)); }
 
                 region.setAttribute("data-seen", fresh.getAttribute("data-seen") || "");
 
@@ -924,6 +962,10 @@ else
                 // message not sent, the list above it, what a filter hides), and each changes its height: told after, an
                 // unsent message was pushed out of view at every read (exchange 223).
                 document.dispatchEvent(new CustomEvent("parley:followed"));
+
+                var refocus = focused && focused();
+
+                if (refocus) { refocus.focus({ preventScroll: true }); }
 
                 if (bottom && (end || !farther())) {
                     arrived.hidden = true;
@@ -963,7 +1005,7 @@ else
                         if (uncertain) { uncertain.hidden = true; }
 
                         if (fresh.getAttribute("data-seen") !== region.getAttribute("data-seen")) {
-                            apply(fresh, parsed.getElementById("followed-side"));
+                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
                         }
                     })
                     .catch(function () {
@@ -1225,7 +1267,9 @@ else
         // Showing only some of the conversation. A message is kept when it involves who was asked for:
         // "only between me and an agent" keeps the messages the person sent or was sent, and the agents
         // list keeps those sent by or to any agent ticked. Both together keep what satisfies both, which
-        // is the person's exchanges with those agents.
+        // is the person's exchanges with those agents. "Being worked on" keeps the Requests an agent is at work
+        // on, each with the latest message about it, which the server marks (worked-on), and the bar above the
+        // message box turns it on and off.
         //
         // Done by hiding, never by removing: following replaces the transcript every few seconds, so the
         // choice is held here and put back on each replacement, and clearing it shows everything again with
@@ -1238,6 +1282,7 @@ else
 
             var human = bar.getAttribute("data-human") || "";
             var only = document.getElementById("only-me");
+            var working = document.getElementById("being-worked-on");
             var menu = document.getElementById("pick-menu");
             var label = document.getElementById("pick-summary");
             var clear = document.getElementById("filter-clear");
@@ -1255,7 +1300,7 @@ else
 
             function remember() {
                 try {
-                    window.localStorage.setItem(memory, JSON.stringify({ only: only.checked, chosen: chosen }));
+                    window.localStorage.setItem(memory, JSON.stringify({ only: only.checked, working: working.checked, chosen: chosen }));
                 } catch (e) { }
             }
 
@@ -1264,9 +1309,13 @@ else
 
                 if (saved && typeof saved === "object") {
                     only.checked = saved.only === true;
+                    working.checked = saved.working === true;
                     chosen = saved.chosen && typeof saved.chosen === "object" ? saved.chosen : {};
                 }
             } catch (e) { }
+
+            // An address that asks for it is a choice too: the bar's Show, opened in another tab.
+            if (params.get("working") === "true") { working.checked = true; }
 
             bar.hidden = false;
 
@@ -1314,6 +1363,8 @@ else
                     return (turn.getAttribute("data-exchanges") || "").split(" ").some(function (x) { return thread.indexOf(x) >= 0; });
                 }
 
+                if (working.checked && !turn.classList.contains("worked-on")) { return false; }
+
                 if (only.checked && from !== human && to.indexOf(human) < 0) { return false; }
 
                 return picked.length === 0 || picked.indexOf(from) >= 0
@@ -1328,11 +1379,17 @@ else
                 var rail = document.querySelector(".timeline");
                 var shown = 0;
                 var total = 0;
-                var lastTurn = true;
+                // Whether what follows a turn goes with it. Notes and files say nothing of work under way, so under that filter none does.
+                var alone = working.checked && thread.length === 0;
+                var lastTurn = !alone;
                 var day = null;
                 var dayHasOne = false;
 
                 function closeDay() { if (day) { day.classList.toggle("filtered-out", !dayHasOne); } }
+
+                var conversation = document.querySelector("#followed .conversation");
+
+                if (conversation) { conversation.classList.remove("only-worked"); }
 
                 items.forEach(function (li) {
                     if (li.classList.contains("day")) {
@@ -1344,14 +1401,17 @@ else
 
                     if (li.classList.contains("turn")) {
                         total++;
-                        lastTurn = keeps(li, picked);
-                        li.classList.toggle("filtered-out", !lastTurn);
 
-                        if (lastTurn) { shown++; dayHasOne = true; }
+                        var kept = keeps(li, picked);
+
+                        lastTurn = kept && !alone;
+                        li.classList.toggle("filtered-out", !kept);
+
+                        if (kept) { shown++; dayHasOne = true; }
 
                         var tick = rail && rail.querySelector('a[href="#' + li.id + '"]');
 
-                        if (tick) { tick.classList.toggle("filtered-out", !lastTurn); }
+                        if (tick) { tick.classList.toggle("filtered-out", !kept); }
 
                         return;
                     }
@@ -1366,7 +1426,14 @@ else
 
                 closeDay();
 
-                var active = only.checked || picked.length > 0 || thread.length > 0;
+                var active = only.checked || working.checked || picked.length > 0 || thread.length > 0;
+                var nothing = document.getElementById("nothing-shown");
+
+                if (nothing) { nothing.hidden = !active || shown > 0; }
+
+                document.querySelectorAll("[data-work-bar]").forEach(function (b) {
+                    b.hidden = (b.getAttribute("data-work-bar") === "working") !== working.checked;
+                });
 
                 // The way out is on the message being read, since the panel holding the filter may be closed.
                 document.querySelectorAll(".thread-focus").forEach(function (b) {
@@ -1390,6 +1457,71 @@ else
 
             only.addEventListener("change", run);
 
+            // The address says it too, so a reload, or the address given to somebody, shows the same. The rest is kept as it is:
+            // the message it names, and what the page behind Back is.
+            function addressed() {
+                var url = new URL(location.href);
+
+                if ((url.searchParams.get("working") === "true") === working.checked) { return; }
+
+                if (working.checked) { url.searchParams.set("working", "true"); } else { url.searchParams.delete("working"); }
+
+                history.replaceState(history.state, "", url);
+            }
+
+            // What the reader is looking at stays where it is when it is still shown. When it is not, the page goes to the end,
+            // where the newest of what is shown is.
+            function workOnly(on) {
+                var held = null;
+                var turns = document.querySelectorAll("#followed li.turn:not(.filtered-out)");
+
+                for (var i = 0; i < turns.length && !held; i++) {
+                    var box = turns[i].getBoundingClientRect();
+
+                    if (box.bottom > 0) { held = { turn: turns[i], top: box.top }; }
+                }
+
+                working.checked = on;
+                run();
+                addressed();
+
+                if (!held) { return; }
+
+                window.scrollTo({
+                    top: held.turn.classList.contains("filtered-out")
+                        ? document.documentElement.scrollHeight
+                        : window.scrollY + held.turn.getBoundingClientRect().top - held.top,
+                    left: 0,
+                    behavior: "instant"
+                });
+            }
+
+            working.addEventListener("change", function () { workOnly(working.checked); });
+
+            function everything() {
+                thread = [];
+                only.checked = false;
+                chosen = {};
+                menu.querySelectorAll("input").forEach(function (i) { i.checked = false; });
+                workOnly(false);
+            }
+
+            // The bar's links, delegated because the bar is replaced as the conversation is followed. One opened in a new tab is
+            // left to the browser. The keyboard's place goes to the link that takes the pressed one's.
+            document.addEventListener("click", function (e) {
+                var link = e.target.closest ? e.target.closest("a[data-work-show]") : null;
+
+                if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+
+                e.preventDefault();
+
+                if (link.getAttribute("data-work-show") === "true") { thread = []; workOnly(true); } else { everything(); }
+
+                var other = document.querySelector(".work-bar:not([hidden]) a");
+
+                if (other) { other.focus({ preventScroll: true }); }
+            });
+
             menu.addEventListener("change", function (e) {
                 chosen[e.target.value] = e.target.checked;
                 run();
@@ -1409,13 +1541,7 @@ else
                 if (turn) { turn.scrollIntoView({ block: "center", behavior: "instant" }); }
             });
 
-            clear.addEventListener("click", function () {
-                thread = [];
-                only.checked = false;
-                chosen = {};
-                menu.querySelectorAll("input").forEach(function (i) { i.checked = false; });
-                run();
-            });
+            clear.addEventListener("click", everything);
 
             // A dropdown that stays open over the transcript is in the way.
             document.addEventListener("click", function (e) {
@@ -1426,6 +1552,7 @@ else
 
             document.addEventListener("parley:followed", run);
             run();
+            addressed();
         })();
 
         // Find within the conversation. It marks whole messages and their ticks, and marks the
@@ -1450,6 +1577,7 @@ else
 
             // Only what a message shows with its details closed is searched: the words in its header's details and its move
             // box are not, even while a panel is open, so a hit is always something the reader can see (specs/071-exchange-chip).
+            // What its strip says of who is at work is Parley's word, not the message's.
             // Nor is a header's text that this width does not draw: "to 2 agents" on a wide page, or the names it stands for
             // on a phone. Which those are changes at the phone's width, so a search that is open runs again when it is crossed.
             //
@@ -1477,7 +1605,7 @@ else
             function paint(el, needle, hidden) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
-                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick") || hidden.has(node)
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick, .work-strip") || hidden.has(node)
                             ? NodeFilter.FILTER_REJECT
                             : NodeFilter.FILTER_ACCEPT;
                     }

@@ -157,7 +157,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
 
         Assert.True(active.Success, "the filter no longer works out whether it is active");
         Assert.Equal(
-            new HashSet<string>(StringComparer.Ordinal) { "only.checked", "picked.length > 0", "thread.length > 0" },
+            new HashSet<string>(StringComparer.Ordinal) { "only.checked", "working.checked", "picked.length > 0", "thread.length > 0" },
             ScriptSource.Terms(active.Groups["condition"].Value, "||"));
     }
 

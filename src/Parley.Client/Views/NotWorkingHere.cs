@@ -71,6 +71,12 @@ public sealed record NotWorkingHere(
     /// <summary>Gets whether it is frozen because a person is moving its repository.</summary>
     public bool Moving { get; init; }
 
+    /// <summary>Gets the exchange it is said on: the one whose message <see cref="Read"/> is about.</summary>
+    public required long Exchange { get; init; }
+
+    /// <summary>Gets whether what it read there is a later message than the Request the exchange began with.</summary>
+    public bool ReadReply { get; init; }
+
     /// <summary>How long an agent is given between two turns, or between collecting a message and its turn being reported, before it
     /// is said not to be working.</summary>
     /// <remarks>The conversation, the wait-for graph and each registry are read one after another, so an agent that answers
@@ -122,7 +128,12 @@ public sealed record NotWorkingHere(
             {
                 found.Add(new NotWorkingHere(
                     agent, owing.Collected ?? owing.Sent, RestReason.Setup, 0, null, null, unready.Turns?.LastEnded, WorkNow.Key(unready),
-                    Setup: setup, Uncollected: owing.Uncollected, OwnRequest: owing.OwnRequest));
+                    Setup: setup, Uncollected: owing.Uncollected, OwnRequest: owing.OwnRequest)
+                {
+                    // Said of the message that waits for it, while one does.
+                    Exchange = owing.NotCollected ?? owing.Exchange,
+                    ReadReply = owing.ReadReply,
+                });
                 continue;
             }
 
@@ -166,7 +177,11 @@ public sealed record NotWorkingHere(
             if (attached && rest.Offers.Missing is { } missing)
             {
                 found.Add(new NotWorkingHere(
-                    agent, collected, RestReason.Unsure, 0, null, missing, last?.LastEnded, key, OwnRequest: owing.OwnRequest));
+                    agent, collected, RestReason.Unsure, 0, null, missing, last?.LastEnded, key, OwnRequest: owing.OwnRequest)
+                {
+                    Exchange = owing.Exchange,
+                    ReadReply = owing.ReadReply,
+                });
                 continue;
             }
 
@@ -187,6 +202,8 @@ public sealed record NotWorkingHere(
                 OwnRequest: owing.OwnRequest)
             {
                 Moving = rest.Offers.Moving,
+                Exchange = owing.Exchange,
+                ReadReply = owing.ReadReply,
             });
         }
 
@@ -213,16 +230,17 @@ public sealed record NotWorkingHere(
 
     /// <summary>The notice's first line.</summary>
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
+    /// <param name="name">What the surface calls the agent, or null for its full address.</param>
     /// <returns>For example <c>billing@server-b is not working.</c></returns>
-    public string Head(DateTimeOffset? asked = null) => (asked, Reason) switch
+    public string Head(DateTimeOffset? asked = null, string? name = null) => (name ?? Agent.Value) + (asked, Reason) switch
     {
-        (not null, _) => $"{Agent.Value} is not working yet.",
-        (_, RestReason.Refused) => $"{Agent.Value} is not working: "
+        (not null, _) => " is not working yet.",
+        (_, RestReason.Refused) => " is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
-        (_, RestReason.Stopped) => $"{Agent.Value} is not working.",
-        (_, RestReason.Setup) when Setup is { } setup => $"{Agent.Value} is not working: {SetupHolds.Reason(setup.Kind)}.",
-        (_, RestReason.Unsure) => $"{Agent.Value} may not be working.",
-        _ => $"{Agent.Value} is not working, and can’t be started now.",
+        (_, RestReason.Stopped) => " is not working.",
+        (_, RestReason.Setup) when Setup is { } setup => $" is not working: {SetupHolds.Reason(setup.Kind)}.",
+        (_, RestReason.Unsure) => " may not be working.",
+        _ => " is not working, and can’t be started now.",
     };
 
     /// <summary>What the notice says under its first line.</summary>
@@ -274,7 +292,7 @@ public sealed record NotWorkingHere(
     private string Owes(DateTimeOffset now, PersonClock? clock) => OwnRequest is { } exchange
         ? $"It read your reply on exchange #{exchange.ToString(CultureInfo.InvariantCulture)} {When(Read, now, clock)} and owes the next "
             + "word on its own request."
-        : $"It read this {When(Read, now, clock)} and still owes you an answer.";
+        : $"It read {(ReadReply ? "your reply" : "this")} {When(Read, now, clock)} and still owes you an answer.";
 
     /// <summary>One agent the person waits on here.</summary>
     /// <param name="Agent">The agent.</param>
@@ -282,7 +300,12 @@ public sealed record NotWorkingHere(
     /// <param name="Uncollected">How many messages to it on those exchanges it has not collected.</param>
     /// <param name="Sent">When the latest of them was sent.</param>
     /// <param name="OwnRequest">The exchange, when the latest of them is the person's reply on its own Request to them.</param>
-    private sealed record Owed(AgentName Agent, DateTimeOffset? Collected, int Uncollected, DateTimeOffset Sent, long? OwnRequest);
+    /// <param name="Exchange">The exchange <paramref name="Collected"/> is about; the latest one when it collected none.</param>
+    /// <param name="NotCollected">The latest exchange with a message it has not collected, or null when it collected every one.</param>
+    /// <param name="ReadReply">Whether what it collected there is a later message than the one the exchange began with.</param>
+    private sealed record Owed(
+        AgentName Agent, DateTimeOffset? Collected, int Uncollected, DateTimeOffset Sent, long? OwnRequest, long Exchange,
+        long? NotCollected, bool ReadReply);
 
     /// <summary>Each agent the person waits on here, and what it has collected, unless it waits on somebody here.</summary>
     private static List<Owed> Owing(
@@ -314,12 +337,21 @@ public sealed record NotWorkingHere(
 
                     // Said only of a reply it collected, and then with when it collected that reply: a reply still
                     // waiting for it, or the time it read something else, would make both halves untrue.
+                    var read = own is not null ? latest
+                        : agent.Where(entry => entry.To[^1].DeliveredUtc is not null)
+                            .OrderByDescending(entry => entry.To[^1].DeliveredUtc).ThenByDescending(entry => entry.To[^1].Id)
+                            .FirstOrDefault(latest);
+                    var unread = agent.Where(entry => entry.To.Any(message => message.DeliveredUtc is null)).ToList();
+
                     return new Owed(
                         agent.Key,
-                        own is null ? agent.Max(entry => entry.To[^1].DeliveredUtc) : latest.To[^1].DeliveredUtc,
-                        agent.Sum(entry => entry.To.Count(message => message.DeliveredUtc is null)),
+                        read.To[^1].DeliveredUtc,
+                        unread.Sum(entry => entry.To.Count(message => message.DeliveredUtc is null)),
                         agent.Max(entry => entry.To[^1].CreatedUtc),
-                        own);
+                        own,
+                        read.ExchangeId,
+                        unread.Count == 0 ? null : unread.MaxBy(entry => entry.To[^1].Id).ExchangeId,
+                        export.Messages.First(message => message.ExchangeId == read.ExchangeId).Id != read.To[^1].Id);
                 }),
         ];
 

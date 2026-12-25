@@ -1,0 +1,31 @@
+@model Parley.Web.Pages.Conversations.DetailModel
+@using Parley.Client.Views
+@* Who is at work, just above the message box, so work far up a long conversation is never lost (feature 076). It is drawn both
+   ways, for a page that shows everything and for one that shows only what is being worked on, and the page's script changes which
+   is seen as the filter changes; with no script its links read the page again. *@
+@{
+    const int MostNamed = 5;
+    var atWork = Model.AtWork;
+    var names = atWork.Select(entry => Model.ShortName(entry.Agent)).ToList();
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> dots = @<span class="busy-dots" aria-hidden="true"><i></i><i></i><i></i></span>;
+}
+@if (atWork.Count > 0)
+{
+    <div class="work-bar" data-work-bar="all" hidden="@Model.Working">
+        @dots(null)
+        <p><b>@(atWork.Count == 1 ? "1 agent is" : $"{atWork.Count} agents are") working</b>: @HeaderNames.Each(names.Take(MostNamed))@(names.Count > MostNamed ? $" and {names.Count - MostNamed} more" : null)</p>
+        <a class="button tonal" data-work-show="true" href="@Model.ShowPath(working: true)" target="_self">Show<span class="visually-hidden"> only what is being worked on</span></a>
+    </div>
+}
+<div class="work-bar" data-work-bar="working" hidden="@(!Model.Working)">
+    @if (atWork.Count > 0)
+    {
+        @dots(null)
+        <p>Showing only what is being worked on</p>
+    }
+    else
+    {
+        <p>Nothing is being worked on</p>
+    }
+    <a class="button tonal" data-work-show="false" href="@Model.ShowPath(working: false)" target="_self">Show everything</a>
+</div>

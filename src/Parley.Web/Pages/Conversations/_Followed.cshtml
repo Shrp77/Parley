@@ -17,7 +17,9 @@
     rendered.WriteTo(written, HtmlEncoder.Default);
 
     // The panel's half counts too: what is waiting and who is doing what change with no new message.
+    // So does the bar above the message box, which names who is at work.
     (await Html.PartialAsync("_Side", Model)).WriteTo(written, HtmlEncoder.Default);
+    (await Html.PartialAsync("_WorkBar", Model)).WriteTo(written, HtmlEncoder.Default);
     var seen = Parley.Web.Pages.Conversations.DetailModel.Digest(written.ToString());
 }
 <div id="followed"
