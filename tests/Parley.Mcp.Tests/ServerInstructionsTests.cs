@@ -176,7 +176,7 @@ public sealed class ServerInstructionsTests : IDisposable
 
         // Owner, 2026-12-25, exchange #385: a person merges a link on sight, so a link means "merge this now".
         Assert.Contains(
-            "Give a pull request's full URL only when they can merge it right now; else name it, no link.",
+            "Give a pull request's full URL only if they can merge now; else name it and what it waits for.",
             said,
             StringComparison.Ordinal);
 
@@ -320,7 +320,7 @@ public sealed class ServerInstructionsTests : IDisposable
 
         Assert.Contains("put each act in parley_result's todos, one short line each, or a parley_request", said, StringComparison.Ordinal);
         Assert.Contains("only what needs them and can be done now", said, StringComparison.Ordinal);
-        Assert.Contains("Never leave it only in a Result's text", said, StringComparison.Ordinal);
+        Assert.Contains("Never put it only in a Result's text", said, StringComparison.Ordinal);
     }
 
     [Fact]

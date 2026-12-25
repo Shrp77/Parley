@@ -84,11 +84,11 @@ public static class ParleyInstructions
             done, what was not, and what you need from them.
           - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
             in messages to agents too, which they also read.
-          - Give a pull request's full URL only when they can merge it right now; else name it, no link.
+          - Give a pull request's full URL only if they can merge now; else name it and what it waits for.
           - Put commands to type in a terminal in a code block, with only those run together in one block. If a
             result must be checked before the next, give each its own block, and say after it what to check.
         - When the person must act, put each act in parley_result's todos, one short line each, or a
-          parley_request: only what needs them and can be done now. Never leave it only in a Result's text,
+          parley_request: only what needs them and can be done now. Never put it only in a Result's text,
           which asks nobody.
         - When your work needs a change or an answer from a repository you do not own, send its owner a
           parley_request: one ask, in the words you would use to a colleague, saying what it is for when that

@@ -307,7 +307,7 @@ public sealed class ParleyTools
         that only says it is finished: that gives them a turn with nothing to do.
 
         On your own request to the person that they have not replied on: if it is done or no longer matters, set
-        withdraw. Your text is the reason, in one line: "Pull request 152 is merged." It leaves what waits on them.
+        withdraw. Your text is the reason, one line of at most 300 characters: "Pull request 152 is merged." It leaves what waits on them.
         Check the facts first, not from memory, and never withdraw one because the person is slow.
         """)]
     public async Task<JsonNode> ClarifyAsync(
@@ -327,7 +327,7 @@ public sealed class ParleyTools
         bool accept_reply = false,
         [Description(
             "Optional. Only on a request or a to-do you sent to the person (human-user) that they have not replied on: take " +
-            "it back, with text as the one-line reason. Not with settles or accept_reply.")]
+            "it back, with text as the reason: one line of at most 300 characters. Not with settles or accept_reply.")]
         bool withdraw = false,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
@@ -364,11 +364,20 @@ public sealed class ParleyTools
                 return Malformed(BothEndings);
             }
 
+            if (withdraw)
+            {
+                // Checked here as the broker checks it, so the agent reads the rule rather than a failed call.
+                text = text?.Trim() ?? string.Empty;
+
+                if (!WithdrawalReason.IsValid(text, out var reasonProblem))
+                {
+                    return Malformed(reasonProblem!);
+                }
+            }
+
             if (string.IsNullOrWhiteSpace(text))
             {
-                return Malformed(withdraw
-                    ? "Say in one line why the person need not answer it any more. They see the reason on the request."
-                    : "Say what you need, or what you were asked for.");
+                return Malformed("Say what you need, or what you were asked for.");
             }
 
             var json = new JsonObject { ["text"] = text }.ToJsonString();

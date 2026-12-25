@@ -411,6 +411,9 @@ public sealed class Broker
     /// closes the exchange as <see cref="ExchangeOutcome.Withdrawn"/> (SPEC.md §5.6). Not with <paramref name="acceptReply"/>.
     /// </param>
     /// <returns>The message as stored, or why the exchange refused it.</returns>
+    /// <exception cref="ArgumentException">
+    /// The reason for a withdrawal is missing, or is not one line within <see cref="WithdrawalReason.Longest"/>.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// One operation for both directions, because which it is depends only on who is speaking. A
@@ -419,7 +422,7 @@ public sealed class Broker
     /// <para>
     /// <b>A closing note is a Clarify that closes, and so is the reason for a withdrawal.</b> The words are stored as the
     /// requester's Clarify and the exchange closes in the same write, at their instant, so storage can check the one
-    /// against the other. The broker never reads the words (§13). Anywhere it may not close, it is refused whole and
+    /// against the other. The broker never reads what the words mean (§13). Anywhere it may not close, it is refused whole and
     /// nothing is stored.
     /// </para>
     /// </remarks>
@@ -446,6 +449,19 @@ public sealed class Broker
                 exchangeId, from, MessageType.Clarify, responderModel, payloadJson, nowUtc,
                 (exchange, speaker) => exchange.Clarify(speaker, nowUtc),
                 settles ?? [], cancellationToken);
+        }
+
+        // Held here for every caller, as a to-do's line is: the person reads the reason where they read the request. The size and
+        // the names come first, so a payload past the message limit or with two texts is refused before a reason is read from it.
+        if (withdraw)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(payloadJson);
+            RequireUnambiguousNames(payloadJson);
+
+            if (!WithdrawalReason.IsValidPayload(payloadJson, out var problem))
+            {
+                throw new ArgumentException($"{problem} Nothing was sent. See SPEC.md §5.6.", nameof(payloadJson));
+            }
         }
 
         // settles given with either is refused only after the ending's own rules: settles belongs to a reply on the person's

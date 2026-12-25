@@ -264,6 +264,34 @@ public sealed class SettledExchangeTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_the_text_of_the_questions_returned_is_read_however_many_wait()
+    {
+        // A new Request reads this inside the write lock, and 300 large ones allocated 259 MB (feature 074's first review).
+        var repository = new ExchangeRepository(_connection);
+        var large = new string('m', 100_000);
+
+        for (var i = 0; i < 40; i++)
+        {
+            await Work.OpenAsync(
+                _connection, Orders, _person, T0.AddMinutes(i), Work.Request($"question {i} {large}"), cancellationToken: Ct);
+        }
+
+        // The first call pays for the query's own setup.
+        _ = await repository.GetSettleableAsync(Orders, _person, Work.Conversation, 1, Ct);
+
+        // This thread's alone, since other tests allocate beside this one; the store reads on the thread that asked.
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var (questions, total) = await repository.GetOwnWaitingAsync(Orders, _person, Work.Conversation, 1, [], cancellationToken: Ct);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(40, total);
+        Assert.StartsWith("question 0", Assert.Single(questions).Asked, StringComparison.Ordinal);
+
+        // One text costs well under 1 MB; all forty cost 8 MB as strings alone.
+        Assert.True(allocated < 4_000_000, $"reading one question of forty allocated {allocated:N0} bytes");
+    }
+
+    [Fact]
     public async Task What_an_agent_could_settle_is_its_open_questions_to_the_person_in_that_conversation_oldest_first()
     {
         var repository = new ExchangeRepository(_connection);
