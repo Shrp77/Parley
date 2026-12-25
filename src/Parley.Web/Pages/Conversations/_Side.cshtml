@@ -44,13 +44,6 @@
             </ul>
         </section>
     }
-
-    <partial name="_Recipients" model="Model" />
-
-    @if (Model.Messages.Count > 0)
-    {
-        <p class="roster-legend">@Parley.Client.Rendering.RoomRoster.ParticipantLegend</p>
-    }
 }
 
 @* What is waiting in the project's other conversations is read far less often than this region, so the page's script

@@ -296,9 +296,6 @@ else
         <partial name="_FollowedWork" model="Model" />
     }
 
-    @* Who it goes to is chosen in the tree beside the transcript, whose boxes belong to this form. Said here as
-       well, because the boxes can be a long way from the button. The button needs the page's script, so it starts
-       hidden, and without the script the box simply stays open. *@
     @{
         Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> outcomes = @<ul class="sent" role="status">
             @foreach (var (agent, outcome) in Model.Sent)
@@ -308,11 +305,31 @@ else
         </ul>;
     }
     <div class="composer-bar">
-        <p class="composer-to" id="to-summary" aria-live="polite"></p>
-        @* Choosing who it goes to from the box itself (the person's feedback on feature 042). With script it opens the
-           Choose recipients dialog where the person is, so the conversation never scrolls (exchange 128); without, it is a
-           link to the list beside the transcript, whose boxes are the ones the form sends. *@
-        <a class="button quiet choose-to" id="choose-to" href="#to-list" target="_self" title="Choose recipients" aria-haspopup="dialog"><span class="icon" aria-hidden="true">group</span> <span class="choose-to-label">Choose recipients</span></a>
+        @* The one line that says who the words go to (feature 075), drawn by the page's script from the boxes above, which are
+           what the form sends. The one button opens Choose recipients where the person is, so the conversation never scrolls
+           (exchange 128). It says so with nobody chosen, Add beside the names, and how many more there are when the names
+           take more than two rows. With no script the line stays hidden and the boxes themselves are in view. *@
+        <div class="composer-to" id="to-line" role="group" aria-label="Who your message goes to" hidden>
+            <span class="to-label" id="to-label">To</span>
+            <span class="to-chips" id="to-chips">
+                <button type="button" class="quiet choose-to" id="choose-to" data-face="choose" aria-haspopup="dialog" title="Choose recipients"><span class="face-choose"><span class="icon" aria-hidden="true">group</span> Choose recipients</span><span class="face-add"><svg class="svgi" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg> <span class="add-word">Add</span></span><span class="face-more" id="to-more"></span></button>
+            </span>
+        </div>
+        <span id="to-said" class="visually-hidden" role="status"></span>
+        @* Set by "Reply to this" on an agent's question, and cleared by its x or a send. It takes the place of the names, because
+           the words then go to that agent alone. *@
+        <input type="hidden" name="ReplyTo" id="reply-to" value="@Model.ReplyTo" />
+        <div class="composer-replying" id="replying" role="status" hidden="@(Model.ReplyTo is null)">
+            <span class="reply-pill"><span id="replying-text" title="@Model.ReplyingTo?.Value">@(Model.ReplyTo is not { } replying ? null : Model.ReplyingTo is { } answered ? $"Reply to {Model.ShortName(answered)}, #{replying}" : $"Reply on exchange #{replying}")</span><button type="button" id="reply-cancel" class="chip-x" aria-label="Cancel the reply" title="Cancel the reply"><span class="icon" aria-hidden="true">close</span></button></span>
+            @* Only on an agent's Request: a reply can close it with an outcome, or leave it open. *@
+            <select name="Outcome" id="reply-outcome" aria-label="Close it with an outcome, or leave it open" hidden="@(string.IsNullOrEmpty(Model.Outcome))">
+                <option value="">Leave it open</option>
+                @foreach (var (value, says) in Parley.Client.Seating.SeatVoice.Outcomes)
+                {
+                    <option value="@value" selected="@(Model.Outcome == value)">Close it: @says</option>
+                }
+            </select>
+        </div>
         @* A send that went as asked needs no reading, so what became of it waits behind the icon. *@
         @if (Model.SentAsAsked)
         {
@@ -344,21 +361,6 @@ else
         @outcomes(null)
     }
 
-    @* Set by "Reply to this" on an agent's question, and cleared by Cancel or a send. *@
-    <input type="hidden" name="ReplyTo" id="reply-to" value="@Model.ReplyTo" />
-    <p class="composer-replying" id="replying" role="status" hidden="@(Model.ReplyTo is null)">
-        <span id="replying-text">@(Model.ReplyTo is { } replying ? $"Replying on exchange {replying}." : null)</span>
-        @* Only on an agent's Request: a reply can close it with an outcome, or leave it open. *@
-        <select name="Outcome" id="reply-outcome" aria-label="Close it with an outcome, or leave it open" hidden="@(string.IsNullOrEmpty(Model.Outcome))">
-            <option value="">Reply, and leave it open</option>
-            @foreach (var (value, says) in Parley.Client.Seating.SeatVoice.Outcomes)
-            {
-                <option value="@value" selected="@(Model.Outcome == value)">Close it: @says</option>
-            }
-        </select>
-        <button type="button" id="reply-cancel" class="quiet">Cancel</button>
-    </p>
-
     <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
         "Says",
         Model.Says,
@@ -371,7 +373,8 @@ else
 
     <div class="composer-send">
         <partial name="_ComposerKeys" />
-        <button type="submit"><partial name="_SendMark" /> Send</button>
+        @* It says to how many only while the line cannot show them all. *@
+        <button type="submit"><partial name="_SendMark" /> Send<span id="send-to"></span></button>
     </div>
 </form>
 
@@ -438,8 +441,8 @@ else
 </div>
 </div>
 
-@* Choose recipients (exchange 128), opened by the composer's button. A view of the recipients tree: its boxes belong to no
-   form and tick the tree's, so drafts, remembered picks, @-mentions and the chips keep the one list they always read. Outside
+@* Choose recipients (exchange 128), opened from the To line. A view of the message box's own boxes (_ToBoxes): these belong to
+   no form and tick those, so drafts, remembered picks, @-mentions and the line keep the one list they always read. Outside
    the followed region, which is replaced every few seconds; its rows are taken fresh from the region's template instead. *@
 @if (Model.Destroyed is null && Model.Problem is not { Length: > 0 })
 {
@@ -475,15 +478,19 @@ else
     <style>
     </style>
     <script>
-        // The recipients tree. Its boxes belong to the composer's form, so this only keeps the
-        // page honest about them: a group's box shows all, some or none of its members, ticking it
-        // ticks them, and the composer says in a sentence who the message will go to.
+        // Who the words go to. The boxes (_ToBoxes) are what the form sends, and this only draws them: the To line names
+        // every ticked agent, or while a question is being answered makes way for the reply, which goes to one agent.
         //
-        // The tree is in `#followed-side` and is replaced every few seconds so its states stay
-        // current. A replaced box knows only what the server was told, so what the reader ticked and
-        // which groups they closed is taken before the swap and put back after it.
+        // The boxes are in the followed region, which is replaced when something changes. A replaced box knows only what the
+        // server was told, so what the reader ticked is taken before the swap and put back after it.
         window.parleyTree = (function () {
-            var summary = document.getElementById("to-summary");
+            var line = document.getElementById("to-line");
+            var summary = document.getElementById("to-chips");
+            var choose = document.getElementById("choose-to");
+            var spoken = null;
+            var width = -1;
+            // The chosen names, the last one added first, so a line cut short always shows what was just done.
+            var order = [];
             var params = new URLSearchParams(location.search);
             var memory = "parley-to:" + params.get("project") + "/" + params.get("id");
 
@@ -494,22 +501,24 @@ else
             function key(box) { return box.name + "=" + box.value; }
 
             function refresh() {
-                document.querySelectorAll("details[data-group]").forEach(function (group) {
-                    var members = [].slice.call(group.querySelectorAll('input[name="Targets"]'));
-                    var box = group.querySelector(".group-box");
-                    var on = members.filter(function (m) { return m.checked; }).length;
+                if (!line) { return; }
 
-                    if (!box) { return; }
+                var ticked = boxes().filter(function (b) { return b.checked; });
+                var chosen = ticked.map(function (b) { return b.value; });
 
-                    box.checked = members.length > 0 && on === members.length;
-                    box.indeterminate = on > 0 && on < members.length;
+                order = chosen.filter(function (name) { return order.indexOf(name) < 0; })
+                    .concat(order.filter(function (name) { return chosen.indexOf(name) >= 0; }));
+
+                var says = {};
+                var times = {};
+
+                ticked.forEach(function (b) {
+                    says[b.value] = b.getAttribute("data-name") || b.value;
+                    times[says[b.value]] = (times[says[b.value]] || 0) + 1;
                 });
 
-                if (!summary) { return; }
-
-                var named = boxes().filter(function (b) {
-                    return b.name === "Targets" && b.checked;
-                }).map(function (b) { return b.value; });
+                // A role two of the chosen share would name neither, so both are then given whole.
+                ticked.forEach(function (b) { if (times[says[b.value]] > 1) { says[b.value] = b.value; } });
 
                 // Each chosen agent is an input chip whose x takes it off the list in one click, and its tick with it:
                 // the boxes are what the form sends, so the chips only ever change a box and redraw from them.
@@ -517,16 +526,9 @@ else
                     ? document.activeElement.getAttribute("data-remove")
                     : null;
 
-                summary.textContent = "";
+                chips().forEach(function (chip) { chip.remove(); });
 
-                if (!named.length) {
-                    summary.textContent = "To: nobody chosen yet.";
-                    return;
-                }
-
-                summary.appendChild(document.createTextNode("To: "));
-
-                named.forEach(function (name) {
+                order.forEach(function (name) {
                     var chip = document.createElement("span");
                     chip.className = "chip to-chip";
                     chip.title = name;
@@ -534,7 +536,7 @@ else
                     // In a span of its own so a long name is cut with an ellipsis rather than wrapped (components.css).
                     var label = document.createElement("span");
                     label.className = "to-name";
-                    label.textContent = name;
+                    label.textContent = says[name];
                     chip.appendChild(label);
 
                     var x = document.createElement("button");
@@ -545,20 +547,85 @@ else
                     x.title = "Remove " + name;
                     x.innerHTML = '<span class="icon" aria-hidden="true">close</span>';
                     chip.appendChild(x);
-                    summary.appendChild(chip);
+                    summary.insertBefore(chip, choose);
                 });
 
-                if (focused) {
-                    var again = summary.querySelector('[data-remove="' + CSS.escape(focused) + '"]');
-                    if (again) { again.focus(); }
+                line.hidden = replying();
+                fit();
+                say(order.map(function (name) { return says[name]; }));
+
+                if (focused) { focusChip(focused); }
+            }
+
+            function chips() { return [].slice.call(summary.querySelectorAll(".to-chip")); }
+
+            // An answer goes to the agent that asked and nobody else, whoever is ticked, so the line of names stands aside.
+            function replying() {
+                var reply = document.getElementById("reply-to");
+                return !!(reply && reply.value);
+            }
+
+            // Every name when they take two rows or fewer. Past that, as many as fit beside "+N more", which opens the whole
+            // list, and the count in "To 20 agents" and on Send. What fits is measured, because names and widths differ.
+            function fit() {
+                var drawn = chips();
+                var label = document.getElementById("to-label");
+                var send = document.getElementById("send-to");
+                var more = document.getElementById("to-more");
+                var shown = drawn.length;
+
+                function rowOf(node) {
+                    var tops = [];
+                    drawn.concat(choose).forEach(function (c) {
+                        if (!c.hidden && tops.indexOf(c.offsetTop) < 0) { tops.push(c.offsetTop); }
+                    });
+                    return tops.sort(function (a, b) { return a - b; }).indexOf(node.offsetTop) + 1;
                 }
+
+                drawn.forEach(function (chip) { chip.hidden = false; });
+                choose.setAttribute("data-face", shown ? "add" : "choose");
+                label.textContent = "To";
+                line.classList.remove("cut");
+                if (send) { send.textContent = ""; }
+                width = line.clientWidth;
+
+                // Put away, or a reply in its place: nothing to measure, and it is measured when it is back.
+                if (!shown || !width || rowOf(choose) <= 2) { return; }
+
+                line.classList.add("cut");
+                choose.setAttribute("data-face", "more");
+                label.textContent = "To " + drawn.length + " agents";
+                if (send) { send.textContent = " to " + drawn.length; }
+
+                do {
+                    shown--;
+                    drawn[shown].hidden = true;
+                    more.textContent = "+" + (drawn.length - shown) + " more";
+                } while (shown > 1 && rowOf(choose) > 2);
+            }
+
+            // Said once for each change in who is chosen, and never for a redraw that changed nobody.
+            function say(names) {
+                var words = !names.length ? "Nobody is chosen."
+                    : "Your message goes to " + (names.length > 5 ? names.length + " agents." : names.join(", ") + ".");
+
+                if (spoken !== null && spoken !== words) { document.getElementById("to-said").textContent = words; }
+                spoken = words;
+            }
+
+            // The chip's x, or the way to the whole list when that chip is one of those not drawn.
+            function focusChip(name) {
+                var x = summary.querySelector('[data-remove="' + CSS.escape(name) + '"]');
+
+                if (x) { (x.closest(".to-chip").hidden ? choose : x).focus(); }
+                return !!x;
             }
 
             // One listener for every chip, since the chips are redrawn with each change.
             function untick(name) {
-                var chips = [].slice.call(summary.querySelectorAll("[data-remove]"));
-                var at = chips.findIndex(function (c) { return c.getAttribute("data-remove") === name; });
-                var next = chips[at + 1] || chips[at - 1];
+                var drawn = [].slice.call(summary.querySelectorAll("[data-remove]"));
+                var at = drawn.findIndex(function (c) { return c.getAttribute("data-remove") === name; });
+                var next = drawn[at + 1] || drawn[at - 1];
                 var nextName = next ? next.getAttribute("data-remove") : null;
 
                 boxes().forEach(function (b) {
@@ -570,12 +637,16 @@ else
 
                 refresh();
 
-                var target = nextName ? summary.querySelector('[data-remove="' + CSS.escape(nextName) + '"]') : null;
-                var box = document.querySelector("#composer textarea[name=Says]");
-                (target || box || document.body).focus();
+                if (!nextName || !focusChip(nextName)) {
+                    (document.querySelector("#composer textarea[name=Says]") || document.body).focus();
+                }
             }
 
-            if (summary) {
+            if (line) {
+                if (window.ResizeObserver) {
+                    new ResizeObserver(function () { if (line.clientWidth !== width) { fit(); } }).observe(line);
+                }
+
                 summary.addEventListener("click", function (e) {
                     var x = e.target.closest ? e.target.closest("[data-remove]") : null;
                     if (x) { e.preventDefault(); untick(x.getAttribute("data-remove")); }
@@ -590,14 +661,10 @@ else
 
             function snapshot() {
                 var checked = {};
-                var open = {};
 
                 boxes().forEach(function (b) { checked[key(b)] = b.checked; });
-                document.querySelectorAll("details[data-group]").forEach(function (d) {
-                    open[d.getAttribute("data-group")] = d.open;
-                });
 
-                return { checked: checked, open: open };
+                return { checked: checked, order: order.slice() };
             }
 
             // Kept with the conversation, in this browser, so who the reader was writing to is still ticked
@@ -613,11 +680,7 @@ else
                         b.checked = kept.checked[key(b)];
                     }
                 });
-                document.querySelectorAll("details[data-group]").forEach(function (d) {
-                    var was = kept.open[d.getAttribute("data-group")];
-
-                    if (was !== undefined) { d.open = was; }
-                });
+                if (Array.isArray(kept.order)) { order = kept.order.slice(); }
                 refresh();
                 remember();
             }
@@ -625,13 +688,7 @@ else
             document.addEventListener("change", function (e) {
                 var t = e.target;
 
-                if (!(t instanceof HTMLInputElement)) { return; }
-
-                if (t.classList.contains("group-box")) {
-                    t.closest("details").querySelectorAll('input[name="Targets"]').forEach(function (m) {
-                        m.checked = t.checked;
-                    });
-                }
+                if (!(t instanceof HTMLInputElement) || t.name !== "Targets") { return; }
 
                 refresh();
                 remember();
@@ -640,9 +697,9 @@ else
             try {
                 var saved = JSON.parse(window.localStorage.getItem(memory) || "null");
 
-                if (saved && saved.checked && saved.open) {
+                if (saved && saved.checked) {
                     restore(saved);
-                } else if (document.querySelector('.recipients[data-new="true"]')
+                } else if (document.querySelector('#to-list[data-new="true"]')
                     && !boxes().some(function (b) { return b.checked; })) {
                     // A conversation with no messages and nothing chosen yet: the project's default agent, from its
                     // settings page, is ticked first. Only a start; the person can untick it before sending.
@@ -666,7 +723,7 @@ else
 
             refresh();
 
-            return { snapshot: snapshot, restore: restore };
+            return { snapshot: snapshot, restore: restore, refresh: refresh };
         })();
     </script>
 
@@ -1066,7 +1123,7 @@ else
             window.parleyFollowNow = function () { read(false); };
 
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
-            // because fonts and the recipients tree change the height after the first look, and a message just sent
+            // because fonts and the message box change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
             // Except after Mark done, Mark as done or Close (exchange 257): the person asked for the page not to move, even when
             // the Result adds an entry at the end, so the page that answers the press puts the entry pressed back where it was
@@ -1869,7 +1926,8 @@ else
 
             var outcome = document.getElementById("reply-outcome");
 
-            function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; }
+            // Back to the agents that were chosen, which the reply only stood in front of.
+            function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; window.parleyTree.refresh(); }
 
             // This page's address with its handler set, never added: a handler already in the address (a link can carry one,
             // in any case, since the server reads the key that way) would otherwise come first and run instead, so Close could
@@ -1932,8 +1990,10 @@ else
                 if (!button) { return; }
 
                 field.value = button.getAttribute("data-exchange");
-                said.textContent = "Replying to " + button.getAttribute("data-agent") + "'s question (exchange " + field.value + "). Your words answer it.";
+                said.textContent = "Reply to " + button.getAttribute("data-name") + ", #" + field.value;
+                said.title = button.getAttribute("data-agent");
                 bar.hidden = false;
+                window.parleyTree.refresh();
                 outcome.value = "";
                 // Only on an agent's Request. On the person's own, where an agent asked back, only that agent can send the Result.
                 outcome.hidden = button.getAttribute("data-request") !== "1";
@@ -2032,9 +2092,11 @@ else
 
                     reply.value = snap.replyTo;
                     said.textContent = snap.replyText;
+                    said.title = snap.to;
                     bar.hidden = false;
                     outcome.value = snap.outcome;
                     outcome.hidden = !snap.outcomeShown;
+                    window.parleyTree.refresh();
                 }
 
                 document.dispatchEvent(new CustomEvent("parley:compose"));
@@ -2183,26 +2245,22 @@ else
         })();
 
         // Choosing recipients from the box (exchange 128): a dialog opened where the person is, so the conversation never
-        // scrolls. It is a view of the recipients tree beside the transcript: each of its boxes ticks the tree's box for the
-        // same agent, and the tree's boxes are what the form sends, remembers and draws as chips, so nothing else changes.
-        // Offered only while there is such a list. Without script, or a browser that cannot open a dialog, the button stays a
-        // link to the list.
+        // scrolls. It is a view of the message box's own boxes: each of its rows ticks the box for the same agent, and those
+        // boxes are what the form sends, remembers and draws as chips, so nothing else changes. In a browser that cannot open
+        // a dialog those boxes stay in view instead (components.css), and there is no button.
         (function () {
             var choose = document.getElementById("choose-to");
-            var body = document.getElementById("panel-body");
 
             if (!choose) { return; }
-
-            function list() { return body ? body.querySelector(".recipients") : null; }
-            function offer() { choose.hidden = !list(); }
-
-            offer();
-            if (body && window.MutationObserver) { new MutationObserver(offer).observe(body, { childList: true, subtree: true }); }
 
             var dialog = document.getElementById("recipients-dialog");
             var form = document.getElementById("composer");
 
-            if (!dialog || typeof dialog.showModal !== "function" || !form) { return; }
+            if (!dialog || typeof dialog.showModal !== "function" || !form) {
+                choose.hidden = true;
+                document.documentElement.setAttribute("data-no-dialog", "");
+                return;
+            }
 
             var rows = document.getElementById("recipients-rows");
             var filter = document.getElementById("recipients-filter");
@@ -2211,7 +2269,7 @@ else
             var none = document.getElementById("recipients-none");
             var chosen = document.getElementById("recipients-chosen");
 
-            // The boxes the form sends: the tree's, wherever they are drawn.
+            // The boxes the form sends.
             function targets() {
                 return [].slice.call(form.elements).filter(function (el) {
                     return el instanceof HTMLInputElement && el.name === "Targets";
@@ -2226,14 +2284,14 @@ else
 
             function shown() { return mirrors().filter(function (m) { return !m.closest("li").hidden; }); }
 
-            // A tick goes to the tree's box, with the change event its own script and the chips listen for.
+            // A tick goes to the form's box, with the change event its own script and the chips listen for.
             function tick(box, on) {
                 if (!box || box.checked === on) { return; }
                 box.checked = on;
                 box.dispatchEvent(new Event("change", { bubbles: true }));
             }
 
-            // Each row shows its agent's tick in the tree; a row whose agent the tree no longer offers cannot be ticked.
+            // Each row shows its agent's tick in the form; a row whose agent the form no longer offers cannot be ticked.
             function sync() {
                 mirrors().forEach(function (m) {
                     var to = sent(m.getAttribute("data-for"));
@@ -2329,7 +2387,7 @@ else
             choose.addEventListener("click", function (e) {
                 e.preventDefault();
 
-                if (dialog.open || !list()) { return; }
+                if (dialog.open) { return; }
 
                 filter.value = "";
                 fresh();

@@ -1858,6 +1858,8 @@ li.turn:has(> .also-at:target) .bubble {
     line-height: 1.35;
     color: var(--ink-soft);
     text-align: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .kin-note:empty { display: none; }
@@ -1974,93 +1976,7 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
     color: var(--ink-soft);
 }
 
-.composer-to {
-    margin: 0 0 0.6rem;
-    font-size: 0.8rem;
-    color: var(--ink-soft);
-    overflow-wrap: anywhere;
-}
-
-/* Who to talk to: one group per machine, the person's first. A name is the role alone, so a row
-   is a box, a badge, a name and a state and does not wrap. */
-.recipients {
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    padding: 0.9rem 1rem;
-}
-
-.recipients h2 {
-    margin: 0 0 0.6rem;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--ink-faint);
-}
-
-.recipients ul { list-style: none; margin: 0; padding: 0; }
-
-.recipients summary {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    cursor: pointer;
-    font-size: 0.82rem;
-    font-weight: 600;
-    padding: 0.2rem 0;
-}
-
-.recipients .count { margin-left: auto; font-weight: 400; font-size: 0.72rem; color: var(--ink-faint); }
-
-/* A summary laid out as a row loses the browser's own marker, so nothing would say a heading folds. */
-.recipients summary .chev, .settings-tree summary .chev { flex: none; font-size: 1.05rem; vertical-align: baseline; }
-
-.recipients details > ul {
-    margin: 0.2rem 0 0.5rem 0.55rem;
-    padding-left: 0.6rem;
-    border-left: 1px solid var(--rule);
-    display: grid;
-    gap: 0.5rem;
-}
-
-.recipients li.divider {
-    font-size: 0.66rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--ink-faint);
-}
-
-.recipients li[class*="slot-"] {
-    display: grid;
-    grid-template-columns: auto auto 1.5rem minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
-    column-gap: 0.4rem;
-    align-items: center;
-}
-
-.recipients li.not-in-it { grid-template-columns: auto 1.5rem minmax(0, 1fr) auto; }
-
-.recipients li .to-box { grid-row: 1 / span 2; }
-
-.recipients .who {
-    grid-row: 1 / span 2;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    font-size: 0.55rem;
-    font-weight: 700;
-    color: var(--md-ext-on-slot);
-    background: var(--agent);
-}
-
-.recipients .mark { grid-row: 1 / span 2; font-size: 0.7rem; color: var(--agent); }
-.recipients .name { font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
-.recipients .state { font-size: 0.72rem; color: var(--ink-faint); }
-.recipients li.subgroup > details > summary { font-weight: 500; font-size: 0.78rem; color: var(--ink-soft); }
-.recipients li.subgroup > details > ul { margin-left: 0.3rem; padding-left: 0.5rem; gap: 0.35rem; }
-.recipients .msgs { grid-column: -1; grid-row: 1 / span 2; font-size: 0.72rem; font-weight: 600; color: var(--ink-soft); background: var(--page); border: 1px solid var(--rule); border-radius: 999px; padding: 0 0.5rem; min-width: 1.4rem; text-align: center; }
+.settings-tree summary .chev { flex: none; font-size: 1.05rem; vertical-align: baseline; }
 .reply-line { margin: 0.5rem 0 0; }
 .reply-line .todo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin: 0; }
 .reply-line .todo-acts > strong { margin-right: 0.3rem; }
@@ -2097,8 +2013,6 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 /* Feature 074: the agent's reason, in its own words, beneath "Withdrawn by orders". */
 .withdrawn-why { margin: 0.5rem 0 0; color: var(--md-sys-color-on-surface-variant); }
 .reply-to { cursor: pointer; border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--accent); }
-.composer-replying { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--accent); background: var(--quiet-wash); }
-.composer-replying[hidden] { display: none; }
 .bell { position: relative; }
 .bell > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.2rem 0.4rem; border-radius: 999px; color: var(--ink-soft); }
 .bell > summary::-webkit-details-marker { display: none; }
@@ -2261,14 +2175,13 @@ ul.sent > li {
    form named in specs/035-material-3-web-ui/audit.md. Labels are in sentence case and on the type scale. */
 
 /* Labels and headers: sentence case, label-medium or title-small, never letter-spaced capitals. */
-th, .dgrid-head, .grid-head, .dgrid-detail .facts dt, .filter-title, .recipients h2, .recipients li.divider,
+th, .dgrid-head, .grid-head, .dgrid-detail .facts dt, .filter-title,
 .because span, .field span, ol.points .label, ol.points .verdict, li.day, .tag, .rail-day {
     text-transform: none;
     letter-spacing: normal;
 }
 th, .dgrid-head, .grid-head { font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface-variant); background: var(--md-sys-color-surface-container); }
-.dgrid-detail .facts dt, .filter-title, .recipients h2, .because span, .field span { font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
-.recipients h2 { font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
+.dgrid-detail .facts dt, .filter-title, .because span, .field span { font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
 
 /* Tables and lists: rows on the surface, a hover state layer on a row that opens. */
 table { border-radius: var(--md-sys-shape-corner-medium); border-color: var(--md-sys-color-outline-variant); background: var(--md-ext-color-card); }
@@ -2280,7 +2193,7 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .dgrid { border-radius: var(--md-sys-shape-corner-large); }
 
 /* Cards: outlined, at the medium corner, on the card surface. */
-.letter, .find, .filter, .recipients, .convo-head, .convo-links, .waiting-on-you, .waiting-elsewhere, .timeline,
+.letter, .find, .filter, .convo-head, .convo-links, .waiting-on-you, .waiting-elsewhere, .timeline,
 .settings-section fieldset, .default-expander, .act-cards li, .move-to, .grid {
     border-radius: var(--md-sys-shape-corner-medium);
     border-color: var(--md-sys-color-outline-variant);
@@ -2301,19 +2214,54 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .chip-x { min-height: 0; width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; color: var(--md-sys-color-on-surface-variant); background: transparent; }
 .chip-x:hover, .chip-x:focus-visible { color: var(--md-sys-color-on-surface); background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
 
-/* Who a message goes to, one input chip each, on the composer's To line. **One line, however long the names**: a
-   long name wrapped a piece at a time, and on a phone the line grew until it hid the conversation being answered
-   (the person's report, exchange #64). A name is cut with an ellipsis and given whole in the chip's title, and chips
-   that do not fit scroll sideways rather than wrap. */
-.composer-bar .composer-to { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; overflow-wrap: normal; scrollbar-width: thin; }
-.composer-to .to-chip { flex: 0 1 auto; min-width: 7rem; max-width: 16rem; margin: 0.1rem 0; min-height: 1.75rem; }
-/* On a phone the button is its icon alone, so the names have the width; its title and words still name it. */
-@media (max-width: 600px) {
-    .composer-bar .choose-to-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .composer-bar .choose-to { flex: none; padding-inline: 0.6rem; }
+/* Who the words go to, on one line above them (feature 075): a chip for each chosen agent, then the one button that opens
+   Choose recipients. The names wrap to a second row under the first name, never under the label, and past two rows the
+   page's script leaves some out and says how many. A long name is cut with an ellipsis and given whole in the chip's title. */
+.composer-to { display: flex; align-items: flex-start; gap: 0.5rem; }
+.composer-to[hidden] { display: none; }
+.composer-to .to-label { flex: none; font: var(--md-sys-typescale-body-medium); line-height: 2.25rem; color: var(--md-sys-color-on-surface-variant); }
+.composer-to.cut .to-label { font-weight: 600; color: var(--md-sys-color-on-surface); }
+.to-chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.to-chip { max-width: 100%; min-width: 0; min-height: 2.25rem; margin: 0; padding: 0 0.2rem 0 0.8rem; gap: 0.2rem; box-shadow: none; }
+.to-chip[hidden] { display: none; }
+.to-chip .to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-sys-color-on-surface); }
+.to-chip .chip-x, .reply-pill .chip-x { flex: none; width: 1.85rem; height: 1.85rem; }
+.choose-to { flex: none; min-height: 2.25rem; padding: 0 0.85rem 0 0.6rem; }
+.choose-to[hidden] { display: none; }
+.choose-to > span { display: none; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.choose-to[data-face="choose"] > .face-choose, .choose-to[data-face="add"] > .face-add, .choose-to[data-face="more"] > .face-more { display: inline-flex; }
+.choose-to .icon { font-size: 1.15rem; }
+.choose-to[data-face="add"] { border: 1px dashed var(--md-sys-color-outline); }
+.choose-to[data-face="more"] { --md-btn-container: var(--md-sys-color-secondary-container); --md-btn-content: var(--md-sys-color-on-secondary-container); padding: 0 0.9rem; border-color: transparent; }
+
+/* A question being answered takes the place of the names, and the outcome to close it with stands beside it. */
+.composer-replying { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; flex: 1 1 auto; min-width: 0; }
+.composer-replying[hidden] { display: none; }
+.reply-pill { display: inline-flex; align-items: center; gap: 0.2rem; max-width: 100%; min-width: 0; min-height: 2.25rem; padding: 0 0.2rem 0 0.9rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font: var(--md-sys-typescale-label-large); }
+.reply-pill #replying-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-pill .chip-x { color: inherit; }
+.composer-replying #reply-outcome { width: auto; max-width: 100%; min-height: 2.25rem; padding-block: 0; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-large); }
+.composer-replying #reply-outcome[hidden] { display: none; }
+
+/* The boxes behind the line, which are what the form sends (_ToBoxes): in view only where the line cannot be used, with no
+   script or in a browser that opens no dialog. */
+.to-boxes { margin: 0 0 0.6rem; }
+.to-boxes > summary { cursor: pointer; font: var(--md-sys-typescale-label-large); }
+.to-boxes > ul { list-style: none; margin: 0.3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; max-height: 9rem; overflow-y: auto; }
+.to-boxes li { min-width: 0; }
+.to-boxes label { display: flex; align-items: center; gap: 0.4rem; min-height: 2rem; overflow-wrap: anywhere; }
+.to-boxes small { margin-left: 0.25rem; color: var(--md-sys-color-on-surface-variant); }
+html[data-commands]:not([data-no-dialog]) .to-boxes { display: none; }
+
+@media (max-width: 37.49rem) {
+    .composer-to .to-label { line-height: 2.5rem; }
+    .to-chips { gap: 0.3rem; }
+    .to-chip, .choose-to, .reply-pill, .composer-replying #reply-outcome { min-height: 2.5rem; }
+    .to-chip { padding: 0 0.1rem 0 0.65rem; }
+    .to-chip .chip-x, .reply-pill .chip-x { width: 1.7rem; height: 1.7rem; }
+    .choose-to[data-face="add"] { width: 2.5rem; padding: 0; justify-content: center; }
+    .choose-to .add-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.composer-to .to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-to .chip-x { flex: none; }
 
 /* A placed file, in the transcript where it was placed and in Media (SPEC.md 9.5). The browser scales the
    original; nothing here makes a smaller copy. */
@@ -2433,7 +2381,7 @@ ul.sent > li { border-radius: var(--md-sys-shape-corner-small); background: var(
 
 /* The composer is a raised surface pinned to the bottom. */
 .composer { background: var(--md-sys-color-surface-container-low); border-color: var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) 0 0; }
-.composer-replying { border-left-color: var(--md-sys-color-primary); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-radius: var(--md-sys-shape-corner-small); }
+
 
 /* The minimap's ticks take focus like anything else. */
 .timeline .tick { border-radius: 2px; }
@@ -3036,9 +2984,9 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 
 
 
-/* ---- The message box's handle and its recipients (feature 042) --------------------------------------------------------
+/* ---- The message box's handle (feature 042) ----------------------------------------------------------------------------
    The box shows and hides by a narrow bar centered on its top edge, as the menu folds by its handle; it takes the accent
-   while the box is hidden with a draft kept. Choosing recipients sits beside who it goes to. */
+   while the box is hidden with a draft kept. */
 .composer .composer-toggle { position: absolute; top: -0.5rem; left: 50%; transform: translateX(-50%); width: 3.75rem; min-height: 0; height: 0.875rem; margin: 0; padding: 0; border: 0; border-radius: var(--md-sys-shape-corner-full); background: color-mix(in srgb, var(--md-sys-color-outline) 75%, transparent); box-shadow: var(--md-sys-elevation-1); cursor: pointer; }
 .composer .composer-toggle::before { content: ""; position: absolute; inset: -1rem -0.5rem; }
 .composer .composer-toggle:hover, .composer .composer-toggle:focus-visible { background: var(--md-sys-color-on-surface-variant); }
@@ -3047,9 +2995,6 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 .composer .composer-toggle.kept::after { content: ""; position: absolute; right: -0.9rem; top: 50%; width: 0.5rem; height: 0.5rem; border-radius: 50%; transform: translateY(-50%); background: var(--md-sys-color-primary); }
 .composer .composer-toggle .icon { display: none; }
 .composer .composer-toggle[hidden] { display: none; }
-.choose-to { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; padding: 0 0.85rem; }
-.choose-to[hidden] { display: none; }
-.choose-to .icon { font-size: 1.15rem; }
 
 /* ---- Size classes (feature 042, pass 4) ------------------------------------------------------------------------------
    Material 3's window size classes: compact under 600px (a phone), medium to 839px (a tablet upright), expanded to

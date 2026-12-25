@@ -32,6 +32,7 @@ public sealed class ActivityOnTheWebTests
         var model = new DetailModel(directory, new SeatBook(directory.AgentsFor), new Parley.Web.Notifications.NotificationLog(), new StartsAsked(), new Parley.Client.Seating.StillOpenAsks());
 
         typeof(DetailModel).GetProperty(nameof(DetailModel.ParticipantActivity))!.SetValue(model, activity);
+        typeof(DetailModel).GetProperty(nameof(DetailModel.Participants))!.SetValue(model, (IReadOnlyList<AgentName>)[Billing]);
 
         return model;
     }
@@ -41,11 +42,11 @@ public sealed class ActivityOnTheWebTests
     {
         var stopped = new Activity(Doing.Stopped, DateTimeOffset.UtcNow.AddHours(-2).AddMinutes(-48), PermissionDenials: 1);
 
-        var said = Model(new Dictionary<AgentName, Activity> { [Billing] = stopped }).Doing(Billing);
+        var row = Assert.Single(Model(new Dictionary<AgentName, Activity> { [Billing] = stopped }).RecipientRows());
 
-        Assert.NotNull(said);
-        Assert.StartsWith(Activities.StoppedMark + " stopped 2h4", said, StringComparison.Ordinal);
-        Assert.EndsWith("— 1 permission refused", said, StringComparison.Ordinal);
+        Assert.StartsWith("stopped 2h4", row.State, StringComparison.Ordinal);
+        Assert.EndsWith("— 1 permission refused", row.State, StringComparison.Ordinal);
+        Assert.Equal("stopped", row.Tone);
     }
 
     [Fact]
@@ -54,6 +55,8 @@ public sealed class ActivityOnTheWebTests
         // Presence alone has no sentence here; the roster's own state is shown instead.
         var running = new Activity(Doing.Running);
 
-        Assert.Null(Model(new Dictionary<AgentName, Activity> { [Billing] = running }).Doing(Billing));
+        var row = Assert.Single(Model(new Dictionary<AgentName, Activity> { [Billing] = running }).RecipientRows());
+
+        Assert.Equal("not in the registry", row.State);
     }
 }

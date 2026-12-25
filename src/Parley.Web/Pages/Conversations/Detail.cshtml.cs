@@ -180,7 +180,7 @@ public sealed class DetailModel(
     /// </remarks>
     public IReadOnlyList<AgentName> NotInIt { get; private set; } = [];
 
-    /// <summary>The agents typing <c>@</c> offers in the box: everyone the recipients tree offers, the person aside.</summary>
+    /// <summary>The agents typing <c>@</c> offers in the box: everyone Choose recipients offers, the person aside.</summary>
     public IReadOnlyList<string> Mentionable =>
         [.. Participants.Concat(NotInIt).Where(agent => !PersonSeat.Is(agent)).Select(agent => agent.Value).Distinct(StringComparer.Ordinal)];
 
@@ -362,19 +362,11 @@ public sealed class DetailModel(
 
     private Dictionary<long, long>? _entries;
 
-    /// <summary>What a participant is doing, in the words and mark both surfaces use, or null when there is nothing to say.</summary>
-    /// <param name="who">The participant.</param>
-    /// <returns>For example <c>■ stopped 2h48m — 1 permission refused</c>.</returns>
-    public string? Doing(AgentName who) =>
-        ParticipantActivity.TryGetValue(who, out var doing) && Activities.Says(doing, DateTimeOffset.UtcNow) is { Length: > 0 } says
-            ? $"{Activities.Mark(doing)} {says}"
-            : null;
-
-    /// <summary>Everyone the recipients tree offers, as the Choose recipients dialog draws them.</summary>
+    /// <summary>Everyone a message can go to: the message box's boxes, and the Choose recipients dialog's rows.</summary>
     /// <returns>The participants, the person first, then the project's agents not in it yet, each by role.</returns>
     /// <remarks>
-    /// The same people and the same state words as the tree (<see cref="Doing"/>, then the registry), so the dialog and
-    /// the tree cannot disagree about who is offered or what each is doing; the mark becomes the dot's colour.
+    /// What each is doing is in the words both surfaces use (<see cref="Activities"/>, then the registry); the mark becomes the
+    /// dot's colour.
     /// </remarks>
     public IReadOnlyList<RecipientRow> RecipientRows()
     {
@@ -454,6 +446,10 @@ public sealed class DetailModel(
     /// </remarks>
     [BindProperty, FromForm]
     public long? ReplyTo { get; set; }
+
+    /// <summary>The agent whose question <see cref="ReplyTo"/> answers, or null when that question no longer waits here.</summary>
+    /// <remarks>Read only for a page that answers a refused send: the page's script names it for a reply being written.</remarks>
+    public AgentName? ReplyingTo => ReplyTo is { } exchange ? Waiting.Entry(exchange)?.From : null;
 
     /// <summary>Whether a message is an agent's question back to the person that is still waiting on them.</summary>
     /// <param name="message">The message.</param>

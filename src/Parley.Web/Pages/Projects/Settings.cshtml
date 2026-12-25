@@ -64,11 +64,7 @@
                 </p>
 
                 <div class="settings-tree">
-                    <partial name="_AgentTree" model="@(new AgentTreeView(
-                        Model.Project ?? "",
-                        [.. Model.Agents.Select(a => new AgentTreeEntry(a.Name, true, false, Roster.State(a)))],
-                        Pick: false,
-                        ForDefaults: true))" />
+                    <partial name="_AgentTree" model="@(new AgentTreeView([.. Model.Agents.Select(a => new AgentTreeEntry(a.Name, Roster.State(a)))]))" />
                 </div>
 
                 <p class="dialog-actions"><button type="button" id="default-done">Done</button></p>

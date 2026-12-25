@@ -1,0 +1,25 @@
+@model Parley.Web.Pages.Conversations.DetailModel
+@*
+    The boxes the message box's form sends: one for everybody a message can go to (feature 075). With a script they are out of
+    sight, and the To line and Choose recipients are two ways of seeing and ticking them, so there is one list of who the words
+    go to. With no script, or in a browser that opens no dialog, they are the way to choose, in the message box itself.
+
+    `name`, `value` and `checked` stay adjacent and in that order: tests and the form both read them that way.
+
+    A following page replaces these every time something changes, and knows nothing of what was ticked: the page's script
+    puts the ticks back. So the ticks are no part of the region's digest (_Followed), or the first read would redraw the page.
+
+    A new conversation takes the project's default agent as a start (data-new); a roadmap item's does not, since who it is for
+    is the item's and the page has ticked that agent, or nobody (SPEC.md §5.7).
+*@
+<details class="to-boxes" id="to-list" open data-new="@(Model.Messages.Count == 0 && Model.Item is null ? "true" : "false")">
+    <summary>To</summary>
+    <ul>
+        @foreach (var row in Model.RecipientRows())
+        {
+            <li><label title="@row.Name.Value"><input type="checkbox" name="Targets" value="@row.Name.Value" checked="@(Model.With.Contains(row.Name.Value, StringComparer.Ordinal) ? "checked" : null)" data-name="@Model.ShortName(row.Name)" /> <span><bdi>@row.Name.Role</bdi><small>@@@(row.Name.Machine)@(row.You ? " · you" : null)</small></span></label></li>
+        }
+    </ul>
+</details>
+@* The Choose recipients dialog's rows as they are now, taken by an open dialog each time these are replaced. *@
+<template id="recipients-fresh"><partial name="_RecipientRows" model="Model" /></template>
