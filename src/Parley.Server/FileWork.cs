@@ -1233,10 +1233,10 @@ internal sealed class FileWork(BrokerRuntime runtime)
                 ? "That conversation is closed, so nothing more can be placed in it. Work worth resuming is new work."
                 : refused.Assignable.Count > 0
                     ? named is null
-                        ? "You hold requests in more than one conversation, so name the one this file belongs to: any you already "
-                            + "take part in; those listed are the ones with work of yours still open."
+                        ? "You hold a request and take part in several conversations, so name the one this file belongs to: any you "
+                            + "already take part in. Those listed have work of yours still open, or are the ones you last wrote or read in."
                         : "You take no part in that conversation, and while you hold requests you cannot start one. Name one you "
-                            + "already take part in; those listed are the ones with work of yours still open."
+                            + "already take part in. Those listed have work of yours still open, or are the ones you last wrote or read in."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, "
                         + "or its name is taken. Leave conversation_id out to place the file in a new conversation."
         };

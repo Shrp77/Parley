@@ -343,6 +343,7 @@ public sealed class WroteElsewhereTests : IDisposable
     public async Task Writing_on_in_this_conversation_is_not_going_elsewhere()
     {
         var here = await AskAsync(Person, Orders, "that command failed", Here);
+        await _broker.DrainInboxAsync(Orders, T0, cancellationToken: Ct);
 
         await ClarifyAsync(here, Orders, "which command?");
         _ = await _broker.RequestAsync(Orders, Billing, "model-a", """{"ask":"is the script yours?"}""", T0.AddMinutes(2), null, Ct);

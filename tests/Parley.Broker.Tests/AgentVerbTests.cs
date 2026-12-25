@@ -169,6 +169,7 @@ public sealed class AgentVerbTests : IDisposable
         // §7.2: agents asking each other for work in a loop is ordinary, and nothing waits
         // synchronously, so nothing is deadlocked. The loop is recorded where the person can see it stall.
         Assert.True((await Send(from: Orders, to: Billing)).Succeeded);
+        await _broker.DrainInboxAsync(Billing, T0.AddMinutes(1), cancellationToken: Ct);
 
         var billingHolds = await _exchanges.GetHeldConversationsAsync(Billing, cancellationToken: Ct);
         Assert.True((await Send(Requests.Request("which ledger owns stock?"), from: Billing, to: Inventory)).Succeeded);
@@ -188,6 +189,7 @@ public sealed class AgentVerbTests : IDisposable
         // The rule the assignment exists for: billing, working on orders' Request, cannot split the line of
         // work by naming nothing.
         var sent = await Send(conversationId: "pricing");
+        await _broker.DrainInboxAsync(Billing, T0.AddMinutes(1), cancellationToken: Ct);
 
         var onward = await Send(Requests.Request("how much stock?"), from: Billing, to: Inventory);
 
@@ -199,6 +201,7 @@ public sealed class AgentVerbTests : IDisposable
     public async Task A_receiver_cannot_start_a_new_conversation_while_it_holds_work_and_is_told_which_it_holds()
     {
         await Send(conversationId: "pricing");
+        await _broker.DrainInboxAsync(Billing, T0.AddMinutes(1), cancellationToken: Ct);
 
         var elsewhere = await Send(Requests.Request("how much stock?"), from: Billing, to: Inventory, conversationId: "somewhere-else");
 

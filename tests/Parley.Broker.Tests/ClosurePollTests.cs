@@ -258,6 +258,7 @@ public sealed class ClosurePollTests : IDisposable
         // is a participant, holds nothing, and so is not asked — its objection keeps nothing open.
         var fromOrders = await Send(Orders, Billing);
         Assert.True(fromOrders.Succeeded);
+        await _broker.DrainInboxAsync(Billing, T0.AddMinutes(1), cancellationToken: Ct);
 
         var onward = await Send(Billing, Inventory, "how much stock?", conversationId: null, at: T0.AddMinutes(2));
         Assert.Equal(Conversation, onward.Request!.ConversationId);
@@ -288,6 +289,7 @@ public sealed class ClosurePollTests : IDisposable
     public async Task A_proposer_that_holds_nothing_open_still_opens_the_poll()
     {
         await Send(Orders, Billing);
+        await _broker.DrainInboxAsync(Billing, T0.AddMinutes(1), cancellationToken: Ct);
         var onward = await Send(Billing, Inventory, "how much stock?", conversationId: null, at: T0.AddMinutes(2));
         await Finish(onward, Inventory, 3);
 

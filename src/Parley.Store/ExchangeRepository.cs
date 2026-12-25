@@ -21,6 +21,9 @@ namespace Parley.Store;
 /// <param name="connection">An open connection to the Parley database, already migrated.</param>
 public sealed class ExchangeRepository(SqliteConnection connection)
 {
+    /// <summary>How many of the conversations a sender last wrote or read in a refusal lists (§5.0).</summary>
+    private const int LatestConversationsOffered = 5;
+
     private const string SelectColumns =
         """
         SELECT id                  AS Id,
@@ -225,7 +228,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return [.. rows.Select(r => r.ToDomain())];
     }
 
-    /// <summary>The conversations a participant holds a Request in: received and not yet answered with a Result.</summary>
+    /// <summary>The conversations a participant holds a Request in: collected and not yet answered with a Result.</summary>
     /// <param name="agent">The participant.</param>
     /// <param name="transaction">The transaction to read within.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -235,6 +238,10 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// The fact §5.0 assigns a conversation from. Held means received: an exchange the participant is
     /// waiting on as requester is a line of work somebody else is carrying, and what the participant does
     /// meanwhile is not part of it.
+    /// </para>
+    /// <para>
+    /// <b>A Request still waiting to be collected is not held.</b> The participant has not read it, so nothing it writes can be
+    /// about it, and counting it would file its words in a conversation it does not know of.
     /// </para>
     /// <para>
     /// <b>The facilitator's question is not held</b> (SPEC.md principle 2.10). Counted, an open question — and one
@@ -253,7 +260,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 """
                 SELECT DISTINCT conversation_id
                   FROM exchanges
-                 WHERE state = 'OPEN' AND receiver = @Agent
+                 WHERE state = 'OPEN' AND receiver = @Agent AND delivered_utc IS NOT NULL
                    AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
                  ORDER BY conversation_id;
                 """,
@@ -323,10 +330,15 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <returns>The conversation, or the refusal with where the sender has work open.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The sender cannot split a line of work by naming something new.</b> Naming nothing, a sender holding
-    /// Requests from one conversation is kept in it, and one holding them from several is told to name one. Holding
-    /// none, it starts a new conversation. A person may always start one (principle 2.10), because a person is where
-    /// lines of work begin.
+    /// <b>The sender cannot split a line of work by naming something new.</b> Naming nothing, a sender holding a Request
+    /// is kept in its conversation only when that is the one open conversation it takes part in; otherwise it is told to
+    /// name one. Holding none, it starts a new conversation. A person may always start one (principle 2.10), because a
+    /// person is where lines of work begin.
+    /// </para>
+    /// <para>
+    /// <b>Which conversation is meant is never guessed.</b> The Request a sender holds says nothing about what it is
+    /// writing now: one that read an answer in another conversation and followed it up without a name had its words filed
+    /// under the Request it held, in a conversation they had nothing to do with (the person's report, exchange #387).
     /// </para>
     /// <para>
     /// <b>Any sender may name a conversation it already takes part in, whatever it holds.</b> Refused, an agent whose one
@@ -359,7 +371,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
             return held.Count switch
             {
                 0 => new ConversationAssignment(NewConversationId(), Starts: true, Refusal: null),
-                1 => new ConversationAssignment(held[0], Starts: false, Refusal: null),
+                1 when !await TakesPartElsewhereAsync(sender, held[0], transaction, cancellationToken).ConfigureAwait(false) =>
+                    new ConversationAssignment(held[0], Starts: false, Refusal: null),
                 _ => await NotAssignableAsync(sender, holds: true, transaction, cancellationToken).ConfigureAwait(false)
             };
         }
@@ -409,6 +422,41 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return await NotAssignableAsync(sender, held.Count > 0, transaction, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Whether a participant takes part in an open conversation other than one.</summary>
+    /// <param name="agent">The participant.</param>
+    /// <param name="conversationId">The one not counted.</param>
+    /// <param name="transaction">The transaction to read within.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    /// <remarks>
+    /// The facilitator's conversation with an agent is not counted (principle 2.11): Parley's own question must not decide
+    /// what the agent has to say about its work. One where the agent also works with somebody else is counted, and so is one
+    /// being polled to close: it can still be written in, and a peer's vote must not decide where another's words land.
+    /// </remarks>
+    private async Task<bool> TakesPartElsewhereAsync(
+        AgentName agent, string conversationId, SqliteTransaction? transaction, CancellationToken cancellationToken) =>
+        await _connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                      FROM conversation_participants AS p
+                      JOIN conversations AS c ON c.id = p.conversation_id
+                     WHERE p.agent = @Agent AND p.conversation_id <> @Conversation AND c.state <> 'CLOSED'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM conversation_participants AS f
+                             JOIN agents AS a ON a.name = f.agent
+                            WHERE f.conversation_id = p.conversation_id AND a.adapter = @Facilitator
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM exchanges AS e
+                                   WHERE e.conversation_id = p.conversation_id
+                                     AND (e.requester = @Agent OR e.receiver = @Agent)
+                                     AND f.agent NOT IN (e.requester, e.receiver))));
+                """,
+                new { Agent = agent.Value, Conversation = conversationId, Facilitator = Facilitation.Adapter },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
     /// <summary>The refusal, with where a sender holding Requests has work open.</summary>
     /// <param name="sender">The participant refused.</param>
     /// <param name="holds">Whether it holds any Request.</param>
@@ -416,8 +464,12 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The refusal. To a sender holding nothing it names no conversation: it may leave the name out and start one.</returns>
     /// <remarks>
-    /// It lists the conversations with an exchange of the sender's still open, whichever side asked, and not every one it takes
-    /// part in: an agent takes part in every conversation it ever wrote in. The facilitator's question is left out (principle 2.11).
+    /// It lists the conversations with an exchange of the sender's still open, whichever side asked, and the open ones it last
+    /// sent or collected a message in, whose exchange may have closed with the answer it is following up. One is not enough: a
+    /// message collected after that answer would hide it, and the agent would pick the wrong conversation from the list. Not
+    /// every one it takes part in: an agent takes part in every conversation it ever wrote in. The facilitator's question is
+    /// left out (principle 2.11). The latest message is looked up in each conversation, newest first, so an agent's whole history
+    /// is not read inside the write this refuses.
     /// </remarks>
     private async Task<ConversationAssignment> NotAssignableAsync(
         AgentName sender, bool holds, SqliteTransaction? transaction, CancellationToken cancellationToken)
@@ -426,13 +478,28 @@ public sealed class ExchangeRepository(SqliteConnection connection)
             ? (await _connection.QueryAsync<string>(
                 new CommandDefinition(
                     """
-                    SELECT DISTINCT conversation_id
+                    SELECT conversation_id
                       FROM exchanges
                      WHERE state = 'OPEN' AND (requester = @Sender OR receiver = @Sender)
                        AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                    UNION
+                    SELECT latest.conversation_id
+                      FROM (SELECT p.conversation_id,
+                                   (SELECT m.id
+                                      FROM messages AS m
+                                      JOIN exchanges AS e ON e.id = m.exchange_id
+                                     WHERE m.conversation_id = p.conversation_id
+                                       AND (m.from_agent = @Sender OR (m.to_agent = @Sender AND m.delivered_utc IS NOT NULL))
+                                       AND e.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                                     ORDER BY m.id DESC LIMIT 1) AS message_id
+                              FROM conversation_participants AS p
+                              JOIN conversations AS c ON c.id = p.conversation_id
+                             WHERE p.agent = @Sender AND c.state <> 'CLOSED'
+                             ORDER BY message_id DESC LIMIT @Latest) AS latest
+                     WHERE latest.message_id IS NOT NULL
                      ORDER BY conversation_id;
                     """,
-                    new { Sender = sender.Value, Facilitator = Facilitation.Adapter },
+                    new { Sender = sender.Value, Facilitator = Facilitation.Adapter, Latest = LatestConversationsOffered },
                     transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList()
             : [];

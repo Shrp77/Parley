@@ -96,15 +96,15 @@ language they are written in.
 10. **A request carries its conversation, and so does everything it causes.** A line of work
     that begins with one request stays in one conversation however far it travels: an agent
     asking another, that one asking a third, a question coming back to the first. The broker
-    attaches the conversation (principle 2.4), and an agent names one only to write about other
-    work it already takes part in. Only the person may
+    attaches the conversation when only one is possible (principle 2.4), and an agent that takes
+    part in several names the one it means. Only the person may
     move an exchange to another conversation (§5.0), and everything it causes from then on goes there.
     - An agent writing because of work in one conversation writes in that conversation, even to an
       agent it also has an older open exchange with elsewhere (§5.0).
-    - An agent holding requests from one conversation sends a request into that conversation by
-      naming nothing.
-    - An agent holding requests from several conversations names which one each new request
-      belongs to. A request that names none is refused.
+    - An agent holding a request, and taking part in no other open conversation, sends a request
+      into that conversation by naming nothing.
+    - An agent holding a request, and taking part in several open conversations, names which one
+      each new request belongs to. A request that names none is refused.
     - Whatever it holds, an agent may name any open conversation it is part of. A request naming
       one the agent is not part of is refused.
     - Only a person, or an agent holding no request at all, starts a new conversation. An
@@ -740,24 +740,30 @@ request caused, however many agents it reaches and however many hops deep it goe
 **The broker decides which conversation a Request belongs to, and an agent in the middle of a
 request cannot start another**, because a line of work that an agent can split by naming something
 new is a line of work the person running the deployment can no longer follow. What decides it is
-what the sender names, and what it holds — a Request it has received and not yet sent a Result for:
+what the sender names, what it holds — a Request it has collected and not yet sent a Result for, since
+what it has not read cannot be what it is writing about — and which open conversations it takes part in:
 
 - **Naming a conversation it is already a participant in**, a sender's Request goes there, whatever
   it holds. A request can stay held for days while the sender waits on an answer, and what it
   writes about other work meanwhile belongs with that work.
-- **Naming nothing and holding requests from one conversation**, its Request goes into that
-  conversation.
-- **Naming nothing and holding requests from several**, it is refused, and must name which one the
-  Request belongs to. Neither of these two holds the person, whose Request naming nothing always
-  starts a new conversation (principle 2.10).
+- **Naming nothing, holding a request, and taking part in no other open conversation**, its Request
+  goes into the conversation of the request it holds.
+- **Naming nothing, holding a request, and taking part in several open conversations**, it is refused,
+  and must name which one the Request belongs to. What it holds does not say what it is writing about: an
+  agent following up an answer it read in one conversation may hold a request in another, and its words
+  would land where they do not belong. A conversation being polled to close is still open, and counts. One
+  where it only answers the facilitator does not (principle 2.11). Neither of these two holds the person,
+  whose Request naming nothing always starts a new conversation (principle 2.10).
 - **Holding no request**, a sender may also start a new conversation, by naming one or naming
   nothing. This is how a person starts work, and how an agent that is not in the middle of
   anything raises something new.
 
 A Request naming a conversation the sender is not a participant in is refused, unless that starts one
 by the last rule or the sender is the person, who may write in any open one. A refusal to a sender
-holding requests lists the conversations it has an exchange open in, other than the facilitator's
-question (principle 2.11). It may name others it takes part in; the list is where its work is.
+holding requests lists the conversations it has an exchange open in, and the five open ones it last sent
+or collected a message in, since the answer it is following up may have closed its exchange. The
+facilitator's question is left out (principle 2.11). It may name others it takes part in; each message it
+collected says which conversation it came in.
 
 A Clarify or a Result always takes its exchange's conversation, as it stands when it is written.
 
@@ -765,7 +771,7 @@ A Clarify or a Result always takes its exchange's conversation, as it stands whe
 elsewhere can reach the same agent through it, and the words would land in that older conversation.
 Anything that work in this conversation prompts is a Request in this conversation, however closely
 the older exchange touched the subject. It is sent before the agent's Result, while the agent still
-holds the request it belongs to, naming the conversation if it holds requests from several. A Request
+holds the request it belongs to, naming the conversation if it takes part in several. A Request
 names another conversation only when it is about that conversation's work.
 
 **The broker cannot enforce that**, because it sees who may write on an exchange or in a conversation and
@@ -1584,8 +1590,8 @@ Requests are admitted and into which conversation, and every refusal happens at 
 sending rather than later.
 
 **Admission assigns the conversation first.** Before any other rule, the broker decides which
-conversation a Request belongs to from what the sender names and holds (§5.0), and refuses a Request that
-names a conversation it may not name. Every rule below then applies inside that conversation.
+conversation a Request belongs to from what the sender names, holds and takes part in (§5.0), and refuses a
+Request that names a conversation it may not name, or names none when it could mean several. Every rule below then applies inside that conversation.
 
 ### 7.1 Pair identity and the request cap
 
@@ -1699,7 +1705,7 @@ the sender can act on immediately:
 
 | Refusal | What comes back |
 |---|---|
-| Conversation not assignable (§5.0) | To a sender holding requests, the conversations it has work open in, so it sends into the right one. To one holding none, nothing: it may start one. |
+| Conversation not assignable (§5.0) | To a sender holding requests, the conversations it has work open in and those it last wrote or read in, so it sends into the right one. To one holding none, nothing: it may start one. |
 | Conversation closed (§5.0) | That the conversation is closed and by whom, so the sender starts new work rather than reviving a settled line. |
 | Request cap reached (§7.1) | The open exchanges it already holds with that participant, so it can see what it is waiting on and whether this Request is among them. |
 | Receiver retired (§14) | That the receiver is retired — by a person — so the sender finds who now owns that work. |
@@ -1790,9 +1796,9 @@ in part.
    participant your Result relied on in `sources`, so the person reading the conversation can
    see whose claim each part is.
 9. **Stay in the conversation.** Everything a Request causes stays in its conversation
-    (principle 2.10). A Request that names none goes with the request you hold, and one that tries
-    to start another meanwhile is refused (§5.0). About other work, name that work's conversation:
-    any open one you already take part in, whatever else you hold. The person may move an exchange you hold, and
+    (principle 2.10). Name it: any open one you already take part in, whatever else you hold. Taking part in
+    several, a Request that names none while you hold a request is refused, and so is one that tries to start
+    another conversation meanwhile (§5.0). The person may move an exchange you hold, and
     you are told at your next collection; carry on, and your replies go where the exchange now is.
 10. **Resolve blockers by talking to whoever can resolve them.** Missing information: work out
     who can provide it and ask them; if no agent in the project can, ask the person — the

@@ -40,6 +40,14 @@ public sealed class ExchangeRepositoryTests : IDisposable
             from, to, at ?? T0, MessageIdentity.ComputeRequest(from, to, Work.Request(text)), conversation,
             policy, cancellationToken: Token);
 
+    // Opens a Request and has its receiver collect it, which is what makes the receiver hold it (SPEC.md §5.0).
+    private async Task Hand(AgentName from, AgentName to, string conversation)
+    {
+        var exchange = (await Open(from, to, conversation: conversation)).Exchange!;
+        Assert.True(exchange.Deliver(T0).Succeeded);
+        Assert.True(await _exchanges.SaveAsync(exchange, cancellationToken: Token));
+    }
+
     [Fact]
     public async Task Opening_persists_and_round_trips()
     {
@@ -379,7 +387,7 @@ public sealed class ExchangeRepositoryTests : IDisposable
     {
         // The rule the whole assignment exists for: an agent working on a Request and asking somebody else
         // for part of it cannot split the line of work by naming nothing.
-        await Open(Orders, Billing, conversation: "pricing-boundary");
+        await Hand(Orders, Billing, "pricing-boundary");
 
         var assigned = await _exchanges.AssignConversationAsync(Billing, null, senderIsPerson: false, cancellationToken: Token);
 
@@ -390,8 +398,8 @@ public sealed class ExchangeRepositoryTests : IDisposable
     [Fact]
     public async Task A_sender_holding_several_must_name_one_and_is_told_which()
     {
-        await Open(Orders, Billing, conversation: "pricing-boundary");
-        await Open(Inventory, Billing, conversation: "stock-levels");
+        await Hand(Orders, Billing, "pricing-boundary");
+        await Hand(Inventory, Billing, "stock-levels");
 
         var assigned = await _exchanges.AssignConversationAsync(Billing, null, senderIsPerson: false, cancellationToken: Token);
 
@@ -403,7 +411,7 @@ public sealed class ExchangeRepositoryTests : IDisposable
     [Fact]
     public async Task A_sender_holding_requests_cannot_start_a_new_conversation_by_naming_one()
     {
-        await Open(Orders, Billing, conversation: "pricing-boundary");
+        await Hand(Orders, Billing, "pricing-boundary");
 
         var assigned = await _exchanges.AssignConversationAsync(Billing, "somewhere-new", senderIsPerson: false, cancellationToken: Token);
 
@@ -414,17 +422,18 @@ public sealed class ExchangeRepositoryTests : IDisposable
     [Fact]
     public async Task A_sender_holding_a_request_may_name_another_conversation_it_takes_part_in()
     {
-        // What billing writes about pricing belongs in pricing-boundary, whatever it holds; what it writes with no
-        // conversation named goes with the Request it holds.
+        // What billing writes about pricing belongs in pricing-boundary, whatever it holds. Naming nothing, it is asked
+        // which it means: the Request it holds does not say (exchange #387).
         await Open(Billing, Orders, conversation: "pricing-boundary");
-        await Open(Inventory, Billing, conversation: "stock-levels");
+        await Hand(Inventory, Billing, "stock-levels");
 
         var named = await _exchanges.AssignConversationAsync(Billing, "pricing-boundary", senderIsPerson: false, cancellationToken: Token);
         var unnamed = await _exchanges.AssignConversationAsync(Billing, null, senderIsPerson: false, cancellationToken: Token);
 
         Assert.Equal("pricing-boundary", named.ConversationId);
         Assert.False(named.Starts);
-        Assert.Equal("stock-levels", unnamed.ConversationId);
+        Assert.Equal(RequestRejection.ConversationNotAssignable, unnamed.Refusal!.Rejection);
+        Assert.Equal(["pricing-boundary", "stock-levels"], unnamed.Refusal.Assignable);
     }
 
     [Fact]
@@ -432,7 +441,7 @@ public sealed class ExchangeRepositoryTests : IDisposable
     {
         await Open(Orders, Inventory, conversation: "not-billings");
         await Open(Billing, Orders, conversation: "pricing-boundary");
-        await Open(Inventory, Billing, conversation: "stock-levels");
+        await Hand(Inventory, Billing, "stock-levels");
 
         var assigned = await _exchanges.AssignConversationAsync(Billing, "not-billings", senderIsPerson: false, cancellationToken: Token);
 
@@ -443,7 +452,7 @@ public sealed class ExchangeRepositoryTests : IDisposable
     [Fact]
     public async Task Waiting_on_a_request_is_not_holding_one()
     {
-        // Held means received. Orders waits on billing, and what orders does meanwhile is its own work.
+        // Held means received and collected. Orders waits on billing, and what orders does meanwhile is its own work.
         await Open(Orders, Billing, conversation: "pricing-boundary");
 
         var assigned = await _exchanges.AssignConversationAsync(Orders, "somewhere-new", senderIsPerson: false, cancellationToken: Token);
