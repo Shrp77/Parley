@@ -2878,7 +2878,8 @@ else
             function reveal() {
                 var target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 
-                if (target && target.classList.contains("filtered-out")) {
+                // The entry itself, or the reason for a withdrawal, which is drawn inside the entry it is about.
+                if (target && target.closest(".filtered-out")) {
                     var clear = document.getElementById("filter-clear");
 
                     if (clear) { clear.click(); }

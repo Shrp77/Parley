@@ -213,7 +213,7 @@ else
                                     </dd>
                                     @if (Model.TodoLineOf(message) is { Length: > 0 } todoLine)
                                     {
-                                        <dt>To-do</dt>
+                                        <dt>@(Model.IsTodo(message.ExchangeId) ? "To-do" : "Ended")</dt>
                                         <dd>@todoLine</dd>
                                     }
                                     @if (message.Type == Parley.Core.MessageType.Request && Model.ReadsOf(message.ExchangeId) is { Length: > 0 } seenBy)
@@ -242,13 +242,22 @@ else
                     <partial name="_MessageBody" model="said" />
                     @if (Model.EndingOf(message) is { } ending)
                     {
-                        @* How a to-do ended, and when, where its buttons were (SPEC.md §5.3, exchange #251). *@
-                        <p class="todo-state@(ending.Kind is Parley.Client.Rendering.TodoEndKind.Done or Parley.Client.Rendering.TodoEndKind.Accepted ? " done" : null)"
+                        @* How a to-do ended, or a request its agent withdrew, and when, where its buttons were (SPEC.md §5.3, §5.6,
+                           exchange #251). *@
+                        <p class="todo-state@(ending.Kind is Parley.Client.Rendering.TodoEndKind.Done or Parley.Client.Rendering.TodoEndKind.Accepted ? " done" : ending.Kind is Parley.Client.Rendering.TodoEndKind.Withdrawn ? " closed-by" : null)"
                            title="@Model.TodoLineOf(message)">
                             <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.For(ending.Kind)" /></svg>
                             <span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
                             <span class="when">· @LocalTime.DayMonthTime(ending.AtUtc)</span>
                         </p>
+                        @if (ending.Reason is { } why)
+                        {
+                            @* The agent's reason, which is no entry of its own; it keeps its anchor, since the Inbox links to an
+                               exchange's last message. *@
+                            <div class="withdrawn-why" id="@($"m{why.Id}")">
+                                <partial name="_MessageBody" model="@Payload.Read(why.PayloadJson)" />
+                            </div>
+                        }
                     }
                     @if (Model.ClosedByOf(message) is { } closedBy)
                     {

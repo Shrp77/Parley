@@ -27,26 +27,39 @@ public enum TodoEndKind
     /// <summary>The agent closed it with its note after the person's words on it (SPEC.md §5.6).</summary>
     Accepted,
 
+    /// <summary>The agent took it back before the person replied, with its reason (SPEC.md §5.6).</summary>
+    Withdrawn,
+
     /// <summary>It closed blocked. No surface lets the person send that today; drawn honestly if a store holds one.</summary>
     Blocked,
 }
 
-/// <summary>How one to-do ended and when.</summary>
+/// <summary>How one to-do, or one request its agent withdrew, ended and when.</summary>
 /// <param name="Kind">How.</param>
 /// <param name="AtUtc">When its exchange closed.</param>
 /// <param name="SettledBy">For <see cref="TodoEndKind.Settled"/>, the exchange that settled it; otherwise <see langword="null"/>.</param>
 /// <param name="Agent">The agent that handed it over, when the record says.</param>
-public sealed record TodoEnding(TodoEndKind Kind, DateTimeOffset AtUtc, long? SettledBy = null, AgentName? Agent = null);
+/// <param name="Reason">
+/// For <see cref="TodoEndKind.Withdrawn"/>, the agent's note, to be drawn beneath the ending; <see langword="null"/> once
+/// retention has taken it, while the note is an entry of its own, and for any other ending.
+/// </param>
+public sealed record TodoEnding(
+    TodoEndKind Kind, DateTimeOffset AtUtc, long? SettledBy = null, AgentName? Agent = null, Message? Reason = null);
 
 /// <summary>
-/// How each to-do in a conversation ended, and which messages say nothing more than that (SPEC.md §5.3), for every surface
-/// that draws a conversation for the person.
+/// How each to-do in a conversation ended, and each request its agent withdrew, and which messages say nothing more than
+/// that (SPEC.md §5.3, §5.6), for every surface that draws a conversation for the person.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>The end of a to-do is a fact about the to-do</b> (owner, exchange #251). Mark done can come days later, far below the
 /// to-do, so the web console and the terminal show how it ended on the to-do's own entry, and draw no entry for the message
 /// that only said so. One rule here, so the two surfaces cannot fold different messages.
+/// </para>
+/// <para>
+/// <b>A withdrawal is a fact about the request</b>, a to-do or not (SPEC.md §5.6). What the person needs to know when they
+/// come to it is that nothing is owed and why, so the ending and the agent's reason show on the request, and the note that
+/// carried the reason is not an entry of its own.
 /// </para>
 /// <para>
 /// <b>From the broker's record, never a peer's words</b> (§13). A to-do is known by its group, which only the broker writes;
@@ -59,7 +72,9 @@ public sealed record TodoEnding(TodoEndKind Kind, DateTimeOffset AtUtc, long? Se
 /// </remarks>
 public static class TodoEndings
 {
-    /// <summary>How a to-do ended, or <see langword="null"/> while it is open or for any exchange that is not a to-do.</summary>
+    /// <summary>
+    /// How a to-do ended, or a request its agent withdrew; <see langword="null"/> while it is open and for any other exchange.
+    /// </summary>
     /// <param name="snapshot">The exchange.</param>
     /// <param name="export">The conversation it is in, for the message that ended it.</param>
     /// <returns>The ending.</returns>
@@ -68,7 +83,20 @@ public static class TodoEndings
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(export);
 
-        if (!ResultTodos.IsTodo(snapshot.RequestGroup) || snapshot.State == ExchangeState.Open || snapshot.ClosedUtc is not { } at)
+        if (snapshot.State == ExchangeState.Open || snapshot.ClosedUtc is not { } at)
+        {
+            return null;
+        }
+
+        if (snapshot.Outcome == ExchangeOutcome.Withdrawn)
+        {
+            var reason = export.Messages.FirstOrDefault(m => m.ExchangeId == snapshot.ExchangeId && Reading.IsWithdrawal(m, export));
+
+            return new TodoEnding(
+                TodoEndKind.Withdrawn, at, null, snapshot.Requester, reason is not null && Folds(reason, export) ? reason : null);
+        }
+
+        if (!ResultTodos.IsTodo(snapshot.RequestGroup))
         {
             return null;
         }
@@ -87,9 +115,9 @@ public static class TodoEndings
         return new TodoEnding(kind, at, kind == TodoEndKind.Settled ? snapshot.SettledBy : null, snapshot.Requester);
     }
 
-    /// <summary>Every to-do in a conversation that has ended, by exchange.</summary>
+    /// <summary>Every to-do in a conversation that has ended and every request withdrawn in it, by exchange.</summary>
     /// <param name="export">The conversation.</param>
-    /// <returns>Each ended to-do's ending.</returns>
+    /// <returns>Each one's ending.</returns>
     public static IReadOnlyDictionary<long, TodoEnding> All(ConversationExport export)
     {
         ArgumentNullException.ThrowIfNull(export);
@@ -107,12 +135,12 @@ public static class TodoEndings
         return endings;
     }
 
-    /// <summary>Whether a message is not drawn as an entry, because its to-do's state already says all it says.</summary>
+    /// <summary>Whether a message is not drawn as an entry, because its request's state already says all it says.</summary>
     /// <param name="message">A message of the conversation.</param>
     /// <param name="export">The conversation.</param>
     /// <returns>
     /// <see langword="true"/> for the person's one-press Mark done Result and the broker's <c>closed</c> Results, on a to-do
-    /// that has ended.
+    /// that has ended, and for the note an agent withdrew any request with, whose words are drawn beneath that state.
     /// </returns>
     /// <remarks>
     /// A Result carrying any other words of the person's is drawn, as every answer is: those words are something said, not a
@@ -125,14 +153,18 @@ public static class TodoEndings
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(export);
 
-        if (message.Type != MessageType.Result
-            || export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is not { } snapshot
-            || !ResultTodos.IsTodo(snapshot.RequestGroup)
-            || snapshot.State == ExchangeState.Open
-            // The state is drawn on the to-do's own Request; once retention has taken that, what is left is all that shows.
+        var withdrawal = Reading.IsWithdrawal(message, export);
+
+        if ((!withdrawal && !EndsTodo(message, export))
+            // The state is drawn on the exchange's own Request; once retention has taken that, what is left is all that shows.
             || !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Type == MessageType.Request))
         {
             return false;
+        }
+
+        if (withdrawal)
+        {
+            return true;
         }
 
         // The broker's notice, unless it carries the reason the person gave: those are their words, and they are drawn.
@@ -159,15 +191,24 @@ public static class TodoEndings
         return !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Id < message.Id);
     }
 
-    /// <summary>The ending as one short line: how, then when, in the reader's own time.</summary>
+    /// <summary>The ending as one line: how, then when, in the reader's own time, then the reason when there is one.</summary>
     /// <param name="ending">The ending.</param>
     /// <param name="clock">The zone to show the time in, or <see langword="null"/> for this machine's.</param>
-    /// <returns>For example <c>Done · 16 Dec 14:40</c>.</returns>
+    /// <returns>For example <c>Done · 16 Dec 14:40</c>, or <c>Withdrawn by orders · 25 Dec 09:14: PR 152 is merged.</c></returns>
+    /// <remarks>
+    /// The reason is an agent's words on a line the surface speaks, so it is held to that line: its breaks become spaces and
+    /// what could hide or reorder text is neutralised (SPEC.md §13).
+    /// </remarks>
     public static string Line(TodoEnding ending, PersonClock? clock = null)
     {
         ArgumentNullException.ThrowIfNull(ending);
 
-        return $"{Label(ending)} · {LocalTime.DayMonthTime(ending.AtUtc, clock)}";
+        var line = $"{Label(ending)} · {LocalTime.DayMonthTime(ending.AtUtc, clock)}";
+        var reason = ending.Reason is { } note
+            ? string.Join(' ', PayloadShape.Spoken(note.PayloadJson).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            : string.Empty;
+
+        return reason.Length == 0 ? line : $"{line}: {HistoryText.Neutralised(reason)}";
     }
 
     /// <summary>How a to-do ended, in words, without the time.</summary>
@@ -189,9 +230,16 @@ public static class TodoEndings
                 : string.Create(CultureInfo.InvariantCulture, $"Settled in exchange #{by}"),
             TodoEndKind.Settled => "Settled",
             TodoEndKind.Accepted => ending.Agent is { } closer ? $"Closed by {closer.Role}" : "Closed by the agent",
+            TodoEndKind.Withdrawn => ending.Agent is { } withdrawer ? $"Withdrawn by {withdrawer.Role}" : "Withdrawn by the agent",
             _ => "Blocked",
         };
     }
+
+    /// <summary>Whether a message is a Result on a to-do that has ended.</summary>
+    private static bool EndsTodo(Message message, ConversationExport export) =>
+        message.Type == MessageType.Result
+        && export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is { State: not ExchangeState.Open } snapshot
+        && ResultTodos.IsTodo(snapshot.RequestGroup);
 
     /// <summary>Whether a Result is Mark done's: one outcome, <c>done</c>, and the fixed words or none.</summary>
     /// <param name="payloadJson">The Result's payload.</param>
