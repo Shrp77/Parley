@@ -3,11 +3,16 @@
 @* Who is at work here and who stopped with a word owed, just above the message box, so neither is lost far up a long conversation
    (feature 076). It says what the strips say (Work), never a second reading. It is drawn both ways, for a page that shows everything
    and for one that shows only the Requests with a strip, and the page's script changes which is seen as the filter changes; with no
-   script its links read the page again. *@
+   script its links read the page again.
+
+   Its words are written whole and cut by the style, to two lines at most: the names go first, and a screen reader and the title
+   have them all. What is marked work-more is out of sight where the bar is narrow, never the count nor what they do. *@
 @{
-    const int MostNamed = 5;
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> dots = @<span class="busy-dots" aria-hidden="true"><i></i><i></i><i></i></span>;
-    Func<IReadOnlyList<WorkHere>, Microsoft.AspNetCore.Html.IHtmlContent> who = @<text><b>@WorkHere.AgentsSay(item)</b>: @HeaderNames.Each(item.Take(MostNamed).Select(entry => Model.ShortName(entry.Agent)))@(item.Count > MostNamed ? $" and {item.Count - MostNamed} more" : null)</text>;
+    Func<IReadOnlyList<WorkHere>, IEnumerable<string>> names = alike => alike.Select(entry => Model.ShortName(entry.Agent));
+    Func<IReadOnlyList<WorkHere>, string> title = alike => $"{WorkHere.AgentsSay(alike)}: {string.Join(", ", names(alike))}";
+    Func<AgentCount, Microsoft.AspNetCore.Html.IHtmlContent> count = @<b>@item.Count <span class="work-more">@item.Agents </span>@item.Doing</b>;
+    Func<IReadOnlyList<WorkHere>, Microsoft.AspNetCore.Html.IHtmlContent> who = @<span>@count(WorkHere.AgentsSay(item)): @HeaderNames.Each(names(item))</span>;
 }
 @if (Model.Work.Count > 0)
 {
@@ -15,11 +20,11 @@
         <div class="work-lines">
             @if (Model.AtWork.Count > 0)
             {
-                <p>@dots(null)<span>@who(Model.AtWork)</span></p>
+                <p title="@title(Model.AtWork)">@dots(null)@who(Model.AtWork)</p>
             }
             @if (Model.AtRest.Count > 0)
             {
-                <p><partial name="_RestIcon" model='"stop"' /><span>@who(Model.AtRest)</span></p>
+                <p title="@title(Model.AtRest)"><partial name="_RestIcon" model='"stop"' />@who(Model.AtRest)</p>
             }
         </div>
         <a class="button tonal" data-work-show="true" href="@Model.ShowPath(working: true)" target="_self">Show<span class="visually-hidden"> only the requests being worked on or stopped</span></a>
@@ -28,7 +33,10 @@
 <div class="work-bar" data-work-bar="working" hidden="@(!Model.Working)">
     <div class="work-lines">
         <p>@if (Model.AtWork.Count > 0)
-            {@dots(null)}<span>@(Model.Work.Count > 0 ? "Showing only requests being worked on or stopped" : "No request is being worked on or stopped")</span></p>
+            {@dots(null)}@if (Model.Work.Count > 0)
+            {<span>Showing only <span class="work-more">requests being </span>worked on or stopped</span>}
+            else
+            {<span>No request <span class="work-more">is being </span>worked on or stopped</span>}</p>
     </div>
     <a class="button tonal" data-work-show="false" href="@Model.ShowPath(working: false)" target="_self">Show everything</a>
 </div>

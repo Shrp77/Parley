@@ -474,7 +474,8 @@ each helper is doing.
 
 **To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
 *2 agents are working: orders, billing*, and on its own line who stopped and still owes a word here, such as *1 agent is not
-working: inventory*. Press **Show** to see only the requests being worked on or stopped, each with its latest message.
+working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. Press
+**Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back. *Being worked on*, beside *Only between me and an agent*, is the same choice, and it works
 together with the other filters. This browser remembers it. If the last of them is finished while you look at only those, the page says
 that no request is being worked on or stopped. In the terminal, the list beside the conversation says who is working and who stopped.

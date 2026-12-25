@@ -853,12 +853,29 @@ summary.work-row:hover .busy-chip { background-image: linear-gradient(color-mix(
 .work-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0.35rem 0.4rem 0.35rem 0.8rem; border-radius: var(--md-sys-shape-corner-medium); font-size: 0.95rem; color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
 .work-bar[hidden] { display: none; }
 .work-lines { flex: 1 1 10rem; min-width: 0; display: grid; gap: 0.2rem; }
-.work-lines p { display: flex; gap: 0.6rem; min-width: 0; margin: 0; }
-.work-lines p > span:last-child { flex: 1 1 auto; min-width: 0; line-height: 1.4rem; overflow-wrap: anywhere; }
+.work-lines p { position: relative; display: flex; gap: 0.6rem; min-width: 0; margin: 0; }
+/* Two lines of words at most, whatever the width: two for one kind of agent, one each for the two kinds. The names come last, so
+   they are what is cut. */
+.work-lines p > span:last-child { flex: 1 1 auto; min-width: 0; line-height: 1.4rem; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.work-lines p:not(:only-child) > span:last-child { display: block; white-space: nowrap; text-overflow: ellipsis; }
 .work-lines .nw-icon { width: 1.4rem; height: 1.4rem; color: inherit; }
 .work-bar b { font-weight: 650; }
 .work-bar .button { flex: none; min-height: 2.25rem; margin: 0; }
 @media (hover: none), (max-width: 64rem) { .work-bar .button { min-height: 3rem; } }
+/* Where a bar is narrow for its text (a phone, large text), the count and what they do keep their place and leave room for a name:
+   "agents are" goes out of sight, still read out, and then the dots and the icon, which only repeat the words. */
+.followed-work { container: work / inline-size; }
+@container work (max-width: 30rem) {
+    .work-lines p:not(:only-child) .work-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container work (max-width: 16rem) {
+    .work-lines .work-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .work-lines .busy-dots, .work-lines .nw-icon { display: none; }
+    .work-bar { padding-inline: 0.4rem; }
+    .work-lines { flex-basis: 100%; font-size: 0.8rem; }
+    .work-lines p > span:last-child { line-height: 1.2rem; }
+    .work-bar .button { max-width: 100%; min-height: 1.75rem; padding-inline: 0.5rem; }
+}
 
 /* An agent that read the person's message and stopped (feature 059). Told from one at work by its words, its icon and its button,
    with no colour of its own. Nothing is lost, so nothing is red. */

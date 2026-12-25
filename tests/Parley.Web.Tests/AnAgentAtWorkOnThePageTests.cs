@@ -273,7 +273,10 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         Assert.Equal(
             "1 agent is working : billing 1 agent is not working : orders Show only the requests being worked on or stopped",
             Bar(all, "all").Words);
-        Assert.Equal(2, Regex.Count(BarMarkup(all, "all"), "<p>"));
+        Assert.Equal(2, Regex.Count(BarMarkup(all, "all"), "<p "));
+
+        // What a narrow bar leaves out of sight is never the count, nor whether they work.
+        Assert.Contains("<b>1 <span class=\"work-more\">agent is </span>not working</b>", BarMarkup(all, "all"), StringComparison.Ordinal);
         Assert.Equal(["1", "2"], WorkedOn(all));
     }
 
@@ -292,7 +295,7 @@ public sealed partial class AnAgentAtWorkOnThePageTests
     }
 
     [Fact]
-    public async Task The_bar_is_the_message_boxs_first_row_and_names_no_more_than_five()
+    public async Task The_bar_is_the_message_boxs_first_row_and_holds_every_name_in_its_words_and_its_title()
     {
         using var console = new TranscriptConsole();
 
@@ -305,11 +308,24 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         using var client = console.CreateClient();
         var page = await client.GetStringAsync(PageUri, Ct);
 
-        Assert.StartsWith("7 agents are working : agent1 , agent2 , agent3 , agent4 , agent5 and 2 more", Bar(page, "all").Words, StringComparison.Ordinal);
+        // Written whole and cut only by the style, so a screen reader has every name.
+        Assert.StartsWith("7 agents are working : agent1 , agent2 , agent3 , agent4 , agent5 , agent6 , agent7 Show", Bar(page, "all").Words, StringComparison.Ordinal);
+        Assert.Contains("<p title=\"7 agents are working: agent1, agent2, agent3, agent4, agent5, agent6, agent7\">", BarMarkup(page, "all"), StringComparison.Ordinal);
         Assert.InRange(
             page.IndexOf("id=\"followed-work\"", StringComparison.Ordinal),
             page.IndexOf("id=\"composer\"", StringComparison.Ordinal),
             page.IndexOf("class=\"composer-bar\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_bars_words_take_two_lines_at_most()
+    {
+        // Measured in a headless browser with 1, 4 and 20 agents at 1280, 800 and 390 pixels, and at 200% text (2026-12-25); held here by
+        // the rules themselves, since this suite lays nothing out.
+        var css = File.ReadAllText(ScriptSource.RepositoryPath("src/Parley.Web/Brand/components.css"));
+
+        Assert.Matches(@"\.work-lines p > span:last-child \{[^}]*overflow: hidden;[^}]*-webkit-line-clamp: 2;", css);
+        Assert.Matches(@"\.work-lines p:not\(:only-child\) > span:last-child \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;", css);
     }
 
     [Fact]

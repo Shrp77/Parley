@@ -164,11 +164,11 @@ public sealed class WorkHereTests
         var stopped = working with { Busy = null, Resting = rest };
         var unsure = working with { Busy = null, Resting = rest with { Reason = RestReason.Unsure } };
 
-        Assert.Equal("1 agent is working", WorkHere.AgentsSay([working]));
-        Assert.Equal("2 agents are working", WorkHere.AgentsSay([working, working]));
-        Assert.Equal("1 agent is not working", WorkHere.AgentsSay([stopped]));
-        Assert.Equal("2 agents are not working", WorkHere.AgentsSay([stopped, stopped]));
-        Assert.Equal("1 agent may not be working", WorkHere.AgentsSay([unsure]));
-        Assert.Equal("2 agents may not be working", WorkHere.AgentsSay([stopped, unsure]));
+        Assert.Equal("1 agent is working", WorkHere.AgentsSay([working]).ToString());
+        Assert.Equal("2 agents are working", WorkHere.AgentsSay([working, working]).ToString());
+        Assert.Equal("1 agent is not working", WorkHere.AgentsSay([stopped]).ToString());
+        Assert.Equal("2 agents are not working", WorkHere.AgentsSay([stopped, stopped]).ToString());
+        Assert.Equal("1 agent may not be working", WorkHere.AgentsSay([unsure]).ToString());
+        Assert.Equal("2 agents may not be working", WorkHere.AgentsSay([stopped, unsure]).ToString());
     }
 }

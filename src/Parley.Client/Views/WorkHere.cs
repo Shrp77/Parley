@@ -8,6 +8,16 @@ namespace Parley.Client.Views;
 /// <param name="Entry">The exchange's first message in this conversation: its Request.</param>
 public readonly record struct OpenRequest(long Exchange, long Entry);
 
+/// <summary>How many agents are at work, or are not, in the parts a narrow surface may shorten.</summary>
+/// <param name="Count">How many.</param>
+/// <param name="Agents">For example <c>agents are</c>, which may be left out of sight where there is no room.</param>
+/// <param name="Doing">For example <c>not working</c>, which with the count is always shown.</param>
+public readonly record struct AgentCount(int Count, string Agents, string Doing)
+{
+    /// <inheritdoc/>
+    public override string ToString() => $"{Count.ToString(CultureInfo.InvariantCulture)} {Agents} {Doing}";
+}
+
 /// <summary>What one agent is doing about the open Requests of a conversation, said on one of them (feature 076).</summary>
 /// <param name="Agent">The agent, as this conversation names it.</param>
 /// <param name="On">The Request it is said on.</param>
@@ -118,18 +128,18 @@ public sealed record WorkHere(
 
     /// <summary>How many agents are at work, or are not, as said before their names.</summary>
     /// <param name="alike">The agents, all at work or all resting. Not empty.</param>
-    /// <returns>For example <c>2 agents are working</c> or <c>1 agent is not working</c>.</returns>
+    /// <returns>For example <c>2 agents are working</c> or <c>1 agent is not working</c>, in its parts.</returns>
     /// <remarks>Where it is not known that one has stopped, it claims no more than that agent's own notice does.</remarks>
-    public static string AgentsSay(IReadOnlyList<WorkHere> alike)
+    public static AgentCount AgentsSay(IReadOnlyList<WorkHere> alike)
     {
         ArgumentNullException.ThrowIfNull(alike);
 
-        var agents = alike.Count == 1 ? "1 agent" : alike.Count.ToString(CultureInfo.InvariantCulture) + " agents";
-        var are = alike.Count == 1 ? "is" : "are";
+        var agents = alike.Count == 1 ? "agent" : "agents";
+        var are = alike.Count == 1 ? "agent is" : "agents are";
 
-        return alike.All(entry => entry.Busy is not null) ? $"{agents} {are} working"
-            : alike.Any(entry => entry.Resting?.Reason == RestReason.Unsure) ? $"{agents} may not be working"
-            : $"{agents} {are} not working";
+        return alike.All(entry => entry.Busy is not null) ? new(alike.Count, are, "working")
+            : alike.Any(entry => entry.Resting?.Reason == RestReason.Unsure) ? new(alike.Count, agents, "may not be working")
+            : new(alike.Count, are, "not working");
     }
 
     /// <summary>What is said before the numbers of the other Requests an agent holds.</summary>

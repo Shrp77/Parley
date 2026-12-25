@@ -108,7 +108,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - ***Being worked on* has two forms of one choice**: a tick in the filter row, kept in `localStorage` with the others, and
   `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. It keeps the
   Requests with a strip, worked on or stopped, and each one's latest message, and hides notes and placed files. The bar names both kinds
-  of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never a second reading.
+  of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never a second reading. Its words take two lines at most at every width and
+  text size: they are written whole, for a screen reader and the title, and the style cuts the names, never the count.
 - **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
   the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
   need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,
