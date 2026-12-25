@@ -414,8 +414,8 @@ public sealed class ExchangeRepositoryTests : IDisposable
     [Fact]
     public async Task A_sender_holding_a_request_may_name_another_conversation_it_takes_part_in()
     {
-        // What billing writes about pricing belongs in pricing-boundary, whatever it holds; what it writes with no
-        // conversation named goes with the Request it holds.
+        // What billing writes about pricing belongs in pricing-boundary, whatever it holds. Naming nothing, it is asked
+        // which it means: the Request it holds does not say (exchange #387).
         await Open(Billing, Orders, conversation: "pricing-boundary");
         await Open(Inventory, Billing, conversation: "stock-levels");
 
@@ -424,7 +424,8 @@ public sealed class ExchangeRepositoryTests : IDisposable
 
         Assert.Equal("pricing-boundary", named.ConversationId);
         Assert.False(named.Starts);
-        Assert.Equal("stock-levels", unnamed.ConversationId);
+        Assert.Equal(RequestRejection.ConversationNotAssignable, unnamed.Refusal!.Rejection);
+        Assert.Equal(["pricing-boundary", "stock-levels"], unnamed.Refusal.Assignable);
     }
 
     [Fact]

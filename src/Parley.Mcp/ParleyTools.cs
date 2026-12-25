@@ -171,9 +171,9 @@ public sealed class ParleyTools
           version, the entry point, the reason. Not your session history, not file contents it could be
           pointed at.
         - Each agent changes only its own repository. Ask the owner to make a change there.
-        - Stay in the conversation of the work this is about. Leave conversation_id out and it goes with the
-          request you hold. If it is about other work, name that work's conversation: any open one you
-          already take part in. Holding requests from several conversations, always name one.
+        - Name the conversation of the work this is about: any open one you already take part in. A follow-up to
+          an answer belongs where that answer came, not with whatever request you hold. Leave conversation_id
+          out only when you take part in one conversation, or to start a new one while you hold no request.
         """)]
     public async Task<JsonNode> RequestAsync(
         [Description(
@@ -185,8 +185,8 @@ public sealed class ParleyTools
             "obvious. The receiver asks you with parley_clarify if it cannot tell how far it goes.")]
         string ask,
         [Description(
-            "Optional. The conversation this belongs to: one you already take part in. Left out, it goes with " +
-            "the request you hold, or starts a new one if you hold none. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation this belongs to: one you already take part in. Needed when you hold a " +
+            "request and take part in several; left out while you hold none, it starts a new one. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description("Optional. The model that produced this request.")] string? responder_model = null,
         [Description(ProjectArgument)] string? project = null,
@@ -1557,8 +1557,8 @@ public sealed class ParleyTools
         name that becomes your own file's name once its characters are replaced counts as that name. Remove
         a file you placed once whoever needed it has it.
 
-        The conversation is decided as a request's is: left out, the file goes with the request you hold.
-        If it belongs to other work, name that work's conversation: any open one you already take part in.
+        The conversation is decided as a request's is: name the one the file belongs to, any open one you
+        already take part in. Holding a request and taking part in several, you must.
         """)]
     public async Task<JsonNode> FilePlaceAsync(
         [Description("The file to place: a path inside your repository, relative to its root or absolute.")]
@@ -1568,8 +1568,8 @@ public sealed class ParleyTools
             "Characters other than letters A to Z, digits, '.', '_' and '-' become '_'.")]
         string? name = null,
         [Description(
-            "Optional. The conversation it belongs to: one you already take part in. Left out, it goes with the " +
-            "request you hold, or starts a new one if you hold none. Letters, digits, '.', '_' and '-'.")]
+            "Optional. The conversation it belongs to: one you already take part in. Needed when you hold a " +
+            "request and take part in several; left out while you hold none, it starts a new one. Letters, digits, '.', '_' and '-'.")]
         string? conversation_id = null,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
@@ -2882,12 +2882,12 @@ public sealed class ParleyTools
                         ? "The person running the deployment closed that conversation. "
                         : "That conversation is closed. ") +
                     "Work worth resuming after a close is new work: holding no request, send it without a " +
-                    "conversation_id to start a new conversation. While you hold one, a request that names no " +
-                    "conversation goes with it, so leave conversation_id out only if this belongs there.",
+                    "conversation_id to start a new conversation. While you hold one, name the open conversation this " +
+                    "belongs to.",
                 Wire.RequestRejection.ConversationNotAssignable => outcome.AssignableConversations.Count > 0
-                    ? "While you hold requests you cannot start a conversation or write in one you take no part in, and " +
-                      "holding them from several you must name one. Put in conversation_id the one this belongs to, of any " +
-                      "you already take part in; may_name lists those with work of yours still open."
+                    ? "Nothing was sent. While you hold requests you cannot start a conversation or write in one you take no " +
+                      "part in, and taking part in several you must name one. Put in conversation_id the one this is about, of " +
+                      "any you already take part in; may_name lists those with work of yours still open and your latest."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, " +
                       "or its name is taken. Leave conversation_id out to start a new one.",
                 Wire.RequestRejection.NoSuchRole =>

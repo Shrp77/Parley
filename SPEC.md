@@ -745,11 +745,14 @@ what the sender names, and what it holds — a Request it has received and not y
 - **Naming a conversation it is already a participant in**, a sender's Request goes there, whatever
   it holds. A request can stay held for days while the sender waits on an answer, and what it
   writes about other work meanwhile belongs with that work.
-- **Naming nothing and holding requests from one conversation**, its Request goes into that
-  conversation.
-- **Naming nothing and holding requests from several**, it is refused, and must name which one the
-  Request belongs to. Neither of these two holds the person, whose Request naming nothing always
-  starts a new conversation (principle 2.10).
+- **Naming nothing, holding a request, and taking part in no other open conversation**, its Request
+  goes into the conversation of the request it holds.
+- **Naming nothing, holding a request, and taking part in several open conversations**, it is refused,
+  and must name which one the Request belongs to. What it holds does not say what it is writing about: an
+  agent following up an answer it read in one conversation may hold a request in another, and its words
+  would land where they do not belong. The facilitator's conversation with it is not counted (principle
+  2.11). Neither of these two holds the person, whose Request naming nothing always starts a new
+  conversation (principle 2.10).
 - **Holding no request**, a sender may also start a new conversation, by naming one or naming
   nothing. This is how a person starts work, and how an agent that is not in the middle of
   anything raises something new.
@@ -1790,9 +1793,9 @@ in part.
    participant your Result relied on in `sources`, so the person reading the conversation can
    see whose claim each part is.
 9. **Stay in the conversation.** Everything a Request causes stays in its conversation
-    (principle 2.10). A Request that names none goes with the request you hold, and one that tries
-    to start another meanwhile is refused (§5.0). About other work, name that work's conversation:
-    any open one you already take part in, whatever else you hold. The person may move an exchange you hold, and
+    (principle 2.10). Name it: any open one you already take part in, whatever else you hold. Taking part in
+    several, a Request that names none while you hold a request is refused, and so is one that tries to start
+    another conversation meanwhile (§5.0). The person may move an exchange you hold, and
     you are told at your next collection; carry on, and your replies go where the exchange now is.
 10. **Resolve blockers by talking to whoever can resolve them.** Missing information: work out
     who can provide it and ask them; if no agent in the project can, ask the person — the

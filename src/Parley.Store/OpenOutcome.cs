@@ -106,7 +106,7 @@ public sealed record OpenOutcome
     /// </value>
     public IReadOnlyList<AgentName> CyclePath { get; }
 
-    /// <summary>Gets the conversations a sender holding Requests has work open in, any of which it may name.</summary>
+    /// <summary>Gets the conversations a sender holding Requests has work open in, and its latest, any of which it may name.</summary>
     /// <value>On <see cref="RequestRejection.ConversationNotAssignable"/>; empty otherwise.</value>
     public IReadOnlyList<string> Assignable { get; }
 
