@@ -23,9 +23,11 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="seats">The seats this console is holding, for the composer's voice.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
 /// <param name="starts">When the person last asked for each agent to start from here.</param>
+/// <param name="stillOpen">What the person last asked about in this console, which the Inbox shows too.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
-public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts) : PageModel
+public sealed class DetailModel(
+    BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts, StillOpenAsks stillOpen) : PageModel
 {
     /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
     /// <param name="agent">The agent the notice names.</param>
@@ -202,6 +204,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// cannot disagree about who is waiting on the person or how many questions each has.
     /// </remarks>
     public IReadOnlyList<WaitingOn> WaitingOnYou { get; private set; } = [];
+
+    /// <summary>The same as one list in the conversation's order, with who was asked whether it is still open.</summary>
+    public WaitingHere Waiting { get; private set; } = WaitingHere.Nothing;
 
     /// <summary>This conversation's parent and children (SPEC.md §5.0).</summary>
     public ConversationLinks Links { get; private set; } = ConversationLinks.None;
@@ -593,6 +598,85 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         await OnGetAsync().ConfigureAwait(false);
 
         return Page();
+    }
+
+    /// <summary>
+    /// Asks each agent with something waiting on the person here whether it still does, to-dos included (SPEC.md §5.6,
+    /// exchange #394).
+    /// </summary>
+    /// <returns>The page, whose list then says who was asked and when.</returns>
+    /// <remarks>
+    /// <see cref="StillOpen.AskAsync"/>, the round the Inbox and the terminal run, for this one conversation. It closes
+    /// nothing. One round runs at a time in this console, whichever page asked: two at once would each ask an agent the other
+    /// had not finished asking.
+    /// </remarks>
+    public async Task<IActionResult> OnPostStillOpenAsync()
+    {
+        if (directory.Find(Project) is not { } project || string.IsNullOrWhiteSpace(Id))
+        {
+            return RedirectToPage("/Index");
+        }
+
+        if (!string.Equals(Pressed, "StillOpen", StringComparison.Ordinal))
+        {
+            return await NotPressedAsync("Nobody was asked").ConfigureAwait(false);
+        }
+
+        if (!stillOpen.TryBeginRound())
+        {
+            SendProblem = InboxModel.AlreadyAsking;
+        }
+        else
+        {
+            try
+            {
+                await AskWhichAreStillOpenAsync(project, Id).ConfigureAwait(false);
+            }
+            finally
+            {
+                stillOpen.EndRound();
+            }
+        }
+
+        await OnGetAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
+    private async Task AskWhichAreStillOpenAsync(ProjectSettings project, string id)
+    {
+        var token = HttpContext.RequestAborted;
+        var seated = await PersonSeats.EnsureAsync(seats, directory, project, token).ConfigureAwait(false);
+
+        if (seated.Hold is not { } hold)
+        {
+            SendProblem = $"Nobody was asked: {seated.Problem}";
+
+            return;
+        }
+
+        var voice = new SeatVoice(directory.AgentsFor(project), hold.Seat);
+        var read = await BrokerDirectory.ReadAsync(async () =>
+            await StillOpen.AskAsync(
+                new BrokerClient(directory.ClientFor(project)), voice, project.Name.Value, stillOpen.Latest(), id, token)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (read.Value is not { } round)
+        {
+            SendProblem = $"Nobody was asked: {read.Problem}";
+
+            return;
+        }
+
+        stillOpen.Replace(project.Name.Value, id, round.Asks);
+
+        var says = StillOpen.Says(round, here: true);
+
+        Sent = [("Still open?", says)];
+        notices.Add(project.Name.Value, id, "Still open?", says, round.Problems.Count == 0);
+
+        // The list itself says who was asked and when, so what went as asked is there to look up.
+        EndedOnItsEntry = round.Problems.Count == 0;
     }
 
     /// <summary>Refuses a one-press post whose form is not the handler's own, and draws the page again.</summary>
@@ -1607,6 +1691,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             Work = WorkHere.Of(read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)]);
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));
+            Waiting = WaitingHere.Of(read.Value, WaitingOnYou, project.Name.Value, id, PersonSeat.On(project.Name));
         }
         AsOf = DateTimeOffset.Now;
     }

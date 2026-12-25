@@ -3,12 +3,12 @@ using Xunit;
 
 namespace Parley.Web.Tests;
 
-/// <summary>That a closed conversation panel's icons each bring out one of its boxes.</summary>
+/// <summary>That the side menu's buttons for a conversation each bring out one part of its closed panel.</summary>
 /// <remarks>
-/// A closed panel is a strip of icons, and a narrow window starts with it closed. Each icon names a part of the panel
-/// (<c>data-pop</c>), and the stylesheet shows only that part in the box the icon brings out. An icon with no rule would
-/// bring out the whole panel at once, which is what closing it was for avoiding; a rule with no icon is dead. The boxes
-/// must stay inside the one wrapper the stylesheet turns into that box, or a box outside it would sit in the strip.
+/// The panel starts closed at every width. Each button names a part of it (<c>data-pop</c>), and the stylesheet shows only
+/// that part in the box the button brings out. A button with no rule would bring out the whole panel at once, which is
+/// what closing it was for avoiding; a rule with no button is dead. The parts must stay inside the one wrapper the
+/// stylesheet turns into that box, or one outside it would sit in the page.
 /// The script is not run here.
 /// </remarks>
 [Integration]
@@ -29,9 +29,9 @@ public sealed class ClosedPanelBringsOutOneBoxTests
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
-        var strip = Regex.Match(page, """<div class="panel-strip">[\s\S]*?</div>""", RegexOptions.None, Patience);
+        var strip = Regex.Match(page, """<div class="convo-buttons">[\s\S]*?</div>""", RegexOptions.None, Patience);
 
-        Assert.True(strip.Success, "The page has no strip.");
+        Assert.True(strip.Success, "The page has no buttons.");
 
         // A phone's dock brings out parts of the same panel (feature 070), so its icons are held to the same rules.
         var dock = Regex.Match(page, """<div class="phone-dock"[\s\S]*?</div>""", RegexOptions.None, Patience);

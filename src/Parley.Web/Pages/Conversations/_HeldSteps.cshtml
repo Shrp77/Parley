@@ -1,0 +1,12 @@
+@model IReadOnlyList<Parley.Client.Rendering.HeldStepLine>
+@* What comes after a to-do, in order (SPEC.md §5.3): words, never links or entries, since none of it is asked for yet. An address
+   in one is drawn short (HeldStepWords), so there is nothing to follow too early. *@
+@if (Model.Count > 0)
+{
+    <ol class="held-steps">
+        @foreach (var step in Model)
+        {
+            <li>@if (step.Place is { } place) {<b>@place</b>}<bdi>@step.Words</bdi></li>
+        }
+    </ol>
+}

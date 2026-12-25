@@ -1,26 +1,27 @@
 @model Parley.Web.Pages.Conversations.DetailModel
-@* What is waiting on the person in this project's other conversations. Agent-written words and conversation names are
-   encoded here, and the page's script moves this in as parsed nodes. *@
-<section id="elsewhere-list" class="waiting-elsewhere" aria-label="Waiting on you in other conversations">
-    @if (Model.Elsewhere.Count > 0)
-    {
-        <details id="elsewhere-open" open>
-            <summary><h2>In other conversations <span class="waiting-count">@Model.Elsewhere.Count</span></h2></summary>
-            <ul>
-                @foreach (var conversation in Model.Elsewhere.GroupBy(item => item.Message.ConversationId, StringComparer.Ordinal))
+@using Parley.Client.Rendering
+@* What is waiting on the person in this project's other conversations, one list, oldest first. Agent-written words and
+   conversation names are encoded here, and the page's script moves this in as parsed nodes. Folded under its count as the last
+   part of a phone's Details; where the side menu's button brings it out, the style draws it open. *@
+<section id="elsewhere-list" class="waiting-elsewhere" aria-label="Waiting on you in other conversations" data-count="@Model.Elsewhere.Count">
+    <details>
+        <summary><h2>In other conversations @if (Model.Elsewhere.Count > 0) {<span class="waiting-count">@Model.Elsewhere.Count</span>}</h2></summary>
+        @if (Model.Elsewhere.Count == 0)
+        {
+            <p class="waiting-none">Nothing waits on you in this project's other conversations.</p>
+        }
+        else
+        {
+            <ol class="waiting-rows">
+                @foreach (var item in Model.Elsewhere)
                 {
-                    <li>
-                        <strong>@conversation.Key</strong> (@conversation.Count())
-                        <ol>
-                            @foreach (var item in conversation)
-                            {
-                                var to = Url.Page("/Conversations/Detail", new { project = Model.Project, id = conversation.Key }) + $"#m{item.Message.Id}";
-                                <li><a href="@to" data-elsewhere><bdi class="waiting-start">@item.Message.From.Value: @Parley.Web.Pages.Conversations.DetailModel.Start(Parley.Core.PayloadShape.Spoken(item.Message.PayloadJson))</bdi> <span class="waiting-of">@conversation.Key · exchange #@item.Message.ExchangeId</span></a></li>
-                            }
-                        </ol>
+                    var conversation = item.Message.ConversationId;
+                    var to = Url.Page("/Conversations/Detail", new { project = Model.Project, id = conversation }) + $"#m{item.Message.Id}";
+                    <li class="slot-@Palette.SlotFor(item.Message.From)">
+                        <a class="waiting-go" href="@to" target="_top" data-elsewhere><span class="waiting-words"><bdi class="waiting-start">@DetailModel.Start(Parley.Core.PayloadShape.Spoken(item.Message.PayloadJson))</bdi><span class="waiting-of">@conversation · <span title="@item.Message.From.Value">@item.Message.From.Role</span> · exchange #@item.Message.ExchangeId</span></span><span class="icon" aria-hidden="true">chevron_right</span></a>
                     </li>
                 }
-            </ul>
-        </details>
-    }
+            </ol>
+        }
+    </details>
 </section>

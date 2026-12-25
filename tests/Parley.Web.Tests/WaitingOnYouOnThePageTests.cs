@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Parley.Client.Seating;
 using Xunit;
 using Wire = Parley.Transport;
@@ -13,8 +14,11 @@ namespace Parley.Web.Tests;
 /// that land on something and with the agent's words escaped.
 /// </remarks>
 [Integration]
-public sealed class WaitingOnYouOnThePageTests
+public sealed partial class WaitingOnYouOnThePageTests
 {
+    [GeneratedRegex("""<li [^>]*data-place="(?<place>\d+)"[\s\S]*?href="(?<href>#m\d+)"[\s\S]*?<b title="[^"]*">(?<from>[^<]+)</b>""")]
+    private static partial Regex Entry();
+
     private const string Orders = "orders@test";
     private const string Billing = "billing@test";
     private const string Person = "human-user@" + TranscriptConsole.Project;
@@ -139,7 +143,7 @@ public sealed class WaitingOnYouOnThePageTests
         Assert.DoesNotContain("__RequestVerificationToken", followed, StringComparison.Ordinal);
 
         // A way to go from one to the next, and the outcomes a reply can close a Request with.
-        Assert.Contains("id=\"next-waiting\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-waiting-step=\"1\"", Section(page), StringComparison.Ordinal);
         Assert.Contains("data-waiting", Section(page), StringComparison.Ordinal);
         Assert.Contains("id=\"reply-outcome\"", page, StringComparison.Ordinal);
         Assert.Contains("Close it: Answered", page, StringComparison.Ordinal);
@@ -164,7 +168,7 @@ public sealed class WaitingOnYouOnThePageTests
     }
 
     [Fact]
-    public async Task Each_agent_is_listed_once_with_its_count_and_each_question_links_to_its_message()
+    public async Task The_list_is_in_the_conversations_order_and_each_question_links_to_its_message()
     {
         using var console = Asked();
         using var client = console.CreateClient();
@@ -173,8 +177,10 @@ public sealed class WaitingOnYouOnThePageTests
         var list = Section(page);
 
         Assert.Contains("Waiting on you", list, StringComparison.Ordinal);
-        Assert.Contains($"<strong>{Orders}</strong> (2)", list, StringComparison.Ordinal);
-        Assert.Contains($"<strong>{Billing}</strong> (1)", list, StringComparison.Ordinal);
+        // No groups by agent (feature 075): each entry says who it is from.
+        Assert.Equal(
+            ["1 #m1 orders", "2 #m2 orders", "3 #m3 billing"],
+            Entry().Matches(list).Select(m => $"{m.Groups["place"].Value} {m.Groups["href"].Value} {m.Groups["from"].Value}"));
 
         // Each link targets the message's own anchor, which the page draws.
         foreach (var id in new[] { 1, 2, 3 })
@@ -226,7 +232,7 @@ public sealed class WaitingOnYouOnThePageTests
     }
 
     [Fact]
-    public async Task Nothing_waiting_draws_no_list()
+    public async Task Nothing_waiting_says_so_with_no_count_no_sort_and_nobody_to_ask()
     {
         using var console = new TranscriptConsole();
         console.Broker.Request(1, Orders, Billing, "Reconcile the September invoices.");
@@ -234,7 +240,14 @@ public sealed class WaitingOnYouOnThePageTests
 
         var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
-        Assert.DoesNotContain("class=\"waiting-on-you\"", page, StringComparison.Ordinal);
+        var list = Section(page);
+
+        Assert.Contains("Nothing waits on you in this conversation.", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("waiting-count", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("waiting-sort", list, StringComparison.Ordinal);
+        Assert.Contains("id=\"strip-count\"></span>", page, StringComparison.Ordinal);
+        Assert.Matches("<button [^>]*id=\"waiting-ask\"[^>]*disabled", list);
+        Assert.Contains("Nothing waits on you here, so there is nobody to ask.", list, StringComparison.Ordinal);
     }
 
     [Fact]

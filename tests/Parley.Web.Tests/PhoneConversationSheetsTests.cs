@@ -6,7 +6,7 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// A conversation on a phone (feature 070): the version in the top bar, the three buttons above the message box that open
+/// A conversation on a phone (feature 070): the version in the top bar, the two buttons above the message box that open
 /// the sheets, the top bar's Find, and the exchange number on every line of what waits on the person.
 /// </summary>
 /// <remarks>
@@ -99,8 +99,8 @@ public sealed class PhoneConversationSheetsTests
         var page = await client.GetStringAsync(PageUri, Ct);
         var waiting = Section(page, "<section class=\"waiting-on-you\"", "</section>");
 
-        Assert.Contains("Exchange #1 · a question for you", waiting, StringComparison.Ordinal);
-        Assert.Contains("Exchange #5 · from the Result of exchange #90", waiting, StringComparison.Ordinal);
+        Assert.Contains("orders</b> · exchange #1</span>", waiting, StringComparison.Ordinal);
+        Assert.Contains("billing</b> · <span class=\"waiting-todo\">To do</span>exchange #5, from the Result of #90</span>", waiting, StringComparison.Ordinal);
 
         // The agent's words are text, as everywhere else.
         Assert.DoesNotContain("<b>bold", waiting, StringComparison.Ordinal);
@@ -118,10 +118,10 @@ public sealed class PhoneConversationSheetsTests
 
         var page = await client.GetStringAsync(PageUri, Ct);
         var waiting = Section(page, "<section class=\"waiting-on-you\"", "</section>");
-        var line = Regex.Match(waiting, """<span class="waiting-line">[\s\S]*?</span></span>""", RegexOptions.None, Patience);
+        var line = Regex.Match(waiting, """<span class="waiting-go waiting-line">[\s\S]*?</span></span>""", RegexOptions.None, Patience);
 
         Assert.True(line.Success, "the question with no message is not drawn as a plain line");
-        Assert.Contains("Exchange #1 · a question for you", line.Value, StringComparison.Ordinal);
+        Assert.Contains("orders</b> · exchange #1</span>", line.Value, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -140,7 +140,6 @@ public sealed class PhoneConversationSheetsTests
         Assert.Contains("id=\"sheet-title\"", page, StringComparison.Ordinal);
         Assert.Contains("id=\"find-close\" aria-label=\"Close find\"", page, StringComparison.Ordinal);
         Assert.Contains("data-sheet-title=\"Waiting on you\"", DockButton(dock, "waiting"), StringComparison.Ordinal);
-        Assert.Contains("data-sheet-title=\"Linked conversations\"", DockButton(dock, "linked"), StringComparison.Ordinal);
         Assert.Contains("data-sheet-title=\"Details\"", DockButton(dock, "about"), StringComparison.Ordinal);
     }
 
@@ -152,12 +151,12 @@ public sealed class PhoneConversationSheetsTests
 
         var list = await client.GetStringAsync(Elsewhere("other"), Ct);
 
-        Assert.Contains("shared · exchange #1", list, StringComparison.Ordinal);
-        Assert.Contains("shared · exchange #5", list, StringComparison.Ordinal);
+        Assert.Contains("shared · <span title=\"orders@test\">orders</span> · exchange #1", list, StringComparison.Ordinal);
+        Assert.Contains("shared · <span title=\"billing@test\">billing</span> · exchange #5", list, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_dock_has_Waiting_with_its_count_and_Details_and_no_Linked_without_a_link()
+    public async Task The_dock_has_two_buttons_Waiting_with_its_count_and_Details()
     {
         using var console = Waiting();
         using var client = console.CreateClient();
@@ -169,7 +168,7 @@ public sealed class PhoneConversationSheetsTests
         Assert.Matches(new Regex("""<div class="phone-dock"[^>]*\bhidden\b""", RegexOptions.None, Patience), dock);
         Assert.Contains("<span class=\"dock-count\" id=\"dock-waiting-count\">2</span>", DockButton(dock, "waiting"), StringComparison.Ordinal);
         Assert.Contains("Details", DockButton(dock, "about"), StringComparison.Ordinal);
-        Assert.Matches(new Regex("""<button [^>]*data-pop="linked"[^>]*\bhidden\b""", RegexOptions.None, Patience), DockButton(dock, "linked"));
+        Assert.Equal(2, Regex.Count(dock, "<button ", RegexOptions.None, Patience));
 
         // Above the message box, so a thumb finds them beside Send.
         Assert.True(
@@ -191,23 +190,31 @@ public sealed class PhoneConversationSheetsTests
     }
 
     [Fact]
-    public async Task Linked_is_offered_with_how_many_conversations_are_linked()
+    public async Task Details_shows_the_linked_conversations_and_ends_with_the_other_ones()
     {
         using var console = Waiting();
         console.Broker.Parent = "logging";
         console.Broker.Children.Add("child-one");
-        console.Broker.Children.Add("child-two");
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(PageUri, Ct);
-        var linked = DockButton(Dock(page), "linked");
+        var side = Section(page, "id=\"followed-side\"", "class=\"sheet-foot\"");
 
-        Assert.DoesNotMatch(new Regex("""<button [^>]*\bhidden\b""", RegexOptions.None, Patience), linked);
-        Assert.Contains("<span class=\"dock-count\" id=\"dock-linked-count\">3</span>", linked, StringComparison.Ordinal);
+        Assert.True(
+            side.IndexOf("child-one", StringComparison.Ordinal) is var linked and >= 0
+            && linked < side.IndexOf("id=\"elsewhere\"", StringComparison.Ordinal),
+            "the linked conversations are not above the other ones");
+
+        // Last of everything in the panel, so it is the last part of the sheet, and shown there by the sheet's own rule.
+        Assert.DoesNotContain("<section", side[side.IndexOf("id=\"elsewhere\"", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Contains(
+            ".convo-page.sheets[data-pop=\"about\"] #panel-body .side > :is(.history-searches, .convo-links, #elsewhere) { display: block; }",
+            ScriptSource.Page("src/Parley.Web/Brand/components.css"),
+            StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_destroyed_conversation_offers_only_Linked_and_Details()
+    public async Task A_destroyed_conversation_offers_only_Details()
     {
         using var console = Waiting();
         console.Broker.Gone = new Wire.DestroyedConversation { ConversationId = "shared", DestroyedUtc = "2026-09-16T11:00:00Z", Messages = 2 };
@@ -218,7 +225,6 @@ public sealed class PhoneConversationSheetsTests
         var dock = Dock(page);
 
         Assert.DoesNotContain("data-pop=\"waiting\"", dock, StringComparison.Ordinal);
-        Assert.Contains("data-pop=\"linked\"", dock, StringComparison.Ordinal);
         Assert.Contains("data-pop=\"about\"", dock, StringComparison.Ordinal);
     }
 
