@@ -191,6 +191,38 @@ public sealed partial class AnAgentAtWorkOnThePageTests
     }
 
     [Fact]
+    public async Task An_agent_that_takes_back_its_own_request_is_still_at_work_on_the_persons()
+    {
+        using var console = Asked(Row(Orders));
+        Ask(console, 2, Orders, Person);
+        console.Broker.Stored(3, Orders, Person, Wire.MessageType.Clarify, """{"text":"PR 152 is merged."}""");
+        console.Broker.Messages[^1].ExchangeId = 2;
+        console.Broker.Exchanges.RemoveAt(2);
+
+        var taken = console.Broker.Exchanges[1];
+        taken.State = Wire.ExchangeState.Closed;
+        taken.Outcome = Wire.ExchangeOutcome.Withdrawn;
+        taken.ClosedUtc = console.Broker.Messages[^1].CreatedUtc;
+        taken.Requester = Orders;
+
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(OnlyWorkUri, Ct);
+        var withdrawn = Entries().Matches(page).Single(m => m.Groups[1].Value == "2").Value;
+
+        // SPEC.md §5.6 and §11.6: what it withdrew is closed, so neither the strip, the bar nor the filter has it.
+        Assert.StartsWith("OR orders is working on this", Read(Strip(page, 1)), StringComparison.Ordinal);
+        Assert.StartsWith("1 agent is working : orders ", Bar(page, "all").Words, StringComparison.Ordinal);
+        Assert.Equal(["1"], WorkedOn(page));
+        Assert.DoesNotContain("work-strip", withdrawn, StringComparison.Ordinal);
+
+        // And it still says why, with the reason's own address at its top.
+        Assert.Contains("Withdrawn by orders", Read(withdrawn), StringComparison.Ordinal);
+        Assert.Contains("PR 152 is merged.", Read(withdrawn), StringComparison.Ordinal);
+        Assert.Contains("<span class=\"also-at\" id=\"m3\"></span>", withdrawn, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_agent_that_does_nothing_or_whose_turns_nobody_reports_is_not_claimed_to_be_working()
     {
         using var idle = Asked(Row(Orders, turn: false));

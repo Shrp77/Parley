@@ -1622,7 +1622,11 @@ table th[scope="row"] {
 }
 
 /* Anchored jumps land with a little air above them rather than flush to the edge. */
-li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem); }
+li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + var(--timeline-h, 0px) + 1rem); }
+li.turn > .also-at { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + var(--timeline-h, 0px) + 1rem); }
+/* A second address of an entry, at its top and taking no room: a withdrawal's reason, which has no entry of its own. */
+li.turn:has(> .also-at) { position: relative; }
+li.turn > .also-at { position: absolute; top: 0; left: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
@@ -1724,7 +1728,8 @@ li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem); }
 li.turn.kin .bubble { border-left-width: 7px; }
 
 /* The message actually chosen, told apart from its kin. */
-li.turn:target .bubble {
+li.turn:target .bubble,
+li.turn:has(> .also-at:target) .bubble {
     border-color: var(--ink-soft);
     box-shadow: 0 0 0 3px var(--quiet-wash);
 }
@@ -1965,9 +1970,14 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 }
 .todo-state .when { font-weight: 400; }
 .todo-state.done { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
-/* Feature 073: on a phone the closing note's pill wraps between its parts, never inside "Closed by orders" or its time. */
-.todo-state.closed-by { flex-wrap: wrap; column-gap: 0.4rem; row-gap: 0; }
-.todo-state.closed-by > span { white-space: nowrap; }
+.todo-state .ended { display: inline-flex; gap: 0.4rem; }
+/* Features 073 and 074: on a phone the pill wraps between its parts, never inside "Closed by orders" or its time. Each part
+   starts a dot's room to the left of where it is read, which the row cuts off, so a time that starts a line has no dot. */
+.todo-state.closed-by .ended { flex-wrap: wrap; gap: 0 0.9rem; overflow: hidden; }
+.todo-state.closed-by .ended > span { position: relative; white-space: nowrap; margin-left: -0.9rem; padding-left: 0.9rem; }
+.todo-state.closed-by .dot { position: absolute; left: 0.3rem; }
+/* Feature 074: the agent's reason, in its own words, beneath "Withdrawn by orders". */
+.withdrawn-why { margin: 0.5rem 0 0; color: var(--md-sys-color-on-surface-variant); }
 .reply-to { cursor: pointer; border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--accent); }
 .composer-replying { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--accent); background: var(--quiet-wash); }
 .composer-replying[hidden] { display: none; }
@@ -2371,6 +2381,9 @@ header .build { font: var(--md-sys-typescale-body-small); }
     /* Pinned under the top bar while the transcript scrolls, so where the reader is in the conversation stays in sight
        (the person's feedback on feature 042). Solid, as it lies over the messages. */
     .minimap { top: calc(var(--frame) + var(--cmd-h, 0px) + 0.5rem); z-index: 2; order: -1; }
+
+    /* What it covers, its note's two lines on a narrow phone included, so a jump lands its message under it and not behind. */
+    :root { --timeline-h: 5rem; }
     .minimap .timeline { background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-1); }
 
     /* One line, however long, scrolled sideways by touch and by the page as the reader moves through the conversation.

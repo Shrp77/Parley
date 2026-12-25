@@ -28,7 +28,7 @@ public sealed record SayOutcome
     /// <value>On <see cref="TransitionError.CannotSettle"/>; empty otherwise. Nothing was stored (SPEC.md §5.6).</value>
     public IReadOnlyList<(long Exchange, SettleProblem Problem)> CannotSettle { get; private init; } = [];
 
-    /// <summary>Gets why a closing note could not close its exchange.</summary>
+    /// <summary>Gets why a closing note or a withdrawal could not close its exchange.</summary>
     /// <value>On <see cref="TransitionError.CannotAccept"/>; <see langword="null"/> otherwise. Nothing was stored (SPEC.md §5.6).</value>
     public AcceptProblem? CannotAccept { get; private init; }
 
@@ -36,9 +36,18 @@ public sealed record SayOutcome
     /// <value><see langword="true"/> only when it was stored as one (SPEC.md §5.6). A retry finds the exchange closed and is refused.</value>
     public bool Accepted { get; private init; }
 
-    /// <summary>The same outcome, marked as the closing note that closed its exchange.</summary>
+    /// <summary>Gets a value indicating whether this message was the reason that closed its exchange as withdrawn.</summary>
+    /// <value><see langword="true"/> only when it was stored as one (SPEC.md §5.6). A retry finds the exchange closed and is refused.</value>
+    public bool Withdrawn { get; private init; }
+
+    /// <summary>The same outcome, marked as the message that ended its exchange without a Result.</summary>
+    /// <param name="ending">How it ended: accepted or withdrawn.</param>
     /// <returns>The outcome.</returns>
-    internal SayOutcome AsAccepted() => this with { Accepted = true };
+    internal SayOutcome Ending(ExchangeOutcome ending) => this with
+    {
+        Accepted = ending == ExchangeOutcome.Accepted,
+        Withdrawn = ending == ExchangeOutcome.Withdrawn
+    };
 
     /// <summary>Gets the agent's own questions to the person this reply closed as settled.</summary>
     /// <value>Empty unless the reply named some and was stored.</value>
@@ -52,10 +61,16 @@ public sealed record SayOutcome
     /// <value>Empty unless the Result carried to-dos and was stored.</value>
     public IReadOnlyList<TodoOpened> Todos { get; private init; } = [];
 
+    /// <summary>Gets the sender's other Requests still waiting on the person in the conversation (SPEC.md §5.6).</summary>
+    /// <value>None unless the Result opened a to-do. Never one <see cref="Todos"/> already names.</value>
+    public StillWaiting Waiting { get; private init; } = StillWaiting.None;
+
     /// <summary>The same outcome, with what it handed the person to do.</summary>
     /// <param name="todos">The to-dos.</param>
+    /// <param name="waiting">What else the sender has waiting on the person there.</param>
     /// <returns>The outcome.</returns>
-    internal SayOutcome WithTodos(IReadOnlyList<TodoOpened> todos) => this with { Todos = todos };
+    internal SayOutcome WithTodos(IReadOnlyList<TodoOpened> todos, StillWaiting waiting) =>
+        this with { Todos = todos, Waiting = waiting };
 
     /// <summary>Gets the roadmap check merges this Result sent, by being the last answer a check waited on (SPEC.md §5.7).</summary>
     /// <value>Empty unless it was; each coordinator is to be woken as any receiver is.</value>

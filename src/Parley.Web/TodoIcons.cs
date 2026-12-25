@@ -24,6 +24,9 @@ public static class TodoIcons
     /// <summary>A circle with an i: settled, answered, acknowledged, or anything else.</summary>
     public const string Info = "M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm-40-160h80v-160h-80v160Zm0-240h80v-80h-80v80Z";
 
+    /// <summary>An arrow turning back: withdrawn by the agent that asked (SPEC.md §5.6).</summary>
+    public const string Undo = "M280-200v-80h284q63 0 109.5-40T720-420q0-60-46.5-100T564-560H312l104 104-56 56-200-200 200-200 56 56-104 104h252q97 0 166.5 63T800-420q0 94-69.5 157T564-200H280Z";
+
     /// <summary>The outline for how a to-do ended.</summary>
     /// <param name="kind">How it ended.</param>
     /// <returns>The path data.</returns>
@@ -32,6 +35,7 @@ public static class TodoIcons
         TodoEndKind.Done or TodoEndKind.Accepted => Done,
         TodoEndKind.Closed => Closed,
         TodoEndKind.ClosedWithConversation => Lock,
+        TodoEndKind.Withdrawn => Undo,
         _ => Info,
     };
 }

@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.31
+**Version:** 0.32
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -696,12 +696,13 @@ is an ordinary attachment (§4.0) and speaks the same protocol.
 | Type | Opens an exchange | Owed next by | Direction |
 |---|---|---|---|
 | **Request** | Yes | the receiver | requester → receiver |
-| **Clarify** | No | flips `owed_by` within the exchange; nobody, for a closing note: it closes the exchange (§5.6) | either party |
+| **Clarify** | No | flips `owed_by` within the exchange; nobody, for a closing note or a withdrawal: it closes the exchange (§5.6) | either party |
 | **Result** | No — it closes the exchange | nobody | receiver → requester |
 
 **Nothing is sent that expects nothing back.** A Request ends in a Result, except an agent's question or to-do to the
-person, which a later request may settle, or which its agent may end with a closing note once the person has replied
-(§5.6). A Clarify always gets a reply in the same exchange, except a closing note, which ends it. A Result closes its
+person, which a later request may settle, or which its agent may withdraw before the person replies or end with a closing
+note after (§5.6). A Clarify always gets a reply in the same exchange, except one that closes it: a closing note, or the
+reason for a withdrawal. A Result closes its
 exchange, and the requester collects it. An announcement is a Request like any other (§5.4), and nothing times out, so
 there is no notice that an answer will never come (§14).
 
@@ -893,7 +894,9 @@ others.
   reply (§5.6, owner, exchange #383), and it was the last thing they owed or were owed in that
   conversation, that counts as their agreeing to close it, if a poll there is waiting on them: recorded as their answer,
   in the same act as the Result, the close or the note, and the conversation closes by consensus if that completes it.
-  Closing any other Request without an answer, or a closing note on any other Request, votes nothing. While they are party to any other open exchange there, in either direction (another to-do, a
+  Closing any other Request without an answer, or a closing note on any other Request, votes nothing. **An agent
+  withdrawing a to-do votes nothing for the person** (§5.6): they said nothing on it, so a poll waiting on them goes on
+  waiting. While they are party to any other open exchange there, in either direction (another to-do, a
   Request of theirs, a question to them), nothing is voted, because agreement would close it unanswered. An answer they
   already gave stands, a conversation not being polled is not polled, and a poll elsewhere is not touched.
 - **A retired participant's decline lapses** (§14). A judgement is only worth honouring while
@@ -940,7 +943,7 @@ same ask (§5.5). Nothing about the ask changes with the number of receivers.
 ### 5.2 Clarify
 
 The receiver cannot proceed without something from **the requester** specifically. A Clarify
-does not open a new exchange. It flips `owed_by` and stays in place (a closing note closes it instead, §5.6), and the
+does not open a new exchange. It flips `owed_by` and stays in place (a closing note or a withdrawal closes it instead, §5.6), and the
 requester's reply flips it back.
 
 **Clarify is where scope is settled.** A Request carries one ask and nothing else (§5.1), so a
@@ -973,7 +976,8 @@ decides what that settled.
 
 **Where the receiver is the person, the agent may end its own Request after their reply** (§5.6). The person's reply hands
 the turn to the agent like any receiver's Clarify. If the reply finished the Request, the agent's next Clarify may say so
-and close it, rather than handing the person a turn with nothing to do.
+and close it, rather than handing the person a turn with nothing to do. Before the person replies, the agent may take the
+Request back (§5.6).
 
 ### 5.3 Result
 
@@ -988,6 +992,7 @@ Closes the exchange. Carries **one outcome**, for the ask as a whole:
 | `closed` | The person running the deployment closed the conversation first, or closed this Request without an answer (§10.2). Also a `settled` question whose settling exchange the person destroyed or purged after a move split them (§5.0); no Result is written for that | the broker, for the person |
 | `settled` | An agent's question to the person was settled by something the person said later, in the agent's judgement (§5.6) | the requester, in its reply to the person |
 | `accepted` | The person replied on an agent's Request to them, and the agent took the reply as the end of it (§5.6). The person sees it as *Closed by* the agent | the requester, in its closing note |
+| `withdrawn` | The agent took back its own Request to the person before they replied, because it was done or no longer mattered (§5.6). The person sees it as *Withdrawn by* the agent | the requester, in its reason |
 
 The outcome is recorded against the item `request`, the one identifier a Request answered as a
 whole has — a person's close writes it too.
@@ -1032,7 +1037,7 @@ concrete blocker it could not resolve, and it must say what the blocker is and w
 could". Those are not blockers.
 
 **The exchange carries one rolled-up outcome** (§9.2): `blocked` or `closed` if the outcome was,
-otherwise complete; or `settled` or `accepted`, which no Result writes (§5.6). It is what
+otherwise complete; or `settled`, `accepted` or `withdrawn`, which no Result writes (§5.6). It is what
 survives once retention prunes the message text (§9.4), so it is deliberately the least favourable
 reading.
 
@@ -1070,10 +1075,10 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   to-do ends `closed` and both sides get the broker's `closed` Result. Each button says what it sends before the person
   presses it, and that on the last thing they owe or are owed there it also agrees to close a conversation whose poll
   waits on them (§5.0). The person may answer in words instead or ask back, as for any Request to them, and the agent may
-  settle it as its own question to the person (§5.6).
+  settle it as its own question to the person, or withdraw it while they have not replied (§5.6).
 - **How a to-do ended is shown on the to-do, not as an entry of its own.** Every surface that draws a conversation for
   the person shows, on the to-do's entry, how it ended and when: done, closed, closed with the conversation, settled, closed by
-  the agent after the person's words (`accepted`), or how the person's worded answer came out, with the time its exchange closed. The person's one-press Result (outcome
+  the agent after the person's words (`accepted`), withdrawn by the agent and why, or how the person's worded answer came out, with the time its exchange closed. The person's one-press Result (outcome
   `done`, the words `Done.` or none) and the broker's `closed` Results on a to-do are not drawn as entries: they say
   nothing the to-do's state does not, and they can arrive days later, far below it. A Result with any other words of the
   person's is drawn as every answer is, and so is a `closed` Result that carries the reason the person gave. Once
@@ -1081,8 +1086,14 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   shows on the first of it. This is drawing only: every message is still stored, delivered and exported, and
   `read_exchange` returns it.
 - **The agent learns of it as of any Result**: at its next collection, with the to-do attached as the Request it answers.
-- **Every agent is told to use it.** When the person must act, the step goes in `todos` or in a Request to the person,
-  never only in a Result's words.
+- **Every agent is told to use it, and only for what needs the person now.** When the person must act, the step goes in
+  `todos` or in a Request to the person, never only in a Result's words. It is an act or a decision that only the person can
+  give, and that they can give now. These are not to-dos: news, thanks, an offer, a step the agent can take itself, a step
+  that waits on something else, and one already waiting on the person. A merge that has to wait is named in the text, with
+  what it waits for, and becomes a to-do when it can happen. The broker judges none of this and compares no words beyond the
+  exact repeat above: a message is inert (§13), and the judgement is the agent's.
+- **An agent that hands the person something is shown what it already has waiting there** (§5.6), so it can take back the
+  to-do that the new one replaces.
 
 ### 5.4 Announcements are requests
 
@@ -1153,7 +1164,8 @@ how many were asked when it sends, and each Result it collects for one of them c
 as they stand at that delivery. A person reading the conversation sees the same beneath the
 Request. An answer is an exchange a Result closed, complete or blocked, or one its requester accepted after the person's
 reply (§5.6), read from how it closed, so
-retention pruning a Result's words does not take it out of the count.
+retention pruning a Result's words does not take it out of the count. One its requester withdrew (§5.6) is not an answer:
+nobody replied on it, and the count is there to say how many did. It is still counted among those asked.
 
 **A switched-off machine is included, and this is the point.** Membership is every agent
 *registered* under the role, not every agent currently reachable. A node that is down still has
@@ -1222,11 +1234,35 @@ to is the outcome alone, and every surface shows it from the record, beside the 
 message. The person sees it as *Closed by* the agent, for example *Closed by orders*.
 
 It is allowed only on a Request the agent sent to the person, while the turn is the agent's, which on such an exchange only
-the person's reply brings about. A Request the person has not replied to is theirs to close. A Request the agent received is
+the person's reply brings about. One the person has not replied to is withdrawn instead (below). A Request the agent received is
 answered with a Result. The facilitator never accepts. `settles` is not given with it. Each of these is refused whole, with
 nothing stored. A to-do is an agent's Request to the person, so a to-do the person replied on may be accepted. When it was
 the last thing the person owed or was owed in the conversation, that is their yes to a poll waiting on them, as Mark done
 is (§5.0, owner, exchange #383): their reply finished it. A closing note on an ordinary question to the person votes nothing.
+
+**An agent may withdraw its own Request to the person while they have not replied.** The person often does what was asked and
+never says so, or something else makes it moot, and the Request goes on waiting on them. Only the agent knows what its Request
+was for. It takes it back with a Clarify that sets `withdraw` (§10.1), whose text is the reason: *"Pull request 152 is merged."*
+The reason is one line of at most 300 characters, the limit a to-do has, with words in it a person can see. The broker checks
+that for every caller and refuses what does not fit, never cutting it. The broker stores the reason and closes the exchange with the
+outcome `withdrawn` in the same write, at the reason's instant. The turn does not pass, nothing is added to what waits on the person, nobody is told or woken to read it,
+and nothing is voted for the person (§5.0). Where it leaves a poll to close waiting only on votes, an agent that has not voted
+is asked for its vote, at most once for each poll, as after any other ending (§5.0). The person is left out of that ask: their
+vote is still wanted, but a withdrawal does not send them for it. The broker checks the form of the reason and never what it
+says (§13).
+
+It is `accept_reply`'s other half: the same Request, and the other side's move. While the person owes the next move the agent
+may withdraw; once they have replied, their words are read first, and the agent closes it with a closing note or answers. So no
+exchange allows both, and each refusal names the other. A withdrawal is refused whole, with nothing stored, on a Request the
+agent received, on one between agents, on another agent's, on one already closed, with a reason that is not such a
+line, and with `settles` or `accept_reply`. The facilitator never withdraws. The first write wins: where the person replied, closed it or marked it done
+first, the withdrawal is refused; where the withdrawal was first, what the person sends is refused and their words stay in the
+box. Nothing reopens (§9.3); a person who still wants it writes to the agent again.
+
+**A surface shows a withdrawn Request as *Withdrawn by* the agent, on the Request itself**, with when and the reason, wherever it
+shows how a Request ended. The reason is not drawn as an entry of its own. It is stored, exported and returned by
+`read_exchange` like any message. Once retention (§9.4) has removed the reason's text, the line stays without it, because it
+comes from the outcome; once it has removed the Request, the reason is drawn as what is left, with how it ended on it.
 
 **A request handed back carries what the person said since.** An agent's context moves on, and a Request
 handed back to it is only the person's first words. When the broker delivers a person's Request on which
@@ -1300,16 +1336,30 @@ reference out of a message, nothing is addressed by one, and a message without t
 any other way is plain text.
 
 **Every agent is also told how to write to the person** when it connects: the local date and time first, then the answer in
-plain words, and a pull request's full URL rather than its number alone. A command to type in a terminal goes in a code
+plain words. It gives a pull request's full URL only when the person can merge it right then, and otherwise names the pull
+request without a link and says what it waits for, because a person merges a link on sight and reads the rest later. A command to type in a terminal goes in a code
 block; one block holds only commands that are run together, and where a result has to be judged before the next command, each
 has a block of its own followed by what to check. This too is for the reader only, and no message is
 refused for lacking it.
 
-**The agent is told what it could settle.** A Request from the person is delivered with the agent's
-own open questions to the person in that conversation — oldest first, at most 20, each with its
-exchange, when it was asked, and the first 160 characters of the last thing the agent said in it —
-and a count of any left out. They are the agent's own words returned to it, not a peer's, and they
-are bounded like everything else that crosses (§13).
+**The agent is shown what it still has waiting on the person, where it is already responding.** The list holds its own open
+Requests to the person in one conversation, on which the person owes the next move: oldest first, at most 20, each with its
+exchange, when it was asked, and the first 160 characters of the last thing the agent said in it, and a count of any left out.
+It is given:
+
+- **beside a message the agent collects**, from the person or another agent, for that message's conversation, once for each
+  conversation in a collection, on the first message from it. When a Request from the person is among them the list goes beside
+  that Request, and there it also holds the person's own Requests the agent asked back about, so one list serves both `settles`
+  and `withdraw`;
+- **in the reply when the agent hands the person something**: a Result that opens a to-do, or a Request to the person, by name or
+  by role. It never holds what was just opened, or what the reply already names, and the reply says nothing when there are none.
+
+The agent is told to check each against the facts, for example whether the pull request is merged, and not from memory; to
+withdraw only what is done or no longer matters; and never to withdraw one because the person is slow. The entries are the
+agent's own words returned to it, not a peer's, and they are bounded like everything else that crosses (§13). The facilitator's
+Requests are never listed. Nothing here is a reason to give anybody a turn: an agent with nothing to respond to is left
+alone, and its finished Requests wait until it next responds in that conversation or the person ends them. The broker never
+decides that one is finished, and no timer closes any (§6).
 
 ### 5.7 Roadmaps
 
@@ -1500,7 +1550,8 @@ age cap is removed (§9.4).
               └──────┬──────┘
                      │  Result from the receiver,
                      │  or `closed` when the person closes the conversation,
-                     │  or the requester's closing note after the person's reply
+                     │  or the requester's closing note after the person's reply,
+                     │  or the requester withdrawing it before the person replies
                      ▼
               ┌─────────────┐
               │   CLOSED    │
@@ -1509,7 +1560,8 @@ age cap is removed (§9.4).
 
 Two states. An exchange is open until its receiver sends a Result or the person running the
 deployment closes its conversation (§5.0) — or, for a question an agent put to the person, until
-the agent says something the person wrote later settled it, or that the person's reply on it finished it (§5.6).
+the agent says something the person wrote later settled it, that the person's reply on it finished it, or, before any
+reply, that it is done or no longer matters (§5.6).
 Nothing else closes it.
 
 Invariants:
@@ -1561,8 +1613,9 @@ purge never marks another agent's notice delivered.
 **A conversation waiting only on a vote is flagged as well.** Once every exchange in a conversation
 being polled has closed and nobody asked has declined, the participants that have not answered are
 all it is waiting on (§5.0). Each is flagged at once — there is no work left to be patient with —
-naming it and a participant that said it is finished, and the broker wakes it to answer. Without
-both, a participant that finished its part and never voted would leave the conversation closing
+naming it and a participant that said it is finished, and the broker wakes it to answer,
+except that a withdrawal does not notify the person (§5.6). Without both, a participant that
+finished its part and never voted would leave the conversation closing
 with nobody told. Each silent participant is woken at most once for each poll, whatever the votes do
 afterwards: a participant repeating or alternating its own vote cannot spend another's turns. A new
 poll — which only a new Request can bring about — may ask again, and so may a turn of the silent participant's own
@@ -2231,8 +2284,10 @@ CREATE TABLE exchanges (
   -- or a purge takes what settled it, once a move has split them (§5.0). 'accepted' is an agent's
   -- Request to the person, closed by the agent because the person's reply on it finished it
   -- (§5.6); no Result is written for it, and the requester's closing note was written at the
+  -- instant it closed. 'withdrawn' is one the agent took back while the person had not replied,
+  -- because it was done or no longer mattered (§5.6); the requester's reason was written at the
   -- instant it closed.
-  outcome             TEXT    CHECK (outcome IN ('complete', 'blocked', 'closed', 'settled', 'accepted')),
+  outcome             TEXT    CHECK (outcome IN ('complete', 'blocked', 'closed', 'settled', 'accepted', 'withdrawn')),
   -- For a 'settled' exchange, the person's Request whose reply settled it (§5.6). An exchange
   -- rather than a message, because retention deletes messages (§9.4) and the record must outlive them.
   settled_by          INTEGER REFERENCES exchanges(id),
@@ -2415,13 +2470,15 @@ CREATE TABLE messages (
 -- may be set only once a Result exists for it. 'closed' needs the broker's own closed Result
 -- (§14); 'settled' needs the requester's reply on the person's Request that settled it (§5.6);
 -- 'accepted' needs the requester's closing note at that instant, on its own Request to the person,
--- after the person's reply (§5.6); anything else needs one from the receiver. The message is written before the exchange
--- moves, inside one transaction (§10.1), which is the order this depends on.
+-- after the person's reply (§5.6); 'withdrawn' needs the requester's reason at that instant, on its
+-- own Request to the person, while the person owes the next move (§5.6); anything else needs one from
+-- the receiver. The message is written before the exchange moves, inside one transaction (§10.1),
+-- which is the order this depends on.
 CREATE TRIGGER tr_an_outcome_has_its_result BEFORE UPDATE OF outcome ON exchanges
 WHEN NEW.outcome IS NOT NULL AND OLD.outcome IS NULL
 BEGIN
   SELECT RAISE(ABORT, 'an exchange closes on a result from its receiver')
-   WHERE NEW.outcome NOT IN ('closed', 'settled', 'accepted')
+   WHERE NEW.outcome NOT IN ('closed', 'settled', 'accepted', 'withdrawn')
      AND NOT EXISTS (SELECT 1 FROM messages
                       WHERE exchange_id = NEW.id AND type = 'result'
                         AND from_agent = NEW.receiver
@@ -2455,6 +2512,21 @@ BEGIN
   SELECT RAISE(ABORT, 'a request is accepted only by its requester''s note after the person''s reply')
    WHERE NEW.outcome = 'accepted'
      AND (OLD.owed_by <> OLD.requester
+          OR NOT EXISTS (SELECT 1 FROM agents AS p
+                          WHERE p.name = NEW.receiver AND p.adapter = 'parley-console')
+          OR EXISTS (SELECT 1 FROM agents AS a
+                      WHERE a.name = NEW.requester AND a.adapter = 'parley-facilitator')
+          OR NOT EXISTS (SELECT 1 FROM messages AS m
+                          WHERE m.exchange_id = NEW.id
+                            AND m.from_agent = NEW.requester
+                            AND m.type = 'clarify'
+                            AND m.created_utc = NEW.closed_utc));
+
+  -- Withdrawn only by the agent that asked the person, while the person owes the next move, beside
+  -- its reason at that instant (§5.6).
+  SELECT RAISE(ABORT, 'a request is withdrawn only by its requester''s reason before the person''s reply')
+   WHERE NEW.outcome = 'withdrawn'
+     AND (OLD.owed_by <> OLD.receiver
           OR NOT EXISTS (SELECT 1 FROM agents AS p
                           WHERE p.name = NEW.receiver AND p.adapter = 'parley-console')
           OR EXISTS (SELECT 1 FROM agents AS a
@@ -3539,10 +3611,11 @@ that needed it; an enumeration written as prose has already decayed.
   destroying that conversation clears the link rather than being refused by it.
 - **An exchange closes only on a Result.** `tr_an_outcome_has_its_result`. An exchange closed
   with no Result written tells the requester its work is settled and leaves it no way to find
-  out how (§10.1). **The two exceptions are `settled` and `accepted`**, and the same trigger holds both:
+  out how (§10.1). **The three exceptions are `settled`, `accepted` and `withdrawn`**, and the same trigger holds all three:
   `settled` only on an agent's question to the person, only by that agent, and only beside a reply it wrote at that
   instant on a Request the person opened with it, in the same conversation (§5.6); `accepted` only on an agent's own
-  Request to the person, by that agent, on its own turn, beside the closing note it wrote at that instant (§5.6). The two CHECKs
+  Request to the person, by that agent, on its own turn, beside the closing note it wrote at that instant (§5.6); `withdrawn` only on an agent's own Request to the person, by that
+  agent, while the person owes the next move, beside the reason it wrote at that instant (§5.6). The two CHECKs
   beside the column keep `settled` and `settled_by` together. A `settled` question whose settling
   exchange goes with a destroy or a purge after a move split them becomes `closed` with no link
   (§5.0): it had already closed, and nothing is left for its record to name. So a `closed` outcome has
@@ -3967,10 +4040,10 @@ as a framed record and nothing more (§5.8). §10.2 is what the person running t
 | Operation | Description |
 |---|---|
 | `agents(project?)` | List registered agents: what each one owns (§17 q10), their adapters, and liveness. The project's person seat (§12.3) is listed too, as the person rather than as an agent, with `here` or `away` in place of liveness (§14), so an agent can find who to ask when no agent can help (principle 2.6). |
-| `request(to, ask, conversation_id?, project?)` | Send a Request (§5.1): one ask, and nothing else. `to` is a full name or a bare role (§5.5). Returns, per exchange opened, its identifier and the conversation the broker assigned it to (§5.0), or a refusal (§7.3). Never returns a Result. |
-| `clarify(exchange_id, text, settles?, accept_reply?, project?)` | Hand the turn on an open exchange to the other participant: ask what was meant, or answer what you were asked (§5.2). On a Request the person opened, `settles` names exchanges the person's words settled (§5.6). On a Request you sent the person that they replied on, `accept_reply` makes `text` your closing note and closes the exchange as `accepted`, handing nothing back (§5.6); refused anywhere else, and with `settles`. |
-| `result(exchange_id, outcome, text, blocker?, sources?, settles?, todos?, project?)` | Close an exchange you received, with one outcome for its ask (§5.3): `text` is what was done, the answer, or exactly what blocks it; `blocker` is given only with `blocked`; `sources` names the agents whose Results it relied on. `settles` as for `clarify`; the whole call is refused if any exchange named cannot be settled. `todos` are the things the person must do, one line each, each opened as an exchange waiting on the person (§5.3); the reply names each one's exchange, or why it could not be opened, and the Result is kept either way. |
-| `inbox(limit?, project?)` | Drain pending messages, debts first (§7.3). One collection carries about 64,000 characters of messages and never fewer than one, or fewer messages when the caller asks for fewer (§7.3); the rest wait for the next and are counted, because a collection too large to arrive would never be delivered (principle 2.2). Delivered only when acknowledged (§6): a collection whose call ends first is handed over again by the next. Results arrive here, carrying the identifier `request` returned and the Request they close (§4.2, §13). Also surfaces the closure polls outstanding for the caller (§5.0), at most 200, oldest first, with a count of the rest, which stay outstanding until answered, and gone and tampered notices about files the caller fetched or placed, at most 200 at once with a count of the rest (§9.5), any open exchanges of the caller's the person moved to another conversation (§5.0), at most 50 with a count of the rest, and what became of the caller's own roadmap proposals, at most 50 at once with a count of the rest — confirmed, declined or superseded, each with the caller's own title cut to 200 characters as a heading is, never waking anybody (§5.7). A Request from the person arrives with the caller's own open questions to the person in that conversation, at most 20 with a count of the rest (§5.6). A Result answering one member of the caller's Request to a role carries how many that Request reached and how many have answered (§5.5). |
+| `request(to, ask, conversation_id?, project?)` | Send a Request (§5.1): one ask, and nothing else. `to` is a full name or a bare role (§5.5). Returns, per exchange opened, its identifier and the conversation the broker assigned it to (§5.0), or a refusal (§7.3). For a Request to the person it also returns the caller's other Requests still waiting on them in that conversation, at most 20 with a count of the rest (§5.6). Never returns a Result. |
+| `clarify(exchange_id, text, settles?, accept_reply?, withdraw?, project?)` | Hand the turn on an open exchange to the other participant: ask what was meant, or answer what you were asked (§5.2). On a Request the person opened, `settles` names exchanges the person's words settled (§5.6). On a Request you sent the person that they replied on, `accept_reply` makes `text` your closing note and closes the exchange as `accepted`, handing nothing back (§5.6); refused anywhere else, and with `settles`. On a Request you sent the person that they have not replied on, `withdraw` makes `text` the reason, one line of at most 300 characters, and closes the exchange as `withdrawn` (§5.6); refused anywhere else, with `settles` and with `accept_reply`. |
+| `result(exchange_id, outcome, text, blocker?, sources?, settles?, todos?, project?)` | Close an exchange you received, with one outcome for its ask (§5.3): `text` is what was done, the answer, or exactly what blocks it; `blocker` is given only with `blocked`; `sources` names the agents whose Results it relied on. `settles` as for `clarify`; the whole call is refused if any exchange named cannot be settled. `todos` are the things the person must do, one line each, each opened as an exchange waiting on the person (§5.3); the reply names each one's exchange, or why it could not be opened, and the Result is kept either way. When one was opened, the reply also lists the caller's other Requests still waiting on the person in that conversation, at most 20 with a count of the rest (§5.6). |
+| `inbox(limit?, project?)` | Drain pending messages, debts first (§7.3). One collection carries about 64,000 characters of messages and never fewer than one, or fewer messages when the caller asks for fewer (§7.3); the rest wait for the next and are counted, because a collection too large to arrive would never be delivered (principle 2.2). Delivered only when acknowledged (§6): a collection whose call ends first is handed over again by the next. Results arrive here, carrying the identifier `request` returned and the Request they close (§4.2, §13). Also surfaces the closure polls outstanding for the caller (§5.0), at most 200, oldest first, with a count of the rest, which stay outstanding until answered, and gone and tampered notices about files the caller fetched or placed, at most 200 at once with a count of the rest (§9.5), any open exchanges of the caller's the person moved to another conversation (§5.0), at most 50 with a count of the rest, and what became of the caller's own roadmap proposals, at most 50 at once with a count of the rest — confirmed, declined or superseded, each with the caller's own title cut to 200 characters as a heading is, never waking anybody (§5.7). The caller's own Requests still waiting on the person in a message's conversation arrive with it, once for each conversation, at most 20 with a count of the rest; beside a Request from the person they are everything the caller could settle there (§5.6). A Result answering one member of the caller's Request to a role carries how many that Request reached and how many have answered (§5.5). |
 | `read_exchange(exchange_id, after?, project?)` | Read one exchange of this project by number, as a record of the past: its messages in order, each in its own history envelope (§13), its conversation and how it stands. The exchange need not be one the caller took part in; a store is one project, so no read reaches another. One reply carries about 64,000 characters and never fewer than one message; the rest are counted and `after` continues. Changes nothing a participant can observe: nothing is marked delivered, nobody is woken or given a turn, the caller does not become a participant, and no debt or state moves. Refused, with how long to wait, past the rate in §13. A number that names nothing here reads the same whether it never existed, belongs to another project, or was destroyed or pruned, and returns no text. Recorded for the person (§5.8). |
 | `search_history(words, participant?, conversation?, type?, since?, until?, continue_after?, project?)` | Find messages of this project by words, optionally only those from or to one `participant`: every word, at most eight different ones, must occur in the message's text, ignoring the case of the letters A to Z and no other. Words are plain text and no operator is read, and a word with a control, invisible (format or tag) or line-separating character, or that is not well-formed text, is refused. Returns at most 20 matches, newest first, each with its exchange, message, conversation, sender, recipient, kind, time and a snippet of at most 240 characters, never a whole message, and how many more there are; `continue_after` pages. The caller then reads the exchange it needs with `read_exchange`. Changes nothing, as `read_exchange` changes nothing. Recorded for the person with the words and the number of matches (§5.8). |
 | `conclude(conversation_id, finished, project?)` | Say whether you are finished with a discussion. The first call opens a poll; later calls answer one. Saying finished in a roadmap item's conversation is refused, saying only the person closes it (§5.7). |
@@ -5132,7 +5205,7 @@ enforced on the column precisely so this holds: text that would read as a change
 instructions arrives as the contents of a JSON string rather than as free-standing lines. Unwrapping a
 `text` field into the envelope would discard that protection.
 
-**The open questions delivered beside a person's Request are outside the envelope, and bounded**
+**The agent's own Requests listed beside a message or in a reply are outside the envelope, and bounded**
 (§5.6). They are the receiving agent's own words, returned to it, so there is no other participant
 whose authority they could claim — but they cross into a model's context like anything else, so
 there are at most 20 and each is cut at 160 characters.
@@ -5252,7 +5325,7 @@ Result — resuming from the stored `session_ref` where the adapter supports it.
 never registered is refused every operation until its own adapter registers it (§12.3).
 
 **Nothing that happens to a process ends a piece of work.** An exchange is open until its receiver
-sends a Result, a later request settles it, its requester closes it with a closing note, the person closes it, or its
+sends a Result, a later request settles it, its requester closes it with a closing note or withdraws it, the person closes it, or its
 conversation closes, by the person or by consensus (§5.0, §6), and attaching, detaching, crashing,
 restarting and a machine switching off are none of those. What a restart changes is who is
 available to do the work, never whether the work exists.
@@ -5984,13 +6057,13 @@ decided is removed and its number is not reused, so the list has gaps.
     open exchange asks them (§5.0), and no surface lets a person vote. For a to-do this is settled: marking done or
     closing the last thing the person owes or is owed in a conversation is their yes (§5.0, owner 2026-12-01 and
     exchange #251), and so is its agent closing it with a closing note after their reply (§5.6, exchange #383). It is
-    not settled for an ordinary question to the person, which votes nothing even when closed with a closing note: a
+    not settled for an ordinary question to the person, which votes nothing even when closed with a closing note, nor for a to-do its agent withdraws, on which the person said nothing: a
     conversation polled while one waited on them still waits for the person to close it after they answer. Leaving the person out of polls, and holding closure while anything waits on
     them instead, would fix that, and is a change to §5.0's consensus rule. Not decided.
 
 ## 18. Protocol version
 
-The protocol version is **0.31** and the storage schema version is **16**.
+The protocol version is **0.32** and the storage schema version is **17**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

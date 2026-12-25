@@ -74,12 +74,12 @@ The broker provides two participants in every project, neither with a machine:
 ## The store
 
 - Schema 1 is fixed and every change is a new migration; the files and their names are in `src/Parley.Store`.
-- A migration that rebuilds a table other tables reference by key (016 rebuilds `exchanges`) starts with the line
+- A migration that rebuilds a table other tables reference by key (016 and 017 rebuild `exchanges`) starts with the line
   `-- parley: rebuilds a referenced table`. The migrator then runs it with foreign keys off and checks every key before it
   commits. The migrator touches no trigger: the migration itself drops and recreates every trigger of another table that
   reads the rebuilt one, listed from `sqlite_schema` when it is written.
 - Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
-  migration 017.
+  migration 018.
 
 ## What a person may do to an agent, and what an agent may read
 
@@ -97,7 +97,7 @@ The broker provides two participants in every project, neither with a machine:
 - **A Result's to-dos** (`todos` on `parley_result`) each open as an exchange from the agent to the person in group
   `todo-<N>`, and are ended by the person with one press: *Mark done* (their own done Result, Alt+d in the terminal) or
   *Close* (`close_request`, Alt+t); after the person's reply its agent may also end it with a closing note
-  (`accept_reply`, SPEC.md §5.6). Ending the last thing the person owes or is owed in a conversation any of these ways is
+  (`accept_reply`, SPEC.md §5.6), and before it take the to-do back with a reason (`withdraw`). Ending the last thing the person owes or is owed in a conversation any of these ways but a withdrawal is
   their yes to a closure poll there waiting on them, in the same write (SPEC.md §5.0). How a to-do ended is drawn on the to-do's
   entry, and the messages that only said so are not drawn (`TodoEndings`, SPEC.md §5.3). A to-do the broker refuses never
   costs the Result: the reply names it with why.

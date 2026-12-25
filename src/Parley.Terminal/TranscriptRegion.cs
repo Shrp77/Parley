@@ -166,7 +166,7 @@ internal sealed class TranscriptRegion : FrameView
             _atWork = [];
         }
 
-        Open =problem is null ? conversationId : null;
+        Open = problem is null ? conversationId : null;
         OpenIn = problem is null ? project : null;
         Item = problem is null ? export?.Item : null;
         Retitle();

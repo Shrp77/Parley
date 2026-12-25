@@ -488,6 +488,7 @@ public static class Reading
                 ExchangeOutcome.Closed => "closed before it finished",
                 ExchangeOutcome.Settled => $"settled by the agent that asked, in exchange {snapshot.SettledBy}",
                 ExchangeOutcome.Accepted => $"closed by {Asker(snapshot)} after your reply",
+                ExchangeOutcome.Withdrawn => $"withdrawn by {Asker(snapshot)}",
                 _ => "closed"
             };
     }
@@ -512,16 +513,26 @@ public static class Reading
     /// From the record, never the note's words: the broker writes the note and the close in one write at one instant,
     /// and storage refuses the outcome without the requester's Clarify at that instant, so the match is exact.
     /// </remarks>
-    public static bool IsClosingNote(Message message, ConversationExport export)
+    public static bool IsClosingNote(Message message, ConversationExport export) => Ended(message, export, ExchangeOutcome.Accepted);
+
+    /// <summary>Whether a message is the note its agent withdrew the exchange with, saying why (SPEC.md §5.6).</summary>
+    /// <param name="message">A message.</param>
+    /// <param name="export">The conversation it is in.</param>
+    /// <returns>
+    /// <see langword="true"/> for the requester's Clarify written at the instant its exchange closed <c>withdrawn</c>.
+    /// </returns>
+    /// <remarks>From the record, never the note's words, for the reason <see cref="IsClosingNote"/> gives.</remarks>
+    public static bool IsWithdrawal(Message message, ConversationExport export) => Ended(message, export, ExchangeOutcome.Withdrawn);
+
+    /// <summary>Whether a message is the requester's Clarify that ended its exchange with this outcome.</summary>
+    private static bool Ended(Message message, ConversationExport export, ExchangeOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(export);
 
         return message.Type == MessageType.Clarify
-            && export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is
-            {
-                Outcome: ExchangeOutcome.Accepted, ClosedUtc: { } closed
-            } snapshot
+            && export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is { ClosedUtc: { } closed } snapshot
+            && snapshot.Outcome == outcome
             && closed == message.CreatedUtc
             && (snapshot.Requester is null || snapshot.Requester == message.From)
             && !PersonSeat.Is(message.From);

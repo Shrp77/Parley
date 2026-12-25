@@ -1120,7 +1120,9 @@ else
 
                 if (!chosen) { return; }
 
-                var agent = chosen.getAttribute("data-agent");
+                // The entry, or the entry the target is inside: a withdrawn request answers for its reason too.
+                var turn = chosen.closest("li.turn") || chosen;
+                var agent = turn.getAttribute("data-agent");
 
                 if (!agent) { return; }
 
@@ -3006,7 +3008,8 @@ else
             function reveal() {
                 var target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 
-                if (target && target.classList.contains("filtered-out")) {
+                // The entry itself, or the reason for a withdrawal, which is drawn inside the entry it is about.
+                if (target && target.closest(".filtered-out")) {
                     var clear = document.getElementById("filter-clear");
 
                     if (clear) { clear.click(); }
