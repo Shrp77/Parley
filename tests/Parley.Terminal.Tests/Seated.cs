@@ -250,6 +250,18 @@ internal sealed class Seated : IAsyncDisposable
         return sent.Exchange!.Id;
     }
 
+    /// <summary>Has an agent collect everything waiting for it, straight from the broker.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>When it is marked delivered.</returns>
+    internal async Task CollectsAsync(AgentName agent, CancellationToken cancellationToken) =>
+        _ = await SpeakAsync(
+            _broker,
+            agent,
+            DateTimeOffset.UtcNow,
+            speaking => speaking.DrainInboxAsync(agent, DateTimeOffset.UtcNow, cancellationToken: cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+
     /// <summary>Has an agent ask back on an exchange, straight to the broker.</summary>
     /// <param name="from">The agent.</param>
     /// <param name="exchange">The exchange.</param>

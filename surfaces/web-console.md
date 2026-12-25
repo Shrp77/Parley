@@ -100,7 +100,25 @@ Read this before adding or changing a page, a box or a handler in the web consol
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
   keep it.
-- **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
+- **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`, `specs/076-work-in-the-request/`).
+  `WorkHere` decides where, for this page and the terminal's room; whether an agent is busy is `Activities`', and whether it has
+  stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the Request's bubble and in the followed region; the bar
+  (`_WorkBar.cshtml`) is the first row of the message box and is swapped beside it by the follow, which puts back the lists that
+  were open and the focus (on the row, when what had it is gone). A strip grows at an entry's foot, so the follow holds the first entry that
+  starts in the upper half of the screen, and one that spans that half only when none does. A minute that passes moves the digest, so
+  neither is a live region.
+- ***Being worked on* has two forms of one choice**: a tick in the filter row, and
+  `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. The address alone keeps it:
+  the other filters are in `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is
+  shown the filter is not in force, and the bar does not say it is. It keeps the
+  Requests with a strip, worked on or stopped, and each one's latest message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that nothing is. The bar names both kinds
+  of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never a second reading. Its words take two lines at most at every width and
+  text size: they are written whole, for a screen reader and the title, and the style cuts the names, never the count.
+- **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
+  the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
+  need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,
+  or a long one pushes the box off the screen. Measure a change to it in a real browser, short and long, at the three sizes.
+- **An agent that read the person's message and stopped is said in the same strip**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
   other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
   not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. While Claude cannot work on the agent's machine

@@ -50,6 +50,13 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
    strip of page showing between the box and the edge of the window. */
 .page:has(.convo-page) { padding-bottom: 0; }
 
+/* And the box is at the bottom of the window however short the conversation is (feature 076): the page is at least the window's
+   height, and what it has to spare goes to the transcript, so the box stands at the foot of it. In a long conversation there is
+   nothing to spare, and the box is pinned as before. Never fixed: the box is part of the page, and what is under it can be read. */
+.page:has(.convo-page) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.page:has(.convo-page) > main { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.page:has(.convo-page) > main > .convo-page { flex: 1 0 auto; }
+
 .rail .brand { min-height: 3.5rem; padding: 0 0.75rem 0.5rem 0.875rem; margin-bottom: 0.25rem; white-space: nowrap; font: var(--md-sys-typescale-title-medium); }
 .rail .brand img { flex: none; }
 .rail .brand .rail-label { color: var(--md-sys-color-on-surface); }
@@ -797,22 +804,90 @@ button.code-copy:focus-visible { outline: 3px solid var(--md-sys-color-secondary
 .said table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .said th, .said td { padding: 0.2rem 0.55rem; border: 1px solid var(--ink-faint); text-align: left; }
 
-/* An agent working on an answer: drawn as an entry, quieter than one, and replaced by the answer. */
-.turn.working .bubble { opacity: 0.75; border-style: dashed; }
-.turn.working .arrow { font-style: italic; }
+/* Who is at work on an open Request, at the foot of its bubble, and who read it and stopped (feature 076). It reaches the
+   bubble's edges, over the padding its words keep. */
+.work-strip {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0.65rem -1rem -0.75rem;
+    padding: 0.45rem 1rem 0.55rem;
+    border-top: 1px dashed var(--md-sys-color-outline-variant);
+    border-radius: 0 0 var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+}
+.work-agent { min-width: 0; }
+.work-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.55rem; min-width: 0; }
+.work-row .who-mini { flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; font-size: 0.58rem; font-weight: 700; color: var(--md-ext-on-slot); background: var(--agent); }
+.work-what { min-width: 0; font-size: 0.95rem; line-height: 1.4rem; color: var(--md-sys-color-on-surface); overflow-wrap: anywhere; }
+.work-what strong { font-weight: 650; }
+.work-row .stamp { margin-left: auto; color: var(--ink-faint); font-size: 0.78rem; white-space: nowrap; }
+.work-also { margin: 0 0 0 1.95rem; font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); }
+summary.work-row { cursor: pointer; list-style: none; border-radius: var(--md-sys-shape-corner-small); }
+summary.work-row::-webkit-details-marker { display: none; }
 
-/* An agent that read the person's message and stopped (feature 059). Told from a message and from a working agent by its words and
-   shape: a hollow badge, a solid outline, no coloured edge. Nothing is lost, so nothing is red. */
-li.turn.notworking { align-items: flex-start; }
-.notworking .who { background: transparent; color: var(--md-sys-color-on-surface-variant); border: 2px solid var(--md-sys-color-outline); box-sizing: border-box; }
-.nw-tile { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-lowest); }
+/* Three dots that breathe, still for a reader who asked for no motion. The words beside them say it. */
+.busy-dots { display: inline-flex; flex: none; align-items: center; gap: 3px; height: 1.4rem; }
+.busy-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--agent, currentColor); opacity: 0.95; }
+.busy-dots i:nth-child(2) { opacity: 0.6; }
+.busy-dots i:nth-child(3) { opacity: 0.3; }
+@media (prefers-reduced-motion: no-preference) {
+    .busy-dots i { animation: busy-breathe 1.4s ease-in-out infinite; }
+    .busy-dots i:nth-child(2) { animation-delay: 0.2s; }
+    .busy-dots i:nth-child(3) { animation-delay: 0.4s; }
+}
+@keyframes busy-breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+.busy-chip { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.9rem; padding: 0 0.4rem 0 0.6rem; border-radius: var(--md-sys-shape-corner-small); font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+summary.work-row:hover .busy-chip { background-image: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-secondary-container) var(--md-sys-state-hover), transparent) 0 0); }
+.busy-chip svg { flex: none; width: 1.1rem; height: 1.1rem; }
+.work-agent > details[open] .busy-chip .chev { transform: rotate(180deg); }
+.busy-list { display: grid; gap: 0.15rem; margin: 0.35rem 0 0 1.95rem; padding: 0; list-style: none; }
+.busy-list li { display: flex; align-items: center; gap: 0.55rem; min-width: 0; margin: 0; padding: 0.28rem 0.5rem; border-radius: var(--md-sys-shape-corner-small); font-size: 0.9rem; line-height: 1.3rem; color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-highest); }
+.busy-list svg { flex: none; width: 1.05rem; height: 1.05rem; color: var(--md-sys-color-on-surface-variant); }
+.busy-list .label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.busy-list .kind { flex: none; font-size: 0.78rem; color: var(--ink-faint); }
+@media (hover: none), (max-width: 64rem) { summary.work-row { min-height: 3rem; } }
+
+/* The same, just above the message box, so work far up is never lost, nor an agent that stopped. It is the box's own first row, and stays when the box is
+   folded away. */
+.work-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0.35rem 0.4rem 0.35rem 0.8rem; border-radius: var(--md-sys-shape-corner-medium); font-size: 0.95rem; color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+.work-bar[hidden] { display: none; }
+.work-lines { flex: 1 1 10rem; min-width: 0; display: grid; gap: 0.2rem; }
+.work-lines p { position: relative; display: flex; gap: 0.6rem; min-width: 0; margin: 0; }
+/* Two lines of words at most, whatever the width: two for one kind of agent, one each for the two kinds. The names come last, so
+   they are what is cut. */
+.work-lines p > span:last-child { flex: 1 1 auto; min-width: 0; line-height: 1.4rem; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.work-lines p:not(:only-child) > span:last-child { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.work-lines .nw-icon { width: 1.4rem; height: 1.4rem; color: inherit; }
+.work-bar b { font-weight: 650; }
+.work-bar .button { flex: none; min-height: 2.25rem; margin: 0; }
+@media (hover: none), (max-width: 64rem) { .work-bar .button { min-height: 3rem; } }
+/* Where a bar is narrow for its text (a phone, large text), the count and what they do keep their place and leave room for a name:
+   "agents are" goes out of sight, still read out, and then the dots and the icon, which only repeat the words. */
+.followed-work { container: work / inline-size; }
+@container work (max-width: 30rem) {
+    .work-lines p:not(:only-child) .work-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container work (max-width: 16rem) {
+    .work-lines .work-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .work-lines .busy-dots, .work-lines .nw-icon { display: none; }
+    .work-bar { padding-inline: 0.4rem; }
+    .work-lines { flex-basis: 100%; font-size: 0.8rem; }
+    .work-lines p > span:last-child { line-height: 1.2rem; }
+    .work-bar .button { max-width: 100%; min-height: 1.75rem; padding-inline: 0.5rem; }
+}
+
+/* An agent that read the person's message and stopped (feature 059). Told from one at work by its words, its icon and its button,
+   with no colour of its own. Nothing is lost, so nothing is red. */
+.work-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.3rem 0; }
+.work-agent + .work-rest { border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 0.55rem; }
 .nw-icon { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; color: var(--md-sys-color-on-surface); }
 .nw-text { flex: 1 1 16rem; min-width: 0; display: flex; gap: 0.7rem; }
 .nw-text p { margin: 0; }
 .nw-head { font-size: 1rem; line-height: 1.5rem; color: var(--md-sys-color-on-surface); font-weight: 650; overflow-wrap: anywhere; }
 .nw-text .nw-why { margin-top: 0.1rem; font-size: 0.9rem; line-height: 1.35rem; color: var(--md-sys-color-on-surface-variant); }
-.nw-tile button, .pg-outside button { flex: 0 0 auto; min-height: 2.5rem; margin: 0; }
-.nw-tile button[aria-disabled="true"] { cursor: default; background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
+.work-rest button, .pg-outside button { flex: 0 0 auto; min-height: 2.5rem; margin: 0; }
+.work-rest button[aria-disabled="true"] { cursor: default; background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
 
 .because, .field {
     margin: 0.45rem 0 0;
@@ -937,7 +1012,10 @@ pre {
     align-items: start;
 }
 
-.convo-main { min-width: 0; }
+/* As tall as the page, with the transcript taking what is to spare, so the message box is at its foot. */
+.convo-main { align-self: stretch; display: flex; flex-direction: column; min-width: 0; }
+.convo-main > * { min-width: 0; }
+.convo-main > #followed { flex: 1 0 auto; }
 
 .convo-panel {
     position: sticky;
@@ -1295,8 +1373,8 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-outside .pg-outside-mark { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; color: var(--md-sys-color-primary); }
 .pg-outside .nw-head { font-size: 0.95rem; line-height: 1.35rem; }
 .pg-outside .nw-why { font-size: 0.85rem; line-height: 1.2rem; }
-@media (hover: none), (max-width: 64rem) { .nw-tile button, .pg-outside button { min-height: 3rem; } }
-@media (max-width: 37.5rem) { .nw-tile button { width: 100%; } .pg-outside .nw-text { flex-basis: 11rem; } }
+@media (hover: none), (max-width: 64rem) { .work-rest button, .pg-outside button { min-height: 3rem; } }
+@media (max-width: 37.5rem) { .work-rest button { width: 100%; } .pg-outside .nw-text { flex-basis: 11rem; } }
 .pg-filter > summary { list-style: none; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
 .pg-filter > summary::-webkit-details-marker { display: none; }
 .pg-filter-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0.6rem 1rem; margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }
@@ -1490,9 +1568,11 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .grid .num { text-align: right; font-variant-numeric: tabular-nums; }
 .grid .when { font-size: 0.82rem; color: var(--ink-soft); }
 /* A page shown inside another (a roadmap item's conversation) drops the console's frame and keeps its content. */
-html:has(body.embed) { --frame: 0px; }
+/* It has no bar of pages at its foot either, on a phone. */
+html:has(body.embed) { --frame: 0px; --bar-h: 0px; }
 body.embed .rail, body.embed header, body.embed .as-of, body.embed .skip { display: none !important; }
 body.embed .page { margin-left: 0; padding: 0 0.75rem 0.75rem; }
+body.embed .page:has(.convo-page) { padding-bottom: 0; }
 .item-bar { flex: 1 1 100%; display: flex; align-items: center; gap: 0.8rem; }
 .item-bar .between { flex: 1; }
 .item-bar .button { flex: none; white-space: nowrap; }
@@ -1739,7 +1819,8 @@ mark[data-found][data-joined~="prev"] { padding-left: 0; border-top-left-radius:
 .composer-bar .composer-to { flex: 1 1 auto; min-width: 0; margin: 0; }
 .composer-closed { padding-block: 0.4rem; }
 .composer-closed > .composer-bar { margin: 0; }
-.composer-closed > :not(.composer-bar) { display: none; }
+.composer-closed > :not(.composer-bar, .followed-work) { display: none; }
+.composer-closed .work-bar { margin: 0.2rem 0 0.4rem; }
 
 /* What is attached: a thumbnail, or a tile saying the kind of file, each with its name and a way to take it off. */
 .attachments { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
@@ -1945,6 +2026,9 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 /* Filtering the transcript. Hidden rather than removed, so following can replace the transcript and the
    choice is simply applied again. */
 .filtered-out { display: none !important; }
+/* Being worked on, as the server draws it for a page with no script. */
+.only-worked > .transcript > li:not(.worked-on), .only-worked .tick:not(.worked-on) { display: none; }
+.nothing-shown { margin: 1.5rem 0; color: var(--md-sys-color-on-surface-variant); }
 
 .filter {
     display: flex;
@@ -2280,9 +2364,17 @@ header .build { font: var(--md-sys-typescale-body-small); }
     .convo-page, .conversation { grid-template-columns: minmax(0, 1fr); }
     .convo-page.panel-closed { grid-template-columns: 3rem minmax(0, 1fr); }
 
-    /* Open, the panel sits above the conversation. Closed, its strip stays beside it, in reach as the page scrolls. */
-    .convo-page:not(.panel-closed) .convo-panel { position: static; max-height: none; }
-    .convo-page:not(.panel-closed) .side { overflow-y: visible; }
+    /* Open, the panel sits above the conversation and scrolls in itself, so the message box has its room below. Closed, its strip stays beside it, in reach as the page scrolls. */
+    .convo-page:not(.panel-closed) .convo-panel { position: static; max-height: 45vh; max-height: 45dvh; }
+    /* One above the other, and the conversation takes the room the panel leaves. */
+    .convo-page:not(.panel-closed) { display: flex; flex-direction: column; align-items: stretch; }
+    .convo-page:not(.panel-closed) > .convo-main { flex: 1 0 auto; }
+
+    /* With no script the panel can't be closed, so it comes after the conversation, which fills the window: above it, a long
+       panel would push the message box off the bottom of the screen. */
+    body:not(.embed) .convo-page:not(.sheets) .convo-panel { order: 1; max-height: none; }
+    body:not(.embed) .convo-page:not(.sheets) .side { overflow-y: visible; }
+    body:not(.embed) .convo-page:not(.sheets) > .convo-main { min-height: calc(100dvh - var(--frame) - var(--bar-h, 0px)); }
 
     /* Horizontal above the conversation, where a vertical rail beside it
        would have nowhere to be. */
@@ -2333,6 +2425,7 @@ header .build { font: var(--md-sys-typescale-body-small); }
 
     li.turn { gap: 0.5rem; }
     .bubble { padding: 0.6rem 0.75rem; }
+    .work-strip { margin: 0.65rem -0.75rem -0.6rem; padding-inline: 0.75rem; }
     li.turn > .who { width: 1.8rem; height: 1.8rem; font-size: 0.62rem; }
     form { padding: 0.7rem 0.8rem; }
     input { flex: 1 1 8rem; min-width: 0; }
@@ -3060,7 +3153,8 @@ html[data-enter="newline"] .keys-newline { display: inline; }
        icon brings out ends above the message box. An unframed page with script has sheets instead (feature 070, below),
        which place what is brought out and the bar of entries being moved; the strip rules here draw only until the script
        marks the page. */
-    .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
+    .convo-page.panel-closed { display: flex; flex-direction: column; align-items: stretch; }
+    .convo-page.panel-closed > .convo-main { flex: 1 0 auto; }
     .convo-panel { z-index: 3; }
     /* Solid, and close under the top bar, so the messages scrolling beneath it do not show through or past it. */
     .convo-panel { top: var(--frame); }
@@ -4226,10 +4320,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     body:has(.convo-page.sheets) { --cmd-h: 0px !important; }
     body:has(.convo-page.sheets) #panel-open { display: none; }
 
-    /* With no script the panel is open, as it always was there: its sections are plain content under the transcript,
-       so the conversation still comes first and nothing is lost (FR-019). A script closes it on a phone. */
-    body:not(.embed) .convo-page:not(.panel-closed) .convo-panel { order: 1; }
-
     /* The dock: one row just above the message box, stuck to it as the transcript scrolls. */
     .convo-page.sheets .phone-dock:not([hidden]) {
         position: sticky;
@@ -4625,4 +4715,10 @@ details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container)
         .msg-info dl { grid-template-columns: 5.75rem minmax(0, 1fr); row-gap: 0.375rem; }
         .msg-info dd { margin-bottom: 0; }
     }
+}
+
+/* A phone's bubble has less room beside its words, so its strip starts at its edge (feature 076). */
+@media (max-width: 37.49rem) {
+    .work-also, .busy-list { margin-left: 0; }
+    .busy-list .kind { display: none; }
 }

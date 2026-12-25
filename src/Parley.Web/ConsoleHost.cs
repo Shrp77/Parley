@@ -297,20 +297,30 @@ public static class ConsoleHost
 
     /// <summary>Whether a request is the console framing one of its own conversation pages.</summary>
     /// <param name="context">The request.</param>
-    /// <returns>True for the conversation page asked for with <c>embed</c> and loaded into a frame.</returns>
+    /// <returns>True for the conversation page asked for with <c>embed</c> and loaded into a frame, and for what such a page follows.</returns>
     /// <remarks>
+    /// <para>
     /// <b>Embedded drops the console's frame, and with it the project's name.</b> An agent's message renders as live
     /// links, so a link with <c>embed</c> opened as a page of its own would hide which project the person's act lands in.
     /// So only the conversation page embeds, the one a roadmap's item frame loads, and only when the browser says it is
     /// loading a frame (<c>Sec-Fetch-Dest</c>, which a page cannot set for a link the person follows).
+    /// </para>
+    /// <para>
+    /// <b>What the framed page's script reads is drawn as the frame was</b>, or its links would lose <c>embed</c> at the first
+    /// read. The browser says <c>empty</c> for a script's read, never for a page it opens, and only the Follow handler counts.
+    /// </para>
     /// </remarks>
     internal static bool Embedded(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        var kind = context.Request.Headers["Sec-Fetch-Dest"].ToString();
+
         return context.Request.Query.ContainsKey("embed")
             && context.Request.Path.StartsWithSegments("/Conversations/Detail", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(context.Request.Headers["Sec-Fetch-Dest"], "iframe", StringComparison.Ordinal);
+            && (string.Equals(kind, "iframe", StringComparison.Ordinal)
+                || (string.Equals(kind, "empty", StringComparison.Ordinal)
+                    && string.Equals(context.Request.Query["handler"], "Follow", StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>The brand images, the fonts and the stylesheets, and the names they are reached by.</summary>

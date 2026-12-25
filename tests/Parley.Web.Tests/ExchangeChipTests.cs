@@ -368,12 +368,13 @@ public sealed class ExchangeChipTests
         var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
         var paint = ScriptSource.Body(ScriptSource.Code(page, "function paint("), "paint");
 
-        // The walker is told to skip every text inside the details and the move box, and nothing else.
+        // The walker is told to skip every text inside the details, the move box and the strip that says who is at work, and
+        // nothing else.
         var skip = Regex.Match(paint, "closest\\(\"(?<selectors>[^\"]+)\"\\)", RegexOptions.None, TimeSpan.FromSeconds(2));
 
         Assert.True(skip.Success, "Find searches inside the closed details and the move box");
         Assert.Equal(
-            new[] { "details.msg-info", "label.move-pick" },
+            new[] { ".work-strip", "details.msg-info", "label.move-pick" },
             skip.Groups["selectors"].Value.Split(',', StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
         ScriptSource.Once(paint, "NodeFilter.FILTER_REJECT", "a text inside the details is no longer skipped");
 
@@ -629,18 +630,27 @@ public sealed class ExchangeChipTests
         var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
 
         // The follow: which were open is read before the region is replaced, by the turn each belongs to, and reopened after.
-        var follow = ScriptSource.Code(page, "function reopenInfo(");
+        var follow = ScriptSource.Code(page, "function reopen(");
         Assert.True(
-            ScriptSource.Once(follow, "var opened = openInfo();", "the follow no longer records which details were open")
-            < ScriptSource.Once(follow, "reopenInfo(opened);", "the follow no longer reopens the details that were open"),
+            ScriptSource.Once(follow, "var were = opened();", "the follow no longer records which details were open")
+            < ScriptSource.Once(follow, "reopen(were);", "the follow no longer reopens the details that were open"),
             "the details are reopened before they were recorded");
-        Assert.Equal(
-            "return [].map.call(region.querySelectorAll(\"details.msg-info[open]\"), function (d) { return d.getAttribute(\"data-turn\"); });",
-            ScriptSource.Body(follow, "openInfo"));
         ScriptSource.Once(
-            ScriptSource.Body(follow, "reopenInfo"),
-            "var again = turn ? region.querySelector(\"details.msg-info[data-turn=\\\"\" + turn + \"\\\"]\") : null; if (again) { again.open = true; }",
+            ScriptSource.Body(follow, "opened"),
+            "turns: [].map.call(region.querySelectorAll(\"details.msg-info[open]\"), function (d) { return d.getAttribute(\"data-turn\"); })",
+            "the follow no longer records a turn's open details by its data-turn");
+        ScriptSource.Once(
+            ScriptSource.Body(follow, "opened"),
+            "agents: [].map.call(region.querySelectorAll(\"[data-work] > details[open]\"), function (d) { return d.parentNode.getAttribute(\"data-work\"); })",
+            "the follow no longer records an open list of helpers by its agent");
+        ScriptSource.Once(
+            ScriptSource.Body(follow, "reopen"),
+            "if (were.turns.indexOf(d.getAttribute(\"data-turn\")) >= 0) { d.open = true; }",
             "the follow no longer reopens a turn's details by its data-turn");
+        ScriptSource.Once(
+            ScriptSource.Body(follow, "reopen"),
+            "if (were.agents.indexOf(d.parentNode.getAttribute(\"data-work\")) >= 0) { d.open = true; }",
+            "the follow no longer reopens a list of helpers by its agent");
 
         // Picking closes every open header, and only when it starts.
         var picker = ScriptSource.Code(page, "function picking(");

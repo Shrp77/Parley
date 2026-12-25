@@ -15,7 +15,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
   implementing it. UI work starts with high-fidelity mockups the owner approves.
 
 <!-- SPECKIT START -->
-Current plan: `specs/074-withdraw-own-request/plan.md`
+Current plan: `specs/076-work-in-the-request/plan.md`
 <!-- SPECKIT END -->
 
 ## Read before you change

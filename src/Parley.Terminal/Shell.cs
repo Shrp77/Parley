@@ -4361,6 +4361,34 @@ internal sealed partial class Shell : Window
         return Task.CompletedTask;
     }
 
+    /// <summary>Says under each open Request of the conversation who is at work on it, and with how many helpers.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="export">What the broker holds of it.</param>
+    /// <param name="waiting">Who waits on whom.</param>
+    /// <param name="activity">What each agent is doing.</param>
+    private void SayAtWork(
+        ProjectSettings project,
+        string conversationId,
+        ConversationExport export,
+        IReadOnlyList<WaitingEdge> waiting,
+        IReadOnlyDictionary<AgentName, Activity> activity)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var roles = Pairing.Participants(export).ToLookup(agent => agent.Role, StringComparer.Ordinal);
+
+        // The role alone where one participant has it, as the room column names them.
+        Transcript.SayAtWork(
+            conversationId,
+            project.Name.Value,
+            [
+                .. WorkHere.Of(export, waiting, activity, [])
+                    .SelectMany(work => work
+                        .Lines(roles[work.Agent.Role].Skip(1).Any() ? work.Agent.Value : work.Agent.Role, now)
+                        .Select(line => (work.On.Entry, line))),
+            ]);
+    }
+
     /// <summary>Says under the open conversation which agents cannot answer the person because they are not set up.</summary>
     /// <param name="project">The project.</param>
     /// <param name="export">The conversation.</param>
@@ -6361,7 +6389,10 @@ internal sealed partial class Shell : Window
 
             var participants = Pairing.Participants(export).OrderBy(a => a.Value, StringComparer.Ordinal).ToList();
 
+            var unseatedActivity = Activities.Of(export, [], unseatedRows);
+
             Room.Unstarted = UnstartedIn(unseatedRegistry.Value);
+            SayAtWork(project, conversationId, export, [], unseatedActivity);
 
             Room.Show(
                 [.. participants.Select(a => new PairState(a, null, Turn.Nobody))],
@@ -6369,7 +6400,7 @@ internal sealed partial class Shell : Window
                 seated: false,
                 me: null,
                 addressed: null,
-                activity: Activities.Of(export, [], unseatedRows),
+                activity: unseatedActivity,
                 now: null,
                 others: RoomRoster.NotInIt(unseatedRegistry.Value, participants, me: null));
 
@@ -6395,6 +6426,7 @@ internal sealed partial class Shell : Window
 
         var activity = Activities.Of(export, waiting.Value ?? [], rows);
 
+        SayAtWork(project, conversationId, export, waiting.Value ?? [], activity);
         await SayNotSetUpAsync(project, export, waiting.Value ?? [], hold.Seat.Name, registry.Value, cancellationToken).ConfigureAwait(false);
 
         Room.Unstarted = UnstartedIn(registry.Value);

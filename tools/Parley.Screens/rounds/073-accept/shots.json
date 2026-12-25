@@ -80,7 +80,7 @@
       },
       "actions": [
         {
-          "wait": "li.notworking"
+          "wait": ".work-rest"
         },
         {
           "pause": 800
@@ -99,7 +99,7 @@
       },
       "actions": [
         {
-          "wait": "li.notworking"
+          "wait": ".work-rest"
         },
         {
           "pause": 800
@@ -118,7 +118,7 @@
       },
       "actions": [
         {
-          "wait": "li.notworking"
+          "wait": ".work-rest"
         },
         {
           "pause": 800
@@ -137,7 +137,7 @@
       },
       "actions": [
         {
-          "wait": "li.notworking"
+          "wait": ".work-rest"
         },
         {
           "pause": 800

@@ -1,0 +1,19 @@
+@model string
+@* The icon of an agent that is not working, by its name in RestingHere.Icon: in its strip, and in the bar above the message box. *@
+<svg class="nw-icon@(Model == "warning" ? " setup-mark" : "")" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+    @switch (Model)
+    {
+        case "lock":
+            <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            break;
+        case "warning":
+            <path d="M12 4 2.8 20h18.4z" stroke-linejoin="round" /><path d="M12 10v4.5M12 17.2v.1" />
+            break;
+        case "off":
+            <rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 20h8M4 2l17 19" />
+            break;
+        default:
+            <circle cx="12" cy="12" r="9" /><rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none" />
+            break;
+    }
+</svg>

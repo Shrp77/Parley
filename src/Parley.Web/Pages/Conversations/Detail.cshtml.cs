@@ -92,7 +92,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         }
 
         // Sent back to the conversation and not drawn here, so a reload of the page does not press again.
-        return RedirectToPage(new { project = project.Name.Value, id = Id });
+        return RedirectToPage(new { project = project.Name.Value, id = Id, working = Working ? "true" : null });
     }
 
     /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
@@ -292,26 +292,70 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     public IReadOnlyDictionary<AgentName, Activity> ParticipantActivity { get; private set; } =
         new Dictionary<AgentName, Activity>();
 
-    /// <summary>Who owes an answer here and has a turn running, drawn at the end of the transcript until the answer comes.</summary>
-    public IReadOnlyList<WorkingHere> WorkingNow { get; private set; } = [];
+    /// <summary>Who is at work on the open Requests here, and who owes a word on one and is not working, each drawn at the foot of
+    /// its Request (feature 076).</summary>
+    public IReadOnlyList<WorkHere> Work { get; private set; } = [];
 
-    /// <summary>Who read the person's message here, owes the answer and is not working, drawn last until the answer comes
-    /// (feature 059).</summary>
+    /// <summary>Those of <see cref="Work"/> who are at work, which the bar above the message box names.</summary>
+    public IReadOnlyList<WorkHere> AtWork => [.. Work.Where(entry => entry.Busy is not null)];
+
+    /// <summary>Those of <see cref="Work"/> who owe a word and are not working, which the bar names on a line of their own.</summary>
+    public IReadOnlyList<WorkHere> AtRest => [.. Work.Where(entry => entry.Resting is not null)];
+
+    /// <summary>Who read the person's message here, owes the answer and is not working (feature 059).</summary>
     public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
 
-    /// <summary>When an agent's turn started and how long it has run, on the reader's clock.</summary>
-    /// <param name="working">The agent.</param>
-    /// <returns>For example <c>started 08:14:03, running 3m</c>.</returns>
+    /// <summary>Whether the page shows only the Requests with a strip, worked on or stopped, and the latest message about each.</summary>
     /// <remarks>
-    /// Whole minutes, so this region's digest moves once a minute rather than on every read, and a following page is not
-    /// rebuilt under its reader every few seconds.
+    /// In the address, so the bar's Show is a link that works with no script. With one, the page's filter does it in place and keeps
+    /// the address in step.
     /// </remarks>
-    public static string WorkingFor(WorkingHere working)
-    {
-        ArgumentNullException.ThrowIfNull(working);
+    [BindProperty(SupportsGet = true)]
+    public bool Working { get; set; }
 
-        return $"started {LocalTime.Moment(working.Since)}, running {Activities.For(working.Since, DateTimeOffset.UtcNow)}";
+    /// <summary>This page's address, showing everything or only the Requests with a strip.</summary>
+    /// <param name="working">Whether only those.</param>
+    /// <returns>The path, which keeps an embedded page embedded.</returns>
+    public string ShowPath(bool working) =>
+        $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}&id={Uri.EscapeDataString(Id ?? string.Empty)}"
+        + (working ? "&working=true" : string.Empty)
+        + (ConsoleHost.Embedded(HttpContext) ? "&embed=1" : string.Empty);
+
+    /// <summary>The agents an entry's strip says something of.</summary>
+    /// <param name="turn">The entry: one message, or a Request sent to several.</param>
+    /// <returns>One for each agent, in the order the Request names them; empty for an entry with no strip.</returns>
+    public IReadOnlyList<WorkHere> WorkOn(IReadOnlyList<Message> turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+
+        return Work.Count == 0 ? [] : [.. turn.SelectMany(message => Work.Where(entry => entry.On.Entry == message.Id))];
     }
+
+    /// <summary>Whether an entry is a Request with a strip, worked on or stopped, or the latest message about one.</summary>
+    /// <param name="turn">The entry: one message, or a Request sent to several.</param>
+    /// <returns>Whether <em>Being worked on</em> keeps it.</returns>
+    public bool WorkedOn(IReadOnlyList<Message> turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+
+        _workedOn ??= [.. Work.SelectMany(entry => new[] { entry.On.Entry, Threads[entry.On.Exchange][^1].Id })];
+
+        return turn.Any(message => _workedOn.Contains(message.Id));
+    }
+
+    private HashSet<long>? _workedOn;
+
+    /// <summary>The anchor of the entry a Request is drawn in, which for a send to several agents is its first message's.</summary>
+    /// <param name="request">The Request.</param>
+    /// <returns>For example <c>#m12</c>.</returns>
+    public string EntryOf(OpenRequest request)
+    {
+        _entries ??= Turns().SelectMany(turn => turn.Select(message => (message.Id, Entry: turn[0].Id))).ToDictionary(pair => pair.Id, pair => pair.Entry);
+
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#m{_entries.GetValueOrDefault(request.Entry, request.Entry)}");
+    }
+
+    private Dictionary<long, long>? _entries;
 
     /// <summary>What a participant is doing, in the words and mark both surfaces use, or null when there is nothing to say.</summary>
     /// <param name="who">The participant.</param>
@@ -649,7 +693,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     /// <summary>The messages as the page draws them: a send to several agents is one turn, not one per agent.</summary>
     /// <returns>Each turn, in the order the broker recorded its first message.</returns>
-    public IReadOnlyList<IReadOnlyList<Message>> Turns() => MovePicking.Turns(Messages);
+    public IReadOnlyList<IReadOnlyList<Message>> Turns() => _turns ??= MovePicking.Turns(Messages);
+
+    private IReadOnlyList<IReadOnlyList<Message>>? _turns;
 
     /// <summary>The message that opened the exchange a message belongs to, as far as this conversation holds it.</summary>
     /// <param name="message">A message in the conversation.</param>
@@ -816,7 +862,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// person and for Parley itself, and it names two agents when two participants of this conversation share it (one role
     /// on two machines). Either way the full address is the only true name.
     /// </remarks>
-    private string ShortName(AgentName agent) =>
+    public string ShortName(AgentName agent) =>
         string.Equals(agent.Role, "you", StringComparison.OrdinalIgnoreCase)
         || string.Equals(agent.Role, Facilitation.DisplayName, StringComparison.OrdinalIgnoreCase)
         || SharedRoles.Contains(agent.Role)
@@ -904,10 +950,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             : string.Empty;
     }
 
-    /// <summary>Where a following page asks for the conversation again.</summary>
-    public string FollowPath =>
-        $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}"
-        + $"&id={Uri.EscapeDataString(Id ?? string.Empty)}&handler=Follow";
+    /// <summary>Where a following page asks for the conversation again, drawn as this page is.</summary>
+    public string FollowPath => ShowPath(Working) + "&handler=Follow";
 
     /// <summary>A digest of a rendered region, which a following page compares to decide whether anything changed.</summary>
     /// <param name="html">The region as rendered.</param>
@@ -1493,6 +1537,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         // Drawn from what was just read: Close reads the conversation once to check and again to show what it did.
         _whole = null;
         _threads = null;
+        _turns = null;
+        _entries = null;
+        _workedOn = null;
         _endings = null;
         _sharedRoles = null;
         Problem = read.Problem;
@@ -1548,7 +1595,6 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 : null);
 
             ParticipantActivity = Activities.Of(read.Value, edges, rows);
-            WorkingNow = Activities.WorkingOn(read.Value, edges, ParticipantActivity);
             NotWorkingNow = everywhere is null
                 ? []
                 : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
@@ -1556,8 +1602,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                     // One that may be working says neither that its start is under way nor that it did not work.
                     var (starting, failed) = who.Reason == RestReason.Unsure ? (null, null) : starts.Of(who.Key, who.LastTurn);
 
-                    return new RestingHere(who, starting, failed);
+                    return new RestingHere(who, ShortName(who.Agent), starting, failed);
                 })];
+            Work = WorkHere.Of(read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)]);
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));
         }

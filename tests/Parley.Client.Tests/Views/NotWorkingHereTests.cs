@@ -219,6 +219,38 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
+    public void It_is_said_on_the_exchange_whose_message_it_read_or_that_waits_for_it()
+    {
+        // Feature 076: the words stand inside one Request, so they must be about that one.
+        static WaitingEdge Edge(long exchange) => new(Me, Billing, exchange);
+        var older = Sent(1, 1, Me, Billing, Read);
+        var newer = Sent(2, 2, Me, Billing, null);
+        var two = new ConversationExport(
+            [older, newer], [new ExchangeSnapshot(1, ExchangeState.Open, Read, null), new ExchangeSnapshot(2, ExchangeState.Open, Read, null)], null);
+        var unready = Row(Ended with { Setup = SetupProblem.Create(SetupProblemKind.OldFormat, "C:/src/billing/.mcp.json") }, AgentPresence.Startable);
+
+        NotWorkingHere On(ConversationExport export, AgentRecord row) =>
+            Assert.Single(NotWorkingHere.Of(export, [Edge(1), Edge(2)], Me, "alpha", Alone(row), Now));
+
+        Assert.Equal(1, On(two, Row(Ended)).Exchange);
+        Assert.Equal(2, On(two with { Messages = [older, newer with { DeliveredUtc = Read.AddMinutes(1) }] }, Row(Ended)).Exchange);
+        Assert.Equal(2, On(two, unready).Exchange);
+
+        // The answer to its own question, on the person's Request: it is not "this", the Request, that it read then.
+        var answered = new ConversationExport(
+            [
+                older,
+                new Message(3, 1, MessageType.Clarify, Billing, Me, "", """{"text":"Which refunds?"}""", "refunds", Read.AddMinutes(1), Read.AddMinutes(1)),
+                new Message(4, 1, MessageType.Clarify, Me, Billing, "", """{"text":"All of them."}""", "refunds", Read.AddMinutes(2), Read.AddMinutes(4)),
+            ],
+            [new ExchangeSnapshot(1, ExchangeState.Open, Read, null)],
+            null);
+
+        Assert.Equal("It read your reply at 10:05 and still owes you an answer.", On(answered, Row(Ended)).Why(Now, clock: PersonClock.Utc));
+        Assert.Equal("billing is not working.", On(answered, Row(Ended)).Head(name: "billing"));
+    }
+
+    [Fact]
     public void What_another_agent_waits_for_is_not_said_to_the_person()
     {
         var export = new ConversationExport(

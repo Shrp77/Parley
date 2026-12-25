@@ -157,8 +157,69 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
 
         Assert.True(active.Success, "the filter no longer works out whether it is active");
         Assert.Equal(
-            new HashSet<string>(StringComparer.Ordinal) { "only.checked", "picked.length > 0", "thread.length > 0" },
+            new HashSet<string>(StringComparer.Ordinal) { "only.checked", "working.checked", "picked.length > 0", "thread.length > 0" },
             ScriptSource.Terms(active.Groups["condition"].Value, "||"));
+    }
+
+    [Fact]
+    public void The_bar_does_not_say_the_filter_is_in_force_while_a_thread_is_shown()
+    {
+        // A thread is shown whole, whatever is ticked, so the bar names who is at work again (feature 076).
+        ScriptSource.Once(Main, "var alone = working.checked && thread.length === 0;", "a thread no longer comes before Being worked on");
+        ScriptSource.Once(
+            Main,
+            "b.hidden = (b.getAttribute(\"data-work-bar\") === \"working\") !== alone;",
+            "the bar no longer asks whether the filter is in force");
+    }
+
+    [Fact]
+    public void Being_worked_on_is_not_remembered_for_a_later_visit()
+    {
+        // A person who came back found a new question to them hidden by a choice made days before (feature 076). The address keeps it.
+        ScriptSource.Once(
+            Main,
+            "window.localStorage.setItem(memory, JSON.stringify({ only: only.checked, chosen: chosen }));",
+            "what is remembered of the filter changed");
+        Assert.DoesNotContain("saved.working", Main, StringComparison.Ordinal);
+        ScriptSource.Once(
+            Main,
+            "if (params.get(\"working\") === \"true\") { working.checked = true; }",
+            "the address no longer says it");
+    }
+
+    [Fact]
+    public void A_follow_holds_the_entry_being_read_and_not_the_one_whose_foot_grows()
+    {
+        // Measured in a headless browser at 1280, 800 and 390 pixels (2026-12-25): with the first entry that had any part on screen
+        // held, a strip that came to that entry's foot moved the message below it 46 to 383 pixels (feature 076).
+        var follow = ScriptSource.Code(Detail, "window.parleyFollowNow =");
+
+        Assert.Equal(
+            "var turns = region.querySelectorAll(\"li.turn[id]:not(.filtered-out)\"); var through = null; " +
+            "if (!turns.length) { return null; } " +
+            "var clear = parseFloat(getComputedStyle(turns[0]).scrollMarginTop) - parseFloat(getComputedStyle(document.documentElement).fontSize); " +
+            "var half = (clear + edge()) / 2; " +
+            "for (var i = 0; i < turns.length; i++) { var box = turns[i].getBoundingClientRect(); " +
+            "if (box.bottom <= clear) { continue; } " +
+            "if (box.top >= clear) { return through && box.top > half ? through : { id: turns[i].id, top: box.top }; } " +
+            "through = { id: turns[i].id, top: box.top }; } return through;",
+            ScriptSource.Body(follow, "anchor"));
+
+        // One the filter has just hidden has no place to go back to.
+        ScriptSource.Once(
+            follow,
+            "if (again && again.offsetParent) { jump(window.scrollY + again.getBoundingClientRect().top - held.top); }",
+            "a follow no longer puts the entry being read back where it was");
+    }
+
+    [Fact]
+    public void The_keyboards_place_goes_to_the_agents_row_when_what_had_it_is_gone()
+    {
+        // An agent that stops has no list of helpers any more, and the focus fell to the page's body (feature 076).
+        ScriptSource.Once(
+            ScriptSource.Code(Detail, "window.parleyFollowNow ="),
+            "if (same && same.tagName === at.tagName) { return same; } if (again) { again.tabIndex = -1; } return again;",
+            "focus no longer falls back to the agent's row");
     }
 
     [Fact]
