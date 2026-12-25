@@ -60,7 +60,7 @@ in the panel beside the transcript.
 
 **Each message says its exchange at a glance.** On the web console a message's header has who sent it, to whom and
 when. At its right is a chip with the exchange's number and state: *Open*, *Done*, *Blocked*, *Closed*,
-*Settled in #9*, or how a to-do ended. A message sent to several agents has a chip for each. The state comes from
+*Settled in #9*, *Withdrawn*, or how a to-do ended. A message sent to several agents has a chip for each. The state comes from
 Parley's record, never from what the message says. The *i* button beside the chip opens the full header under the name,
 the way a mail app does: the type, both addresses in full, the model that wrote it, the exchange's state in words, how
 a to-do ended, who read it, the date and time to the second, and the buttons **Spin off**,

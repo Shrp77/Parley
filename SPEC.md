@@ -883,8 +883,9 @@ others.
   live concern is not outvoted.
 - **Silence does not assent.** A participant that has not answered is shown to the person
   running the deployment as the one the conversation is waiting on (§10.2), and the person may
-  close it. The broker asks the silent participant again whenever the conversation is otherwise
-  ready to close, so nothing depends on it remembering to.
+  close it. The broker asks the silent participant again, at most once for each poll, when the conversation is otherwise
+  ready to close, so nothing depends on it remembering to. A withdrawal that leaves it so asks the agents and not the
+  person (§5.6).
 - **New activity voids a poll.** A Request opened in a conversation discards any poll in
   progress and every answer cast in it, because a participant that was finished may not be
   once somebody reopens the subject.
@@ -1243,7 +1244,8 @@ is (§5.0, owner, exchange #383): their reply finished it. A closing note on an 
 **An agent may withdraw its own Request to the person while they have not replied.** The person often does what was asked and
 never says so, or something else makes it moot, and the Request goes on waiting on them. Only the agent knows what its Request
 was for. It takes it back with a Clarify that sets `withdraw` (§10.1), whose text is the reason: *"Pull request 152 is merged."*
-The reason is one line of at most 300 characters, the limit a to-do has, with words in it a person can see. The broker checks
+The reason is one line of at most 300 characters, the limit a to-do has, with words in it a person can see, and it is the
+payload's one member, `text`: anything beside it would be stored with nothing showing it to the person. The broker checks
 that for every caller and refuses what does not fit, never cutting it. The broker stores the reason and closes the exchange with the
 outcome `withdrawn` in the same write, at the reason's instant. The turn does not pass, nothing is added to what waits on the person, nobody is told or woken to read it,
 and nothing is voted for the person (§5.0). Where it leaves a poll to close waiting only on votes, an agent that has not voted
@@ -1313,8 +1315,8 @@ its conversation, says nothing of its questions.
 
 **A surface's count of what waits on the person counts these questions**: every open exchange an
 agent is waiting on the person for, from the wait-for graph (§10.2 `waiting()`), not the mail not yet
-collected. It is the number of questions the person would find, and it stays until each is answered
-or settled.
+collected. It is the number of questions the person would find, and it stays until each has
+closed, however it closed, or the person has written back on it.
 
 **What a surface shows the person follows each exchange after it is answered.** Beside what waits on the
 person, a surface may show what is *in flight*: every open exchange on which the person waits on an agent, because
@@ -1568,7 +1570,8 @@ Invariants:
 
 - Only the party named in `owed_by` may send a Clarify or a Result. The other party may send
   further Requests — into the same conversation (§5.0) — but may not Clarify or send a Result
-  out of turn.
+  out of turn. The one exception is the Clarify with which an agent withdraws its own Request to the
+  person, sent while the person is the one named (§5.6): it closes the exchange and passes no turn.
 - At most `open_pair_cap` `OPEN` exchanges from one participant to another, counted
   directionally. The broker stamps it 50, the top of its band, which storage reads as off. See §7.1.
 - An `OPEN` exchange has no deadline and no reaper. What it has is a record of where it
