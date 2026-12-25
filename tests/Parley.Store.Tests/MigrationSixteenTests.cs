@@ -34,7 +34,7 @@ public sealed class MigrationSixteenTests : IDisposable
 
         Assert.Equal(SchemaMigrator.LatestVersion - 15, SchemaMigrator.Migrate(_connection));
 
-        Assert.Equal(16, SchemaMigrator.GetUserVersion(_connection));
+        Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));
         Assert.Equal(before, Snapshot());
         Assert.Equal(0L, _connection.ExecuteScalar<long>("SELECT count(*) FROM pragma_foreign_key_check;"));
         Assert.Equal(1L, _connection.ExecuteScalar<long>("PRAGMA foreign_keys;"));

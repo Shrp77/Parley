@@ -216,6 +216,9 @@ public enum Ending
 
     /// <summary>The agent closed its own request with its note after the person's reply (SPEC.md §5.6).</summary>
     Accepted = 6,
+
+    /// <summary>The agent took its own request back before the person replied, with its reason (SPEC.md §5.6).</summary>
+    Withdrawn = 7,
 }
 
 /// <summary>How a closed exchange ended, and when.</summary>
@@ -235,6 +238,7 @@ public sealed record ExchangeEnding(DateTimeOffset ClosedUtc, Ending How, string
         Ending.Blocked => "Blocked",
         Ending.Settled => "Settled by the agent",
         Ending.Accepted => By is { } closer ? $"Closed by {closer.Role}" : "Closed by the agent",
+        Ending.Withdrawn => By is { } withdrawer ? $"Withdrawn by {withdrawer.Role}" : "Withdrawn by the agent",
         _ => "Closed without an answer",
     };
 }
@@ -502,6 +506,11 @@ public static class Inbox
         if (exchange.Outcome == ExchangeOutcome.Accepted)
         {
             return new ExchangeEnding(closed, Ending.Accepted, null, exchange.Requester ?? other);
+        }
+
+        if (exchange.Outcome == ExchangeOutcome.Withdrawn)
+        {
+            return new ExchangeEnding(closed, Ending.Withdrawn, null, exchange.Requester ?? other);
         }
 
         // **Closed without an answer is the exchange's outcome, not a Result's.** Closing a request or a conversation

@@ -988,7 +988,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
 
     private static string Refused(Wire.SayReply reply) => reply.Refusal switch
     {
-        Wire.TransitionError.ExchangeNotOpen => "That exchange is closed: a Result was sent, or its conversation was closed.",
+        Wire.TransitionError.ExchangeNotOpen => "That exchange is closed: a Result was sent, the agent that asked closed it, or its conversation was closed.",
         Wire.TransitionError.NotYourTurn => "The other side holds the next move on that exchange.",
         Wire.TransitionError.NotAParticipant => "That exchange is not yours.",
         Wire.TransitionError.OnlyReceiverSendsResult => "You sent that request, so its receiver sends the Result.",
