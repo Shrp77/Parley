@@ -98,10 +98,61 @@ public sealed class AWithdrawnRequestOnThePageTests
         Assert.Contains($"#{id} · Withdrawn", Read(entry), StringComparison.Ordinal);
         Assert.Contains($"#{id}, withdrawn by orders", Read(entry), StringComparison.Ordinal);
 
-        // Drawn as a message is, beneath the ending, with the anchor a link to the exchange's last message uses.
-        var why = entry[entry.IndexOf($"<div class=\"withdrawn-why\" id=\"m{id + 1}\">", StringComparison.Ordinal)..];
+        // Drawn as a message is, beneath the ending.
+        var why = entry[entry.IndexOf("<div class=\"withdrawn-why\">", StringComparison.Ordinal)..];
 
         Assert.Contains(reason, Read(why), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1L)]
+    [InlineData(3L)]
+    public async Task A_link_to_the_reason_lands_at_the_top_of_the_request(long id)
+    {
+        using var console = Withdrawn();
+
+        var entry = Entry(await PageAsync(console), id);
+        var anchor = entry.IndexOf($"<span class=\"also-at\" id=\"m{id + 1}\"></span>", StringComparison.Ordinal);
+
+        // The Inbox links to an exchange's last message. On the reason itself, the link showed the request after this one.
+        Assert.InRange(anchor, 0, entry.IndexOf("class=\"bubble\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Such_a_link_clears_the_bars_and_marks_the_whole_request()
+    {
+        var css = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml");
+        const string Margin = "{ scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + var(--timeline-h, 0px) + 1rem); }";
+
+        Assert.Contains("li.turn " + Margin, css, StringComparison.Ordinal);
+        Assert.Contains("li.turn > .also-at " + Margin, css, StringComparison.Ordinal);
+        Assert.Contains("li.turn:has(> .also-at:target) .bubble {", css, StringComparison.Ordinal);
+
+        // On a narrow screen the timeline is pinned over the messages too.
+        Assert.Contains(":root { --timeline-h: 5rem; }", css, StringComparison.Ordinal);
+
+        // And the timeline marks the agent's messages from the entry the link is inside.
+        Assert.Contains(
+            "var turn = chosen.closest(\"li.turn\") || chosen;",
+            ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_time_that_wraps_to_a_line_of_its_own_takes_no_dot_with_it()
+    {
+        using var console = Withdrawn();
+
+        // The dot is a part of its own, in the room at the start of the time that the row cuts off when it starts a line.
+        Assert.Contains(
+            "<span class=\"when\"><span class=\"dot\">· </span>",
+            WebUtility.HtmlDecode(Entry(await PageAsync(console), 1)),
+            StringComparison.Ordinal);
+
+        var css = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml");
+
+        Assert.Contains(".todo-state.closed-by .ended { flex-wrap: wrap; gap: 0 0.9rem; overflow: hidden; }", css, StringComparison.Ordinal);
+        Assert.Contains("margin-left: -0.9rem; padding-left: 0.9rem; }", css, StringComparison.Ordinal);
     }
 
     [Fact]

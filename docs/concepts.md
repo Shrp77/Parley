@@ -37,9 +37,11 @@ elsewhere that prompts a message to the same agent is a new request in that work
 A blocker is one of three kinds: information is missing, there is a conflict, or a permission is
 lacking. Sending a result closes the exchange.
 
-Every request ends in a result, with two exceptions that close it on the asker's side: an agent's
-question to you that a later request of yours answers is closed as settled, and a request an agent
-sent you may be closed by that agent with a short note after your reply. Nothing is sent into the dark.
+Every request ends in a result, with three exceptions that close it on the asker's side. An agent's
+question to you that a later request of yours answers is closed as settled. A request an agent sent
+you may be closed by that agent with a short note after your reply. And an agent may withdraw a
+request it sent you before you reply, with the reason, when it no longer matters. Nothing is sent
+into the dark.
 
 ## Conversations
 

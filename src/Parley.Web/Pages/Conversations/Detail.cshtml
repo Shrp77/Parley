@@ -1078,7 +1078,9 @@ else
 
                 if (!chosen) { return; }
 
-                var agent = chosen.getAttribute("data-agent");
+                // The entry, or the entry the target is inside: a withdrawn request answers for its reason too.
+                var turn = chosen.closest("li.turn") || chosen;
+                var agent = turn.getAttribute("data-agent");
 
                 if (!agent) { return; }
 

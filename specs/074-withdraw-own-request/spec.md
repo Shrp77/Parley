@@ -93,7 +93,7 @@ lists the earlier one, with how to withdraw it. The two are both open until the 
 4. The agent's own request, once the person has replied and the turn is the agent's: read the reply, then use
    `accept_reply`. The person's words must be read before anything ends.
 5. An exchange that is already closed.
-6. An empty reason.
+6. A reason that is empty, blank, only invisible characters, longer than 300 characters or more than one line.
 
 ### Edge Cases
 
@@ -111,11 +111,13 @@ lists the earlier one, with how to withdraw it. The two are both open until the 
 
 - **FR-001** An agent may close an open exchange as `withdrawn` when, and only when, it is the requester, the receiver is
   the person seat, the requester is not the facilitator, and the person owes the next move.
-- **FR-002** A reason is required, and bounded like any Clarify. It is stored as the agent's own message at the instant the
-  exchange closes, in the same write. The broker never reads its words (§13).
+- **FR-002** A reason is required: one line of at most 300 characters, the limit a to-do has, with words in it a person can
+  see. The broker checks it for every caller, and refuses it rather than cut it. It is stored as the agent's own message at
+  the instant the exchange closes, in the same write. The broker checks its form and never what it says (§13).
 - **FR-003** Every other case is refused whole, with nothing stored, as in User Story 4.
 - **FR-004** Storage holds FR-001 and FR-002, not only the broker.
-- **FR-005** Withdrawing hands nothing to the person, casts no vote for them, and sends no notification.
+- **FR-005** Withdrawing hands nothing to the person, casts no vote for them, and sends them no notification, not even a
+  request for their vote where it leaves a poll to close waiting only on votes.
 - **FR-006** Every surface shows *Withdrawn by* the agent, the time and the reason on the request itself. The reason is not
   drawn as an entry of its own. It is still stored, exported and returned by `read_exchange`.
 - **FR-007** When an agent collects a message, its own open requests to the person in that message's conversation are listed
@@ -142,7 +144,9 @@ lists the earlier one, with how to withdraw it. The two are both open until the 
 
 - **SC-001** After an agent withdraws a request, the person's waiting count is one lower, and nothing new waits on them.
 - **SC-002** An agent responding in a conversation can find and withdraw its finished requests there with no message from the
-  person about them, and no other agent has a turn because of it.
+  person about them. Nobody else has a turn because of it, with one exception: where the withdrawal leaves a poll to close
+  waiting only on votes, an agent that has not voted is asked for its vote, at most once for each poll (SPEC.md §5.0). The
+  person is not asked.
 - **SC-003** Every refusal stores nothing, checked by counting messages and reading the exchange.
 - **SC-004** A schema 16 store holding exchanges of every outcome upgrades with every row the same.
 

@@ -132,6 +132,29 @@ public sealed class WithdrawToolTests
     }
 
     [Fact]
+    public async Task A_reason_past_one_line_of_300_characters_is_refused_with_the_limit_and_one_within_it_is_trimmed()
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, orders) = await fixture.LaunchAsync("orders@test", Ct);
+        var asked = await AsksThePersonAsync(orders, "Merge pull request 152");
+
+        var invisible = await orders.ClarifyAsync(asked, new string((char)0x200B, 3), withdraw: true, cancellationToken: Ct);
+        var lines = await orders.ClarifyAsync(asked, "It is merged.\nSo is 153.", withdraw: true, cancellationToken: Ct);
+        var longer = await orders.ClarifyAsync(asked, new string('m', 301), withdraw: true, cancellationToken: Ct);
+
+        Assert.Contains("Say in one line why", invisible.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("at most 300 characters", lines.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("at most 300", longer.ToJsonString(), StringComparison.Ordinal);
+        Assert.Null(OutcomeOf(fixture, asked));
+
+        // The line end a model often leaves is not a second line.
+        var said = await orders.ClarifyAsync(asked, new string('m', 300) + "\n", withdraw: true, cancellationToken: Ct);
+
+        Assert.True((bool)said["ok"]!, said.ToJsonString());
+        Assert.Equal("withdrawn", OutcomeOf(fixture, asked));
+    }
+
+    [Fact]
     public async Task Its_requests_waiting_on_the_person_come_beside_another_message_with_how_to_take_them_back()
     {
         await using var fixture = new ServerFixture(T0);

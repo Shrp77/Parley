@@ -887,22 +887,30 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(conversationId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
 
+        // Counted and cut before any text is read: a payload may be large, any number may wait, and a new Request reads this
+        // while it holds the write lock. MATERIALIZED, so the text is looked up for the rows the limit kept and no others.
         var rows = (await _connection.QueryAsync<SettleableRow>(
             new CommandDefinition(
                 """
-                SELECT e.id AS Id, e.opened_utc AS OpenedUtc,
+                WITH waiting AS MATERIALIZED (
+                    SELECT e.id, e.opened_utc, count(*) OVER () AS total
+                      FROM exchanges AS e
+                     WHERE e.state = 'OPEN'
+                       AND e.conversation_id = @Conversation
+                       AND e.owed_by = @Person
+                       AND ((e.requester = @Agent AND e.receiver = @Person)
+                            OR (NOT @OwnOnly AND e.requester = @Person AND e.receiver = @Agent))
+                       AND e.id NOT IN @Except
+                     ORDER BY e.id
+                     LIMIT @Limit)
+                SELECT w.id AS Id, w.opened_utc AS OpenedUtc, w.total AS Total,
                        (SELECT m.payload_json FROM messages AS m
-                         WHERE m.exchange_id = e.id AND m.from_agent = @Agent
+                         WHERE m.exchange_id = w.id AND m.from_agent = @Agent
                          ORDER BY m.id DESC LIMIT 1) AS Said
-                  FROM exchanges AS e
-                 WHERE e.state = 'OPEN'
-                   AND e.conversation_id = @Conversation
-                   AND e.owed_by = @Person
-                   AND ((e.requester = @Agent AND e.receiver = @Person)
-                        OR (NOT @OwnOnly AND e.requester = @Person AND e.receiver = @Agent))
-                   AND e.id NOT IN @Except
-                 ORDER BY e.id;
+                  FROM waiting AS w
+                 ORDER BY w.id;
                 """,
                 new
                 {
@@ -910,13 +918,14 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                     Person = person.Value,
                     Conversation = conversationId,
                     OwnOnly = ownOnly,
-                    Except = except
+                    Except = except,
+                    Limit = limit
                 },
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
 
-        return ([.. rows.Take(limit).Select(r => new SettleableQuestion(
-            r.Id, ExchangeRow.ParseTimestamp(r.OpenedUtc), PayloadShape.Spoken(r.Said)))], rows.Count);
+        return ([.. rows.Select(r => new SettleableQuestion(
+            r.Id, ExchangeRow.ParseTimestamp(r.OpenedUtc), PayloadShape.Spoken(r.Said)))], rows.Count == 0 ? 0 : (int)rows[0].Total);
     }
 
     private sealed class SettleableRow
@@ -924,6 +933,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         public long Id { get; init; }
 
         public string OpenedUtc { get; init; } = string.Empty;
+
+        public long Total { get; init; }
 
         public string? Said { get; init; }
     }

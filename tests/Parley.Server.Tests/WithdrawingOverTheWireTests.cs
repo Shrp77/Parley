@@ -102,6 +102,65 @@ public sealed class WithdrawingOverTheWireTests
     }
 
     [Fact]
+    public async Task A_poll_left_waiting_on_votes_asks_the_silent_agent_and_not_the_person()
+    {
+        // SPEC.md §5.0, §5.6: the withdrawal closes the last work the poll waited behind, so a silent agent is asked, as after
+        // any close. The person is not: a withdrawal tells them nothing. The node offers only inventory, so a turn is its.
+        const string Orders = "orders@alpha";
+        const string Inventory = "inventory@alpha";
+
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, "alpha", ["inventory"], Ct);
+        await using var inventory = await AttachedClient.AttachAsync(broker, Inventory, cancellationToken: Ct, startedBy: node);
+        await using var seat = await AttachedClient.AttachAsync(broker, Person, cancellationToken: Ct, adapter: PersonSeat.Adapter);
+        await using var orders = await AttachedClient.AttachAsync(broker, Orders, cancellationToken: Ct);
+
+        var asked = await AskAsync(orders, Person, "Merge pull request 152");
+        var side = await AskAsync(orders, Inventory, "Is the rounding table still read?");
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+        _ = await DrainAsync(inventory);
+
+        Assert.True((await orders.Client.ConcludeAsync(
+            new Wire.ConcludeRequest { From = Orders, ConversationId = Conversation, Vote = Wire.Vote.Done }, cancellationToken: Ct)).Ok);
+        Assert.True((await inventory.Client.ResultAsync(Requests.Result(Inventory, side, "answered"), cancellationToken: Ct)).Ok);
+        _ = await DrainAsync(inventory);
+        await seat.WaitForNoticeAsync(TimeSpan.FromSeconds(10));
+        _ = await DrainAsync(seat);
+
+        Assert.True((await orders.Client.ClarifyAsync(
+            Say(orders, asked, "Pull request 152 is merged.", withdraw: true), cancellationToken: Ct)).Withdrawn);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+
+        // Any notice the person was sent for it would count the reason alone, and would come before this one, which counts both.
+        _ = await AskAsync(orders, Person, "Which schema?");
+        await seat.WaitForNoticeAsync(TimeSpan.FromSeconds(10), notice => notice.MessagesWaiting == 2);
+
+        lock (seat.Notices)
+        {
+            Assert.Equal(1, seat.Notices.Count(notice => notice.MessagesWaiting == 1));
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\\u200b")]
+    [InlineData("It is merged.\\nSo is 153.")]
+    public async Task A_reason_that_is_not_one_line_with_words_in_it_is_refused(string reason)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var orders = await AttachedClient.AttachAsync(broker, "orders@alpha", cancellationToken: Ct);
+
+        var asked = await AskAsync(orders, Person, "Merge pull request 152");
+
+        var refused = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () =>
+            await orders.Client.ClarifyAsync(Say(orders, asked, reason, withdraw: true), cancellationToken: Ct));
+
+        Assert.Equal(Grpc.Core.StatusCode.InvalidArgument, refused.StatusCode);
+        Assert.Contains("one line", refused.Status.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Once_the_person_has_replied_it_is_refused_with_why()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

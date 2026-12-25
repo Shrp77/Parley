@@ -246,8 +246,9 @@ message ClarifyRequest {
   bool accept_reply = 6;
 
   // The requester takes back its own Request to the person before the person replies (section 5.6): payload_json is the
-  // reason, and the exchange closes as WITHDRAWN in the same write. It hands the person nothing, votes nothing for them,
-  // and they are not told. Refused, with nothing stored, anywhere else, with settles and with accept_reply; cannot_accept
+  // reason and holds "text" alone, one line of at most 300 characters with words in it, refused as INVALID_ARGUMENT
+  // otherwise and never cut. The exchange closes as WITHDRAWN in the same write. It hands the person nothing,
+  // votes nothing for them, and they are not told. Refused, with nothing stored, anywhere else, with settles and with accept_reply; cannot_accept
   // says why, REPLIED once the person has replied.
   bool withdraw = 7;
 }

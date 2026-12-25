@@ -184,6 +184,56 @@ public sealed class WithdrawingTests : IDisposable
         Assert.Equal("open", OutcomeOf(asked));
     }
 
+    public static TheoryData<string> BadReasons =>
+    [
+        """{"text":""}""",
+        """{"text":"  \t "}""",
+        """{"text":"\u200b\ufeff"}""",
+        """{"text":"\u3164 \ufe0f"}""",
+        """{"text":"\ud800"}""",
+        """{"text":"It is merged.\nSo is 153."}""",
+        """{"text":"It is merged.\u202e"}""",
+        $$"""{"text":"{{new string('m', 301)}}"}""",
+        $$"""{"text":"It is merged.{{new string(' ', 300)}}"}""",
+        """{"text":"It is merged.","note":"and words nobody is shown"}""",
+        """{"ask":"It is merged."}""",
+        """{"outcomes":[{"id":"request","outcome":"done","text":"It is merged."}]}""",
+        "{}",
+        "[]",
+    ];
+
+    [Theory]
+    [MemberData(nameof(BadReasons))]
+    public async Task A_reason_that_is_missing_or_is_not_one_short_line_is_refused_whoever_sends_it(string payload)
+    {
+        // The broker holds it, not only the agent's tool: a reason nobody can read, or a report in its place, reaches no store.
+        var asked = await AskAsync(Orders, Person, "Merge pull request 152", 1);
+        var before = Messages();
+
+        _ = await Assert.ThrowsAsync<ArgumentException>(() => _broker.ClarifyAsync(
+            asked, Orders, Requests.Model, payload, T0.AddMinutes(2), Ct, withdraw: true));
+
+        Assert.Equal(before, Messages());
+        Assert.Equal("open", OutcomeOf(asked));
+    }
+
+    [Fact]
+    public async Task A_reason_of_300_characters_is_kept_whole_and_one_more_is_told_the_limit()
+    {
+        var asked = await AskAsync(Orders, Person, "Merge pull request 152", 1);
+
+        Task<SayOutcome> With(string reason) => _broker.ClarifyAsync(
+            asked, Orders, Requests.Model, Requests.Clarify(reason), T0.AddMinutes(2), Ct, withdraw: true);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => With(new string('m', 301)));
+        Assert.Contains("301 characters; it is one line of at most 300", refused.Message, StringComparison.Ordinal);
+
+        var said = await With(new string('m', 300));
+
+        Assert.True(said.Withdrawn);
+        Assert.Equal(new string('m', 300), PayloadShape.Spoken(said.Message!.PayloadJson));
+    }
+
     [Fact]
     public async Task It_is_not_given_with_settles()
     {

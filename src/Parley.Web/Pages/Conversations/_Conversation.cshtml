@@ -148,6 +148,12 @@ else
             <li id="@($"m{message.Id}")" data-agent="@message.From.Value" data-to="@string.Join(' ', turn.Select(m => m.To.Value))"
                 data-exchanges="@string.Join(' ', turn.Select(m => m.ExchangeId))"
                 class="turn slot-@Palette.SlotFor(message.From)@(ghost ? " ghosted" : null)@(continues ? " in-thread" : null)">
+                @if (Model.EndingOf(message)?.Reason is { } reason)
+                {
+                    @* The Inbox and a followed exchange link to its last message, here the reason, which is drawn inside this
+                       entry. The link lands at the entry's top, so the whole request is what the reader sees. *@
+                    <span class="also-at" id="@($"m{reason.Id}")"></span>
+                }
                 <div class="who" aria-hidden="true">@Palette.BadgeFor(message.From)</div>
 
                 <div class="bubble" data-project="@Model.Project">
@@ -247,14 +253,13 @@ else
                         <p class="todo-state@(ending.Kind is Parley.Client.Rendering.TodoEndKind.Done or Parley.Client.Rendering.TodoEndKind.Accepted ? " done" : ending.Kind is Parley.Client.Rendering.TodoEndKind.Withdrawn ? " closed-by" : null)"
                            title="@Model.TodoLineOf(message)">
                             <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.For(ending.Kind)" /></svg>
-                            <span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
-                            <span class="when">· @LocalTime.DayMonthTime(ending.AtUtc)</span>
+                            <span class="ended"><span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
+                            <span class="when"><span class="dot">· </span>@LocalTime.DayMonthTime(ending.AtUtc)</span></span>
                         </p>
                         @if (ending.Reason is { } why)
                         {
-                            @* The agent's reason, which is no entry of its own; it keeps its anchor, since the Inbox links to an
-                               exchange's last message. *@
-                            <div class="withdrawn-why" id="@($"m{why.Id}")">
+                            @* The agent's reason, which is no entry of its own: its anchor is at the top of this one. *@
+                            <div class="withdrawn-why">
                                 <partial name="_MessageBody" model="@Payload.Read(why.PayloadJson)" />
                             </div>
                         }
@@ -264,8 +269,8 @@ else
                         @* The agent's note closed its own request after the person's reply (SPEC.md 5.6), from the record. *@
                         <p class="todo-state done closed-by" title="@closedBy.Title">
                             <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Check" /></svg>
-                            <span>@closedBy.Label</span>
-                            <span class="when">· @LocalTime.DayMonthTime(message.CreatedUtc)</span>
+                            <span class="ended"><span>@closedBy.Label</span>
+                            <span class="when"><span class="dot">· </span>@LocalTime.DayMonthTime(message.CreatedUtc)</span></span>
                         </p>
                     }
                     @if (turn.FirstOrDefault(Model.AwaitsReply) is { } waiting)

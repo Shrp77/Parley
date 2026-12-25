@@ -250,10 +250,12 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
         }
 
-        // Either ending may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.0, §5.6).
+        // Either ending may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.0, §5.6). A
+        // withdrawal tells the person nothing, so it asks only the agents that have not voted.
         if (outcome is { Message: { } note, Stored: true } && (outcome.Accepted || outcome.Withdrawn))
         {
-            await WakeSilentVotersAsync(note.ConversationId, context).ConfigureAwait(false);
+            await _runtime.WakeSilentVotersAsync(note.ConversationId, context.CancellationToken, agentsOnly: outcome.Withdrawn)
+                .ConfigureAwait(false);
         }
 
         return Said(outcome, waited);

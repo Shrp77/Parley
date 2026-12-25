@@ -55,10 +55,16 @@ on the agent, and holding a turn open for them would be the waking the person re
 
 - **`AcceptProblem` keeps its name** and covers both endings; only `WhyNotAccepted` was renamed, to `WhyNotTheirsToEnd`. It
   gained `Both` beside `Replied`: `accept_reply` and `withdraw` together are refused with a reason of their own.
-- **A poll that waited on the withdrawn to-do** goes on waiting on the person (D3). An agent that has not voted may still be
-  asked by the poll's own rule (SPEC.md §5.0); the withdrawal itself asks nobody.
+- **A poll that waited on the withdrawn to-do** goes on waiting on the person (D3). An agent that has not voted is asked
+  once for each poll, by the poll's own rule (SPEC.md §5.0). The person is left out of that ask, and it is not counted as
+  spent for them.
+- **The reason is one line of at most 300 characters** (`WithdrawalReason`), checked by the broker for every caller. It uses
+  the to-do's limit and line check, and its payload holds `text` and nothing else, so no words go past the limit unseen.
 - **The ending on the request** (D8) comes from `TodoEndings`, which gives one for any withdrawn Request, a to-do or not.
-  The reason keeps its anchor inside the request's entry, because the Inbox links to an exchange's last message.
+  The Inbox links to an exchange's last message, here the reason, so the reason's anchor is at the top of the request's
+  entry: the link shows and marks the whole request.
+- **A jump to a message clears the pinned timeline** on a narrow screen (`--timeline-h`), for every message link. Without it a
+  link landed behind the timeline at 390 pixels.
 - **Tool descriptions have a budget of 2,048 characters**, so `parley_result`'s to-do paragraphs were shortened, and the
   words about a merge that has to wait are on its `todos` argument.
 - **The written transcript keeps the note** as a message, with *withdrawn by orders* as the exchange's state.
