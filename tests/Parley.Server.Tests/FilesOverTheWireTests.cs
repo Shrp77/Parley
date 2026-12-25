@@ -114,7 +114,8 @@ public sealed class FilesOverTheWireTests
 
     /// <summary>
     /// The person's report (exchange #327): an agent holding a request in one conversation had its question in another
-    /// answered back, and could send words there but not the picture they were about.
+    /// answered back, and could send words there but not the picture they were about. With no name, the file could belong
+    /// to either, so it is refused and never put with the request.
     /// </summary>
     [Fact]
     public async Task An_agent_may_place_where_it_has_an_open_question_while_it_holds_a_request_elsewhere()
@@ -132,7 +133,8 @@ public sealed class FilesOverTheWireTests
 
         Assert.Equal(Wire.PlaceOutcome.Placed, beside.Outcome);
         Assert.Equal("copy-button", beside.ConversationId);
-        Assert.Equal("local-time", unnamed.ConversationId);
+        Assert.Equal(Wire.FileRejection.ConversationNotAssignable, unnamed.Rejection);
+        Assert.Equal(["copy-button", "local-time"], unnamed.AssignableConversations.Order(StringComparer.Ordinal));
     }
 
     /// <summary>Taking part opens the way, and nothing else does: a refusal says where the agent has work open.</summary>
