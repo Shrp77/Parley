@@ -1570,7 +1570,8 @@ Invariants:
 
 - Only the party named in `owed_by` may send a Clarify or a Result. The other party may send
   further Requests — into the same conversation (§5.0) — but may not Clarify or send a Result
-  out of turn.
+  out of turn. The one exception is the Clarify with which an agent withdraws its own Request to the
+  person, sent while the person is the one named (§5.6): it closes the exchange and passes no turn.
 - At most `open_pair_cap` `OPEN` exchanges from one participant to another, counted
   directionally. The broker stamps it 50, the top of its band, which storage reads as off. See §7.1.
 - An `OPEN` exchange has no deadline and no reaper. What it has is a record of where it
