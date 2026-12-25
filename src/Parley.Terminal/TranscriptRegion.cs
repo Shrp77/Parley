@@ -925,7 +925,7 @@ internal sealed class TranscriptRegion : FrameView
 
         if (!_tailing && wrapped.Count > 0)
         {
-            _top = SameMessage(_top, before, owners);
+            _top = SameReading(_top, _lines.Viewport.Height, before, owners);
         }
 
         _moving = true;
@@ -968,6 +968,32 @@ internal sealed class TranscriptRegion : FrameView
                 }
             }
         }
+    }
+
+    /// <summary>The row to show at the top so that what is being read stays where it is on screen.</summary>
+    /// <param name="top">The top row before.</param>
+    /// <param name="height">How many rows are on screen.</param>
+    /// <param name="before">Which message each row belonged to before.</param>
+    /// <param name="after">Which message each row belongs to now. Not empty.</param>
+    /// <returns>A row that exists.</returns>
+    /// <remarks>
+    /// The web page's rule (feature 076): what is being read is the first message that starts on screen, unless the one before it
+    /// takes up more than half of the room. Who is at work is said at a message's foot, so holding the message whose foot is all that
+    /// shows would move the one below it.
+    /// </remarks>
+    private static int SameReading(int top, int height, List<long?> before, List<long?> after)
+    {
+        if (top > 0 && top < before.Count && before[top] is { } own && before[top - 1] == own)
+        {
+            var next = before.FindIndex(top, id => id is not null && id != own);
+
+            if (next >= 0 && next - top <= height / 2 && after.IndexOf(before[next]) is >= 0 and var now)
+            {
+                return Math.Clamp(now - (next - top), 0, after.Count - 1);
+            }
+        }
+
+        return SameMessage(top, before, after);
     }
 
     /// <summary>Where a row's message is now that the rows have been laid out again.</summary>

@@ -120,6 +120,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         if (_sending)
         {
             Response.Headers[SendHeader] = SendState;
+
+            // What was just sent has no strip yet, so the filter would hide it, and the person could think it did not go and send it
+            // again (feature 076).
+            Working &= SendState == "none";
         }
     }
 
