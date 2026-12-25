@@ -27,7 +27,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
     private static string Attach =>
         ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "holder.parleyAttach = addAll;");
 
-    /// <summary>The recipients tree's script, which draws the To line and its chips.</summary>
+    /// <summary>The script that draws the To line and its chips from the boxes the form sends.</summary>
     private static string Tree => ScriptSource.Code(Detail, "window.parleyTree = (function () {");
 
     [Fact]

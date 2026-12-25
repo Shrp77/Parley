@@ -72,8 +72,8 @@ public sealed partial class WaitingOnYouOnThePageTests
 
         // An attribute starting data- is written even when its value is null, so its being there says nothing. That offered
         // to close the person's own Request, which only its receiver can, and the broker refused it.
-        Assert.Contains("data-exchange=\"5\" data-agent=\"" + Orders + "\" data-request=\"0\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-exchange=\"1\" data-agent=\"" + Orders + "\" data-request=\"1\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-exchange=\"5\" data-agent=\"" + Orders + "\" data-name=\"orders\" data-request=\"0\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-exchange=\"1\" data-agent=\"" + Orders + "\" data-name=\"orders\" data-request=\"1\"", page, StringComparison.Ordinal);
         Assert.Contains(
             "outcome.hidden = button.getAttribute(\"data-request\") !== \"1\";",
             ScriptSource.Code(page, "button.reply-to"),
@@ -117,7 +117,7 @@ public sealed partial class WaitingOnYouOnThePageTests
         var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
         Assert.Contains("class=\"mark-done quiet\" data-exchange=\"7\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-exchange=\"7\" data-agent=\"" + Orders + "\" data-request=\"1\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-exchange=\"7\" data-agent=\"" + Orders + "\" data-name=\"orders\" data-request=\"1\"", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed partial class WaitingOnYouOnThePageTests
 
         // On the message, so the person stays in the conversation. Three questions to the person; the fourth is not theirs.
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(page, "class=\"reply-to\""));
-        Assert.Contains("data-exchange=\"1\" data-agent=\"" + Orders + "\" data-request=\"1\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-exchange=\"1\" data-agent=\"" + Orders + "\" data-name=\"orders\" data-request=\"1\"", page, StringComparison.Ordinal);
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Count(page, "class=\"mark-done quiet\""));
         Assert.Contains("class=\"mark-done quiet\" data-exchange=\"3\">Mark as done</button>", page, StringComparison.Ordinal);
         Assert.DoesNotContain("class=\"mark-done quiet\" data-exchange=\"4\"", page, StringComparison.Ordinal);

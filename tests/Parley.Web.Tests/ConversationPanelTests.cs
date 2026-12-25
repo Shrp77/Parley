@@ -5,8 +5,7 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// That the conversation page's panel keeps the name, find, the filter and what is waiting within reach, and that what is
-/// waiting is drawn above the tree of who to write to, which can be taller than the window.
+/// That the conversation page's panel keeps the name, find, the filter and what is waiting within reach.
 /// </summary>
 [Integration]
 public sealed class ConversationPanelTests
@@ -55,17 +54,28 @@ public sealed class ConversationPanelTests
     }
 
     [Fact]
-    public async Task What_is_waiting_is_drawn_above_who_to_write_to()
+    public async Task The_page_carries_what_the_filter_reads()
+    {
+        using var console = Asked();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
+
+        // Who "me" is, and who each message went to as well as who sent it.
+        Assert.Contains("data-human=\"" + Person + "\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-to=\"" + Person + "\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_is_waiting_is_in_the_panel()
     {
         using var console = Asked();
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
         var waiting = page.IndexOf("<section class=\"waiting-on-you\"", StringComparison.Ordinal);
-        var tree = page.IndexOf("<aside class=\"recipients\"", StringComparison.Ordinal);
 
-        Assert.True(waiting >= 0 && tree > waiting, "what is waiting is not above the tree");
-        Assert.True(waiting < page.IndexOf("id=\"followed\"", StringComparison.Ordinal), "what is waiting is not in the panel");
+        Assert.True(waiting >= 0 && waiting < page.IndexOf("id=\"followed\"", StringComparison.Ordinal), "what is waiting is not in the panel");
     }
 
     [Fact]
@@ -314,7 +324,7 @@ public sealed class ConversationPanelTests
     [Fact]
     public async Task A_new_conversation_says_so_to_the_script_that_ticks_the_default_agent()
     {
-        // The page's script ticks the project's default agent only in `.recipients[data-new="true"]`. Without the marker a
+        // The page's script ticks the project's default agent only in `#to-list[data-new="true"]`. Without the marker a
         // new conversation started with nobody ticked; with it on every conversation, the default was ticked into one that
         // already had its own people (review, lens 3 round 41).
         using (var fresh = new TranscriptConsole())
@@ -322,7 +332,7 @@ public sealed class ConversationPanelTests
         {
             var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
-            Assert.Contains("<aside class=\"recipients\" aria-label=\"Who to talk to\" data-new=\"true\">", page, StringComparison.Ordinal);
+            Assert.Contains("id=\"to-list\" open data-new=\"true\">", page, StringComparison.Ordinal);
         }
 
         using var asked = Asked();
@@ -330,7 +340,7 @@ public sealed class ConversationPanelTests
 
         var said = await spoken.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
-        Assert.Contains("<aside class=\"recipients\" aria-label=\"Who to talk to\" data-new=\"false\">", said, StringComparison.Ordinal);
+        Assert.Contains("id=\"to-list\" open data-new=\"false\">", said, StringComparison.Ordinal);
     }
 
     private static string Seen(string html)

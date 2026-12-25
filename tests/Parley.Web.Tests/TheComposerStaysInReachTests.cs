@@ -85,7 +85,7 @@ public sealed partial class TheComposerStaysInReachTests
         var box = page.IndexOf("name=\"Says\"", StringComparison.Ordinal);
 
         Assert.Contains(".composer-closed > :not(.composer-bar, .followed-work) { display: none; }", page, StringComparison.Ordinal);
-        Assert.InRange(page.IndexOf("id=\"to-summary\"", StringComparison.Ordinal), bar, box);
+        Assert.InRange(page.IndexOf("id=\"to-line\"", StringComparison.Ordinal), bar, box);
         Assert.InRange(page.IndexOf("id=\"composer-toggle\"", StringComparison.Ordinal), bar, box);
     }
 
