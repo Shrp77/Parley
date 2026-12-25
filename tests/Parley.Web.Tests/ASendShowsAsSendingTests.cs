@@ -232,6 +232,10 @@ public sealed partial class ASendShowsAsSendingTests
 
         Assert.Equal(state, Header(response, Parley.Web.Pages.Conversations.DetailModel.SendHeader));
 
+        // Told to the filter, which the browser remembers and which must not hide what was just sent (feature 076).
+        Assert.Contains("data-just-sent=\"false\"", page, StringComparison.Ordinal);
+        Assert.Contains($"data-just-sent=\"{(picked ? "true" : "false")}\"", after, StringComparison.Ordinal);
+
         if (picked)
         {
             Assert.Contains($"data-draft-sent=\"{RoadmapConsole.Project}/conversation/shared\"", after, StringComparison.Ordinal);

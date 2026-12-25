@@ -483,8 +483,11 @@ each helper is doing.
 *2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
 working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. Press
 **Show** to see only the requests being worked on or stopped, each with its latest message.
-**Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked on*, beside *Only between me and an agent*, is the same choice, and it works
-together with the other filters. It lasts while you stay on the page, and is kept when you reload it. Unlike the other filters it is
+**Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked
+on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
+only other filters are on, they stay unless they would hide what you sent, and then everything is shown. *Being worked on* lasts
+while you stay on the page, and is kept when you reload it. If a link takes you to a hidden message, everything is shown, and your
+browser's Back takes you back to only the requests being worked on. Unlike the other filters it is
 not remembered for your next visit, so a new question to you is never hidden when you come back. While you read one thread, the
 bar names who is working again, because the thread is shown whole. When Parley knows of no work here while you look at only those
 requests, the page says *Nothing here is known to be worked on or stopped*. An agent you opened yourself may still be working.

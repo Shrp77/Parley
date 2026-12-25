@@ -41,7 +41,13 @@ stopped. When something is shown, it stands alone at the end, away from the requ
    new question to them is not hidden. It stays through live refreshes and in the address.
 5. **Given** one thread is shown, **Then** the bar does not say the filter is in force.
 6. **Given** the filter is on, **When** the person sends a message or a reply, **Then** everything is shown again and the new message is
-   in view. *Mark as done*, *Close* and *Start it* leave the filter on.
+   in view. *Mark as done*, *Close* and *Start it* leave the filter on. A send that may have gone shows everything too, because the page says
+   to look for the message. With only the other filters on, or a thread shown, everything is shown when they would hide the new
+   message, and they stay when they would not. With no script the page that answers a send opens at its top, as it always has: the
+   new message is on it, at the end.
+7. **Given** any way of moving through the browser's history, **Then** what is shown and what the address says agree. Closing a
+   phone's *Find* keeps what was chosen in it. Back from a link that showed everything returns to only the work.
+8. **Given** the filter is on, **When** the Request being read finishes and leaves, **Then** the next entry in view stays where it is.
 
 ### User Story 3 - The message box is always at the bottom (Priority: P1)
 
