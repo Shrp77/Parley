@@ -96,8 +96,8 @@ language they are written in.
 10. **A request carries its conversation, and so does everything it causes.** A line of work
     that begins with one request stays in one conversation however far it travels: an agent
     asking another, that one asking a third, a question coming back to the first. The broker
-    attaches the conversation (principle 2.4), and an agent names one only to write about other
-    work it already takes part in. Only the person may
+    attaches the conversation when only one is possible (principle 2.4), and an agent that takes
+    part in several names the one it means. Only the person may
     move an exchange to another conversation (§5.0), and everything it causes from then on goes there.
     - An agent writing because of work in one conversation writes in that conversation, even to an
       agent it also has an older open exchange with elsewhere (§5.0).
@@ -741,7 +741,8 @@ request caused, however many agents it reaches and however many hops deep it goe
 **The broker decides which conversation a Request belongs to, and an agent in the middle of a
 request cannot start another**, because a line of work that an agent can split by naming something
 new is a line of work the person running the deployment can no longer follow. What decides it is
-what the sender names, and what it holds — a Request it has received and not yet sent a Result for:
+what the sender names, what it holds — a Request it has collected and not yet sent a Result for, since
+what it has not read cannot be what it is writing about — and which open conversations it takes part in:
 
 - **Naming a conversation it is already a participant in**, a sender's Request goes there, whatever
   it holds. A request can stay held for days while the sender waits on an answer, and what it
@@ -1638,8 +1639,8 @@ Requests are admitted and into which conversation, and every refusal happens at 
 sending rather than later.
 
 **Admission assigns the conversation first.** Before any other rule, the broker decides which
-conversation a Request belongs to from what the sender names and holds (§5.0), and refuses a Request that
-names a conversation it may not name. Every rule below then applies inside that conversation.
+conversation a Request belongs to from what the sender names, holds and takes part in (§5.0), and refuses a
+Request that names a conversation it may not name, or names none when it could mean several. Every rule below then applies inside that conversation.
 
 ### 7.1 Pair identity and the request cap
 

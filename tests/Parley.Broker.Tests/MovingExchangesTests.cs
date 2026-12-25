@@ -445,6 +445,7 @@ public sealed class MovingExchangesTests : IDisposable
         Assert.True((await MoveAsync("tax-questions", true, going)).Moved);
 
         await _broker.StartAsync(Billing, T0, Ct);
+        await _broker.DrainInboxAsync(Billing, T0.AddMinutes(8), cancellationToken: Ct);
 
         var refused = await _broker.RequestAsync(Billing, Inventory, "model-a", """{"ask":"anything new?"}""", T0.AddMinutes(9), null, Ct);
 

@@ -228,7 +228,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         return [.. rows.Select(r => r.ToDomain())];
     }
 
-    /// <summary>The conversations a participant holds a Request in: received and not yet answered with a Result.</summary>
+    /// <summary>The conversations a participant holds a Request in: collected and not yet answered with a Result.</summary>
     /// <param name="agent">The participant.</param>
     /// <param name="transaction">The transaction to read within.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
@@ -238,6 +238,10 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// The fact §5.0 assigns a conversation from. Held means received: an exchange the participant is
     /// waiting on as requester is a line of work somebody else is carrying, and what the participant does
     /// meanwhile is not part of it.
+    /// </para>
+    /// <para>
+    /// <b>A Request still waiting to be collected is not held.</b> The participant has not read it, so nothing it writes can be
+    /// about it, and counting it would file its words in a conversation it does not know of.
     /// </para>
     /// <para>
     /// <b>The facilitator's question is not held</b> (SPEC.md principle 2.10). Counted, an open question — and one
@@ -256,7 +260,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 """
                 SELECT DISTINCT conversation_id
                   FROM exchanges
-                 WHERE state = 'OPEN' AND receiver = @Agent
+                 WHERE state = 'OPEN' AND receiver = @Agent AND delivered_utc IS NOT NULL
                    AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
                  ORDER BY conversation_id;
                 """,
@@ -464,7 +468,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// sent or collected a message in, whose exchange may have closed with the answer it is following up. One is not enough: a
     /// message collected after that answer would hide it, and the agent would pick the wrong conversation from the list. Not
     /// every one it takes part in: an agent takes part in every conversation it ever wrote in. The facilitator's question is
-    /// left out (principle 2.11).
+    /// left out (principle 2.11). The latest message is looked up in each conversation, newest first, so an agent's whole history
+    /// is not read inside the write this refuses.
     /// </remarks>
     private async Task<ConversationAssignment> NotAssignableAsync(
         AgentName sender, bool holds, SqliteTransaction? transaction, CancellationToken cancellationToken)
@@ -479,14 +484,19 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                        AND requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
                     UNION
                     SELECT latest.conversation_id
-                      FROM (SELECT m.conversation_id
-                              FROM messages AS m
-                              JOIN exchanges AS e ON e.id = m.exchange_id
-                              JOIN conversations AS c ON c.id = m.conversation_id AND c.state <> 'CLOSED'
-                             WHERE (m.from_agent = @Sender OR (m.to_agent = @Sender AND m.delivered_utc IS NOT NULL))
-                               AND e.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
-                             GROUP BY m.conversation_id
-                             ORDER BY max(m.id) DESC LIMIT @Latest) AS latest
+                      FROM (SELECT p.conversation_id,
+                                   (SELECT m.id
+                                      FROM messages AS m
+                                      JOIN exchanges AS e ON e.id = m.exchange_id
+                                     WHERE m.conversation_id = p.conversation_id
+                                       AND (m.from_agent = @Sender OR (m.to_agent = @Sender AND m.delivered_utc IS NOT NULL))
+                                       AND e.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+                                     ORDER BY m.id DESC LIMIT 1) AS message_id
+                              FROM conversation_participants AS p
+                              JOIN conversations AS c ON c.id = p.conversation_id
+                             WHERE p.agent = @Sender AND c.state <> 'CLOSED'
+                             ORDER BY message_id DESC LIMIT @Latest) AS latest
+                     WHERE latest.message_id IS NOT NULL
                      ORDER BY conversation_id;
                     """,
                     new { Sender = sender.Value, Facilitator = Facilitation.Adapter, Latest = LatestConversationsOffered },

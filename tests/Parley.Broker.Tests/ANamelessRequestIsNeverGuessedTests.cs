@@ -152,9 +152,38 @@ public sealed class ANamelessRequestIsNeverGuessedTests : IDisposable
         Assert.Equal("prices", LandedIn(sent));
     }
 
+    [Fact]
+    public async Task A_request_the_agent_has_not_collected_does_not_decide_where_its_words_go()
+    {
+        Assert.True((await Send(Inventory, Orders, "prices")).Succeeded);
+
+        var before = await Send(Orders, Billing, null);
+
+        Assert.True(before.Succeeded);
+        Assert.NotEqual("prices", LandedIn(before));
+
+        // Once orders has read it, orders is in the middle of it and takes part in both.
+        await _broker.DrainInboxAsync(Orders, T0, cancellationToken: Ct);
+
+        Assert.False((await Send(Orders, Inventory, null)).Succeeded);
+    }
+
     private string? LandedIn(RequestOutcome sent) => _connection.ExecuteScalar<string>(
         "SELECT conversation_id FROM exchanges WHERE id = @Id;", new { Id = sent.Exchange!.Id });
 
-    private Task<RequestOutcome> Ask(AgentName from, AgentName to, string? conversation) =>
+    // Sends a Request, which its receiver then collects.
+    private async Task<RequestOutcome> Ask(AgentName from, AgentName to, string? conversation)
+    {
+        var sent = await Send(from, to, conversation);
+
+        if (sent.Succeeded)
+        {
+            await _broker.DrainInboxAsync(to, T0, cancellationToken: Ct);
+        }
+
+        return sent;
+    }
+
+    private Task<RequestOutcome> Send(AgentName from, AgentName to, string? conversation) =>
         _broker.RequestAsync(from, to, Requests.Model, new JsonObject { ["ask"] = "Anything." }.ToJsonString(), T0, conversation, Ct);
 }

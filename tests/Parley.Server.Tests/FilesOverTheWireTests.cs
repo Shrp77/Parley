@@ -101,6 +101,7 @@ public sealed class FilesOverTheWireTests
 
         await RequestAsync(orders, Billing, "pricing", "net or gross?");
         await RequestAsync(orders, Billing, "refunds", "rounded how?");
+        await CollectAsync(billing);
 
         var refused = await PlaceAsync(billing, "notes.md", Text("x"));
 
@@ -127,6 +128,7 @@ public sealed class FilesOverTheWireTests
 
         await RequestAsync(billing, Orders, "copy-button", "may I build this?");
         await RequestAsync(inventory, Billing, "local-time", "show times locally");
+        await CollectAsync(billing);
 
         var beside = await PlaceAsync(billing, "picture.md", Text("x"), conversation: "copy-button");
         var unnamed = await PlaceAsync(billing, "notes.md", Text("y"));
@@ -150,6 +152,7 @@ public sealed class FilesOverTheWireTests
         await PlaceAsync(orders, "theirs.md", Text("x"), conversation: "not-mine");
         await RequestAsync(billing, Orders, "copy-button", "may I build this?");
         await RequestAsync(inventory, Billing, "local-time", "show times locally");
+        await CollectAsync(billing);
 
         var joined = await PlaceAsync(billing, "second.md", Text("y"), conversation: "joined-by-placing");
         var refused = await PlaceAsync(billing, "second.md", Text("y"), conversation: "not-mine");
@@ -250,6 +253,7 @@ public sealed class FilesOverTheWireTests
 
         var kept = await PlaceAsync(billing, "A_B.md", Text("billing's"), conversation: "pricing");
         await RequestAsync(billing, Orders, "pricing", "does this match yours?");
+        await CollectAsync(orders);
 
         var refused = await PlaceAsync(orders, "a:b.md", Text("orders'"));
 
@@ -296,6 +300,7 @@ public sealed class FilesOverTheWireTests
         await broker.Runtime.Sweeper.IdleAsync();
         await File.WriteAllTextAsync(Path.Combine(broker.Runtime.Files.FolderPath("pricing"), "price_list.md"), "the person's", Ct);
         await RequestAsync(billing, Orders, "pricing", "does this match yours?");
+        await CollectAsync(orders);
 
         var refused = await PlaceAsync(orders, "price list.md", Text("orders'"));
 
@@ -414,6 +419,7 @@ public sealed class FilesOverTheWireTests
 
         var placed = await PlaceAsync(billing, "notes.md", Text("net"), conversation: "pricing");
         await RequestAsync(billing, Orders, "pricing", "does this match yours?");
+        await CollectAsync(orders);
 
         var refused = await PlaceAsync(orders, "NOTES.md", Text("gross"));
 
@@ -808,6 +814,10 @@ public sealed class FilesOverTheWireTests
                 Sha256 = placed.Sha256
             },
             cancellationToken: Ct);
+
+    // An agent holds a Request once it has collected it (SPEC.md §5.0).
+    private static async Task CollectAsync(AttachedClient agent) =>
+        _ = await agent.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = agent.Name }, cancellationToken: Ct);
 
     private static async Task RequestAsync(AttachedClient from, string to, string conversation, string question)
     {
