@@ -51,6 +51,18 @@ has removed the reason, the line stays without it. No new control, no layout cha
 **D10. The Stop hook** (`plugins/parley/hooks/parley_waiting.py`) does not list these requests: they wait on the person, not
 on the agent, and holding a turn open for them would be the waking the person refused.
 
+## Settled while building
+
+- **`AcceptProblem` keeps its name** and covers both endings; only `WhyNotAccepted` was renamed, to `WhyNotTheirsToEnd`. It
+  gained `Both` beside `Replied`: `accept_reply` and `withdraw` together are refused with a reason of their own.
+- **A poll that waited on the withdrawn to-do** goes on waiting on the person (D3). An agent that has not voted may still be
+  asked by the poll's own rule (SPEC.md §5.0); the withdrawal itself asks nobody.
+- **The ending on the request** (D8) comes from `TodoEndings`, which gives one for any withdrawn Request, a to-do or not.
+  The reason keeps its anchor inside the request's entry, because the Inbox links to an exchange's last message.
+- **Tool descriptions have a budget of 2,048 characters**, so `parley_result`'s to-do paragraphs were shortened, and the
+  words about a merge that has to wait are on its `todos` argument.
+- **The written transcript keeps the note** as a message, with *withdrawn by orders* as the exchange's state.
+
 ## Risks
 
 - **An agent withdraws something still wanted.** The words say to check first; the reason stays visible; the person can write

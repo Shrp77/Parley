@@ -46,7 +46,10 @@ talking about something else. Only the agent knows what its own questions were f
 
 **The agent decides when a question is answered.** After your reply it either sends its result or
 asks again. On a request it sent you, it may instead close it with a short note once your reply
-finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". When it replies to one of your new requests, it can say which of its questions your
+finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". It may also
+take back a request you have not answered, when it is already done or no longer matters. It then
+leaves *Waiting on you*, and the request shows "Withdrawn by orders", when, and why. You can write to
+the agent again if you still want it. When it replies to one of your new requests, it can say which of its questions your
 words settled, and those close. The transcript shows which ones, taken from the record and not
 from the agent's words. If an agent settles a question you did not mean to answer, tell it. That
 is a new request too.
@@ -315,7 +318,7 @@ agent's machine, or while the agent's setup is wrong: the row says why, and the 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
 Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself, or, once you have
-replied on one, the agent may close it with a short note.
+replied on one, the agent may close it with a short note. An agent may also take one back when it no longer matters.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
@@ -873,7 +876,8 @@ timezone, sortable either way.
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
   the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it
-  the agent may close it with a short note, shown as *Closed by orders*.
+  the agent may close it with a short note, shown as *Closed by orders*. An agent can also take back a to-do or a
+  request you have not answered, shown on it as *Withdrawn by orders*, with when and why.
 
 ## Roadmaps
 
