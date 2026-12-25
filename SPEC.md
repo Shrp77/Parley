@@ -883,8 +883,9 @@ others.
   live concern is not outvoted.
 - **Silence does not assent.** A participant that has not answered is shown to the person
   running the deployment as the one the conversation is waiting on (§10.2), and the person may
-  close it. The broker asks the silent participant again whenever the conversation is otherwise
-  ready to close, so nothing depends on it remembering to.
+  close it. The broker asks the silent participant again, at most once for each poll, when the conversation is otherwise
+  ready to close, so nothing depends on it remembering to. A withdrawal that leaves it so asks the agents and not the
+  person (§5.6).
 - **New activity voids a poll.** A Request opened in a conversation discards any poll in
   progress and every answer cast in it, because a participant that was finished may not be
   once somebody reopens the subject.
@@ -1243,7 +1244,8 @@ is (§5.0, owner, exchange #383): their reply finished it. A closing note on an 
 **An agent may withdraw its own Request to the person while they have not replied.** The person often does what was asked and
 never says so, or something else makes it moot, and the Request goes on waiting on them. Only the agent knows what its Request
 was for. It takes it back with a Clarify that sets `withdraw` (§10.1), whose text is the reason: *"Pull request 152 is merged."*
-The reason is one line of at most 300 characters, the limit a to-do has, with words in it a person can see. The broker checks
+The reason is one line of at most 300 characters, the limit a to-do has, with words in it a person can see, and it is the
+payload's one member, `text`: anything beside it would be stored with nothing showing it to the person. The broker checks
 that for every caller and refuses what does not fit, never cutting it. The broker stores the reason and closes the exchange with the
 outcome `withdrawn` in the same write, at the reason's instant. The turn does not pass, nothing is added to what waits on the person, nobody is told or woken to read it,
 and nothing is voted for the person (§5.0). Where it leaves a poll to close waiting only on votes, an agent that has not voted

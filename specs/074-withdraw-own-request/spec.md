@@ -93,7 +93,8 @@ lists the earlier one, with how to withdraw it. The two are both open until the 
 4. The agent's own request, once the person has replied and the turn is the agent's: read the reply, then use
    `accept_reply`. The person's words must be read before anything ends.
 5. An exchange that is already closed.
-6. A reason that is empty, blank, only invisible characters, longer than 300 characters or more than one line.
+6. A reason that is empty, blank, only invisible characters, longer than 300 characters or more than one line, or
+   sent with anything beside its `text`.
 
 ### Edge Cases
 
@@ -112,10 +113,11 @@ lists the earlier one, with how to withdraw it. The two are both open until the 
 - **FR-001** An agent may close an open exchange as `withdrawn` when, and only when, it is the requester, the receiver is
   the person seat, the requester is not the facilitator, and the person owes the next move.
 - **FR-002** A reason is required: one line of at most 300 characters, the limit a to-do has, with words in it a person can
-  see. The broker checks it for every caller, and refuses it rather than cut it. It is stored as the agent's own message at
+  see, sent as `text` with nothing beside it. The broker checks it for every caller, and refuses it rather than cut it. It is stored as the agent's own message at
   the instant the exchange closes, in the same write. The broker checks its form and never what it says (§13).
 - **FR-003** Every other case is refused whole, with nothing stored, as in User Story 4.
-- **FR-004** Storage holds FR-001 and FR-002, not only the broker.
+- **FR-004** Storage holds FR-001, and that the agent wrote a message at the instant the exchange closed, not only the broker.
+  The reason's form (FR-002) is the broker's to check.
 - **FR-005** Withdrawing hands nothing to the person, casts no vote for them, and sends them no notification, not even a
   request for their vote where it leaves a poll to close waiting only on votes.
 - **FR-006** Every surface shows *Withdrawn by* the agent, the time and the reason on the request itself. The reason is not
