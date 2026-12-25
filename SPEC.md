@@ -1315,8 +1315,8 @@ its conversation, says nothing of its questions.
 
 **A surface's count of what waits on the person counts these questions**: every open exchange an
 agent is waiting on the person for, from the wait-for graph (§10.2 `waiting()`), not the mail not yet
-collected. It is the number of questions the person would find, and it stays until each is answered
-or settled.
+collected. It is the number of questions the person would find, and it stays until each has
+closed, however it closed, or the person has written back on it.
 
 **What a surface shows the person follows each exchange after it is answered.** Beside what waits on the
 person, a surface may show what is *in flight*: every open exchange on which the person waits on an agent, because
