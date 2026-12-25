@@ -794,7 +794,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>How many members it has and how many a Result closed, or null when the exchange is no role's member.</returns>
     /// <remarks>
-    /// Answered is read from how each member closed, so retention pruning a Result's words keeps it counted. The to-dos one
+    /// Answered is read from how each member closed, so retention pruning a Result's words keeps it counted. One the
+    /// requester withdrew had no answer, so it is not counted as one. The to-dos one
     /// Result handed the person share a group too (<see cref="ResultTodos"/>), and are no role's members: counted, the
     /// person marking one done would tell the agent "1 of 2 answered" about a Request it never sent to a role.
     /// </remarks>
@@ -832,12 +833,48 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// would hand back to itself. What each carries is the last thing the agent said in it, because that is what the
     /// person owes a reply to; it is the agent's own words, returned to it.
     /// </remarks>
-    public async Task<(IReadOnlyList<SettleableQuestion> Questions, int Total)> GetSettleableAsync(
+    public Task<(IReadOnlyList<SettleableQuestion> Questions, int Total)> GetSettleableAsync(
         AgentName agent,
         AgentName person,
         string conversationId,
         int limit,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        GetWaitingOnPersonAsync(
+            agent, person, conversationId, limit, ownOnly: false, except: [], transaction: null, cancellationToken);
+
+    /// <summary>An agent's own Requests that wait on the person in one conversation: what it may withdraw (SPEC.md §5.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="person">The person.</param>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="limit">The most to return.</param>
+    /// <param name="except">Exchanges to leave out, and out of the count.</param>
+    /// <param name="transaction">The transaction to read within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Up to <paramref name="limit"/> of them, oldest first, and how many there are in all.</returns>
+    /// <remarks>
+    /// <see cref="GetSettleableAsync"/> without the person's own Requests the agent asked back about, which are not the
+    /// agent's to take back.
+    /// </remarks>
+    public Task<(IReadOnlyList<SettleableQuestion> Questions, int Total)> GetOwnWaitingAsync(
+        AgentName agent,
+        AgentName person,
+        string conversationId,
+        int limit,
+        IReadOnlyCollection<long> except,
+        SqliteTransaction? transaction = null,
+        CancellationToken cancellationToken = default) =>
+        GetWaitingOnPersonAsync(
+            agent, person, conversationId, limit, ownOnly: true, except, transaction, cancellationToken);
+
+    private async Task<(IReadOnlyList<SettleableQuestion> Questions, int Total)> GetWaitingOnPersonAsync(
+        AgentName agent,
+        AgentName person,
+        string conversationId,
+        int limit,
+        bool ownOnly,
+        IReadOnlyCollection<long> except,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(conversationId);
 
@@ -853,10 +890,19 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                    AND e.conversation_id = @Conversation
                    AND e.owed_by = @Person
                    AND ((e.requester = @Agent AND e.receiver = @Person)
-                        OR (e.requester = @Person AND e.receiver = @Agent))
+                        OR (NOT @OwnOnly AND e.requester = @Person AND e.receiver = @Agent))
+                   AND e.id NOT IN @Except
                  ORDER BY e.id;
                 """,
-                new { Agent = agent.Value, Person = person.Value, Conversation = conversationId },
+                new
+                {
+                    Agent = agent.Value,
+                    Person = person.Value,
+                    Conversation = conversationId,
+                    OwnOnly = ownOnly,
+                    Except = except
+                },
+                transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
 
         return ([.. rows.Take(limit).Select(r => new SettleableQuestion(

@@ -241,13 +241,17 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             from,
             (broker, now, ct) => broker.ClarifyAsync(
                 request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles],
-                request.AcceptReply),
+                request.AcceptReply, request.Withdraw),
             context).ConfigureAwait(false);
 
-        await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+        // A withdrawal hands the person nothing, so they are not told of it: it only leaves what they see (SPEC.md §5.6).
+        if (!outcome.Withdrawn)
+        {
+            await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+        }
 
-        // A closing note may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.6).
-        if (outcome is { Accepted: true, Message: { } note, Stored: true })
+        // Either ending may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.0, §5.6).
+        if (outcome is { Message: { } note, Stored: true } && (outcome.Accepted || outcome.Withdrawn))
         {
             await WakeSilentVotersAsync(note.ConversationId, context).ConfigureAwait(false);
         }
@@ -842,7 +846,9 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             MessageId = outcome.Message?.Id ?? 0,
             Waited = waited,
             CannotAccept = Conversions.Out(outcome.CannotAccept),
-            Accepted = outcome.Accepted
+            Accepted = outcome.Accepted,
+            Withdrawn = outcome.Withdrawn,
+            StillWaiting = Conversions.Out(outcome.Waiting)
         };
 
         reply.CannotSettle.AddRange(outcome.CannotSettle.Select(c => new Wire.SettleRefusal

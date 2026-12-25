@@ -29,7 +29,7 @@ public sealed class MigrationDiscoveryTests
     /// and a migration that appears without anybody deciding it should is what this catches.
     /// </para>
     /// <para>
-    /// <b>There are fifteen migrations.</b> <c>001_initial.sql</c> holds the whole of schema 1, which live
+    /// <b>There are seventeen migrations.</b> <c>001_initial.sql</c> holds the whole of schema 1, which live
     /// stores hold and which is never edited (<c>SchemaOneIsFrozenTests</c>); <c>002</c> rebuilds the
     /// proposals table so an id is never used twice, and judges an item's opening by its exchanges.
     /// <c>003</c> adds file problems, <c>004</c> marks when an agent was first asked what it owns and first refreshed,
@@ -39,11 +39,11 @@ public sealed class MigrationDiscoveryTests
     /// coordinator and the roadmap checks the person sent, and <c>013</c> lets the person archive and delete a roadmap. <c>014</c> keeps
     /// when a folder was first found missing, and a person's move of it. <c>015</c> makes the person a participant of every
     /// conversation holding a file they placed. <c>016</c> rebuilds <c>exchanges</c> so an agent's own Request to the person
-    /// may close <c>accepted</c>. **The next change to the schema is migration 017**, and this number moving to 17 is how
-    /// that is noticed.
+    /// may close <c>accepted</c>, and <c>017</c> rebuilds it so one may close <c>withdrawn</c>. **The next change to the
+    /// schema is migration 018**, and this number moving to 18 is how that is noticed.
     /// </para>
     /// </remarks>
-    private const int Expected = 16;
+    private const int Expected = 17;
 
     [Fact]
     public void Every_migration_in_the_folder_is_embedded_and_reachable()
