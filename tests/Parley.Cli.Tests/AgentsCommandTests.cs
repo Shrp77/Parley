@@ -35,7 +35,10 @@ public sealed class AgentsCommandTests : IDisposable
 
     private TimeSpan _settling = AgentsCommand.Settling;
 
-    private string _stores = string.Empty;
+    // A folder nobody makes, so no store has an owner file unless a test writes one. A bare name is read from the folder the tests
+    // run in, where another class serves a real alpha.db, whose fresh owner file says its broker started a moment ago.
+    private string _stores =
+        Path.Combine(Path.GetTempPath(), "parley-agents-none-" + Guid.NewGuid().ToString("N")) + Path.DirectorySeparatorChar;
 
     private Task<int> RunAsync(bool agent, params string[] arguments) =>
         new AgentsCommand(
