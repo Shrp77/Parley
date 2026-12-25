@@ -31,6 +31,16 @@ public static class StillOpen
         "matter. Name each one that is settled in settles and say so. For each one still open, say what you still need " +
         "from me.";
 
+    /// <summary>What the Request says when the person asks in one conversation, about to-dos as well as questions.</summary>
+    /// <remarks>
+    /// It names the two ways an agent has to take back what no longer needs the person (SPEC.md §5.6): withdrawing, while
+    /// they have not replied, and <c>settles</c>, once they have.
+    /// </remarks>
+    public const string OpeningHere =
+        "Do these still need me? I may have done or answered them already, or they may no longer matter. Take back each one " +
+        "that no longer needs me: withdraw it, or, where I have replied on it, name it in settles. For each one that is " +
+        "left, say what you still need from me.";
+
     /// <summary>How much of each question is quoted back, so the agent can tell which one is meant.</summary>
     public const int Quoted = 200;
 
@@ -148,27 +158,35 @@ public static class StillOpen
 
     /// <summary>Writes the Request for one agent's questions in one conversation.</summary>
     /// <param name="questions">Each open exchange and what the agent last said on it.</param>
+    /// <param name="here">Whether it asks in one conversation, in <see cref="OpeningHere"/>'s words.</param>
     /// <returns>The words of the Request.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="questions"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// The exchange is named because <c>settles</c> takes exchanges; the quote is so the agent knows what each was without
     /// reading back. It is flattened to one line so a question cannot break the list it sits in.
     /// </remarks>
-    public static string Ask(IEnumerable<(long Exchange, string Said)> questions)
+    public static string Ask(IEnumerable<(long Exchange, string Said)> questions, bool here = false)
     {
         ArgumentNullException.ThrowIfNull(questions);
 
         var lines = questions.Select(question => $"- exchange #{question.Exchange}: {Quote(question.Said)}");
 
-        return Opening + "\n\n" + string.Join('\n', lines);
+        return (here ? OpeningHere : Opening) + "\n\n" + string.Join('\n', lines);
     }
+
+    /// <summary>Whether something waiting on the person is what one conversation's ask asks about.</summary>
+    /// <param name="from">Who waits.</param>
+    /// <returns><see langword="true"/> for an agent's question or to-do; the facilitator receives nobody's work.</returns>
+    public static bool AsksAbout(AgentName from) => !Facilitation.Is(from);
 
     /// <summary>Asks each agent in one project which of its questions to the person are still open.</summary>
     /// <param name="broker">The project's broker.</param>
     /// <param name="voice">The person's seat in it, which the Requests go out under.</param>
     /// <param name="project">The project's name.</param>
     /// <param name="earlier">What this surface asked before, so an agent still to reply is not asked twice.</param>
-    /// <param name="conversation">The one conversation to ask in and about, or <see langword="null"/> for every one.</param>
+    /// <param name="conversation">
+    /// The one conversation to ask in and about, to-dos included, or <see langword="null"/> for every one, questions only.
+    /// </param>
     /// <param name="cancellationToken">Cancels the reads and sends.</param>
     /// <returns>Every ask of the round, sent, kept from before, or refused, and how many of each.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
@@ -177,8 +195,13 @@ public static class StillOpen
     /// <b>One implementation for every surface</b> (owner, 2026-11-06), so the console and the terminal ask the same agents
     /// the same thing. What is asked about is read from the broker here, never from what a surface last drew, so a screen
     /// left open cannot ask about a question already closed. Parley's own questions are left out: the facilitator receives
-    /// nobody's work. So are to-dos (owner, exchange #152): a to-do is a step for the person to take, not a question a
-    /// later message could have answered, so asking the agent about it would only ask it to repeat itself.
+    /// nobody's work.
+    /// </para>
+    /// <para>
+    /// <b>To-dos are asked about in one conversation, and not in every one.</b> Asked across every conversation, agents with
+    /// nothing else to do would be set to work over a step that is the person's to take (owner, exchange #152). In the
+    /// conversation the person has open, they ask on purpose, and its agent may since have seen a step done and can take it
+    /// back (owner, exchange #394).
     /// </para>
     /// <para>
     /// <b>A second press does not ask twice.</b> An agent is asked again only once it has replied, or when a question has
@@ -207,8 +230,10 @@ public static class StillOpen
         var (asked, about, already) = (0, 0, 0);
 
         var groups = owed
-            .Where(item => item.Message.ConversationId is { Length: > 0 } && !Facilitation.Is(item.Message.From) && !item.CanMarkDone)
-            .Where(item => conversation is null || string.Equals(item.Message.ConversationId, conversation, StringComparison.Ordinal))
+            .Where(item => item.Message.ConversationId is { Length: > 0 } && AsksAbout(item.Message.From))
+            .Where(item => conversation is null
+                ? !item.CanMarkDone
+                : string.Equals(item.Message.ConversationId, conversation, StringComparison.Ordinal))
             .GroupBy(item => (item.Message.From, Conversation: item.Message.ConversationId!));
 
         foreach (var group in groups)
@@ -239,7 +264,7 @@ public static class StillOpen
                 continue;
             }
 
-            var ask = Ask(group.Select(item => (item.Message.ExchangeId, PayloadShape.Spoken(item.Message.PayloadJson))));
+            var ask = Ask(group.Select(item => (item.Message.ExchangeId, PayloadShape.Spoken(item.Message.PayloadJson))), here: conversation is not null);
             var opened = await voice
                 .RequestOpeningAsync(group.Key.From, ask, group.Key.Conversation, cancellationToken)
                 .ConfigureAwait(false);
@@ -311,13 +336,35 @@ public static class StillOpen
     {
         var export = await broker.ExportAsync(conversation, cancellationToken).ConfigureAwait(false);
 
-        foreach (var request in export.Messages
-                     .Where(m => m.Type == MessageType.Request && m.From == me && m.To == agent && open.Contains(m.ExchangeId))
-                     .OrderByDescending(m => m.Id))
+        return AskedIn(export, project, conversation, me)
+            .LastOrDefault(asked => asked.Ask.Agent == agent
+                && asked.Ask.Exchange is { } exchange && open.Contains(exchange)
+                && questions.All(asked.Ask.Questions.Contains))?.Ask;
+    }
+
+    /// <summary>Every ask a conversation's record holds, from any surface, for this conversation alone or for every one.</summary>
+    /// <param name="export">The conversation.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="conversation">The conversation's name.</param>
+    /// <param name="me">The person's seat.</param>
+    /// <returns>Each ask with when it was sent, oldest first.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="export"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Read from the record and not from what a surface remembers, so what was asked is still said after a restart and on
+    /// another device.
+    /// </remarks>
+    public static IReadOnlyList<StillOpenAsked> AskedIn(
+        ConversationExport export, string project, string conversation, AgentName me)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+
+        var asks = new List<StillOpenAsked>();
+
+        foreach (var request in export.Messages.Where(m => m.Type == MessageType.Request && m.From == me).OrderBy(m => m.Id))
         {
             var said = PayloadShape.Spoken(request.PayloadJson);
 
-            if (!said.StartsWith(Opening, StringComparison.Ordinal))
+            if (!said.StartsWith(Opening, StringComparison.Ordinal) && !said.StartsWith(OpeningHere, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -328,31 +375,31 @@ public static class StillOpen
                 .Where(number => number > 0)
                 .ToList();
 
-            if (questions.All(listed.Contains))
-            {
-                return new StillOpenAsk(project, agent, conversation, listed, request.ExchangeId, agent.Value);
-            }
+            asks.Add(new StillOpenAsked(
+                new StillOpenAsk(project, request.To, conversation, listed, request.ExchangeId, request.To.Value), request.CreatedUtc));
         }
 
-        return null;
+        return asks;
     }
 
     /// <summary>What a surface says after asking.</summary>
     /// <param name="round">The round, or several summed.</param>
+    /// <param name="here">Whether it asked in one conversation, where it asks about to-dos too.</param>
     /// <returns>The sentence.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="round"/> is <see langword="null"/>.</exception>
     /// <remarks>
     /// <b>Requests, never agents</b>: an agent is asked once in each conversation it has questions in, so one agent may hold
     /// several asks, and a sentence that called them agents disagreed with the Inbox's own count of agents (exchange #157).
     /// </remarks>
-    public static string Says(StillOpenRound round)
+    public static string Says(StillOpenRound round, bool here = false)
     {
         ArgumentNullException.ThrowIfNull(round);
 
         var sent = round.Asked == 0
             ? round.Already > 0 ? "Nothing new was sent." : "Nobody was asked."
-            : $"Asked about {round.About} {(round.About == 1 ? "question" : "questions")} in {round.Asked} " +
-              $"{(round.Asked == 1 ? "request" : "requests")}. Each agent closes the ones already answered when it replies.";
+            : $"Asked about {round.About} {(here ? "item" : "question")}{(round.About == 1 ? string.Empty : "s")} in {round.Asked} " +
+              $"{(round.Asked == 1 ? "request" : "requests")}. Each agent closes the ones " +
+              $"{(here ? "that no longer need you" : "already answered")} when it replies.";
 
         if (round.Already > 0)
         {

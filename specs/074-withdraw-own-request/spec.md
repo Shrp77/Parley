@@ -157,7 +157,7 @@ lists the earlier one, with how to withdraw it. The two are both open until the 
 1. Yes to withdrawing, and agents do it without being asked.
 2. "Let sleeping agent lie": only an agent already responding to something checks, and only its own requests in that
    conversation. No daily wake, no list of every conversation, and *Ask which are still open* is not widened (the third
-   mockup is dropped).
+   mockup is dropped). Feature 075 widens it for one conversation, to-dos included, by exchange #394.
 3. "I actually like the ask button for a conversation": the ask is offered for one conversation, so that agents in unrelated
    conversations are not set to work. It is screen work, so it moved to the redesign of the conversation page (exchange
    #386) by decision 4.

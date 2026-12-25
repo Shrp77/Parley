@@ -17,6 +17,11 @@ public sealed record StillOpenAsk(
     long? Exchange,
     string Said);
 
+/// <summary>One ask as a conversation's record holds it.</summary>
+/// <param name="Ask">What was asked, of whom and where.</param>
+/// <param name="AtUtc">When it was sent.</param>
+public sealed record StillOpenAsked(StillOpenAsk Ask, DateTimeOffset AtUtc);
+
 /// <summary>Where one ask stands now.</summary>
 /// <param name="Ask">What was asked, of whom and where.</param>
 /// <param name="Closed">How many of the questions asked about are closed now, whoever closed them.</param>

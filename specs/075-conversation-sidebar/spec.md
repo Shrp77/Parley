@@ -54,10 +54,12 @@ count), **Other conversations** (with its count), **Details**, **Find** and **Sh
    *Oldest first* until the person chooses, and this browser remembers the choice, for every conversation.
 6. **Given** either order, **Then** "11 of 20" is the place by age, 1 the oldest. The arrows on a message follow the page.
    *Previous* and *Next* on a phone follow the list.
-7. **Given** *Ask which are still open*, **When** it is pressed, **Then** only agents with a question waiting on the person in
-   this conversation are asked, about this conversation's questions and nothing else. *What they are sent* shows the words
-   first. What is asked about stays as it is: questions, not to-dos (exchange #152). An agent that answers is shown its to-dos
-   there too, and may withdraw them (feature 074). With no question waiting, the button is off and says why.
+7. **Given** *Ask which are still open*, **When** it is pressed, **Then** only agents with something waiting on the person in
+   this conversation are asked, about those items and nothing else, to-dos included (exchange #394). *What they are sent*
+   shows the words first. The words tell the agent to withdraw what no longer needs the person (feature 074) and to say what
+   the rest still needs. Afterwards the list says who was asked and when, and an agent that has not answered yet is not asked
+   again. With nothing to ask about, the button is off and says why. The Inbox's own button is unchanged: every conversation,
+   questions only.
 
 ---
 
@@ -125,7 +127,8 @@ prices. They mark the first done; the second takes its place as an ordinary to-d
 - **FR-003** The sidebar's rows are the same height on every page, so that nothing shifts when a conversation opens.
 - **FR-004** *Waiting on you* is one list, in conversation order, sorted and remembered as in User Story 2. The sort is kept
   in the browser, like the other choices of a browser.
-- **FR-005** *Ask which are still open* is offered for one conversation, there. It wakes only the agents it asks.
+- **FR-005** *Ask which are still open* is offered for one conversation, there. It wakes only the agents it asks, and asks
+  about their to-dos as well as their questions (exchange #394).
 - **FR-006** The To line is the one place that says who the words go to, and it always tells the truth.
 - **FR-007** A Result may say its to-dos are in order. The broker holds all but the first, opens the next when the one before
   is done, and never reads an order out of words (§13).

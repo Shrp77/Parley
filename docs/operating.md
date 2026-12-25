@@ -317,9 +317,9 @@ a turn. If the agent is frozen, open in an editor Parley did not start, or left 
 that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
 agent's machine, or while the agent's setup is wrong: the row says why, and the agent takes the work up once that is put right.
 
-**Ask which are still open** sends each agent that has questions waiting on you one request per
+**Ask which are still open**, in the Inbox, sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself, or, once you have
+Only the agent closes its own questions. Your to-dos are not included here, only when you ask inside one conversation: you mark those done or close them yourself, or, once you have
 replied on one, the agent may close it with a short note. An agent may also take one back when it no longer matters.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones

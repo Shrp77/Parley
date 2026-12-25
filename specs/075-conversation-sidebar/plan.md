@@ -90,6 +90,9 @@ the Settings card say only the new rule. Features 050 and 070 keep their specs; 
   says only how many steps follow.
 - **Who is held up leaves out Parley's own facilitator**, whose question to an agent holds no work up.
 - **The web console draws no held step until T009.** Its page changes in 076, and a drawing made before that would be made twice.
+- **Asking which are still open, in one conversation, covers to-dos** (exchange #394), with words of its own that name
+  withdrawing and `settles`. It is the Inbox's round with a conversation given, so an agent still to answer is not asked
+  again by either. Who was asked and when is read from the conversation's record, never from what this console remembers.
 - **The next step's `responder_model` is that of the Request it follows**: the same agent wrote both in one Result.
 
 ## Risks

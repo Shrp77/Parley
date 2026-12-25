@@ -18,7 +18,8 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
 - [ ] T008 The section in the side menu, open and folded, on every conversation; the strip and *More* gone; 050's placing
   skips a conversation; Settings' words.
 - [ ] T009 The list: scrolling, foot, sort, remembered place, "11 of 20", arrows, held steps, who is held up.
-- [ ] T010 *Ask which are still open* for one conversation, with *What they are sent*.
+- [ ] T010 *Ask which are still open* for one conversation, to-dos included (exchange #394), with *What they are sent* and
+  who was asked and when.
 - [ ] T011 The To line, *Reply to orders, #3*, *Send to 20*; the panel without *To*.
 - [ ] T012 The phone: the list in its sheet, *Other conversations* last in *Details*.
 - [ ] T013 Browser checks at 1280x800, 1280x720, 800x1280 and 390x844, light and dark, open and folded, 0, 1 and 20 waiting, no
