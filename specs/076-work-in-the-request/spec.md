@@ -30,11 +30,12 @@ stopped. When something is shown, it stands alone at the end, away from the requ
 
 ### User Story 2 - Find the work in a busy conversation (Priority: P1)
 
-1. **Given** work going on here, **Then** a bar above the message box says "2 agents are working: orders, billing", with
+1. **Given** work going on here, or an agent that stopped with a word owed here, **Then** a bar above the message box says
+   "2 agents are working: orders, billing" and "1 agent is not working: inventory", each on a line of its own, with
    *Show*. It stays while the page scrolls and while the message box is folded.
 2. **When** the person presses *Show*, or ticks *Being worked on* beside *Only between me and an agent*, **Then** only the
    Requests with a strip, each with its latest reply, are shown, and the bar says so with *Show everything*.
-3. **Given** the last work ends while the filter is on, **Then** the page says nothing is being worked on, and offers *Show
+3. **Given** the last strip goes while the filter is on, **Then** the page says no request is being worked on or stopped, and offers *Show
    everything*. It never looks like an empty conversation.
 
 ### User Story 3 - The message box is always at the bottom (Priority: P1)
@@ -67,6 +68,6 @@ stopped. When something is shown, it stands alone at the end, away from the requ
 ## Success Criteria *(mandatory)*
 
 - **SC-001** While any agent holding a Request in a conversation is busy, the page says so on that Request.
-- **SC-002** In a conversation of 200 entries, one press shows only what is being worked on.
+- **SC-002** In a conversation of 200 entries, one press shows only the Requests with a strip.
 - **SC-003** At 1280x800, 800x1280 and 390x844, with one entry and with 200, the box's lower edge is at the bottom of the room
   the page has.

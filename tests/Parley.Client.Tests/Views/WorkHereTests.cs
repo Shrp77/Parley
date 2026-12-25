@@ -155,4 +155,20 @@ public sealed class WorkHereTests
 
         Assert.Null(working.Resting);
     }
+
+    [Fact]
+    public void The_count_before_the_names_claims_no_more_than_each_agents_own_notice()
+    {
+        WorkHere working = new(Orders, new OpenRequest(1, 1), [], new Activity(Doing.Working, Noon), null);
+        NotWorkingHere rest = new(Orders, Noon, RestReason.Stopped, 0, null, null, null, "orders") { Exchange = 1 };
+        var stopped = working with { Busy = null, Resting = rest };
+        var unsure = working with { Busy = null, Resting = rest with { Reason = RestReason.Unsure } };
+
+        Assert.Equal("1 agent is working", WorkHere.AgentsSay([working]));
+        Assert.Equal("2 agents are working", WorkHere.AgentsSay([working, working]));
+        Assert.Equal("1 agent is not working", WorkHere.AgentsSay([stopped]));
+        Assert.Equal("2 agents are not working", WorkHere.AgentsSay([stopped, stopped]));
+        Assert.Equal("1 agent may not be working", WorkHere.AgentsSay([unsure]));
+        Assert.Equal("2 agents may not be working", WorkHere.AgentsSay([stopped, unsure]));
+    }
 }

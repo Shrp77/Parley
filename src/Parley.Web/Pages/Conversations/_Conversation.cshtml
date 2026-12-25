@@ -60,7 +60,7 @@ else
 {
     @* A filter that leaves nothing says so, or the page would read as a conversation nobody wrote in. The page's script shows and
        hides it as the filter changes. *@
-    <p class="nothing-shown" id="nothing-shown" hidden="@(!Model.Working || Model.AtWork.Count > 0)">Nothing here matches what you chose to show, so every message is hidden.</p>
+    <p class="nothing-shown" id="nothing-shown" hidden="@(!Model.Working || Model.Work.Count > 0)">Nothing here matches what you chose to show, so every message is hidden.</p>
     @* only-worked is the filter as the server draws it, for a page with no script; the page's script takes its place. *@
     <div class="conversation@(Model.Working ? " only-worked" : null)">
     <ol class="transcript">

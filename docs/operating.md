@@ -83,7 +83,7 @@ Spin off, Move entries, what the agents searched the history for, and the consol
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
 are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
 arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it
-and otherwise under the project's name, or on its own where there is neither. With scripts off,
+and otherwise under the project's name, or on its own where there is neither. With scripts off, on a phone or a tablet,
 the panel's parts come after the conversation instead. On a tablet or a computer the panel's list of what waits on you
 names each exchange number too. One conversation on a phone is different: one shown inside a roadmap item has no top bar,
 so it has no buttons or sheets; it keeps its panel and its strip of commands.
@@ -472,11 +472,12 @@ each helper is doing.
 - **In the terminal** the same line is under the request, such as `◆ orders is working on this with 3 helpers, 6m`. `Alt+b` on
   the agent's row lists the helpers.
 
-**To find the work in a long conversation,** look just above the message box. While anybody is working here, a bar says who, such as
-*2 agents are working: orders, billing*. Press **Show** to see only the requests being worked on, each with its latest message.
+**To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
+*2 agents are working: orders, billing*, and on its own line who stopped and still owes a word here, such as *1 agent is not
+working: inventory*. Press **Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back. *Being worked on*, beside *Only between me and an agent*, is the same choice, and it works
-together with the other filters. This browser remembers it. If the last work ends while you look at only that, the page says
-that nothing is being worked on.
+together with the other filters. This browser remembers it. If the last of them is finished while you look at only those, the page says
+that no request is being worked on or stopped. In the terminal, the list beside the conversation says who is working and who stopped.
 
 **When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
 *billing is not working. It read this at 10:01 and still owes you an answer.* Say you asked for

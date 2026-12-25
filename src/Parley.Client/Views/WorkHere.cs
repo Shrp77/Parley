@@ -116,6 +116,22 @@ public sealed record WorkHere(
     /// <summary>What follows the agent's name while it is at work.</summary>
     public const string IsWorking = "is working on this";
 
+    /// <summary>How many agents are at work, or are not, as said before their names.</summary>
+    /// <param name="alike">The agents, all at work or all resting. Not empty.</param>
+    /// <returns>For example <c>2 agents are working</c> or <c>1 agent is not working</c>.</returns>
+    /// <remarks>Where it is not known that one has stopped, it claims no more than that agent's own notice does.</remarks>
+    public static string AgentsSay(IReadOnlyList<WorkHere> alike)
+    {
+        ArgumentNullException.ThrowIfNull(alike);
+
+        var agents = alike.Count == 1 ? "1 agent" : alike.Count.ToString(CultureInfo.InvariantCulture) + " agents";
+        var are = alike.Count == 1 ? "is" : "are";
+
+        return alike.All(entry => entry.Busy is not null) ? $"{agents} {are} working"
+            : alike.Any(entry => entry.Resting?.Reason == RestReason.Unsure) ? $"{agents} may not be working"
+            : $"{agents} {are} not working";
+    }
+
     /// <summary>What is said before the numbers of the other Requests an agent holds.</summary>
     /// <param name="others">How many others.</param>
     /// <returns>For example <c>It also holds exchange</c>, which its number follows.</returns>

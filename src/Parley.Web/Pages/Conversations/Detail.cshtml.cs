@@ -301,10 +301,15 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     private List<WorkHere>? _atWork;
 
+    /// <summary>Those of <see cref="Work"/> who owe a word and are not working, which the bar names on a line of their own.</summary>
+    public IReadOnlyList<WorkHere> AtRest => _atRest ??= [.. Work.Where(entry => entry.Resting is not null)];
+
+    private List<WorkHere>? _atRest;
+
     /// <summary>Who read the person's message here, owes the answer and is not working (feature 059).</summary>
     public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
 
-    /// <summary>Whether the page shows only what is being worked on: each such Request and the latest message about it.</summary>
+    /// <summary>Whether the page shows only the Requests with a strip, worked on or stopped, and the latest message about each.</summary>
     /// <remarks>
     /// In the address, so the bar's Show is a link that works with no script. With one, the page's filter does it in place and keeps
     /// the address in step.
@@ -312,8 +317,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     [BindProperty(SupportsGet = true)]
     public bool Working { get; set; }
 
-    /// <summary>This page's address, showing everything or only what is being worked on.</summary>
-    /// <param name="working">Whether only what is being worked on.</param>
+    /// <summary>This page's address, showing everything or only the Requests with a strip.</summary>
+    /// <param name="working">Whether only those.</param>
     /// <returns>The path, which keeps an embedded page embedded.</returns>
     public string ShowPath(bool working) =>
         $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}&id={Uri.EscapeDataString(Id ?? string.Empty)}"
@@ -330,14 +335,14 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return Work.Count == 0 ? [] : [.. turn.SelectMany(message => Work.Where(entry => entry.On.Entry == message.Id))];
     }
 
-    /// <summary>Whether an entry is a Request an agent is at work on, or the latest message about one.</summary>
+    /// <summary>Whether an entry is a Request with a strip, worked on or stopped, or the latest message about one.</summary>
     /// <param name="turn">The entry: one message, or a Request sent to several.</param>
     /// <returns>Whether <em>Being worked on</em> keeps it.</returns>
     public bool WorkedOn(IReadOnlyList<Message> turn)
     {
         ArgumentNullException.ThrowIfNull(turn);
 
-        _workedOn ??= [.. AtWork.SelectMany(entry => new[] { entry.On.Entry, Threads[entry.On.Exchange][^1].Id })];
+        _workedOn ??= [.. Work.SelectMany(entry => new[] { entry.On.Entry, Threads[entry.On.Exchange][^1].Id })];
 
         return turn.Any(message => _workedOn.Contains(message.Id));
     }

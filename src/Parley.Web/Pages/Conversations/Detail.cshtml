@@ -1267,8 +1267,8 @@ else
         // Showing only some of the conversation. A message is kept when it involves who was asked for:
         // "only between me and an agent" keeps the messages the person sent or was sent, and the agents
         // list keeps those sent by or to any agent ticked. Both together keep what satisfies both, which
-        // is the person's exchanges with those agents. "Being worked on" keeps the Requests an agent is at work
-        // on, each with the latest message about it, which the server marks (worked-on), and the bar above the
+        // is the person's exchanges with those agents. "Being worked on" keeps the Requests an agent is at work on or stopped
+        // over, each with the latest message about it, which the server marks (worked-on), and the bar above the
         // message box turns it on and off.
         //
         // Done by hiding, never by removing: following replaces the transcript every few seconds, so the
@@ -1379,7 +1379,7 @@ else
                 var rail = document.querySelector(".timeline");
                 var shown = 0;
                 var total = 0;
-                // Whether what follows a turn goes with it. Notes and files say nothing of work under way, so under that filter none does.
+                // Whether what follows a turn goes with it. Notes and files say nothing of who works on a Request, so under that filter none does.
                 var alone = working.checked && thread.length === 0;
                 var lastTurn = !alone;
                 var day = null;

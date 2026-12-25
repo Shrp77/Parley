@@ -23,15 +23,19 @@ Measure it in a real browser at the three sizes of SC-003; a style rule read in 
 
 - *Being worked on* is a tick, because the filters beside it are ticks a script works and not links. The bar's *Show* and *Show
   everything* are links to `working=true` in the address, which the server draws, so the filter works with no script (FR-007).
-- The filter keeps Requests an agent is at work on. A strip that says only that an agent stopped is not kept, since nothing is being
-  worked on there. Notes and placed files are hidden while it is on.
+- The filter keeps every Request with a strip, worked on or stopped. Notes and placed files are hidden while it is on.
+- The bar says who stopped as well as who is at work, since a strip can be far off screen. It reads the strips' own list, so the two
+  cannot differ, and where a strip says only that an agent may not be working, the bar says no more.
 - "At work" is read from what an agent holds (SPEC.md §5.0), not from who waits on whom, so a progress note does not take the strip
   away. An agent that holds nothing here and owes a word on its own Request is said on that one.
 - An agent that stopped after the person's reply is said to have read the reply, not the Request the strip is on.
 - The whole row opens the list of helpers, not only its chip, so the target is large on a phone.
 - The strip and the bar are not live regions: a screen reader would read them again each minute. The page's own announcer is used.
+- On a tablet an open panel is above the conversation. It is held to 45% of the window's height and scrolls in itself, and with no
+  script it comes after the conversation, as on a phone. Otherwise a project with many agents pushed the message box off the screen.
 - The terminal keeps the notice about an agent's setup at the end of the conversation, with its command. It is an act of the
-  person's, not who is working.
+  person's, not who is working. An agent that stopped is said beside its name in the room column, which does not scroll with the
+  conversation, so the terminal has no bar.
 
 **D4. Stacking.** This branch is on `fix/name-the-conversation`, which is on feature 073. The conversation page is redesigned
 next (exchange #386), so the strip and the bar are partials of their own, and nothing else on the page moves.

@@ -4686,7 +4686,8 @@ person's and still owes the Result, or collected the person's reply on a Request
 next word, is not retired there, and has neither a turn nor background work running in any
 project, a surface may say, on that Request, that it is not working, and since when it has had the message.
 For its own Request, it says the agent read the person's reply and owes the next word on it, not that it owes them an
-answer. It says
+answer. Where that Request may be out of view, the surface also names the agent where the person sees it without looking for it,
+and claims no more there than on the Request. It says
 nothing where the facts do not settle it: an agent whose turns nobody reports, an attached agent with no turn known to
 have ended since it collected the message, as after a broker's restart, or an agent that asked another participant in
 that conversation and waits for the answer. While a project cannot be read, an attached agent may be in a turn that

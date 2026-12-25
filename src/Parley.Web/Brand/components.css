@@ -848,11 +848,14 @@ summary.work-row:hover .busy-chip { background-image: linear-gradient(color-mix(
 .busy-list .kind { flex: none; font-size: 0.78rem; color: var(--ink-faint); }
 @media (hover: none), (max-width: 64rem) { summary.work-row { min-height: 3rem; } }
 
-/* The same, just above the message box, so work far up is never lost. It is the box's own first row, and stays when the box is
+/* The same, just above the message box, so work far up is never lost, nor an agent that stopped. It is the box's own first row, and stays when the box is
    folded away. */
 .work-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0.35rem 0.4rem 0.35rem 0.8rem; border-radius: var(--md-sys-shape-corner-medium); font-size: 0.95rem; color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
 .work-bar[hidden] { display: none; }
-.work-bar p { flex: 1 1 10rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.work-lines { flex: 1 1 10rem; min-width: 0; display: grid; gap: 0.2rem; }
+.work-lines p { display: flex; gap: 0.6rem; min-width: 0; margin: 0; }
+.work-lines p > span:last-child { flex: 1 1 auto; min-width: 0; line-height: 1.4rem; overflow-wrap: anywhere; }
+.work-lines .nw-icon { width: 1.4rem; height: 1.4rem; color: inherit; }
 .work-bar b { font-weight: 650; }
 .work-bar .button { flex: none; min-height: 2.25rem; margin: 0; }
 @media (hover: none), (max-width: 64rem) { .work-bar .button { min-height: 3rem; } }
@@ -2334,12 +2337,17 @@ header .build { font: var(--md-sys-typescale-body-small); }
     .convo-page, .conversation { grid-template-columns: minmax(0, 1fr); }
     .convo-page.panel-closed { grid-template-columns: 3rem minmax(0, 1fr); }
 
-    /* Open, the panel sits above the conversation. Closed, its strip stays beside it, in reach as the page scrolls. */
-    .convo-page:not(.panel-closed) .convo-panel { position: static; max-height: none; }
-    .convo-page:not(.panel-closed) .side { overflow-y: visible; }
+    /* Open, the panel sits above the conversation and scrolls in itself, so the message box has its room below. Closed, its strip stays beside it, in reach as the page scrolls. */
+    .convo-page:not(.panel-closed) .convo-panel { position: static; max-height: 45vh; max-height: 45dvh; }
     /* One above the other, and the conversation takes the room the panel leaves. */
     .convo-page:not(.panel-closed) { display: flex; flex-direction: column; align-items: stretch; }
     .convo-page:not(.panel-closed) > .convo-main { flex: 1 0 auto; }
+
+    /* With no script the panel can't be closed, so it comes after the conversation, which fills the window: above it, a long
+       panel would push the message box off the bottom of the screen. */
+    body:not(.embed) .convo-page:not(.sheets) .convo-panel { order: 1; max-height: none; }
+    body:not(.embed) .convo-page:not(.sheets) .side { overflow-y: visible; }
+    body:not(.embed) .convo-page:not(.sheets) > .convo-main { min-height: calc(100dvh - var(--frame) - var(--bar-h, 0px)); }
 
     /* Horizontal above the conversation, where a vertical rail beside it
        would have nowhere to be. */
@@ -4281,12 +4289,6 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     body:has(.convo-page.sheets) .rail-actions:has(.panel-strip) { display: none; }
     body:has(.convo-page.sheets) { --cmd-h: 0px !important; }
     body:has(.convo-page.sheets) #panel-open { display: none; }
-
-    /* With no script the panel is open, as it always was there: its sections are plain content under the transcript,
-       so the conversation still comes first and nothing is lost (FR-019). A script closes it on a phone. */
-    body:not(.embed) .convo-page:not(.panel-closed) .convo-panel { order: 1; }
-    /* The conversation fills the window above the bar of pages, so its message box is there and not under a short transcript. */
-    body:not(.embed) .convo-page:not(.panel-closed) > .convo-main { min-height: calc(100dvh - var(--frame) - var(--bar-h)); }
 
     /* The dock: one row just above the message box, stuck to it as the transcript scrolls. */
     .convo-page.sheets .phone-dock:not([hidden]) {

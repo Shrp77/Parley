@@ -107,10 +107,12 @@ Read this before adding or changing a page, a box or a handler in the web consol
   were open and the focus. A minute that passes moves the digest, so neither is a live region.
 - ***Being worked on* has two forms of one choice**: a tick in the filter row, kept in `localStorage` with the others, and
   `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. It keeps the
-  Requests an agent is at work on and each one's latest message, and hides notes and placed files.
+  Requests with a strip, worked on or stopped, and each one's latest message, and hides notes and placed files. The bar names both kinds
+  of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never a second reading.
 - **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
   the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
-  need it so. Measure a change to it in a real browser, short and long, at the three sizes.
+  need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,
+  or a long one pushes the box off the screen. Measure a change to it in a real browser, short and long, at the three sizes.
 - **An agent that read the person's message and stopped is said in the same strip**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
   other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may

@@ -30,7 +30,7 @@ public sealed partial class AnAgentAtWorkOnThePageTests
     [GeneratedRegex("""<div class="work-strip">.*""", RegexOptions.Singleline)]
     private static partial Regex StripOf();
 
-    [GeneratedRegex("""<div class="work-bar" data-work-bar="(all|working)"( hidden="hidden")?>(.*?)</div>""", RegexOptions.Singleline)]
+    [GeneratedRegex("""<div class="work-bar" data-work-bar="(all|working)"( hidden="hidden")?>(.*?</a>)\s*</div>""", RegexOptions.Singleline)]
     private static partial Regex Bars();
 
     [GeneratedRegex("<svg.*?</svg>|<[^>]+>", RegexOptions.Singleline)]
@@ -52,6 +52,14 @@ public sealed partial class AnAgentAtWorkOnThePageTests
 
         return (Read(bar.Groups[3].Value), bar.Groups[2].Success);
     }
+
+    private static string BarMarkup(string page, string which) =>
+        Bars().Matches(page).Single(m => m.Groups[1].Value == which).Groups[3].Value;
+
+    /// <summary>The entries the filter keeps.</summary>
+    private static IEnumerable<string> WorkedOn(string page) => Entries().Matches(page)
+        .Where(m => m.Value[..m.Value.IndexOf('>', StringComparison.Ordinal)].Contains(" worked-on", StringComparison.Ordinal))
+        .Select(m => m.Groups[1].Value);
 
     private static void Ask(TranscriptConsole console, long id, string from, string to, bool read = true)
     {
@@ -213,18 +221,18 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         using var client = console.CreateClient();
         var all = await client.GetStringAsync(PageUri, Ct);
 
-        Assert.Equal(("2 agents are working : orders , billing Show only what is being worked on", false), Bar(all, "all"));
+        Assert.Equal(("2 agents are working : orders , billing Show only the requests being worked on or stopped", false), Bar(all, "all"));
         Assert.True(Bar(all, "working").Hidden);
         Assert.Contains($"href=\"{WebUtility.HtmlEncode(Page)}&amp;working=true\"", all, StringComparison.Ordinal);
         Assert.Contains("<div class=\"conversation\">", all, StringComparison.Ordinal);
 
         var only = await client.GetStringAsync(OnlyWorkUri, Ct);
 
-        Assert.Equal(["1", "2", "5"], Entries().Matches(only).Where(m => m.Value[..m.Value.IndexOf('>')].Contains(" worked-on", StringComparison.Ordinal)).Select(m => m.Groups[1].Value));
+        Assert.Equal(["1", "2", "5"], WorkedOn(only));
         Assert.Contains("<div class=\"conversation only-worked\">", only, StringComparison.Ordinal);
         Assert.Contains("<li class=\"day worked-on\">", only, StringComparison.Ordinal);
         Assert.True(Bar(only, "all").Hidden);
-        Assert.Equal(("Showing only what is being worked on Show everything", false), Bar(only, "working"));
+        Assert.Equal(("Showing only requests being worked on or stopped Show everything", false), Bar(only, "working"));
 
         // What a following page asks for keeps the choice, or its first read would undo it.
         Assert.Contains("&amp;working=true&amp;handler=Follow\"", only, StringComparison.Ordinal);
@@ -232,14 +240,53 @@ public sealed partial class AnAgentAtWorkOnThePageTests
     }
 
     [Fact]
-    public async Task With_the_filter_on_and_nothing_at_work_the_page_says_so_and_offers_everything()
+    public async Task The_bar_names_an_agent_that_stopped_and_its_link_keeps_the_request_it_owes_a_word_on()
     {
         using var console = Asked(Row(Orders, turn: false));
+        Ask(console, 2, Billing, "inventory@test", read: false);
+        using var client = console.CreateClient();
+        var all = await client.GetStringAsync(PageUri, Ct);
+
+        Assert.Contains("orders is not working.", Read(Strip(all, 1)), StringComparison.Ordinal);
+        Assert.Equal(("1 agent is not working : orders Show only the requests being worked on or stopped", false), Bar(all, "all"));
+        Assert.DoesNotContain("busy-dots", BarMarkup(all, "all"), StringComparison.Ordinal);
+        Assert.Contains("class=\"nw-icon\"", BarMarkup(all, "all"), StringComparison.Ordinal);
+
+        var only = await client.GetStringAsync(OnlyWorkUri, Ct);
+
+        Assert.Equal(["1"], WorkedOn(only));
+        Assert.Equal(("Showing only requests being worked on or stopped Show everything", false), Bar(only, "working"));
+        Assert.DoesNotContain("busy-dots", BarMarkup(only, "working"), StringComparison.Ordinal);
+        Assert.Matches("""<p class="nothing-shown" id="nothing-shown" hidden="hidden">""", only);
+    }
+
+    [Fact]
+    public async Task Some_at_work_and_some_stopped_are_two_lines_of_one_bar()
+    {
+        using var console = Asked(Row(Orders, turn: false));
+        Ask(console, 2, Person, Billing);
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Person, WaitedOn = Billing, ExchangeId = 2 });
+        console.Broker.Registry.Add(Row(Billing));
+        using var client = console.CreateClient();
+        var all = await client.GetStringAsync(PageUri, Ct);
+
+        Assert.Equal(
+            "1 agent is working : billing 1 agent is not working : orders Show only the requests being worked on or stopped",
+            Bar(all, "all").Words);
+        Assert.Equal(2, Regex.Count(BarMarkup(all, "all"), "<p>"));
+        Assert.Equal(["1", "2"], WorkedOn(all));
+    }
+
+    [Fact]
+    public async Task With_the_filter_on_and_no_strip_anywhere_the_page_says_so_and_offers_everything()
+    {
+        using var console = Asked(Row(Orders, turn: false));
+        console.Broker.Exchanges[0].State = Wire.ExchangeState.Closed;
         using var client = console.CreateClient();
 
         var only = await client.GetStringAsync(OnlyWorkUri, Ct);
 
-        Assert.Equal(("Nothing is being worked on Show everything", false), Bar(only, "working"));
+        Assert.Equal(("No request is being worked on or stopped Show everything", false), Bar(only, "working"));
         Assert.Matches("""<p class="nothing-shown" id="nothing-shown">Nothing here matches""", only);
         Assert.Matches("""<p class="nothing-shown" id="nothing-shown" hidden="hidden">""", await client.GetStringAsync(PageUri, Ct));
     }
