@@ -301,25 +301,57 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         AgentName agent, IReadOnlyCollection<string> frozen, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
-                """
-                SELECT count(*)
-                  FROM exchanges owed
-                 WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
-                   AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
-                   AND NOT EXISTS (
-                       SELECT 1 FROM messages waiting
-                        WHERE waiting.exchange_id = owed.id
-                          AND waiting.to_agent = @Agent
-                          AND waiting.delivered_utc IS NULL)
-                   AND NOT EXISTS (
-                       SELECT 1 FROM exchanges asked
-                        WHERE asked.state = 'OPEN'
-                          AND asked.conversation_id = owed.conversation_id
-                          AND asked.requester = @Agent
-                          AND asked.owed_by IN @Frozen);
-                """,
+                $"SELECT count(*) {WorkToCarryOn};",
                 new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Frozen = frozen },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+    /// <summary>What <see cref="CountWorkToCarryOnAsync"/> counts, by name (SPEC.md §10.1).</summary>
+    /// <param name="agent">The participant.</param>
+    /// <param name="frozen">The agents a person has frozen, as the broker honours it now.</param>
+    /// <param name="most">The most to list.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>The exchanges, oldest first.</returns>
+    /// <remarks>
+    /// Read by a collection, so an agent whose mail is all collected is still told what it owes. The count and the list
+    /// are one rule (<see cref="WorkToCarryOn"/>), so the hook at a session's end never counts work the inbox does not name.
+    /// </remarks>
+    public async Task<IReadOnlyList<OwedExchange>> ListWorkToCarryOnAsync(
+        AgentName agent, IReadOnlyCollection<string> frozen, int most, CancellationToken cancellationToken = default)
+    {
+        var rows = await _connection.QueryAsync<(long Id, string Conversation, string Requester, string Receiver)>(
+            new CommandDefinition(
+                $"SELECT owed.id, owed.conversation_id, owed.requester, owed.receiver {WorkToCarryOn} ORDER BY owed.id LIMIT @Most;",
+                new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Frozen = frozen, Most = most },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return
+        [
+            .. rows.Select(row => new OwedExchange(
+                row.Id,
+                row.Conversation,
+                AgentName.Create(row.Requester == agent.Value ? row.Receiver : row.Requester),
+                row.Requester == agent.Value)),
+        ];
+    }
+
+    /// <summary>The one rule for the work an agent has collected and still owes a word on.</summary>
+    private const string WorkToCarryOn =
+        """
+          FROM exchanges owed
+         WHERE owed.state = 'OPEN' AND owed.owed_by = @Agent
+           AND owed.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
+           AND NOT EXISTS (
+               SELECT 1 FROM messages waiting
+                WHERE waiting.exchange_id = owed.id
+                  AND waiting.to_agent = @Agent
+                  AND waiting.delivered_utc IS NULL)
+           AND NOT EXISTS (
+               SELECT 1 FROM exchanges asked
+                WHERE asked.state = 'OPEN'
+                  AND asked.conversation_id = owed.conversation_id
+                  AND asked.requester = @Agent
+                  AND asked.owed_by IN @Frozen)
+        """;
 
     /// <summary>Decides which conversation a Request, or a placed file, goes into (§5.0).</summary>
     /// <param name="sender">The participant sending the Request or placing the file.</param>

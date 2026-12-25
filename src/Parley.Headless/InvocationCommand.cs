@@ -46,8 +46,11 @@ public sealed record InvocationCommand(
         "Parley work is waiting for you. Call parley_inbox and act on what is there: do the work you " +
         "are asked for in this repository, or resolve what stops it, and send a parley_result for each " +
         "request. Pursue what you need from other agents with parley_request; a file a request names is " +
-        "fetched into this repository with parley_file_fetch. When nothing you were " +
-        "asked for is left to do this turn, end it.";
+        "fetched into this repository with parley_file_fetch. An empty inbox does not mean there is nothing to do: " +
+        "still_owed in its answer names every exchange that still waits on your next word. Carry each one on, or, if " +
+        "its work is already done, send the parley_result that says so. Do not leave one to another session unless you " +
+        "have checked that session is running now. End the turn only when each is answered, reported blocked, or " +
+        "waiting on an answer you asked for, and say which.";
 
     /// <summary>
     /// The arguments that make a runner speak the fleet's turn protocol.

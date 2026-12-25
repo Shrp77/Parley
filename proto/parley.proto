@@ -474,6 +474,20 @@ message InboxReply {
   // `Notice.closure_polls_waiting` carries. A poll stays until it is answered, so later
   // collections list these.
   int32 closure_polls_not_listed = 8;
+
+  // Section 10.1. The open exchanges whose next word is the caller's and whose messages it has already collected, the same
+  // ones `Notice.exchanges_owed` counts, so an empty `messages` is never read as nothing to do. Not messages: nothing is
+  // marked delivered, and each is listed again until it is answered. At most 50, oldest first; the rest are counted.
+  repeated OwedExchange still_owed = 30;
+  int32 still_owed_not_listed = 31;
+}
+
+// Section 10.1. Numbers and names, never what the exchange says.
+message OwedExchange {
+  int64 exchange_id = 1;
+  string conversation_id = 2;
+  string waiting = 3;                 // who waits for the caller's word
+  bool own_request = 4;               // the caller's own Request, which `waiting` replied on
 }
 
 // That a file the agent fetched has gone since, or that one it fetched or placed went missing or was tampered with

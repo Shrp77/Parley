@@ -509,7 +509,32 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
 
         try
         {
-            await responseStream.WriteAsync(Reply(inbox), context.CancellationToken).ConfigureAwait(false);
+            var reply = Reply(inbox);
+
+            // What it owes besides this mail (SPEC.md section 10.1), read before the mail is acknowledged, so an exchange is
+            // either a message here or listed, never both.
+            var (owed, count) = await _runtime.UseConnectionAsync(
+                async (connection, _, ct) =>
+                {
+                    var exchanges = new ExchangeRepository(connection);
+                    var frozen = _runtime.FrozenNames();
+
+                    return (
+                        await exchanges.ListWorkToCarryOnAsync(agent, frozen, StillOwedPerCollection, ct).ConfigureAwait(false),
+                        await exchanges.CountWorkToCarryOnAsync(agent, frozen, ct).ConfigureAwait(false));
+                },
+                context.CancellationToken).ConfigureAwait(false);
+
+            reply.StillOwed.AddRange(owed.Select(each => new Wire.OwedExchange
+            {
+                ExchangeId = each.Id,
+                ConversationId = each.Conversation,
+                Waiting = each.Waiting.Value,
+                OwnRequest = each.OwnRequest,
+            }));
+            reply.StillOwedNotListed = Math.Max(0, count - owed.Count);
+
+            await responseStream.WriteAsync(reply, context.CancellationToken).ConfigureAwait(false);
 
             // **Delivered only once the caller says it has the reply** (SPEC.md §6). A call that ends first, cancelled by
             // its caller or lost on the way, records nothing, and the next collection hands everything over again. Once
@@ -544,6 +569,9 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             }
         }
     }
+
+    /// <summary>The most exchanges one collection lists as still owed (SPEC.md §10.1); the rest are counted.</summary>
+    private const int StillOwedPerCollection = 50;
 
     private static Wire.InboxReply Reply(Parley.Broker.Inbox inbox)
     {

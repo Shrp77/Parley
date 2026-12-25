@@ -386,7 +386,8 @@ def unfinished(work: int, alone: bool = True) -> str:
         "with `accept_reply` when the person's reply already finished it); "
         "report `blocked` with `parley_result` if something stops you that you cannot resolve; or, if you need "
         "something first, ask whoever can give it with `parley_request`. If you are already waiting on an answer you "
-        "asked for, or another session of yours is doing this work, say so in one line and finish."
+        "asked for, or you have checked that another session of yours is running now and doing this work, say so in one "
+        "line, naming what you wait for, and finish. A session you have not checked may have ended, and then the work is yours."
         + (UNAVAILABLE if alone else "")
     )
 

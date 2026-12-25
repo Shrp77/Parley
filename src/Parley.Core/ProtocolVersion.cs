@@ -42,6 +42,7 @@ namespace Parley.Core;
 /// <c>accept_reply</c>; the exchange ends <c>accepted</c> and nothing goes back to the person. One they have not replied on
 /// it may take back with a Clarify that sets <c>withdraw</c> and says why; the exchange ends <c>withdrawn</c>. An agent
 /// handed a message, or handing the person something, is shown its own Requests still waiting on them in that conversation.
+/// A collection names every exchange its caller has collected and still owes the next word on, even when it carries no message.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -51,5 +52,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.32";
+    public const string Current = "0.34";
 }
