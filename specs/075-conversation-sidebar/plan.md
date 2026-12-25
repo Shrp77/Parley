@@ -67,6 +67,24 @@ the Settings card say only the new rule. Features 050 and 070 keep their specs; 
 - *Withdrawn by orders*, and the list an agent is shown of its own open requests: feature 074. That list names held steps too,
   so an agent does not hand over the same step twice.
 
+## Settled while building
+
+- **A second table, `step_notes`**, beside D2's one. The agent collects the message that says how a step ended later, when the
+  held rows are gone, so what it is told has to be kept, and it is not part of anybody's words. It is keyed on the message
+  and goes with it.
+- **`held_steps` keeps the exchange whose Result handed each step over.** Held under a Request that was open already (D4), a
+  step may stand behind a to-do of another Result, or an ordinary question, so the group cannot be read off that.
+- **Opening the next step does not void a poll.** Every other Request does (§5.0), and then the poll would simply be gone. The
+  step was handed over before the poll, so it goes on, waits for the step, and the last Mark done is the person's yes.
+- **An exchange holds at most 20 steps.** One Result holds nine, but an agent that keeps ordering new steps behind one that is
+  open already would grow it for ever, and every write that ends the exchange reads them. Past that a line is named
+  `too_many_held`. A step already held there is not held twice, so the same Result sent again changes nothing.
+- **"Identical to one already open" is §7.1's own rule**, which looks in every conversation. So the rest can wait behind a
+  Request in another conversation; the reply names its exchange.
+- **`read_exchange` wraps the held steps in one envelope of their own.** Any agent may read an exchange, and the lines are one
+  participant's words (§13).
+- **The next step's `responder_model` is that of the Request it follows**: the same agent wrote both in one Result.
+
 ## Risks
 
 - **An agent orders steps that really wait on something else**, and the person merges too early. The words say when to use it;

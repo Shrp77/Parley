@@ -38,7 +38,12 @@ public sealed record ExchangeHistory(
     long NextAfter,
     int MessagesRemaining,
     int RetryAfterSeconds = 0,
-    bool RateLimited = false);
+    bool RateLimited = false)
+{
+    /// <summary>Gets the steps held under it, as one record in an envelope of its own (SPEC.md §5.3, §10.1).</summary>
+    /// <value>Empty when it holds none.</value>
+    public string HeldStepsEnvelope { get; init; } = string.Empty;
+}
 
 /// <summary>One match of a search: enough to recognise a message, never the message.</summary>
 /// <param name="ExchangeId">Its exchange.</param>

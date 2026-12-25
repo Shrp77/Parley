@@ -72,6 +72,15 @@ public sealed record SayOutcome
     internal SayOutcome WithTodos(IReadOnlyList<TodoOpened> todos, StillWaiting waiting) =>
         this with { Todos = todos, Waiting = waiting };
 
+    /// <summary>Gets what became of the steps held under each exchange this message ended (SPEC.md §5.3).</summary>
+    /// <value>One entry for each that held any; empty when none did, or nothing was ended.</value>
+    public IReadOnlyList<StepsAfter> Steps { get; private init; } = [];
+
+    /// <summary>The same outcome, with what became of the steps held under what it ended.</summary>
+    /// <param name="steps">One entry for each exchange that held any.</param>
+    /// <returns>The outcome.</returns>
+    internal SayOutcome WithSteps(IReadOnlyList<StepsAfter> steps) => this with { Steps = steps };
+
     /// <summary>Gets the roadmap check merges this Result sent, by being the last answer a check waited on (SPEC.md §5.7).</summary>
     /// <value>Empty unless it was; each coordinator is to be woken as any receiver is.</value>
     public IReadOnlyList<MergeSent> Merges { get; private init; } = [];
@@ -124,10 +133,14 @@ public sealed record SayOutcome
 /// <param name="Line">The line, as stored.</param>
 /// <param name="AlreadyOpen">An identical Request to the person was already open, and this is that exchange.</param>
 /// <param name="NotOpened">
-/// Null when it is waiting on the person; otherwise why it could not be opened, in a plain word, and the exchange is 0.
+/// Null when it is waiting on the person, or held; otherwise why it could not be, in a plain word, and the exchange is 0.
+/// </param>
+/// <param name="Held">
+/// A step in order the person is not asked for yet: it is no exchange, and <paramref name="ExchangeId"/> is the one it is held
+/// under.
 /// </param>
 /// <remarks>
 /// One entry per distinct line, opened or not, so the agent always learns what became of each thing it handed over: a
 /// line admission refused is named with why, and never costs the Result it came with (SPEC.md §5.3).
 /// </remarks>
-public sealed record TodoOpened(long ExchangeId, string Line, bool AlreadyOpen, string? NotOpened = null);
+public sealed record TodoOpened(long ExchangeId, string Line, bool AlreadyOpen, string? NotOpened = null, bool Held = false);

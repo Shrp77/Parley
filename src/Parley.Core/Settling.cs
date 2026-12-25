@@ -7,7 +7,17 @@ namespace Parley.Core;
 /// <param name="ExchangeId">The question's exchange, which the agent names in <c>settles</c> or withdraws.</param>
 /// <param name="OpenedUtc">When the agent asked it.</param>
 /// <param name="Asked">The start of the last thing the agent said in it, cut to <see cref="Settling.LongestAsked"/>.</param>
-public sealed record SettleableQuestion(long ExchangeId, DateTimeOffset OpenedUtc, string Asked);
+public sealed record SettleableQuestion(long ExchangeId, DateTimeOffset OpenedUtc, string Asked)
+{
+    /// <summary>Gets the steps held under it, in order, each cut as <see cref="Asked"/> is (SPEC.md §5.3).</summary>
+    /// <value>At most <see cref="Settling.MostHeldListed"/>; empty when it holds none.</value>
+    /// <remarks>So an agent does not hand over the same step twice.</remarks>
+    public IReadOnlyList<string> HeldSteps { get; init; } = [];
+
+    /// <summary>Gets how many more steps it holds than <see cref="HeldSteps"/> lists.</summary>
+    /// <value>Nought or more.</value>
+    public int HeldLeftOut { get; init; }
+}
 
 /// <summary>An agent's own Requests that still wait on the person in one conversation (SPEC.md §5.6).</summary>
 /// <param name="Requests">The oldest of them, at most <see cref="Settling.MostListed"/>.</param>
@@ -47,6 +57,9 @@ public static class Settling
 
     /// <summary>The most characters of each question listed.</summary>
     public const int LongestAsked = 160;
+
+    /// <summary>The most held steps listed under one question: as many as one Result can hold. The rest are counted.</summary>
+    public const int MostHeldListed = ResultTodos.Most - 1;
 
     /// <summary>The most of the person's later Requests delivered beside a Request handed back; the latest are kept.</summary>
     public const int MostSince = 5;

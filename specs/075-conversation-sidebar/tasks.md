@@ -4,10 +4,10 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
 
 ## Steps in order (on feature 074's code)
 
-- [ ] T001 SPEC.md: §5.3 (order, holding, what opens the next, what drops them, what the agent is told), §5.0 (no vote), §5.6 (the
+- [x] T001 SPEC.md: §5.3 (order, holding, what opens the next, what drops them, what the agent is told), §5.0 (no vote), §5.6 (the
   agent's list), §9.2 DDL, §9.4 and purge, §10.1 `result`, the reads, protocol and schema numbers. The rule in the adapter's words.
-- [ ] T002 Migration 018 and `MigrationEighteenTests`: rows kept, a failure part way leaves 17, a closed exchange holds none.
-- [ ] T003 Broker: holding, D3 with every ending, D4, a race of Mark done with Close and with itself, no vote cast.
+- [x] T002 Migration 018 and `MigrationEighteenTests`: rows kept, a failure part way leaves 17, a closed exchange holds none.
+- [x] T003 Broker: holding, D3 with every ending, D4, a race of Mark done with Close and with itself, no vote cast.
 - [ ] T004 `proto/parley.proto`, `Wire.cs`, `BrokerClient`: appended fields, both ways.
 - [ ] T005 Reads: held lines beside what waits, `export`, `read_exchange`, the agent's own list.
 - [ ] T006 Adapter: `todos_in_order`, D5's words, FR-011 and FR-012's budgets.

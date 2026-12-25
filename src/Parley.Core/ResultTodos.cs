@@ -26,6 +26,17 @@ public static class ResultTodos
     /// <remarks>The bound already set for the other line an agent writes for the person to read, a background task's description.</remarks>
     public const int LongestLine = 300;
 
+    /// <summary>The most steps held under one exchange, over every Result that ordered some behind it.</summary>
+    /// <remarks>
+    /// One Result holds at most nine. More gather only when an agent keeps ordering new steps behind a first one that is open
+    /// already, and every write that ends an exchange reads what it holds, so there is a bound.
+    /// </remarks>
+    public const int MostHeld = 20;
+
+    /// <summary>What a Result is refused with when it says its to-dos come in order and there are not two of them.</summary>
+    public const string OrderNeedsTwo =
+        "todos_in_order needs at least two different to-dos: the first is handed over, and each of the others when the one before it is done.";
+
     /// <summary>What every to-do's group starts with.</summary>
     /// <remarks>
     /// A prefix a role's group can never have, since that is sixteen hexadecimal digits, so the store can tell the two

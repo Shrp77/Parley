@@ -11,7 +11,15 @@ namespace Parley.Store;
 /// <param name="State">How it stands, in words.</param>
 /// <param name="Messages">The messages from the cursor, up to the bound, never fewer than one while any remain.</param>
 /// <param name="Remaining">How many messages are left after these.</param>
-public sealed record ExchangeSlice(string ConversationId, string State, IReadOnlyList<Message> Messages, int Remaining);
+/// <param name="Requester">Who opened it, whose words any held steps are.</param>
+/// <param name="HeldSteps">The steps held under it, in order (SPEC.md §5.3); normally none.</param>
+public sealed record ExchangeSlice(
+    string ConversationId,
+    string State,
+    IReadOnlyList<Message> Messages,
+    int Remaining,
+    AgentName Requester,
+    IReadOnlyList<string> HeldSteps);
 
 /// <summary>What the store holds of a search: a page of matches and how many more.</summary>
 /// <param name="Matches">The page, newest first.</param>
@@ -84,9 +92,9 @@ public sealed class HistoryRepository(SqliteConnection connection)
         using var transaction = (SqliteTransaction)await _connection
             .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        var exchange = await _connection.QueryFirstOrDefaultAsync<(string Conversation, string State, string? Outcome)?>(
+        var exchange = await _connection.QueryFirstOrDefaultAsync<(string Conversation, string State, string? Outcome, string Requester)?>(
             new CommandDefinition(
-                "SELECT conversation_id, state, outcome FROM exchanges WHERE id = @Id;",
+                "SELECT conversation_id, state, outcome, requester FROM exchanges WHERE id = @Id;",
                 new { Id = exchangeId },
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -144,7 +152,11 @@ public sealed class HistoryRepository(SqliteConnection connection)
                 ? "open"
                 : "closed" + (found.Outcome is { Length: > 0 } outcome ? ", " + outcome.ToLowerInvariant() : string.Empty);
 
-            slice = new ExchangeSlice(found.Conversation, state, taken, beyond - taken.Count);
+            var held = await new HeldStepRepository(_connection)
+                .LinesAsync([exchangeId], transaction, cancellationToken).ConfigureAwait(false);
+
+            slice = new ExchangeSlice(
+                found.Conversation, state, taken, beyond - taken.Count, AgentName.Create(found.Requester), [.. held[exchangeId]]);
         }
 
         // A number that names nothing leaves no record: ids are never reused, so a row written for one that does not yet exist

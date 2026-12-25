@@ -253,6 +253,9 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
                 DROP TRIGGER tr_a_deleted_roadmap_is_not_reused;
                 DROP TABLE deleted_roadmaps;
                 ALTER TABLE roadmaps DROP COLUMN archived_utc;
+                DROP TRIGGER tr_a_closed_exchange_holds_no_steps;
+                DROP TABLE held_steps;
+                DROP TABLE step_notes;
                 PRAGMA user_version = 12;
                 INSERT INTO roadmaps (number, title, origin, created_utc, updated_utc)
                 VALUES (1, 'Kept', 'proposed', '{FacilitatorStore.Stamp}', '{FacilitatorStore.Stamp}');
