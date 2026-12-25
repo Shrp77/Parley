@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 
 namespace Parley.Core;
 
@@ -63,30 +62,10 @@ public static class WithdrawalReason
     /// </remarks>
     public static bool IsValidPayload(string? payloadJson, out string? problem)
     {
-        string? words = null;
-
-        try
+        if (!PayloadShape.TryReadTextAlone(payloadJson, out var words))
         {
-            using var document = JsonDocument.Parse(payloadJson ?? string.Empty);
-
-            if (document.RootElement.ValueKind == JsonValueKind.Object)
-            {
-                foreach (var member in document.RootElement.EnumerateObject())
-                {
-                    if (!member.NameEquals("text") || member.Value.ValueKind != JsonValueKind.String)
-                    {
-                        problem = "A reason for withdrawing is sent as text alone, with nothing beside it.";
-                        return false;
-                    }
-
-                    words = member.Value.GetString();
-                }
-            }
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            // Not a document, or text that cannot be decoded: there are no words to show.
-            words = null;
+            problem = "A reason for withdrawing is sent as text alone, with nothing beside it.";
+            return false;
         }
 
         return IsValid(words, out problem);

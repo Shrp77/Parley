@@ -451,10 +451,17 @@ public sealed class Broker
                 settles ?? [], cancellationToken);
         }
 
-        // Held here for every caller, as a to-do's line is: the person reads the reason where they read the request.
-        if (withdraw && !WithdrawalReason.IsValidPayload(payloadJson, out var problem))
+        // Held here for every caller, as a to-do's line is: the person reads the reason where they read the request. The size and
+        // the names come first, so a payload past the message limit or with two texts is refused before a reason is read from it.
+        if (withdraw)
         {
-            throw new ArgumentException($"{problem} Nothing was sent. See SPEC.md §5.6.", nameof(payloadJson));
+            ArgumentException.ThrowIfNullOrEmpty(payloadJson);
+            RequireUnambiguousNames(payloadJson);
+
+            if (!WithdrawalReason.IsValidPayload(payloadJson, out var problem))
+            {
+                throw new ArgumentException($"{problem} Nothing was sent. See SPEC.md §5.6.", nameof(payloadJson));
+            }
         }
 
         // settles given with either is refused only after the ending's own rules: settles belongs to a reply on the person's
