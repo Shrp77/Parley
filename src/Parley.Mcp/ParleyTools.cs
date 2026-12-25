@@ -2887,7 +2887,8 @@ public sealed class ParleyTools
                 Wire.RequestRejection.ConversationNotAssignable => outcome.AssignableConversations.Count > 0
                     ? "Nothing was sent. While you hold requests you cannot start a conversation or write in one you take no " +
                       "part in, and taking part in several you must name one. Put in conversation_id the one this is about, of " +
-                      "any you already take part in; may_name lists those with work of yours still open and your latest."
+                      "any you already take part in. may_name lists those with work of yours still open and the ones you last " +
+                      "wrote or read in. To follow up a message, use the conversation_id it came with, listed or not."
                     : "That conversation is not one you are part of, and not one you can start: it exists without you, " +
                       "or its name is taken. Leave conversation_id out to start a new one.",
                 Wire.RequestRejection.NoSuchRole =>

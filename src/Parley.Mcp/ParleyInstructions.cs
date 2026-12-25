@@ -112,8 +112,8 @@ public static class ParleyInstructions
           or reasons. It only proposes; the person decides, and work still reaches you as a request.
         - When you start a background sub-agent or command, say what it is doing with
           parley_describe_background, in a few plain words, so the person can see it.
-        - What a request leads to stays in its conversation, and goes there if you name none. Only the person can
-          move an exchange to another conversation. parley_inbox tells you if one of yours moved; carry on.
+        - What a request leads to stays in its conversation. Only the person can move an exchange to another
+          conversation. parley_inbox tells you if one of yours moved; carry on.
         - Send what the receiver needs for its part, not everything you know. A message past 16000
           characters still goes, and you are told it was long; past 512000 it is refused. Very long
           output is usually better placed as a file.

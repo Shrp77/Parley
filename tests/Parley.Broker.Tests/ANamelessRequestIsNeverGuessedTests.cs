@@ -54,13 +54,62 @@ public sealed class ANamelessRequestIsNeverGuessedTests : IDisposable
         Assert.False(followUp.Succeeded);
         Assert.Equal(2, _connection.ExecuteScalar<int>("SELECT count(*) FROM exchanges;"));
 
-        // The refusal names where the answer came as well as what is held, though nothing is open there now.
+        // The refusal names the conversation orders asked in as well as what it holds, though nothing is open there now.
         Assert.Equal(["prices", "refunds"], followUp.Admission.Assignable);
 
         var named = await Ask(Orders, Billing, "refunds");
 
         Assert.True(named.Succeeded);
         Assert.Equal("refunds", LandedIn(named));
+    }
+
+    [Fact]
+    public async Task A_refusal_still_lists_where_the_answer_came_after_the_agent_has_written_elsewhere()
+    {
+        var asked = await Ask(Orders, Billing, "refunds");
+        var held = await Ask(Inventory, Orders, "prices");
+        Assert.True((await _broker.ResultAsync(
+            asked.Exchange!.Id, Billing, Requests.Model, Requests.Result(), T0.AddMinutes(1), Ct)).Succeeded);
+        Assert.True((await _broker.ClarifyAsync(
+            held.Exchange!.Id, Orders, Requests.Model, Requests.Clarify("From which day?"), T0.AddMinutes(2), Ct)).Succeeded);
+
+        var followUp = await Ask(Orders, Billing, null);
+
+        Assert.False(followUp.Succeeded);
+        Assert.Equal(["prices", "refunds"], followUp.Admission.Assignable);
+    }
+
+    [Fact]
+    public async Task A_conversation_being_polled_to_close_still_makes_an_agent_name_one()
+    {
+        var asked = await Ask(Orders, Billing, "refunds");
+        Assert.True((await Ask(Inventory, Orders, "prices")).Succeeded);
+        Assert.True((await _broker.ConcludeAsync("refunds", Billing, finished: true, T0.AddMinutes(1), Ct)).Succeeded);
+        Assert.True((await _broker.ConcludeAsync("refunds", Orders, finished: false, T0.AddMinutes(2), Ct)).Succeeded);
+        Assert.True((await _broker.ResultAsync(
+            asked.Exchange!.Id, Billing, Requests.Model, Requests.Result(), T0.AddMinutes(3), Ct)).Succeeded);
+        Assert.Equal("CLOSING", _connection.ExecuteScalar<string>("SELECT state FROM conversations WHERE id = 'refunds';"));
+
+        var followUp = await Ask(Orders, Billing, null);
+
+        Assert.False(followUp.Succeeded);
+        Assert.Equal(["prices", "refunds"], followUp.Admission.Assignable);
+    }
+
+    [Fact]
+    public async Task Work_with_another_agent_in_Parleys_conversation_makes_an_agent_name_one()
+    {
+        var parley = await new AgentRepository(_connection).EnsureFacilitatorAsync(ProjectName.Create("test"), cancellationToken: Ct);
+        var question = (await new Facilitator(_connection, BrokerOptions.Default).AskAsync(parley, Orders, T0, Ct)).Exchange;
+        var shared = _connection.ExecuteScalar<string>(
+            "SELECT conversation_id FROM exchanges WHERE id = @Id;", new { Id = question });
+        Assert.True((await Ask(Orders, Billing, shared)).Succeeded);
+        Assert.True((await Ask(Inventory, Orders, "prices")).Succeeded);
+
+        var sent = await Ask(Orders, Inventory, null);
+
+        Assert.False(sent.Succeeded);
+        Assert.Contains(shared, sent.Admission.Assignable);
     }
 
     [Fact]

@@ -21,6 +21,9 @@ namespace Parley.Store;
 /// <param name="connection">An open connection to the Parley database, already migrated.</param>
 public sealed class ExchangeRepository(SqliteConnection connection)
 {
+    /// <summary>How many of the conversations a sender last wrote or read in a refusal lists (§5.0).</summary>
+    private const int LatestConversationsOffered = 5;
+
     private const string SelectColumns =
         """
         SELECT id                  AS Id,
@@ -423,7 +426,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <returns><see langword="true"/> when it does.</returns>
     /// <remarks>
     /// The facilitator's conversation with an agent is not counted (principle 2.11): Parley's own question must not decide
-    /// what the agent has to say about its work.
+    /// what the agent has to say about its work. One where the agent also works with somebody else is counted, and so is one
+    /// being polled to close: it can still be written in, and a peer's vote must not decide where another's words land.
     /// </remarks>
     private async Task<bool> TakesPartElsewhereAsync(
         AgentName agent, string conversationId, SqliteTransaction? transaction, CancellationToken cancellationToken) =>
@@ -434,11 +438,16 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                     SELECT 1
                       FROM conversation_participants AS p
                       JOIN conversations AS c ON c.id = p.conversation_id
-                     WHERE p.agent = @Agent AND p.conversation_id <> @Conversation AND c.state = 'OPEN'
+                     WHERE p.agent = @Agent AND p.conversation_id <> @Conversation AND c.state <> 'CLOSED'
                        AND NOT EXISTS (
                            SELECT 1 FROM conversation_participants AS f
                              JOIN agents AS a ON a.name = f.agent
-                            WHERE f.conversation_id = p.conversation_id AND a.adapter = @Facilitator));
+                            WHERE f.conversation_id = p.conversation_id AND a.adapter = @Facilitator
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM exchanges AS e
+                                   WHERE e.conversation_id = p.conversation_id
+                                     AND (e.requester = @Agent OR e.receiver = @Agent)
+                                     AND f.agent NOT IN (e.requester, e.receiver))));
                 """,
                 new { Agent = agent.Value, Conversation = conversationId, Facilitator = Facilitation.Adapter },
                 transaction,
@@ -451,9 +460,11 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The refusal. To a sender holding nothing it names no conversation: it may leave the name out and start one.</returns>
     /// <remarks>
-    /// It lists the conversations with an exchange of the sender's still open, whichever side asked, and the open one its latest
-    /// message was in, whose exchange may have closed with the answer it is following up. Not every one it takes part in: an
-    /// agent takes part in every conversation it ever wrote in. The facilitator's question is left out (principle 2.11).
+    /// It lists the conversations with an exchange of the sender's still open, whichever side asked, and the open ones it last
+    /// sent or collected a message in, whose exchange may have closed with the answer it is following up. One is not enough: a
+    /// message collected after that answer would hide it, and the agent would pick the wrong conversation from the list. Not
+    /// every one it takes part in: an agent takes part in every conversation it ever wrote in. The facilitator's question is
+    /// left out (principle 2.11).
     /// </remarks>
     private async Task<ConversationAssignment> NotAssignableAsync(
         AgentName sender, bool holds, SqliteTransaction? transaction, CancellationToken cancellationToken)
@@ -471,13 +482,14 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                       FROM (SELECT m.conversation_id
                               FROM messages AS m
                               JOIN exchanges AS e ON e.id = m.exchange_id
+                              JOIN conversations AS c ON c.id = m.conversation_id AND c.state <> 'CLOSED'
                              WHERE (m.from_agent = @Sender OR (m.to_agent = @Sender AND m.delivered_utc IS NOT NULL))
                                AND e.requester NOT IN (SELECT name FROM agents WHERE adapter = @Facilitator)
-                             ORDER BY m.id DESC LIMIT 1) AS latest
-                      JOIN conversations AS c ON c.id = latest.conversation_id AND c.state = 'OPEN'
+                             GROUP BY m.conversation_id
+                             ORDER BY max(m.id) DESC LIMIT @Latest) AS latest
                      ORDER BY conversation_id;
                     """,
-                    new { Sender = sender.Value, Facilitator = Facilitation.Adapter },
+                    new { Sender = sender.Value, Facilitator = Facilitation.Adapter, Latest = LatestConversationsOffered },
                     transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false)).AsList()
             : [];

@@ -41,10 +41,10 @@ public enum RequestRejection
     ConversationClosed,
 
     /// <summary>
-    /// The sender may not send into the conversation it named, or named none while holding Requests
-    /// from several (§5.0).
+    /// The sender may not send into the conversation it named, or named none while holding a Request and
+    /// taking part in several (§5.0).
     /// </summary>
-    /// <remarks>See <see cref="OpenOutcome.Assignable"/> for those it has work open in.</remarks>
+    /// <remarks>See <see cref="OpenOutcome.Assignable"/> for those it most likely means.</remarks>
     ConversationNotAssignable,
 
     /// <summary>A Request addressed a role nothing is registered under (§5.5).</summary>
@@ -106,7 +106,7 @@ public sealed record OpenOutcome
     /// </value>
     public IReadOnlyList<AgentName> CyclePath { get; }
 
-    /// <summary>Gets the conversations a sender holding Requests has work open in, and its latest, any of which it may name.</summary>
+    /// <summary>Gets the conversations a sender holding Requests has work open in or last wrote or read in, any of which it may name.</summary>
     /// <value>On <see cref="RequestRejection.ConversationNotAssignable"/>; empty otherwise.</value>
     public IReadOnlyList<string> Assignable { get; }
 

@@ -101,10 +101,10 @@ language they are written in.
     move an exchange to another conversation (§5.0), and everything it causes from then on goes there.
     - An agent writing because of work in one conversation writes in that conversation, even to an
       agent it also has an older open exchange with elsewhere (§5.0).
-    - An agent holding requests from one conversation sends a request into that conversation by
-      naming nothing.
-    - An agent holding requests from several conversations names which one each new request
-      belongs to. A request that names none is refused.
+    - An agent holding a request, and taking part in no other open conversation, sends a request
+      into that conversation by naming nothing.
+    - An agent holding a request, and taking part in several open conversations, names which one
+      each new request belongs to. A request that names none is refused.
     - Whatever it holds, an agent may name any open conversation it is part of. A request naming
       one the agent is not part of is refused.
     - Only a person, or an agent holding no request at all, starts a new conversation. An
@@ -750,17 +750,19 @@ what the sender names, and what it holds — a Request it has received and not y
 - **Naming nothing, holding a request, and taking part in several open conversations**, it is refused,
   and must name which one the Request belongs to. What it holds does not say what it is writing about: an
   agent following up an answer it read in one conversation may hold a request in another, and its words
-  would land where they do not belong. The facilitator's conversation with it is not counted (principle
-  2.11). Neither of these two holds the person, whose Request naming nothing always starts a new
-  conversation (principle 2.10).
+  would land where they do not belong. A conversation being polled to close is still open, and counts. One
+  where it only answers the facilitator does not (principle 2.11). Neither of these two holds the person,
+  whose Request naming nothing always starts a new conversation (principle 2.10).
 - **Holding no request**, a sender may also start a new conversation, by naming one or naming
   nothing. This is how a person starts work, and how an agent that is not in the middle of
   anything raises something new.
 
 A Request naming a conversation the sender is not a participant in is refused, unless that starts one
 by the last rule or the sender is the person, who may write in any open one. A refusal to a sender
-holding requests lists the conversations it has an exchange open in, other than the facilitator's
-question (principle 2.11). It may name others it takes part in; the list is where its work is.
+holding requests lists the conversations it has an exchange open in, and the five open ones it last sent
+or collected a message in, since the answer it is following up may have closed its exchange. The
+facilitator's question is left out (principle 2.11). It may name others it takes part in; each message it
+collected says which conversation it came in.
 
 A Clarify or a Result always takes its exchange's conversation, as it stands when it is written.
 
@@ -768,7 +770,7 @@ A Clarify or a Result always takes its exchange's conversation, as it stands whe
 elsewhere can reach the same agent through it, and the words would land in that older conversation.
 Anything that work in this conversation prompts is a Request in this conversation, however closely
 the older exchange touched the subject. It is sent before the agent's Result, while the agent still
-holds the request it belongs to, naming the conversation if it holds requests from several. A Request
+holds the request it belongs to, naming the conversation if it takes part in several. A Request
 names another conversation only when it is about that conversation's work.
 
 **The broker cannot enforce that**, because it sees who may write on an exchange or in a conversation and
@@ -1702,7 +1704,7 @@ the sender can act on immediately:
 
 | Refusal | What comes back |
 |---|---|
-| Conversation not assignable (§5.0) | To a sender holding requests, the conversations it has work open in, so it sends into the right one. To one holding none, nothing: it may start one. |
+| Conversation not assignable (§5.0) | To a sender holding requests, the conversations it has work open in and those it last wrote or read in, so it sends into the right one. To one holding none, nothing: it may start one. |
 | Conversation closed (§5.0) | That the conversation is closed and by whom, so the sender starts new work rather than reviving a settled line. |
 | Request cap reached (§7.1) | The open exchanges it already holds with that participant, so it can see what it is waiting on and whether this Request is among them. |
 | Receiver retired (§14) | That the receiver is retired — by a person — so the sender finds who now owns that work. |
