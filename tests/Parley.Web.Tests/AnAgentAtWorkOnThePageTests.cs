@@ -321,9 +321,43 @@ public sealed partial class AnAgentAtWorkOnThePageTests
 
         var only = await client.GetStringAsync(OnlyWorkUri, Ct);
 
-        Assert.Equal(("No request is being worked on or stopped Show everything", false), Bar(only, "working"));
+        // Known, because an agent whose turns nobody reports may be at work (SPEC.md §11.6).
+        Assert.Equal(("Nothing here is known to be worked on or stopped Show everything", false), Bar(only, "working"));
         Assert.Matches("""<p class="nothing-shown" id="nothing-shown">Nothing here matches""", only);
         Assert.Matches("""<p class="nothing-shown" id="nothing-shown" hidden="hidden">""", await client.GetStringAsync(PageUri, Ct));
+    }
+
+    [Fact]
+    public async Task What_a_framed_page_follows_is_drawn_as_the_frame_was()
+    {
+        using var console = Asked(Row(Orders, turn: false, helpers: 1));
+
+        // Two agents, because a page opened on a conversation with one ticks it, and a follow does not.
+        Ask(console, 2, Orders, Billing, read: false);
+        using var client = console.CreateClient();
+
+        async Task<string> AskedForAsAsync(string path, string kind)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            request.Headers.Add("Sec-Fetch-Dest", kind);
+            using var response = await client.SendAsync(request, Ct);
+
+            return await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync(Ct);
+        }
+
+        var framed = await AskedForAsAsync(Page + "&embed=1", "iframe");
+        var follow = WebUtility.HtmlDecode(Regex.Match(framed, "data-follow=\"([^\"]+)\"").Groups[1].Value);
+
+        // A browser says "empty" for what a script fetches.
+        var followed = await AskedForAsAsync(follow, "empty");
+
+        Assert.Contains("&amp;working=true&amp;embed=1\"", BarMarkup(framed, "all"), StringComparison.Ordinal);
+        Assert.Contains("&amp;working=true&amp;embed=1\"", BarMarkup(followed, "all"), StringComparison.Ordinal);
+        Assert.Equal(SeenDigest().Match(framed).Groups[1].Value, SeenDigest().Match(followed).Groups[1].Value);
+
+        // Only a frame, and what it follows, drops the console's own frame: never a link the person opens.
+        Assert.DoesNotContain("embed=1", BarMarkup(await AskedForAsAsync(follow, "document"), "all"), StringComparison.Ordinal);
+        Assert.DoesNotContain("embed=1", BarMarkup(await AskedForAsAsync(Page + "&embed=1", "empty"), "all"), StringComparison.Ordinal);
     }
 
     [Fact]

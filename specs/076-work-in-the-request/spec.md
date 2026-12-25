@@ -35,8 +35,11 @@ stopped. When something is shown, it stands alone at the end, away from the requ
    *Show*. It stays while the page scrolls and while the message box is folded.
 2. **When** the person presses *Show*, or ticks *Being worked on* beside *Only between me and an agent*, **Then** only the
    Requests with a strip, each with its latest reply, are shown, and the bar says so with *Show everything*.
-3. **Given** the last strip goes while the filter is on, **Then** the page says no request is being worked on or stopped, and offers *Show
-   everything*. It never looks like an empty conversation.
+3. **Given** the last strip goes while the filter is on, **Then** the page says nothing here is known to be worked on or stopped, and
+   offers *Show everything*. It never looks like an empty conversation, and never says that nothing is going on: Parley may not know.
+4. **Given** the filter was on when the person left, **When** they open the conversation again, **Then** everything is shown, so a
+   new question to them is not hidden. It stays through live refreshes and in the address.
+5. **Given** one thread is shown, **Then** the bar does not say the filter is in force.
 
 ### User Story 3 - The message box is always at the bottom (Priority: P1)
 
@@ -67,7 +70,8 @@ stopped. When something is shown, it stands alone at the end, away from the requ
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001** While any agent holding a Request in a conversation is busy, the page says so on that Request.
+- **SC-001** While any agent holding a Request in a conversation is busy, the page says so on that Request. An agent with only
+  background work, whose runner cannot take turns or whose checkout is not set up, shows that reason instead.
 - **SC-002** In a conversation of 200 entries, one press shows only the Requests with a strip.
 - **SC-003** At 1280x800, 800x1280 and 390x844, with one entry and with 200, the box's lower edge is at the bottom of the room
   the page has.

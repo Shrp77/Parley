@@ -142,8 +142,8 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
-            // Its row here already carries a turn found in another project, on whatever row that project keeps, so the notice and the
-            // working tile never show together.
+            // Its row here already carries a turn found in another project, on whatever row that project keeps, so an agent is never said
+            // both to be working and to have stopped.
             if (now - collected < Settled
                 || read.Rows.FirstOrDefault(row => row.Name == agent) is not { Turns: not { RunningSince: not null } } own
                 || own.Status == AgentStatus.Retired)

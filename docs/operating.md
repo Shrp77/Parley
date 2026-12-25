@@ -467,21 +467,27 @@ turn while they carry on. The request still says it is being worked on, with a b
 each helper is doing.
 
 - **A progress note does not take it away.** It goes when the agent sends its result, or when the work stops.
+- **When the agent can't take a turn,** because Claude can't take its turns on that machine or its setup is wrong, helpers that
+  still run don't count as work. The request you sent it gives that reason instead, because you must put it right before the
+  agent can go on.
 - **A request you sent to several agents** has one line for each agent that is working.
 - **Requests between two agents** say it too.
 - **When an agent holds several requests here,** the newest one says it and names the others, because Parley can't tell which
   of them the agent is on. An agent with requests in two conversations shows the same helpers in both, for the same reason.
 - **A request the agent has not collected yet** says nothing.
 - **In the terminal** the same line is under the request, such as `◆ orders is working on this with 3 helpers, 6m`. `Alt+b` on
-  the agent's row lists the helpers.
+  the agent's row in the list of agents lists the helpers.
 
 **To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
-*2 agents are working: orders, billing*, and on its own line who stopped and still owes a word here, such as *1 agent is not
+*2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
 working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. Press
 **Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back. *Being worked on*, beside *Only between me and an agent*, is the same choice, and it works
-together with the other filters. This browser remembers it. If the last of them is finished while you look at only those, the page says
-that no request is being worked on or stopped. In the terminal, the list beside the conversation says who is working and who stopped.
+together with the other filters. It lasts while you stay on the page, and is kept when you reload it. Unlike the other filters it is
+not remembered for your next visit, so a new question to you is never hidden when you come back. While you read one thread, the
+bar names who is working again, because the thread is shown whole. When Parley knows of no work here while you look at only those
+requests, the page says *Nothing here is known to be worked on or stopped*. An agent you opened yourself may still be working.
+In the terminal, the list beside the conversation says who is working and who stopped.
 
 **When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
 *billing is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
@@ -506,7 +512,7 @@ request.*
   (`Alt+y` in the terminal, which shows only this reason, and at the end of the conversation).
 - ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
   working for it. Once that project answers again, the notice says which it is.
-- **Nothing is said** when the agent is working for any project, has background work running, or asked
+- **Nothing is said** when the agent is working for any project, has background work running and can go on after it, or asked
   somebody in this conversation and is waiting for the answer. Nor is it said when Parley can't tell, such as for an
   agent you opened yourself. A to-do it left for you doesn't count as waiting.
 

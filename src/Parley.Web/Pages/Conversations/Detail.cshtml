@@ -818,12 +818,17 @@ else
                 return turns.length ? turns[turns.length - 1] : null;
             }
 
+            // Where the conversation stops being seen, at the foot of the window.
+            function edge() {
+                var composer = document.getElementById("composer");
+
+                return composer ? Math.min(window.innerHeight, composer.getBoundingClientRect().top) : window.innerHeight;
+            }
+
             function atBottom() {
                 var last = newest();
-                var composer = document.getElementById("composer");
-                var edge = composer ? Math.min(window.innerHeight, composer.getBoundingClientRect().top) : window.innerHeight;
 
-                return !last || last.getBoundingClientRect().bottom <= edge + 8;
+                return !last || last.getBoundingClientRect().bottom <= edge() + 8;
             }
 
             // **Instant, never animated.** The stylesheet smooths scrolling for the reader's own jumps, and a smoothed
@@ -838,16 +843,30 @@ else
                 jump(document.documentElement.scrollHeight);
             }
 
+            // **What is being read is the first entry that starts on screen.** A strip grows at an entry's foot (feature 076), so
+            // holding the entry whose foot is all that shows would move the one below it, which is the one being read. An entry
+            // that takes up more than half of the room is itself what is being read, though the next one starts below it. On
+            // screen is below what is pinned over the top, which a jump clears by one rem (scroll-margin-top).
             function anchor() {
-                var turns = region.querySelectorAll("li.turn");
+                var turns = region.querySelectorAll("li.turn[id]:not(.filtered-out)");
+                var through = null;
+
+                if (!turns.length) { return null; }
+
+                var clear = parseFloat(getComputedStyle(turns[0]).scrollMarginTop) - parseFloat(getComputedStyle(document.documentElement).fontSize);
+                var half = (clear + edge()) / 2;
 
                 for (var i = 0; i < turns.length; i++) {
                     var box = turns[i].getBoundingClientRect();
 
-                    if (box.bottom > 0 && turns[i].id) { return { id: turns[i].id, top: box.top }; }
+                    if (box.bottom <= clear) { continue; }
+
+                    if (box.top >= clear) { return through && box.top > half ? through : { id: turns[i].id, top: box.top }; }
+
+                    through = { id: turns[i].id, top: box.top };
                 }
 
-                return null;
+                return through;
             }
 
             // **Following has a limit.** A reader at the end of the page is always followed. A reader whose newest message
@@ -919,7 +938,7 @@ else
             }
 
             // The keyboard's place in an agent's row, or in the bar above the message box, which are both drawn again under it.
-            // Start it keeps its own.
+            // What had it may be gone (an agent that stops lists no helpers), and then the row itself takes it. Start it keeps its own.
             function focusHeld() {
                 var at = document.activeElement;
                 var row = at && at.closest ? at.closest("[data-work]") : null;
@@ -933,8 +952,12 @@ else
 
                 return function () {
                     var again = document.getElementById("work-" + agent);
+                    var same = again && again.querySelectorAll("summary, a")[place];
 
-                    return again && place >= 0 ? again.querySelectorAll("summary, a")[place] : null;
+                    if (same && same.tagName === at.tagName) { return same; }
+                    if (again) { again.tabIndex = -1; }
+
+                    return again;
                 };
             }
 
@@ -975,7 +998,8 @@ else
 
                     var again = document.getElementById(held.id);
 
-                    if (again) { jump(window.scrollY + again.getBoundingClientRect().top - held.top); }
+                    // Not one the filter has just hidden, which has no place on the page.
+                    if (again && again.offsetParent) { jump(window.scrollY + again.getBoundingClientRect().top - held.top); }
                 }
             }
 
@@ -1302,7 +1326,7 @@ else
 
             function remember() {
                 try {
-                    window.localStorage.setItem(memory, JSON.stringify({ only: only.checked, working: working.checked, chosen: chosen }));
+                    window.localStorage.setItem(memory, JSON.stringify({ only: only.checked, chosen: chosen }));
                 } catch (e) { }
             }
 
@@ -1311,12 +1335,12 @@ else
 
                 if (saved && typeof saved === "object") {
                     only.checked = saved.only === true;
-                    working.checked = saved.working === true;
                     chosen = saved.chosen && typeof saved.chosen === "object" ? saved.chosen : {};
                 }
             } catch (e) { }
 
-            // An address that asks for it is a choice too: the bar's Show, opened in another tab.
+            // Being worked on is kept by the address alone, through a reload and what the page posts: remembered for a later
+            // visit, it would hide a new question to the person.
             if (params.get("working") === "true") { working.checked = true; }
 
             bar.hidden = false;
@@ -1433,8 +1457,9 @@ else
 
                 if (nothing) { nothing.hidden = !active || shown > 0; }
 
+                // While a thread is shown the filter is not in force, so the bar names who is at work.
                 document.querySelectorAll("[data-work-bar]").forEach(function (b) {
-                    b.hidden = (b.getAttribute("data-work-bar") === "working") !== working.checked;
+                    b.hidden = (b.getAttribute("data-work-bar") === "working") !== alone;
                 });
 
                 // The way out is on the message being read, since the panel holding the filter may be closed.

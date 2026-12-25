@@ -104,10 +104,14 @@ Read this before adding or changing a page, a box or a handler in the web consol
   `WorkHere` decides where, for this page and the terminal's room; whether an agent is busy is `Activities`', and whether it has
   stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the Request's bubble and in the followed region; the bar
   (`_WorkBar.cshtml`) is the first row of the message box and is swapped beside it by the follow, which puts back the lists that
-  were open and the focus. A minute that passes moves the digest, so neither is a live region.
-- ***Being worked on* has two forms of one choice**: a tick in the filter row, kept in `localStorage` with the others, and
-  `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. It keeps the
-  Requests with a strip, worked on or stopped, and each one's latest message, and hides notes and placed files. The bar names both kinds
+  were open and the focus (on the row, when what had it is gone). A strip grows at an entry's foot, so the follow holds the first entry that
+  starts in the upper half of the screen, and one that spans that half only when none does. A minute that passes moves the digest, so
+  neither is a live region.
+- ***Being worked on* has two forms of one choice**: a tick in the filter row, and
+  `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. The address alone keeps it:
+  the other filters are in `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is
+  shown the filter is not in force, and the bar does not say it is. It keeps the
+  Requests with a strip, worked on or stopped, and each one's latest message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that nothing is. The bar names both kinds
   of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never a second reading. Its words take two lines at most at every width and
   text size: they are written whole, for a screen reader and the title, and the style cuts the names, never the count.
 - **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes

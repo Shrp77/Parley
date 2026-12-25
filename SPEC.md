@@ -4752,15 +4752,23 @@ included, and a progress note does not end it: only the end of the work, or of t
 not said to be worked on. An agent that holds none in the conversation, and owes the next word on a Request of its own whose
 reply it collected, is said on that Request.
 
+**Background work alone does not count where no turn can follow it**: the agent's runner cannot take turns, or its checkout is
+not set up (both below). Until a person puts that right nothing takes up what the work finds, so that reason is said of the
+agent, and not that it is working. A turn that runs is still said as work.
+
 Nothing reported says which Request the work is for. So an agent that holds several in one conversation is said on the newest
 of them, with the others named and with the words that Parley cannot tell which it is on; and one that holds Requests in
 several conversations is said, with the same background tasks, in each. A surface claims no more than this. A label or a
-description of a background task is another participant's text (§13).
+description of a background task is another participant's text (§13). A surface that finds nothing to say on any Request of a
+conversation says no more than that nothing there is known to be worked on or stopped: an agent whose turns nobody reports may
+be at work, and a read may have failed.
 
 **A surface may say that an agent took the person's message and stopped.** Where an agent collected a Request of the
 person's and still owes the Result, or collected the person's reply on a Request of its own to them and still owes the
 next word, is not retired there, and has neither a turn nor background work running in any
-project, a surface may say, on that Request, that it is not working, and since when it has had the message.
+project, a surface may say, on that Request, that it is not working, and since when it has had the message. Background work
+does not count here either where the agent's runner cannot take turns or its checkout is not set up: the surface then says that
+reason on the Request, and for a checkout that is not set up also when the agent has not collected the message.
 For its own Request, it says the agent read the person's reply and owes the next word on it, not that it owes them an
 answer. Where that Request may be out of view, the surface also names the agent where the person sees it without looking for it,
 and claims no more there than on the Request. It says

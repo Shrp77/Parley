@@ -30,6 +30,8 @@ Measure it in a real browser at the three sizes of SC-003; a style rule read in 
   away. An agent that holds nothing here and owes a word on its own Request is said on that one.
 - An agent that stopped after the person's reply is said to have read the reply, not the Request the strip is on.
 - The whole row opens the list of helpers, not only its chip, so the target is large on a phone.
+- The live refresh holds the first entry that starts in the upper half of the screen, because a strip grows at the foot of the entry
+  above it. Where none starts there, the entry that fills that half is what is being read, and is held as before.
 - The strip and the bar are not live regions: a screen reader would read them again each minute. The page's own announcer is used.
 - On a tablet an open panel is above the conversation. It is held to 45% of the window's height and scrolls in itself, and with no
   script it comes after the conversation, as on a phone. Otherwise a project with many agents pushed the message box off the screen.

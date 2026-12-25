@@ -297,14 +297,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     public IReadOnlyList<WorkHere> Work { get; private set; } = [];
 
     /// <summary>Those of <see cref="Work"/> who are at work, which the bar above the message box names.</summary>
-    public IReadOnlyList<WorkHere> AtWork => _atWork ??= [.. Work.Where(entry => entry.Busy is not null)];
-
-    private List<WorkHere>? _atWork;
+    public IReadOnlyList<WorkHere> AtWork => [.. Work.Where(entry => entry.Busy is not null)];
 
     /// <summary>Those of <see cref="Work"/> who owe a word and are not working, which the bar names on a line of their own.</summary>
-    public IReadOnlyList<WorkHere> AtRest => _atRest ??= [.. Work.Where(entry => entry.Resting is not null)];
-
-    private List<WorkHere>? _atRest;
+    public IReadOnlyList<WorkHere> AtRest => [.. Work.Where(entry => entry.Resting is not null)];
 
     /// <summary>Who read the person's message here, owes the answer and is not working (feature 059).</summary>
     public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
@@ -954,10 +950,8 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             : string.Empty;
     }
 
-    /// <summary>Where a following page asks for the conversation again.</summary>
-    public string FollowPath =>
-        $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}"
-        + $"&id={Uri.EscapeDataString(Id ?? string.Empty)}{(Working ? "&working=true" : string.Empty)}&handler=Follow";
+    /// <summary>Where a following page asks for the conversation again, drawn as this page is.</summary>
+    public string FollowPath => ShowPath(Working) + "&handler=Follow";
 
     /// <summary>A digest of a rendered region, which a following page compares to decide whether anything changed.</summary>
     /// <param name="html">The region as rendered.</param>
@@ -1545,7 +1539,6 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         _threads = null;
         _turns = null;
         _entries = null;
-        _atWork = null;
         _workedOn = null;
         _endings = null;
         _sharedRoles = null;
