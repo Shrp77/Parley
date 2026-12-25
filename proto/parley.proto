@@ -234,6 +234,12 @@ message ClarifyRequest {
   // Exchanges the person's Request settled (section 5.6). Only on a reply from the receiver of a Request the person opened
   // with this agent; anything named that cannot be settled refuses the whole reply. At most 50; a repeated id counts once.
   repeated int64 settles = 5;
+
+  // The requester's closing note on its own Request to the person, after the person's reply (section 5.6): payload_json is
+  // the note, and the exchange closes as ACCEPTED in the same write, handing nothing back. Refused, with nothing stored,
+  // anywhere else and with settles: the reply says why in cannot_accept, which names only these accept-specific
+  // reasons. An exchange not open, or not the sender's turn, is refused as for any Clarify, with a transition error.
+  bool accept_reply = 6;
 }
 
 message ResultRequest {
@@ -273,6 +279,12 @@ message SayReply {
 
   // On a Result with todos: one entry for each distinct line, in the order given (section 5.3).
   repeated TodoOpened todos = 9;
+
+  // On CANNOT_ACCEPT, why the closing note could not close its exchange. Nothing was stored (section 5.6).
+  AcceptProblem cannot_accept = 10;
+
+  // On success, the message was a closing note and its exchange closed as ACCEPTED.
+  bool accepted = 11;
 }
 
 // One thing a Result handed the person to do.
@@ -698,7 +710,8 @@ message DeliveredMessage {
 
 message RoleRequestProgress {
   int32 asked = 1;
-  int32 answered = 2;               // members closed by a Result, complete or blocked
+  int32 answered = 2;               // members closed by a Result, complete or blocked, or closed by their requester
+                                    // after the person's reply (accepted)
 }
 
 message AnswerSince {
@@ -1863,6 +1876,15 @@ enum TransitionError {
   TRANSITION_ERROR_CLARIFY_DEPTH_EXCEEDED = 6;
   TRANSITION_ERROR_CLOSED_IS_THE_BROKERS = 7;
   TRANSITION_ERROR_CANNOT_SETTLE = 8;
+  TRANSITION_ERROR_CANNOT_ACCEPT = 9;       // a closing note where none may close the exchange (section 5.6)
+}
+
+// Why a closing note could not close its exchange (section 5.6).
+enum AcceptProblem {
+  ACCEPT_PROBLEM_UNSPECIFIED = 0;
+  ACCEPT_PROBLEM_NOT_YOUR_REQUEST = 1;      // a Request this agent received: answer it with a Result
+  ACCEPT_PROBLEM_NOT_TO_THE_PERSON = 2;     // only an agent's own Request to the person ends this way
+  ACCEPT_PROBLEM_WITH_SETTLES = 3;          // not given with settles
 }
 
 // Why an exchange named in settles could not be settled (section 5.6).
@@ -1937,6 +1959,7 @@ enum ExchangeOutcome {
   EXCHANGE_OUTCOME_BLOCKED = 2;
   EXCHANGE_OUTCOME_CLOSED = 3;
   EXCHANGE_OUTCOME_SETTLED = 4;       // an agent's question to the person, settled by the agent (section 5.6)
+  EXCHANGE_OUTCOME_ACCEPTED = 5;      // an agent's own Request to the person, closed by its note after their reply (5.6)
 }
 
 // What a Request came to (section 5.3).

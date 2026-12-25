@@ -382,7 +382,8 @@ def unfinished(work: int, alone: bool = True) -> str:
     return (
         f"Parley: {work} exchange{'s' if work != 1 else ''} still wait{'' if work != 1 else 's'} on your next word. "
         f"Do not finish here while you can still work on {'them' if work != 1 else 'it'}: carry on and answer "
-        "(`parley_result` on a request you received, `parley_clarify` on one you sent that was asked back about); "
+        "(`parley_result` on a request you received, `parley_clarify` on one you sent that was asked back about, or "
+        "with `accept_reply` when the person's reply already finished it); "
         "report `blocked` with `parley_result` if something stops you that you cannot resolve; or, if you need "
         "something first, ask whoever can give it with `parley_request`. If you are already waiting on an answer you "
         "asked for, or another session of yours is doing this work, say so in one line and finish."

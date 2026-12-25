@@ -85,6 +85,7 @@ public static class OutcomeTokens
         ExchangeOutcome.Blocked => "blocked",
         ExchangeOutcome.Closed => "closed",
         ExchangeOutcome.Settled => "settled",
+        ExchangeOutcome.Accepted => "accepted",
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, null)
     };
 
@@ -99,6 +100,7 @@ public static class OutcomeTokens
         "blocked" => ExchangeOutcome.Blocked,
         "closed" => ExchangeOutcome.Closed,
         "settled" => ExchangeOutcome.Settled,
+        "accepted" => ExchangeOutcome.Accepted,
         _ => throw new InvalidOperationException($"Unrecognised exchange outcome '{value}'.")
     };
 

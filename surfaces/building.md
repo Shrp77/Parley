@@ -45,7 +45,7 @@ installed. Nothing enforces this convention.
 | Every public member documented | `GenerateDocumentationFile` + `TreatWarningsAsErrors` (CS1591) |
 | No culture-sensitive string comparison | CA1305/CA1307/CA1310 as error in `.editorconfig` |
 | `ConfigureAwait(false)` in library code | CA2007 as error |
-| Parameterised SQL | CA2100 as error. One suppression, in `SchemaMigrator.Migrate`, with a written justification; do not add a second without one |
+| Parameterised SQL | CA2100 as error. Two suppressions, in `SchemaMigrator.Migrate` and `SchemaMigrator.Apply` (a migration that rebuilds a referenced table), each with a written justification; do not add another without one |
 | Package versions centralised | CPM; a `Version=` in a csproj is a restore error |
 | High/critical advisories fatal | `NuGetAudit`, NU1903/NU1904 as errors; NU1901/NU1902/NU1905 stay warnings |
 

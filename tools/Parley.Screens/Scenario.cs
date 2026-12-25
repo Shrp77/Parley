@@ -318,6 +318,8 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="Link">The link a describe step gives its task.</param>
 /// <param name="Sources">The agents a result relied on, by role.</param>
 /// <param name="Todos">What a result hands the person to do, one line each (SPEC.md §5.3).</param>
+/// <param name="Accept">On a clarify, the agent's closing note on its own Request to the person after their reply
+/// (<c>accept_reply</c>, feature 073).</param>
 /// <param name="Label">A name later steps and shots use for what a request or a proposal made.</param>
 /// <param name="Expect">
 /// The exchange number a request must get. Set it only where a shot or the site's words name the number: the run stops
@@ -351,7 +353,8 @@ internal sealed record ScenarioStep(
     string? Task = null,
     string? Link = null,
     IReadOnlyList<string>? Sources = null,
-    IReadOnlyList<string>? Todos = null)
+    IReadOnlyList<string>? Todos = null,
+    bool Accept = false)
 {
     /// <summary>Says which members this kind of step needs and does not have.</summary>
     /// <returns>One line per missing member.</returns>

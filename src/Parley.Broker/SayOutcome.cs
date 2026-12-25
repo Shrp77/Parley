@@ -28,6 +28,18 @@ public sealed record SayOutcome
     /// <value>On <see cref="TransitionError.CannotSettle"/>; empty otherwise. Nothing was stored (SPEC.md §5.6).</value>
     public IReadOnlyList<(long Exchange, SettleProblem Problem)> CannotSettle { get; private init; } = [];
 
+    /// <summary>Gets why a closing note could not close its exchange.</summary>
+    /// <value>On <see cref="TransitionError.CannotAccept"/>; <see langword="null"/> otherwise. Nothing was stored (SPEC.md §5.6).</value>
+    public AcceptProblem? CannotAccept { get; private init; }
+
+    /// <summary>Gets a value indicating whether this message was a closing note that closed its exchange as accepted.</summary>
+    /// <value><see langword="true"/> only when it was stored as one (SPEC.md §5.6). A retry finds the exchange closed and is refused.</value>
+    public bool Accepted { get; private init; }
+
+    /// <summary>The same outcome, marked as the closing note that closed its exchange.</summary>
+    /// <returns>The outcome.</returns>
+    internal SayOutcome AsAccepted() => this with { Accepted = true };
+
     /// <summary>Gets the agent's own questions to the person this reply closed as settled.</summary>
     /// <value>Empty unless the reply named some and was stored.</value>
     public IReadOnlyList<long> Settled { get; private init; } = [];
@@ -84,6 +96,9 @@ public sealed record SayOutcome
 
     internal static SayOutcome RefusedToSettle(IReadOnlyList<(long Exchange, SettleProblem Problem)> problems) =>
         new(message: null, stored: false, TransitionError.CannotSettle) { CannotSettle = problems };
+
+    internal static SayOutcome RefusedToAccept(AcceptProblem problem) =>
+        new(message: null, stored: false, TransitionError.CannotAccept) { CannotAccept = problem };
 
     internal static SayOutcome Refused(TransitionError error) =>
         new(message: null, stored: false, error);

@@ -23,5 +23,11 @@ public enum ExchangeOutcome
     /// The requester's question to the person, closed by the requester because something the person wrote later
     /// settled it (SPEC.md §5.6). No Result was written for it.
     /// </summary>
-    Settled = 3
+    Settled = 3,
+
+    /// <summary>
+    /// The requester's own Request to the person, closed by the requester because the person's reply on it finished it
+    /// (SPEC.md §5.6). No Result was written for it; the requester's closing note was written at the instant it closed.
+    /// </summary>
+    Accepted = 4
 }

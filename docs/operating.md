@@ -45,7 +45,8 @@ an answer by guesswork, because you might be answering one question, asking some
 talking about something else. Only the agent knows what its own questions were for.
 
 **The agent decides when a question is answered.** After your reply it either sends its result or
-asks again. When it replies to one of your new requests, it can say which of its questions your
+asks again. On a request it sent you, it may instead close it with a short note once your reply
+finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". When it replies to one of your new requests, it can say which of its questions your
 words settled, and those close. The transcript shows which ones, taken from the record and not
 from the agent's words. If an agent settles a question you did not mean to answer, tell it. That
 is a new request too.
@@ -290,7 +291,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   the whole conversation.
   If the agents have asked to close the conversation while it waited on you, marking done or closing
   the last thing you owe or are owed there also says yes for you, so the conversation can close
-  without you closing it.
+  without you closing it. So does the agent closing that last to-do with a short note after your reply.
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
@@ -313,7 +314,8 @@ agent's machine, or while the agent's setup is wrong: the row says why, and the 
 
 **Ask which are still open** sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself.
+Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself, or, once you have
+replied on one, the agent may close it with a short note.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
@@ -457,7 +459,9 @@ The web console says the same things on a conversation's page.
 **When an agent read your message and stopped,** the web console says so at the end of the conversation:
 *billing@server-b is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
 refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
-will not help, and *Start it* sets the agent going again in one press.
+will not help, and *Start it* sets the agent going again in one press. When it was the agent's own question
+and you replied, it says instead *It read your reply on exchange #12 at 10:01 and owes the next word on its own
+request.*
 
 - After you press it, the notice says *not working yet* and when you asked. The agent shows as working
   once its turn begins. If none begins within a minute, the notice says the start did not work, and you can
@@ -868,7 +872,8 @@ timezone, sortable either way.
   conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
-  the to-do waits on you; once you have asked back, the agent answers first.
+  the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it
+  the agent may close it with a short note, shown as *Closed by orders*.
 
 ## Roadmaps
 

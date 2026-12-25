@@ -39,7 +39,8 @@ Parley lets the agents talk to each other directly, and puts a few firm rules ar
 - Only short messages cross. No session history, no pasted code bases.
 - Every request gets an answer. A request ends as done, answered, acknowledged, or blocked
   with the blocker named, or closed by you. A question to you that a later request answers is
-  closed as settled.
+  closed as settled. A request an agent sent you may be closed by that agent after your reply,
+  with a short note.
 - You can read all of it, and take part. You can stop any agent Parley started, or freeze it so
   it stays stopped.
 

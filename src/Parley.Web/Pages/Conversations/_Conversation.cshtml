@@ -243,11 +243,20 @@ else
                     @if (Model.EndingOf(message) is { } ending)
                     {
                         @* How a to-do ended, and when, where its buttons were (SPEC.md §5.3, exchange #251). *@
-                        <p class="todo-state@(ending.Kind == Parley.Client.Rendering.TodoEndKind.Done ? " done" : null)"
+                        <p class="todo-state@(ending.Kind is Parley.Client.Rendering.TodoEndKind.Done or Parley.Client.Rendering.TodoEndKind.Accepted ? " done" : null)"
                            title="@Model.TodoLineOf(message)">
                             <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.For(ending.Kind)" /></svg>
                             <span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
                             <span class="when">· @LocalTime.DayMonthTime(ending.AtUtc)</span>
+                        </p>
+                    }
+                    @if (Model.ClosedByOf(message) is { } closedBy)
+                    {
+                        @* The agent's note closed its own request after the person's reply (SPEC.md 5.6), from the record. *@
+                        <p class="todo-state done closed-by" title="@closedBy.Title">
+                            <svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Check" /></svg>
+                            <span>@closedBy.Label</span>
+                            <span class="when">· @LocalTime.DayMonthTime(message.CreatedUtc)</span>
                         </p>
                     }
                     @if (turn.FirstOrDefault(Model.AwaitsReply) is { } waiting)

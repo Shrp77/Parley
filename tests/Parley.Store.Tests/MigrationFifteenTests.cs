@@ -44,7 +44,7 @@ public sealed class MigrationFifteenTests : IDisposable
         Assert.Empty(Participants("handoff"));
 
         _connection.Execute("PRAGMA user_version = 14;");
-        Assert.Equal(1, SchemaMigrator.Migrate(_connection));
+        Assert.Equal(SchemaMigrator.LatestVersion - 14, SchemaMigrator.Migrate(_connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));
 
         Assert.Equal([Person.Value], Participants("handoff"));
@@ -67,7 +67,7 @@ public sealed class MigrationFifteenTests : IDisposable
 
         _connection.Execute("PRAGMA user_version = 14;");
 
-        Assert.Equal(1, SchemaMigrator.Migrate(_connection));
+        Assert.Equal(SchemaMigrator.LatestVersion - 14, SchemaMigrator.Migrate(_connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));
         Assert.Empty(Participants("handoff"));
     }

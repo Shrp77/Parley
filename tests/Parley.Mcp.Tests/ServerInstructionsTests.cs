@@ -289,6 +289,31 @@ public sealed class ServerInstructionsTests : IDisposable
     }
 
     [Fact]
+    public void Saying_an_agent_may_close_its_own_request_grows_nothing_a_client_shows()
+    {
+        // Feature 073, SC-005: the bullet on what the person writes now names accept_reply, and paid for it with its own
+        // words. Everything up to its end was 3831 characters at 0.77.0, measured with CRLF; a longer one pushes every
+        // bullet after it towards the 4096 Claude Code shows.
+        const int At0770 = 3831;
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
+        var start = text.IndexOf("- What the person writes to you is a new request", StringComparison.Ordinal);
+        var end = text.IndexOf("\r\n- ", start + 2, StringComparison.Ordinal);
+
+        Assert.True(start >= 0, "no bullet says what the person writes");
+        Assert.Contains("accept_reply", text[start..end], StringComparison.Ordinal);
+        Assert.True(end <= At0770, $"the text up to that bullet's end is {end} characters, more than the {At0770} at 0.77.0");
+    }
+
+    [Fact]
+    public void The_last_bullet_repeats_the_closing_note_for_clients_that_show_everything()
+    {
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\n");
+        var last = text[text.LastIndexOf("\n- ", StringComparison.Ordinal)..];
+
+        Assert.Contains("accept_reply", last, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_inbox_bullet_still_says_a_channel_event_carries_only_counts()
     {
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));

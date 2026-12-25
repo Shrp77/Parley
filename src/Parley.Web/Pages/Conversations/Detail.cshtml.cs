@@ -748,6 +748,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 TodoEndKind.Closed => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
                 TodoEndKind.ClosedWithConversation => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
                 TodoEndKind.Settled => Settled(id, ending.SettledBy),
+                TodoEndKind.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
                 _ => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
             };
         }
@@ -758,6 +759,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             ExchangeOutcome.Blocked => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
             ExchangeOutcome.Closed or null => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.Closed),
             ExchangeOutcome.Settled => Settled(id, snapshot.SettledBy),
+            // The agent's own request, closed by its note after the person's reply (SPEC.md §5.6): it came to an end, so it
+            // takes Done's colour and icon, and the person's word for it, Closed (exchange #379).
+            ExchangeOutcome.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
             _ => throw new ArgumentOutOfRangeException(nameof(message), snapshot.Outcome, "Not an outcome."),
         };
 
@@ -842,7 +846,29 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         return turn.Count > 1 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{kind}, sent to {turn.Count} agents")
             : message.Type == MessageType.Request && IsTodo(message.ExchangeId) ? kind + ", a to-do"
+            : Reading.IsClosingNote(message, Whole) ? "Closing note"
             : kind;
+    }
+
+    /// <summary>Who closed an exchange with this note, beneath it, and the sentence its title gives (SPEC.md §5.6).</summary>
+    /// <param name="message">The message.</param>
+    /// <returns>
+    /// The short line and the whole sentence for a closing note that is not a to-do's, whose ending is on the to-do itself;
+    /// <see langword="null"/> for any other message.
+    /// </returns>
+    /// <remarks>From the record, never the note's words (<see cref="Reading.IsClosingNote"/>).</remarks>
+    public (string Label, string Title)? ClosedByOf(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        // Reading's rule, so the words and who is named agree with the terminal and the written transcript.
+        if (Reading.ClosedBy(message, Whole) is not { } label)
+        {
+            return null;
+        }
+
+        return (label, label + " · " + LocalTime.DayMonthTime(message.CreatedUtc, PersonClock.Here)
+            + ": it took your reply as the answer. Nothing waits on you.");
     }
 
     /// <summary>How a to-do ended, for the header's details and the title of its mark.</summary>
@@ -859,7 +885,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return EndingOf(message) is { } ending
             ? TodoEndings.Label(ending) + " on " + LocalTime.Day(ending.AtUtc, PersonClock.Here) + " at "
                 + LocalTime.ShortClock(ending.AtUtc, PersonClock.Here) + "."
-                + (ending.Kind == TodoEndKind.Settled ? string.Empty : " The agent was told.")
+                + (ending.Kind is TodoEndKind.Settled or TodoEndKind.Accepted ? string.Empty : " The agent was told.")
             : string.Empty;
     }
 
