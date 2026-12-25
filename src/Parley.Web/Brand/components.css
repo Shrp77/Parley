@@ -29,8 +29,8 @@ header, main { margin: 0; max-width: none; }
 /* How tall one row of the menu is, folded and not: the same on every page (feature 075), so nothing moves when a
    conversation opens, and low enough that a conversation's five buttons fit under the rest at 1280 by 800. A lower window
    takes the difference from every row alike. */
-:root { --rail-row: 2.4rem; --rail-row-folded: 3.5rem; }
-@media (max-height: 48rem) { :root { --rail-row: 2.2rem; --rail-row-folded: 3.2rem; } }
+:root { --rail-row: 2.4rem; --rail-row-folded: 3.5rem; --rail-pad-folded: 0.25rem; }
+@media (max-height: 48rem) { :root { --rail-row: 2.2rem; --rail-row-folded: 3.2rem; --rail-pad-folded: 0.125rem; } }
 html[data-nav="collapsed"] { --rail-w: 5rem; }
 
 .rail {
@@ -71,6 +71,8 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
 /* The rail's own items: its direct links. Lists opened from it (More, the project's places) style their own links. */
 .rail nav > a {
     position: relative;
+    /* Never pressed together, which cut the names: a menu too long for its window scrolls. */
+    flex: none;
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -105,7 +107,7 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
    folded by the person (data-nav="collapsed"); below 1200px the page keeps a rail's width whatever the toggle says, as
    Material 3 keeps a docked drawer for large windows, and the handle unfolds the whole menu over the page instead
    (data-rail-open, never remembered). Both stand down while it is unfolded. */
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: var(--rail-row-folded); margin: 0; padding: 0.25rem 0; background: none; box-shadow: none; }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: var(--rail-row-folded); margin: 0; padding: var(--rail-pad-folded) 0; background: none; box-shadow: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand span { position: absolute; left: -100rem; }
 html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
 html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
@@ -121,7 +123,7 @@ html[data-nav="collapsed"]:not([data-rail-open]) .rail .convo-button[aria-expand
 
 @media (min-width: 37.5rem) and (max-width: 74.99rem) {
     :root { --rail-w: 5rem; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: var(--rail-row-folded); margin: 0; padding: 0.25rem 0; background: none; box-shadow: none; }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: var(--rail-row-folded); margin: 0; padding: var(--rail-pad-folded) 0; background: none; box-shadow: none; }
     html:not([data-rail-open]) .rail .brand span { position: absolute; left: -100rem; }
     html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
     html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
@@ -1142,7 +1144,7 @@ a.waiting-go:focus-visible { outline-offset: -3px; }
 .panel-closed[data-pop="elsewhere"] .panel-body .waiting-elsewhere summary::after { content: none; }
 /* In a panel kept open the list is one part among others, and the panel scrolls as one. */
 .convo-page:not(.panel-closed) .waiting-rows { max-height: none; overflow: visible; }
-.convo-page:not(.panel-closed) .waiting-on-you { overflow: visible; }
+.convo-page:not(.panel-closed) .waiting-on-you { min-height: auto; overflow: visible; }
 
 .convo-links { font-size: 0.85rem; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.5rem 0.8rem; overflow-wrap: anywhere; }
 .convo-links p { margin: 0.1rem 0; }
@@ -4281,7 +4283,7 @@ html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-a
 @media (max-width: 37.49rem) {
     /* No row of buttons above the transcript: each has a home here. Waiting on you and Details are in the dock, Other
        conversations is the last part of Details, and Find and Show only some are in the top bar. */
-    #panel-open { display: none; }
+    .convo-page.sheets #panel-body #panel-open { display: none; }
 
     /* The dock: one row just above the message box, stuck to it as the transcript scrolls. */
     .convo-page.sheets .phone-dock:not([hidden]) {

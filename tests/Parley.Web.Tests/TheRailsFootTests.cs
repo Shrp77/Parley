@@ -57,4 +57,16 @@ public sealed class TheRailsFootTests
             layout.IndexOf("<nav class=\"rail-foot\"", StringComparison.Ordinal) < layout.IndexOf("id=\"rail-toggle\"", StringComparison.Ordinal),
             "the toggle no longer comes after the foot");
     }
+
+    [Fact]
+    public void A_low_window_takes_its_room_from_the_rows_spacing_and_never_from_their_names()
+    {
+        // In a window 720 high the folded rows were pressed together until the names lost the foot of their letters
+        // (feature 075). They give up padding instead, all alike, and a menu that is still too long scrolls.
+        var styles = ScriptSource.Styles();
+
+        Assert.Matches(@"\.rail nav > a \{[^}]*flex: none;", styles);
+        Assert.Matches(@"@@media \(max-height: 48rem\) \{ :root \{[^}]*--rail-pad-folded: 0\.125rem;", styles);
+        Assert.Equal(2, styles.Split("min-height: var(--rail-row-folded); margin: 0; padding: var(--rail-pad-folded) 0;").Length - 1);
+    }
 }

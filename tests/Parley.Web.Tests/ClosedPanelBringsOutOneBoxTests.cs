@@ -61,4 +61,37 @@ public sealed class ClosedPanelBringsOutOneBoxTests
             Assert.True(at > body && at < end, $"{box} is outside the wrapper.");
         }
     }
+
+    [Fact]
+    public void Pressed_with_a_key_a_button_takes_the_keyboard_into_its_part()
+    {
+        // The part is drawn far from the button in the page's order, so without this the keyboard went on down the side menu.
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "function goToPart(");
+
+        ScriptSource.Once(script, "if (e.detail === 0) { goToPart(name); }", "a button pressed with a key leaves the keyboard behind");
+
+        var goes = ScriptSource.Body(script, "goToPart");
+
+        // The entry the page is at, or the first control that can be used: one that is hidden or off takes no focus.
+        Assert.Contains("return el.offsetParent && !el.disabled;", goes, StringComparison.Ordinal);
+        Assert.Contains("(name === \"waiting\" && current()) ||", goes, StringComparison.Ordinal);
+        Assert.Contains("into.scrollIntoView({ block: \"nearest\" }); into.focus({ preventScroll: true });", goes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_list_in_a_panel_kept_open_is_never_pressed_together()
+    {
+        // Free to shrink, it gave its height away in a low panel, and the part after it was drawn over its entries.
+        Assert.Contains(
+            ".convo-page:not(.panel-closed) .waiting-on-you { min-height: auto; overflow: visible; }",
+            ScriptSource.Styles(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_phones_Details_has_no_button_that_opens_the_panel()
+    {
+        // The sheet shows every row of Details, so the rule that hides this one has to win over that.
+        Assert.Contains(".convo-page.sheets #panel-body #panel-open { display: none; }", ScriptSource.Styles(), StringComparison.Ordinal);
+    }
 }

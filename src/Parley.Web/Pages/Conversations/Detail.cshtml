@@ -2672,15 +2672,18 @@ else
             window.addEventListener("resize", settle);
             if (body && window.ResizeObserver) { new ResizeObserver(settle).observe(body); }
 
-            // The part a button is for, in a panel kept open.
+            // The part a button is for, in a panel kept open or brought out by a key: the entry the page is at, or the first thing in
+            // it that can be used.
             var parts = { waiting: "part-waiting", elsewhere: "elsewhere", about: "part-about", find: "find", filter: "filter" };
 
             function goToPart(name) {
                 var part = document.getElementById(parts[name]);
-                var into = !part ? null : part.matches("input") ? part : part.querySelector("a[href], button:not([hidden]), input, summary");
+                var usable = !part ? [] : part.matches("input") ? [part]
+                    : [].filter.call(part.querySelectorAll("a[href], button, input, summary"), function (el) { return el.offsetParent && !el.disabled; });
+                var into = (name === "waiting" && current()) || usable.filter(function (el) { return el.matches("a[href]"); })[0] || usable[0];
 
                 if (part) { part.scrollIntoView({ block: "nearest" }); }
-                if (into) { into.focus({ preventScroll: true }); }
+                if (into) { into.scrollIntoView({ block: "nearest" }); into.focus({ preventScroll: true }); }
             }
 
             function bringOut(name) {
@@ -2982,7 +2985,11 @@ else
                     // A phone's part is a dialog over the page, and Find's is a field to type in wherever it is.
                     var into = document.getElementById(name === "find" ? "find" : "sheet-close");
 
-                    if (into && (sheetMode() || name === "find")) { into.focus({ preventScroll: true }); }
+                    if (into && (sheetMode() || name === "find")) { into.focus({ preventScroll: true }); return; }
+
+                    // Pressed with a key: what it brought out is drawn far from the button in the page's order, so the keyboard
+                    // is taken into it. Escape brings it back to the button.
+                    if (e.detail === 0) { goToPart(name); }
                 });
             });
 
