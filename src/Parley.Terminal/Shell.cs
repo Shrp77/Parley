@@ -5403,7 +5403,7 @@ internal sealed partial class Shell : Window
             var name = project.Name.Value;
             var read = await BrokerDirectory.ReadAsync(async () =>
                 await StillOpen.AskAsync(
-                        new BrokerClient(_directory.ClientFor(project)), voice, name, _stillOpen.Latest(), token)
+                        new BrokerClient(_directory.ClientFor(project)), voice, name, _stillOpen.Latest(), cancellationToken: token)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
 

@@ -168,6 +168,7 @@ public static class StillOpen
     /// <param name="voice">The person's seat in it, which the Requests go out under.</param>
     /// <param name="project">The project's name.</param>
     /// <param name="earlier">What this surface asked before, so an agent still to reply is not asked twice.</param>
+    /// <param name="conversation">The one conversation to ask in and about, or <see langword="null"/> for every one.</param>
     /// <param name="cancellationToken">Cancels the reads and sends.</param>
     /// <returns>Every ask of the round, sent, kept from before, or refused, and how many of each.</returns>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
@@ -189,6 +190,7 @@ public static class StillOpen
         SeatVoice voice,
         string project,
         IReadOnlyList<StillOpenAsk> earlier,
+        string? conversation = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(broker);
@@ -206,6 +208,7 @@ public static class StillOpen
 
         var groups = owed
             .Where(item => item.Message.ConversationId is { Length: > 0 } && !Facilitation.Is(item.Message.From) && !item.CanMarkDone)
+            .Where(item => conversation is null || string.Equals(item.Message.ConversationId, conversation, StringComparison.Ordinal))
             .GroupBy(item => (item.Message.From, Conversation: item.Message.ConversationId!));
 
         foreach (var group in groups)

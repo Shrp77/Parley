@@ -40,7 +40,8 @@ public sealed record StillOpenBanner(string Text, bool Finished, string Key);
 /// <para>
 /// <b>Only which exchanges were asked about, never where they stand.</b> Where each stands is read from the broker each time
 /// it is shown, so the list is never what the surface happened to see last. A press replaces the record for the projects it
-/// asked in and keeps the others: the web console asks in every project at once, the terminal in the one it shows.
+/// asked in and keeps the others: the web console's Inbox asks in every project at once, its conversation page in that
+/// conversation alone, the terminal in the project it shows.
 /// </para>
 /// <para>
 /// <b>Kept in memory, on purpose.</b> A restart forgets it and loses nothing: the Requests and their replies are in their
@@ -82,8 +83,25 @@ public sealed class StillOpenAsks
         }
     }
 
+    /// <summary>Replaces what was last asked in one conversation, and keeps every other's, the same project's too.</summary>
+    /// <param name="project">The project the press asked in.</param>
+    /// <param name="conversation">The conversation the press asked in.</param>
+    /// <param name="asks">Every Request of the press, sent, kept from before, or refused.</param>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public void Replace(string project, string conversation, IReadOnlyList<StillOpenAsk> asks)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(conversation);
+        ArgumentNullException.ThrowIfNull(asks);
+
+        lock (_lock)
+        {
+            _latest = [.. _latest.Where(ask => ask.Project != project || ask.Conversation != conversation), .. asks];
+        }
+    }
+
     /// <summary>What was last asked.</summary>
-    /// <returns>Every Request of the latest press in each project, or none.</returns>
+    /// <returns>Every Request of the latest press in each project or conversation, or none.</returns>
     public IReadOnlyList<StillOpenAsk> Latest()
     {
         lock (_lock)

@@ -74,5 +74,8 @@ public sealed class HeldStepsThroughTheClientTests : IAsyncDisposable
         var waiting = Assert.Single(WaitingOnYou.From(summary, await client.WaitingAsync(Ct), Person));
 
         Assert.Equal(steps[1..], Assert.Single(waiting.Questions).HeldSteps);
+
+        // And on the Inbox's own read, which carries them from the question to the item it lists.
+        Assert.Equal(steps[1..], Assert.Single(await WaitingOnThePerson.ReadAsync(client, Person, Ct)).HeldSteps);
     }
 }
