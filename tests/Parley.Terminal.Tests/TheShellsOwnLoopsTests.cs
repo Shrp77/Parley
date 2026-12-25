@@ -125,7 +125,12 @@ public sealed class TheShellsOwnLoopsTests
                 ct);
 
             Assert.Equal((0, false), shell.Mail);
-            Assert.DoesNotContain("waiting", shell.Status, StringComparison.Ordinal);
+
+            // The same poll draws the line only after its other reads, so the line follows the count and is waited for too.
+            await Eventually.UntilAsync(
+                () => !shell.Status.Contains("waiting", StringComparison.Ordinal),
+                "the status line went on saying what was waiting after the count became unknown",
+                ct);
         }
         finally
         {
