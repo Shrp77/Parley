@@ -438,6 +438,7 @@ public sealed class ParleyTools
     /// <param name="responder_model">What produced this, if the caller says.</param>
     /// <param name="settles">On a reply to the person, the agent's own questions to them that this settles.</param>
     /// <param name="todos">Things the person must do, one line each.</param>
+    /// <param name="todos_in_order">Whether those are steps, each waiting for the one before it.</param>
     /// <param name="project">The project it goes to; required only when the agent is in several.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Confirmation, or the refusal.</returns>
@@ -459,8 +460,8 @@ public sealed class ParleyTools
 
         Before reporting blocked, pursue it. If another agent owns part of the work or holds what you
         need, send it a parley_request in this conversation and use its Result. If no agent can, ask the
-        person - the participant whose role is human-user - and wait for their answer. They may be away;
-        waiting for their decision is correct and is not a reason to report blocked. A conflict: resolve it,
+        person - the participant whose role is human-user - and wait. They may be away;
+        waiting for their decision is correct, not a reason to report blocked. A conflict: resolve it,
         including by asking other agents to do work that unblocks you. A missing permission: name the
         exact command or tool that was refused, and who could grant it. "Too big", "someone else should
         decide" and "I was not told I could" are not blockers.
@@ -473,12 +474,12 @@ public sealed class ParleyTools
         rest open. A person asking you to explain a question has not answered it.
 
         Each act that only the person can give, and that they can give now, goes in todos. It waits on them
-        until they end it, and you are told. Never leave it only in text: a Result closes its exchange, so it
-        reads as finished. To ask something, send a parley_request.
+        until they end it, and you are told. Never leave it only in text, which reads as finished. To ask
+        something, send a parley_request.
 
-        Not todos: news, thanks, an offer, a step you can take yourself, a step that waits on something else, or
-        one already waiting on them. The reply lists what else of yours waits on them here: take back what is
-        done or no longer matters.
+        Not todos: news, thanks, an offer, a step you can take yourself, one already waiting on them, or a step
+        that waits on something else. One that waits only on the todo before it: see todos_in_order. The reply
+        lists what else of yours waits on them here: take back what is done or no longer matters.
         """)]
     public async Task<JsonNode> ResultAsync(
         [Description("The exchange id, from your inbox.")] long exchange_id,
@@ -502,6 +503,13 @@ public sealed class ParleyTools
             "code block in text, and its todo says where to find it: a todo is one line and holds no block. One that cannot be opened is " +
             "named in the reply with not_opened and why; your Result is sent either way.")]
         string[]? todos = null,
+        [Description(
+            "Optional. True when the todos are steps, at least two, each to be done after the one before it. Only the first is " +
+            "put to the person. The rest are shown under it with nothing to press, and each opens by itself when the one " +
+            "before it is done, so a pull request's address may stand in one. Use it only for steps that wait for " +
+            "nothing but the person's step before. A step that waits on anything else too, such as another agent, a build or a " +
+            "review, is not a todo yet. If a step ends any other way than done, you are told which were not handed over.")]
+        bool todos_in_order = false,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
     {
@@ -510,7 +518,8 @@ public sealed class ParleyTools
         return choice.Link is { } link
             ? Named(
                 choice,
-                await ResultInAsync(link, exchange_id, outcome, text, blocker, sources, responder_model, settles, todos, cancellationToken)
+                await ResultInAsync(
+                        link, exchange_id, outcome, text, blocker, sources, responder_model, settles, todos, todos_in_order, cancellationToken)
                     .ConfigureAwait(false))
             : Refused(choice);
     }
@@ -525,6 +534,7 @@ public sealed class ParleyTools
         string? responder_model,
         long[]? settles,
         string[]? todos,
+        bool todosInOrder,
         CancellationToken cancellationToken)
     {
         try
@@ -535,9 +545,14 @@ public sealed class ParleyTools
             }
 
             // Checked here as the broker checks it, so a bad line is refused before anything is sent and says which.
-            if (!ResultTodos.TryRead(todos, out _, out var todoProblem))
+            if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem))
             {
                 return Malformed(todoProblem!);
+            }
+
+            if (todosInOrder && lines.Count < 2)
+            {
+                return Malformed(ResultTodos.OrderNeedsTwo);
             }
 
             var answer = new ItemOutcome(PayloadShape.WholeRequest, outcome, text, blocker, sources);
@@ -552,7 +567,7 @@ public sealed class ParleyTools
                 return badSources;
             }
 
-            var sent = await SendResultAsync(link, [answer], exchange_id, responder_model, settles, todos, cancellationToken)
+            var sent = await SendResultAsync(link, [answer], exchange_id, responder_model, settles, todos, todosInOrder, cancellationToken)
                 .ConfigureAwait(false);
 
             return Held(
@@ -577,6 +592,7 @@ public sealed class ParleyTools
     /// <param name="responderModel">What produced this.</param>
     /// <param name="settles">The person's questions it says were settled, if any.</param>
     /// <param name="todos">What it hands the person to do, if anything.</param>
+    /// <param name="todosInOrder">Whether those are steps, each waiting for the one before it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The broker's reply, or the refusal that stopped it being sent at all.</returns>
     private async Task<(Wire.SayReply? Reply, JsonNode? Refused, int Characters)> SendResultAsync(
@@ -586,6 +602,7 @@ public sealed class ParleyTools
         string? responderModel,
         long[]? settles,
         string[]? todos,
+        bool todosInOrder,
         CancellationToken cancellationToken)
     {
         var json = Framed(outcomes);
@@ -600,7 +617,8 @@ public sealed class ParleyTools
             From = Options.Agent.Value,
             ExchangeId = exchangeId,
             ResponderModel = Responder(responderModel),
-            PayloadJson = json
+            PayloadJson = json,
+            TodosInOrder = todosInOrder
         };
 
         request.Settles.AddRange(settles ?? []);
@@ -655,7 +673,34 @@ public sealed class ParleyTools
         return reply;
     }
 
-    /// <summary>Adds what a reply settled to its confirmation, so the agent can say so (SPEC.md §5.6).</summary>
+    /// <summary>What an agent is told beside steps of its own that were not handed over (SPEC.md §5.3).</summary>
+    internal const string NotHandedOver =
+        "These steps were held for later, and the person was not asked for them. Check which still make sense, and hand them " +
+        "over again: in todos of your next parley_result, or as a parley_request to the person.";
+
+    /// <summary>Writes what became of the agent's own held steps when what they were held under ended (SPEC.md §5.3).</summary>
+    /// <param name="entry">The message that says how it ended, or the reply to the agent that ended it.</param>
+    /// <param name="steps">What became of them, one for each exchange that ended.</param>
+    /// <remarks>The lines are the agent's own words, so no envelope is needed (§13).</remarks>
+    private static void AddSteps(JsonObject entry, IReadOnlyCollection<Wire.StepsAfter> steps)
+    {
+        // At most one: a message ends one exchange as done, and every other exchange it ends is settled, which opens nothing.
+        if (steps.FirstOrDefault(after => after.NextExchange != 0) is { } opened)
+        {
+            entry["next_opened"] = new JsonObject { ["exchange_id"] = opened.NextExchange, ["todo"] = opened.NextLine };
+        }
+
+        if (steps.SelectMany(after => after.NotHandedOver).ToList() is { Count: > 0 } lines)
+        {
+            entry["not_handed_over"] = new JsonArray([.. lines.Select(line => (JsonNode?)JsonValue.Create(line))]);
+            entry["not_handed_over_note"] = NotHandedOver;
+        }
+    }
+
+    /// <summary>
+    /// Adds what a reply settled to its confirmation, so the agent can say so (SPEC.md §5.6), and what became of steps held
+    /// under anything it ended (§5.3).
+    /// </summary>
     /// <param name="confirmation">The confirmation.</param>
     /// <param name="reply">The broker's reply.</param>
     /// <returns>The confirmation.</returns>
@@ -675,6 +720,8 @@ public sealed class ParleyTools
                 "These are the person's requests you had asked back about. They are open and yours again: answer each "
                 + "with parley_result.";
         }
+
+        AddSteps(confirmation, reply.Steps);
 
         return confirmation;
     }
@@ -701,6 +748,12 @@ public sealed class ParleyTools
                 return (JsonNode?)new JsonObject { ["todo"] = t.Line, ["not_opened"] = t.NotOpened };
             }
 
+            // Not an exchange of its own yet, so it is never given one's number as its own.
+            if (t.Held)
+            {
+                return (JsonNode?)new JsonObject { ["todo"] = t.Line, ["held_under"] = t.ExchangeId };
+            }
+
             var entry = new JsonObject { ["exchange_id"] = t.ExchangeId, ["todo"] = t.Line };
 
             if (t.AlreadyOpen)
@@ -716,6 +769,14 @@ public sealed class ParleyTools
             + "waiting on them, so it was not opened again. An entry with not_opened instead is not waiting on them, and says "
             + "why: you_are_retired, conversation_closed, too_many_open (a cap on open requests between two, which no deployment sets today) or "
             + "refused; send what the person must still do as a parley_request when you can.";
+
+        if (reply.Todos.Any(t => t.Held || t.NotOpened == ResultTodos.TooManyHeld))
+        {
+            confirmation["held_note"] =
+                "The person is not asked yet for an entry with held_under. They see it under that exchange, and it opens by itself when "
+                + "everything before it is done. If a step before it ends any other way, you are told which were not handed over. One "
+                + $"with not_opened {ResultTodos.TooManyHeld} is not held: one exchange holds at most {ResultTodos.MostHeld}.";
+        }
 
         return WithStillWaiting(confirmation, reply.StillWaiting);
     }
@@ -754,11 +815,27 @@ public sealed class ParleyTools
     /// <param name="questions">The questions.</param>
     /// <returns>One entry for each.</returns>
     private static JsonArray Asked(IEnumerable<Wire.SettleableQuestion> questions) =>
-        new([.. questions.Select(q => (JsonNode?)new JsonObject
+        new([.. questions.Select(q =>
         {
-            ["exchange_id"] = q.ExchangeId,
-            ["asked_utc"] = q.OpenedUtc,
-            ["you_asked"] = q.Asked
+            var asked = new JsonObject
+            {
+                ["exchange_id"] = q.ExchangeId,
+                ["asked_utc"] = q.OpenedUtc,
+                ["you_asked"] = q.Asked
+            };
+
+            // So the agent does not hand the same step over twice (SPEC.md §5.3).
+            if (q.HeldSteps.Count > 0)
+            {
+                asked["steps_held_under_it"] = new JsonArray([.. q.HeldSteps.Select(step => (JsonNode?)JsonValue.Create(step))]);
+            }
+
+            if (q.HeldLeftOut > 0)
+            {
+                asked["more_steps_held"] = q.HeldLeftOut;
+            }
+
+            return (JsonNode?)asked;
         })]);
 
     /// <summary>Writes outcomes into the document SPEC.md §5.3 stores.</summary>
@@ -1463,6 +1540,12 @@ public sealed class ParleyTools
             {
                 result["messages_remaining"] = reply.MessagesRemaining;
                 result["next_after"] = reply.NextAfter;
+            }
+
+            // Somebody's words, so in the envelope the broker gave them (§13).
+            if (reply.HeldSteps.Length > 0)
+            {
+                result["held_steps"] = reply.HeldSteps;
             }
 
             return result;
@@ -3345,7 +3428,13 @@ public sealed class ParleyTools
                 }
             }
 
-            // **What the person said since you asked back** (SPEC.md §5.6), each in its own envelope: their answer may
+            // **What became of the steps you put in order** behind the request this message ended (SPEC.md §5.3).
+            if (delivered.Steps is { } steps)
+            {
+                AddSteps(entry, [steps]);
+            }
+
+            // **What the person said since you asked back**(SPEC.md §5.6), each in its own envelope: their answer may
             // have gone in another exchange, and a request handed back is only their first words.
             if (delivered.Since.Count > 0)
             {

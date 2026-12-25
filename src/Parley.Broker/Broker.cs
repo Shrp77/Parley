@@ -936,7 +936,7 @@ public sealed class Broker
         return
         [
             .. lines.Select(line => over.Contains(line)
-                ? new TodoOpened(0, line, AlreadyOpen: false, "too_many_held")
+                ? new TodoOpened(0, line, AlreadyOpen: false, ResultTodos.TooManyHeld)
                 : new TodoOpened(first.ExchangeId, line, AlreadyOpen: false, Held: true))
         ];
     }

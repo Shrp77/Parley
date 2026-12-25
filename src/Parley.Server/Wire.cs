@@ -610,6 +610,11 @@ internal static class Conversions
             wire.RoleRequest = new Wire.RoleRequestProgress { Asked = role.Asked, Answered = role.Answered };
         }
 
+        if (delivered.Steps is { } steps)
+        {
+            wire.Steps = Out(steps);
+        }
+
         return wire;
     }
 
@@ -625,7 +630,26 @@ internal static class Conversions
         {
             ExchangeId = question.ExchangeId,
             OpenedUtc = Stamp(question.OpenedUtc),
-            Asked = question.Asked
+            Asked = question.Asked,
+            HeldSteps = { question.HeldSteps },
+            HeldLeftOut = question.HeldLeftOut
+        };
+    }
+
+    /// <summary>Converts what became of the steps held under an exchange that ended for the wire (SPEC.md §5.3).</summary>
+    /// <param name="steps">What became of them.</param>
+    /// <returns>The wire message.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="steps"/> is null.</exception>
+    public static Wire.StepsAfter Out(StepsAfter steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+
+        return new Wire.StepsAfter
+        {
+            ExchangeId = steps.ExchangeId,
+            NextExchange = steps.NextExchange ?? 0,
+            NextLine = steps.NextLine ?? string.Empty,
+            NotHandedOver = { steps.NotHandedOver }
         };
     }
 

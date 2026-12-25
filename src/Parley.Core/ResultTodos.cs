@@ -33,6 +33,9 @@ public static class ResultTodos
     /// </remarks>
     public const int MostHeld = 20;
 
+    /// <summary>Why a step past <see cref="MostHeld"/> is not held, as the reply names it.</summary>
+    public const string TooManyHeld = "too_many_held";
+
     /// <summary>What a Result is refused with when it says its to-dos come in order and there are not two of them.</summary>
     public const string OrderNeedsTwo =
         "todos_in_order needs at least two different to-dos: the first is handed over, and each of the others when the one before it is done.";

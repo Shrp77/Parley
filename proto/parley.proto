@@ -270,6 +270,10 @@ message ResultRequest {
   // this exchange's conversation, in the same transaction as the Result. At most 10, each one line of at most 300
   // characters; anything else refuses the whole Result. Refused from the person, and on a Request from the facilitator.
   repeated string todos = 6;
+
+  // The todos are steps, each to be done after the one before it: only the first is opened, and the broker holds the rest
+  // under it (section 5.3). Refused with fewer than two todos.
+  bool todos_in_order = 7;
 }
 
 message SayReply {
@@ -304,6 +308,18 @@ message SayReply {
   // Only on a Result that opened a to-do: the sender's other Requests still waiting on the person in that conversation
   // (section 5.6). Never one that todos names. Absent when there are none.
   StillWaiting still_waiting = 13;
+
+  // On success, for each exchange this message ended that held steps the sender had put in order: the step opened next, or
+  // the steps that were not handed over (section 5.3).
+  repeated StepsAfter steps = 14;
+}
+
+// What became of the steps held under an exchange when it ended (section 5.3). They are the receiving agent's own words.
+message StepsAfter {
+  int64 exchange_id = 1;         // the exchange that ended
+  int64 next_exchange = 2;       // the next step's own exchange, waiting on the person; 0 when none was opened
+  string next_line = 3;          // that step; empty when none was opened
+  repeated string not_handed_over = 4;  // in their order; the person was never asked for them
 }
 
 // An agent's own Requests still waiting on the person in one conversation: the oldest, at most 20, and how many more.
@@ -318,9 +334,12 @@ message TodoOpened {
   string line = 2;               // the line, as stored
   bool already_open = 3;         // an identical request to the person was already open; this is that exchange
   // Empty when it is waiting on the person. Otherwise why it could not be opened, and exchange_id is 0: you_are_retired,
-  // conversation_closed, too_many_open (a cap on open exchanges between two, which no deployment sets today) or refused.
-  // The Result is kept either way (section 5.3).
+  // conversation_closed, too_many_open (a cap on open exchanges between two, which no deployment sets today), refused, or
+  // too_many_held for a step past the most one exchange holds. The Result is kept either way (section 5.3).
   string not_opened = 4;
+
+  // A step held for later, and exchange_id is the exchange it is held under. The person has not been asked for it.
+  bool held = 5;
 }
 
 message SettleRefusal {
@@ -373,6 +392,7 @@ message ReadExchangeReply {
   int64 next_after = 6;            // pass as `after` for the rest; 0 when there is none
   int32 messages_remaining = 7;
   int32 retry_after_seconds = 8;
+  string held_steps = 9;           // the steps held under it (section 5.3), in one envelope; empty when there are none
 }
 
 message SearchHistoryRequest {
@@ -733,6 +753,10 @@ message DeliveredMessage {
   // Only on a Result answering one member of a Request to a role, delivered to the agent that sent it: how many
   // agents the Request reached and how many have answered so far, counted when this Result is delivered (section 5.5).
   RoleRequestProgress role_request = 6;
+
+  // Only beside the message that ended an exchange which held steps the receiving agent had put in order: the step opened
+  // next, or the steps that were not handed over (section 5.3).
+  StepsAfter steps = 7;
 }
 
 message RoleRequestProgress {
@@ -751,6 +775,10 @@ message SettleableQuestion {
   int64 exchange_id = 1;
   string opened_utc = 2;
   string asked = 3;
+
+  // The steps held under it, in their order, each cut as `asked` is, at most 9, and how many more (section 5.3).
+  repeated string held_steps = 4;
+  int32 held_left_out = 5;
 }
 
 message Message {
@@ -1697,6 +1725,7 @@ message ExchangeSnapshot {
   int64 settled_by = 6;               // 0 unless the outcome is SETTLED (section 5.6)
   string request_group = 7;           // set only for a member of a Request to a role (section 5.5)
   string requester = 8;               // who opened it with the Request; empty from a broker that does not say
+  repeated string held_steps = 9;     // the steps held under it, whole and in their order (section 5.3); none once it is closed
 }
 
 message ImplementsReply {
