@@ -1,5 +1,6 @@
 using System.Globalization;
 using Parley.Client;
+using Parley.Client.Rendering;
 using Parley.Client.Seating;
 using Parley.Core;
 using Terminal.Gui.App;
@@ -34,6 +35,12 @@ internal sealed partial class Shell
     /// <returns>The words in the brackets.</returns>
     private static string Waiting(WaitingQuestion question) =>
         question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
+
+    /// <summary>What a picker, with one line for each entry, says of the steps held under a question.</summary>
+    /// <param name="question">What waits.</param>
+    /// <returns><c>, then 2 more steps</c>, or nothing.</returns>
+    private static string Followed(WaitingQuestion question) =>
+        HeldStepWords.Counted(question.HeldSteps) is { } more ? $", {more}" : string.Empty;
 
     /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
     /// <remarks>
@@ -129,7 +136,7 @@ internal sealed partial class Shell
             .Select((todo, at) => (
                 Label: Safe.Text(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}")),
+                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}{Followed(todo.Todo)}")),
                 todo.Todo.Exchange))
             .ToList();
 
@@ -244,7 +251,7 @@ internal sealed partial class Shell
             .Select((todo, at) => (
                 Label: Safe.Text(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}")),
+                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}{Followed(todo.Todo)}")),
                 todo.Todo.Exchange))
             .ToList();
 

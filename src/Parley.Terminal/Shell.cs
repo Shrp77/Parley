@@ -6542,7 +6542,8 @@ internal sealed partial class Shell : Window
             .Select((question, at) => (
                 Question: question,
                 Label: $"{at + 1}. {LocalTime.MinuteColumn(question.AskedUtc)}  {Safe.Text(Cut(question.Asked))}"
-                    + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")))
+                    + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")
+                    + Followed(question)))
             .ToList();
 
         var dialog = Prompting.Choose(

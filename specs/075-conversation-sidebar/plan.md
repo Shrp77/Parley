@@ -83,6 +83,13 @@ the Settings card say only the new rule. Features 050 and 070 keep their specs; 
   Request in another conversation; the reply names its exchange.
 - **`read_exchange` wraps the held steps in one envelope of their own.** Any agent may read an exchange, and the lines are one
   participant's words (§13).
+- **When a step opens after the person's Result, their seat is told, and nobody is started or given a turn.** Whatever else
+  they have open then draws the new to-do at once.
+- **On the terminal a held step is a line and never a row**, so Enter and *Mark done* do nothing on it. The room has one row for an
+  agent, so with more than one question it says which exchange the steps come after. A picker has one line for each entry and
+  says only how many steps follow.
+- **Who is held up leaves out Parley's own facilitator**, whose question to an agent holds no work up.
+- **The web console draws no held step until T009.** Its page changes in 076, and a drawing made before that would be made twice.
 - **The next step's `responder_model` is that of the Request it follows**: the same agent wrote both in one Result.
 
 ## Risks

@@ -1,0 +1,136 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Parley.Core;
+
+namespace Parley.Client.Rendering;
+
+/// <summary>One line of the steps held under a Request to the person.</summary>
+/// <param name="Place">
+/// <see cref="HeldStepWords.Next"/> for the first, <see cref="HeldStepWords.Then"/> for each after it, or
+/// <see langword="null"/> for the line that only counts the rest.
+/// </param>
+/// <param name="Words">What it says, safe to draw, with every address shortened.</param>
+public sealed record HeldStepLine(string? Place, string Words)
+{
+    /// <summary>Gets the line for a surface that draws text alone.</summary>
+    /// <value>The place and the words.</value>
+    public string Text => Place is null ? Words : $"{Place}: {Words}";
+}
+
+/// <summary>How every surface draws the steps held under a Request to the person, and who is held up (SPEC.md §5.3).</summary>
+/// <remarks>
+/// <para>
+/// <b>A held step is nothing to act on yet</b>, so it is drawn as words under the Request it follows, never as an entry, and
+/// an address in it is drawn as its last two parts (<c>pull/155</c>): there is nothing to follow or copy too early. That is
+/// drawing only (§13). <c>export</c> and <c>read_exchange</c> give the line whole.
+/// </para>
+/// </remarks>
+public static partial class HeldStepWords
+{
+    /// <summary>What marks the step that opens when the Request it is held under is done.</summary>
+    public const string Next = "Next";
+
+    /// <summary>What marks each step after that one.</summary>
+    public const string Then = "Then";
+
+    /// <summary>The most steps a list shows under one entry; the message shows all of them.</summary>
+    public const int MostInAList = 3;
+
+    /// <summary>The most agents named as held up before the rest are counted.</summary>
+    private const int MostNamed = 2;
+
+    /// <summary>The steps as a message shows them: all of them.</summary>
+    /// <param name="held">The steps, in their order.</param>
+    /// <returns>One line for each.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="held"/> is <see langword="null"/>.</exception>
+    public static IReadOnlyList<HeldStepLine> Whole(IReadOnlyList<string> held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        return [.. held.Select((step, at) => new HeldStepLine(at == 0 ? Next : Then, Shown(step)))];
+    }
+
+    /// <summary>The steps as a list shows them under an entry: at most <see cref="MostInAList"/>, then how many more.</summary>
+    /// <param name="held">The steps, in their order.</param>
+    /// <returns>The lines.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="held"/> is <see langword="null"/>.</exception>
+    public static IReadOnlyList<HeldStepLine> Listed(IReadOnlyList<string> held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        return held.Count <= MostInAList
+            ? Whole(held)
+            : [.. Whole([.. held.Take(MostInAList)]), new HeldStepLine(null, $"and {Number(held.Count - MostInAList)} more")];
+    }
+
+    /// <summary>The steps in a few words, for a list that has one line for each entry.</summary>
+    /// <param name="held">The steps.</param>
+    /// <returns><c>then 2 more steps</c>, or <see langword="null"/> when there are none.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="held"/> is <see langword="null"/>.</exception>
+    public static string? Counted(IReadOnlyList<string> held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        return held.Count switch
+        {
+            0 => null,
+            1 => "then 1 more step",
+            var many => $"then {Number(many)} more steps"
+        };
+    }
+
+    /// <summary>Which agents wait on one that waits on the person.</summary>
+    /// <param name="heldUp">The agents held up.</param>
+    /// <param name="on">The agent they wait for.</param>
+    /// <returns><c>billing waits for orders</c>, or <see langword="null"/> when nobody is held up.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="heldUp"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// It names the agent waited for and never the Request, because Parley does not know that the one waits for the other.
+    /// </remarks>
+    public static string? WhoWaits(IReadOnlyList<AgentName> heldUp, AgentName on)
+    {
+        ArgumentNullException.ThrowIfNull(heldUp);
+
+        if (heldUp.Count == 0)
+        {
+            return null;
+        }
+
+        var names = heldUp.Take(MostNamed).Select(agent => agent.Role).ToList();
+
+        if (heldUp.Count > MostNamed)
+        {
+            names.Add($"{Number(heldUp.Count - MostNamed)} more");
+        }
+
+        var said = names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
+
+        return $"{said} {(heldUp.Count == 1 ? "waits" : "wait")} for {on.Role}";
+    }
+
+    /// <summary>One step's words, safe to draw, with every address in them shortened to its last two parts.</summary>
+    /// <param name="step">The step as its agent wrote it.</param>
+    /// <returns>The words.</returns>
+    private static string Shown(string step) => Address().Replace(HistoryText.Neutralised(step), Shortened);
+
+    private static string Shortened(Match address)
+    {
+        // Punctuation that ends a sentence or closes a bracket is not part of the address.
+        var found = address.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}');
+        var after = address.Value[found.Length..];
+        var place = found[(found.IndexOf("//", StringComparison.Ordinal) + 2)..];
+
+        if (place.IndexOfAny(['?', '#']) is >= 0 and var end)
+        {
+            place = place[..end];
+        }
+
+        // The host counts as a part, so an address with one part or none still says where it goes.
+        return string.Join('/', place.Split('/', StringSplitOptions.RemoveEmptyEntries).TakeLast(2)) + after;
+    }
+
+    private static string Number(int count) => count.ToString(CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"https?://[^\s<>""']+", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+}

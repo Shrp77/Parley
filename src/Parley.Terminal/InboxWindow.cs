@@ -147,11 +147,36 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
                 lines.Add(("  Nothing.", null));
             }
 
-            lines.AddRange(rows.Select(row => (Safe.Text(Line(row)), (InboxRow?)row)));
+            foreach (var row in rows)
+            {
+                lines.Add((Safe.Text(Line(row)), row));
+                lines.AddRange(Under(row).Select(line => (Safe.Text("      " + line), (InboxRow?)null)));
+            }
         }
 
         return lines;
     }
+
+    /// <summary>What stands under a row: who waits on its agent, and the steps held under it.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The lines, none of them a row to act on.</returns>
+    private static IEnumerable<string> Under(InboxRow row)
+    {
+        if (HeldStepWords.WhoWaits(row.HeldUp, row.Agent) is { } waits)
+        {
+            yield return waits;
+        }
+
+        foreach (var step in HeldStepWords.Listed(row.HeldSteps))
+        {
+            yield return Cut(step.Text);
+        }
+    }
+
+    /// <summary>The start of a line a list has no room for whole; the transcript shows it whole.</summary>
+    /// <param name="text">The line.</param>
+    /// <returns>At most 100 characters of it, with an ellipsis when cut.</returns>
+    internal static string Cut(string text) => text.Length > 100 ? HistoryText.Cut(text, 100) + "…" : text;
 
     private static string Line(InboxRow row)
     {

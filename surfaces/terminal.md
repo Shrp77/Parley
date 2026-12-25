@@ -78,6 +78,14 @@ harness never pumps a loop and leaves `Marshal` unset (only the `OwnsTheMarshal`
 alone), so a driven test must not press a key that starts queued work that opens a view and then draw on
 its own thread in the same breath: call the handler and `await shell.Settled`.
 
+## What waits on the person
+
+- **A held step is a line, never a row** (`HeldStepWords`, SPEC.md §5.3). The Inbox and the room draw it under what it is held
+  under, as they draw who is held up (*billing waits for orders*). Enter and every command do nothing on such a line, and it
+  is counted nowhere.
+- **A list draws at most three steps, and the transcript draws all**, beneath the Request. A picker, which has one line for each
+  entry, says how many more there are.
+
 ## The lines above the agents
 
 - **Every line names one key, `Alt+l`**, so with more than one thing to open it asks which (`Shell.OpenWhatToDo`). Opening one of them

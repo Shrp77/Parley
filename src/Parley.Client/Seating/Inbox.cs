@@ -274,6 +274,14 @@ public sealed record InboxRow(
     /// </remarks>
     public bool CanMarkDone => TodoFrom is not null && View == InboxView.WaitingOnYou;
 
+    /// <summary>Gets the steps held under it, whole and in their order (SPEC.md §5.3).</summary>
+    /// <value>Empty for most. None is a row, or is counted.</value>
+    public IReadOnlyList<string> HeldSteps { get; init; } = [];
+
+    /// <summary>Gets the agents that wait on this row's agent, in its conversation.</summary>
+    /// <value>Only on the agent's oldest row there that waits on the person.</value>
+    public IReadOnlyList<AgentName> HeldUp { get; init; } = [];
+
     /// <summary>Whether a follow-up may be offered: not to the facilitator, which is never given work.</summary>
     public bool FollowUp => !Facilitation.Is(Agent);
 
@@ -420,6 +428,8 @@ public static class Inbox
 
         foreach (var export in exports)
         {
+            var heldUp = WaitingOnYou.HeldUp(export, edges, me);
+
             foreach (var exchange in export.Exchanges)
             {
                 if (rows.ContainsKey(exchange.ExchangeId))
@@ -444,7 +454,10 @@ public static class Inbox
 
                     if (waitedOn is not null)
                     {
-                        rows[exchange.ExchangeId] = Row(exchange, export, on, waitedOn.Waiter, InboxView.WaitingOnYou, null, null);
+                        rows[exchange.ExchangeId] = Row(exchange, export, on, waitedOn.Waiter, InboxView.WaitingOnYou, null, null) with
+                        {
+                            HeldUp = heldUp.GetValueOrDefault(exchange.ExchangeId, [])
+                        };
                     }
                     else if (waiting is not null)
                     {
@@ -494,7 +507,10 @@ public static class Inbox
             on.LastOrDefault(),
             standing,
             ended,
-            ResultTodos.RaisedBy(exchange.RequestGroup));
+            ResultTodos.RaisedBy(exchange.RequestGroup))
+        {
+            HeldSteps = exchange.HeldSteps
+        };
 
     private static ExchangeEnding Ended(ExchangeSnapshot exchange, DateTimeOffset closed, List<Message> on, AgentName other)
     {

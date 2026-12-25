@@ -8,10 +8,10 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
   agent's list), §9.2 DDL, §9.4 and purge, §10.1 `result`, the reads, protocol and schema numbers. The rule in the adapter's words.
 - [x] T002 Migration 018 and `MigrationEighteenTests`: rows kept, a failure part way leaves 17, a closed exchange holds none.
 - [x] T003 Broker: holding, D3 with every ending, D4, a race of Mark done with Close and with itself, no vote cast.
-- [ ] T004 `proto/parley.proto`, `Wire.cs`, `BrokerClient`: appended fields, both ways.
-- [ ] T005 Reads: held lines beside what waits, `export`, `read_exchange`, the agent's own list.
-- [ ] T006 Adapter: `todos_in_order`, D5's words, FR-011 and FR-012's budgets.
-- [ ] T007 The shared drawing of a held step and D7's address; the terminal's Inbox and room.
+- [x] T004 `proto/parley.proto`, `Wire.cs`, `BrokerClient`: appended fields, both ways.
+- [x] T005 Reads: held lines beside what waits, `export`, `read_exchange`, the agent's own list.
+- [x] T006 Adapter: `todos_in_order`, D5's words, FR-011 and FR-012's budgets.
+- [x] T007 The shared drawing of a held step and D7's address; the terminal's Inbox and room.
 
 ## The page (after 074 and 076 are merged in)
 

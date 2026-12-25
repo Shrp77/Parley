@@ -178,6 +178,7 @@ public static class Reading
 
         // How a to-do ended shows on the to-do, so a message that says only that is not laid out (SPEC.md §5.3).
         var endings = TodoEndings.All(export);
+        var held = export.Exchanges.Where(e => e.HeldSteps.Count > 0).DistinctBy(e => e.ExchangeId).ToDictionary(e => e.ExchangeId, e => e.HeldSteps);
         var shown = export.Messages.Where(m => !TodoEndings.Folds(m, export)).ToList();
 
         foreach (var line in Lines(shown, clock))
@@ -224,7 +225,14 @@ public static class Reading
                 lines.Add(new TranscriptLine(Pad(role), LineKind.Annotation, null, id));
             }
 
-            if (endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, export))
+            // The steps that follow, all of them, beneath the Request they are held under (SPEC.md §5.3).
+            if (message.Type == MessageType.Request && held.TryGetValue(message.ExchangeId, out var steps))
+            {
+                lines.AddRange(HeldStepWords.Whole(steps)
+                    .Select(step => new TranscriptLine(Pad(step.Text), LineKind.Annotation, null, id)));
+            }
+
+            if (endings.TryGetValue(message.ExchangeId, out var ending) &&TodoEndings.CarriesState(message, export))
             {
                 lines.Add(new TranscriptLine(Pad(TodoEndings.Line(ending, clock)), LineKind.Annotation, null, id));
             }

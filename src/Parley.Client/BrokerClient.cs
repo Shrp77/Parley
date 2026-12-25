@@ -326,7 +326,10 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             },
             e.SettledBy == 0 ? null : e.SettledBy,
             string.IsNullOrEmpty(e.RequestGroup) ? null : e.RequestGroup,
-            string.IsNullOrEmpty(e.Requester) ? null : Named(e.Requester)));
+            string.IsNullOrEmpty(e.Requester) ? null : Named(e.Requester))
+        {
+            HeldSteps = e.HeldSteps.ToArray()
+        });
 
         var links = new ConversationLinks(
             string.IsNullOrEmpty(reply.Parent) ? null : reply.Parent,
