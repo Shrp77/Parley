@@ -228,7 +228,7 @@ public sealed partial class TheToLineTests
             Line,
             "new ResizeObserver(function () { if (line.clientWidth !== width) { fit(); } }).observe(line);",
             "a window made narrower keeps names on more than two rows");
-        Assert.Matches("""<button type="submit"><partial name="_SendMark" /> Send<span id="send-to"></span></button>""", Detail);
+        Assert.Matches("""<button type="submit"><partial name="_SendMark" /> <span>Send<span id="send-to"></span></span></button>""", Detail);
     }
 
     [Fact]
@@ -311,6 +311,16 @@ public sealed partial class TheToLineTests
         Assert.Matches(@"\.to-chip \.to-name \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;", Css);
         Assert.Contains(".to-chip[hidden] { display: none; }", Css, StringComparison.Ordinal);
         Assert.Contains(".composer-to[hidden] { display: none; }", Css, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_box_that_grows_does_not_cover_the_newest_message_for_a_reader_at_the_end()
+    {
+        // A second row of names pushed the newest message's buttons behind the box.
+        ScriptSource.Once(
+            ScriptSource.Body(ScriptSource.Code(Detail, "parley:compose"), "measure"),
+            "if (grew > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= grew + 24) { window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: \"instant\" }); }",
+            "the box grows over the message a reader at the end is reading");
     }
 
     [Fact]

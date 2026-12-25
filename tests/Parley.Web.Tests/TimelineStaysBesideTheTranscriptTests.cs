@@ -35,4 +35,21 @@ public sealed class TimelineStaysBesideTheTranscriptTests
         Assert.Matches(shape, page);
         Assert.Single(Regex.Matches(page, "id=\"kin\"", RegexOptions.None, TimeSpan.FromSeconds(5)));
     }
+
+    [Fact]
+    public void The_note_is_solid_over_the_messages_breaks_a_long_name_and_counts_the_entries_alone()
+    {
+        var css = ScriptSource.Page("src/Parley.Web/Brand/components.css");
+
+        // Above the conversation it lies over the messages, and with nothing behind it both were unreadable. Beside it, one
+        // long address widened the page.
+        Assert.Matches(@"\.minimap \.kin-note \{[^}]*background: var\(--md-sys-color-surface-container-low\);", css);
+        Assert.Matches(@"\n\.kin-note \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;", css);
+
+        // A tick and a message's Reply to this name the agent too, so counting whatever names it counted buttons.
+        ScriptSource.Once(
+            ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "marked in the timeline"),
+            "var count = [].filter.call(kin, function (el) { return el.matches(\"li.turn\"); }).length;",
+            "the note counts something other than the agent's entries");
+    }
 }

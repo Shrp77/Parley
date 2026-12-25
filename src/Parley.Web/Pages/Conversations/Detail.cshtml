@@ -374,7 +374,7 @@ else
     <div class="composer-send">
         <partial name="_ComposerKeys" />
         @* It says to how many only while the line cannot show them all. *@
-        <button type="submit"><partial name="_SendMark" /> Send<span id="send-to"></span></button>
+        <button type="submit"><partial name="_SendMark" /> <span>Send<span id="send-to"></span></span></button>
     </div>
 </form>
 
@@ -1233,7 +1233,8 @@ else
                 kin.forEach(function (el) { el.classList.add("kin"); });
                 rail.classList.add("focused");
 
-                var count = Math.round(kin.length / 2);
+                // The entries alone: a tick, and a button that names the agent, match too.
+                var count = [].filter.call(kin, function (el) { return el.matches("li.turn"); }).length;
 
                 note.textContent = count === 1
                     ? "1 message from " + agent + " in this conversation."
@@ -2501,8 +2502,19 @@ else
             });
 
             // What else on the page keeps clear of it reads this: the minimap, and the new message button.
+            var tall = form.offsetHeight;
+
             function measure() {
-                document.documentElement.style.setProperty("--composer-h", form.offsetHeight + "px");
+                var grew = form.offsetHeight - tall;
+
+                tall = form.offsetHeight;
+                document.documentElement.style.setProperty("--composer-h", tall + "px");
+
+                // A second row of names, or words on more lines, would cover the newest message for a reader at the very end:
+                // what the box grew by is then exactly how far from the end they are.
+                if (grew > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= grew + 24) {
+                    window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: "instant" });
+                }
             }
 
             if (window.ResizeObserver) { new ResizeObserver(measure).observe(form); }
