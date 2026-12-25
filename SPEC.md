@@ -740,8 +740,8 @@ request caused, however many agents it reaches and however many hops deep it goe
 **The broker decides which conversation a Request belongs to, and an agent in the middle of a
 request cannot start another**, because a line of work that an agent can split by naming something
 new is a line of work the person running the deployment can no longer follow. What decides it is
-what the sender names, what it holds — a Request it has received and not yet sent a Result for — and
-which open conversations it takes part in:
+what the sender names, what it holds — a Request it has collected and not yet sent a Result for, since
+what it has not read cannot be what it is writing about — and which open conversations it takes part in:
 
 - **Naming a conversation it is already a participant in**, a sender's Request goes there, whatever
   it holds. A request can stay held for days while the sender waits on an answer, and what it

@@ -53,9 +53,9 @@ public sealed class MixedWorkloadTests : IDisposable
         var sent = await _broker.RequestAsync(
             Orders, Billing, Requests.Model, Requests.Request("is the price gross or net, and which version says so?"),
             T0.AddMinutes(1), "pricing", ct);
-        var onward = await _broker.RequestAsync(Billing, Inventory, Requests.Model, Requests.Request("how much stock?"), T0.AddMinutes(2), cancellationToken: ct);
+        var billingInbox = await _broker.DrainInboxAsync(Billing, T0.AddMinutes(2), cancellationToken: ct);
 
-        var billingInbox = await _broker.DrainInboxAsync(Billing, T0.AddMinutes(3), cancellationToken: ct);
+        var onward = await _broker.RequestAsync(Billing, Inventory, Requests.Model, Requests.Request("how much stock?"), T0.AddMinutes(3), cancellationToken: ct);
 
         await _broker.ResultAsync(onward.Exchange!.Id, Inventory, Requests.Model, Requests.Result(), T0.AddMinutes(4), ct);
         await _broker.ResultAsync(
