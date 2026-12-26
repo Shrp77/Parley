@@ -1156,14 +1156,16 @@ else
             // Whatever can start a glide has the page watched, frame by frame, until it has stood still: a glide moves the page in
             // every frame drawn, however far apart a slow device draws them, where a time without a scroll would run out between
             // two. The time is for a fast screen, whose first frames may come before the glide does. No position is kept, so a
-            // jump that is broken off, or that has nowhere to go, leaves nothing behind; and a page still moving after `most`
-            // is being moved by the person, so the refresh waits no longer.
+            // jump that is broken off, or that has nowhere to go, leaves nothing behind; and a page still moving `most`
+            // after a refresh was first held is being moved by the person, so the refresh waits no longer, however often they press.
             var stillFrames = 5;
             var stillFor = 200;
             var most = 5000;
             var moving = null;
             // The read to make once the page is still: null for none, or whether it is the loop's own.
             var owed = null;
+            // When a refresh held is made all the same: from the first time it was held. 0 while none is.
+            var limit = 0;
 
             function watch() {
                 var now = performance.now();
@@ -1176,26 +1178,34 @@ else
                     moving.frames++;
                 }
 
-                if (now < moving.until && (moving.frames < stillFrames || now - moving.since < stillFor)) {
+                if (moving.frames < stillFrames || now - moving.since < stillFor) {
                     window.requestAnimationFrame(watch);
-                    return;
+                } else {
+                    moving = null;
+                    limit = 0;
                 }
+
+                if (owed === null || holding()) { return; }
 
                 var chained = owed;
 
-                moving = null;
                 owed = null;
-                if (chained !== null) { read(chained); }
+                read(chained);
             }
 
-            function hold(chained) { owed = owed === true || chained; }
+            function holding() { return moving !== null && (limit === 0 || performance.now() < limit); }
+
+            function hold(chained) {
+                owed = owed === true || chained;
+                limit = limit || performance.now() + most;
+            }
 
             ["click", "hashchange", "popstate"].forEach(function (starts) {
                 window.addEventListener(starts, function () {
                     var now = performance.now();
 
                     if (!moving) { window.requestAnimationFrame(watch); }
-                    moving = { y: window.scrollY, since: now, frames: 0, until: now + most };
+                    moving = { y: window.scrollY, since: now, frames: 0 };
                 }, true);
             });
 
@@ -1206,7 +1216,7 @@ else
             function read(chained) {
                 // A tab nobody is looking at asks nobody anything; it reads again when it is shown.
                 if (document.hidden || reading) { if (chained) { next(); } return; }
-                if (moving) { hold(chained); return; }
+                if (holding()) { hold(chained); return; }
 
                 reading = true;
 
@@ -1225,10 +1235,12 @@ else
 
                         if (fresh.getAttribute("data-seen") !== region.getAttribute("data-seen")) {
                             // Pressed while this was on its way: read again once the page is still, not kept, so it is not old by then.
-                            if (moving) { hold(chained); return; }
+                            if (holding()) { hold(chained); return; }
 
                             apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
                         }
+
+                        limit = 0;
                     })
                     .catch(function () {
                         // Said, and the transcript left as it was. Setting it again while it is
@@ -1325,7 +1337,11 @@ else
                 });
             }
 
+            // The hash that was marked for: a note filled again with the same words would be read out again.
+            var marked = null;
+
             function mark() {
+                marked = location.hash;
                 clear();
 
                 var rail = document.querySelector(".timeline");
@@ -1364,6 +1380,8 @@ else
 
             window.addEventListener("hashchange", mark);
             document.addEventListener("parley:followed", mark);
+            // The address names another message, or none, and no hashchange said so.
+            document.addEventListener("parley:named", function () { if (marked !== location.hash) { mark(); } });
             document.addEventListener("keydown", function (e) {
                 if (e.key === "Escape") { clear(); }
             });
@@ -1707,12 +1725,15 @@ else
                 if (url.href !== location.href) { history.replaceState(history.state, "", url); }
             }
 
-            // A message the person's choice has just hidden is no longer what the address names. Left there, a link to it would do
-            // nothing, since the address would not change, and a reload would show everything to reach it.
+            // A message a choice has just hidden, or a refresh under it, is no longer what the address names. Left there, a link to it
+            // would do nothing, since the address would not change, and a reload would show everything to reach it.
             function unname() {
                 var named = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 
-                if (named && named.closest(".filtered-out")) { history.replaceState(history.state, "", location.pathname + location.search); }
+                if (!named || !named.closest(".filtered-out")) { return; }
+
+                history.replaceState(history.state, "", location.pathname + location.search);
+                document.dispatchEvent(new CustomEvent("parley:named"));
             }
 
             // Whatever is chosen, what the reader is looking at stays where it is on screen, `first` before the rest when they
@@ -1743,6 +1764,9 @@ else
                     thread = [];
                     working.checked = asked;
                     run();
+                    // Laid out now: the browser is about to glide back to where the reader was, and over a page still to be laid out
+                    // Edge ended somewhere else.
+                    void document.documentElement.offsetHeight;
                 }
 
                 addressed();
@@ -1809,7 +1833,7 @@ else
                 if (pick && pick.open && !pick.contains(e.target)) { pick.open = false; }
             });
 
-            document.addEventListener("parley:followed", run);
+            document.addEventListener("parley:followed", function () { run(); unname(); });
             run();
             addressed();
 
@@ -3166,8 +3190,14 @@ else
                 }
 
                 moved(sheet);
-                // Between two entries that name the same message no hashchange follows, and a filter may be hiding it.
-                if (!sheet) { window.setTimeout(reveal, 0); }
+                // No hashchange follows between two entries that name the same message, which a filter may be hiding, nor between two
+                // that differ in more than the message.
+                if (!sheet) {
+                    window.setTimeout(function () {
+                        reveal();
+                        document.dispatchEvent(new CustomEvent("parley:named"));
+                    }, 0);
+                }
                 settleSheet();
             });
             pops.forEach(function (button) {
@@ -3448,6 +3478,7 @@ else
             });
 
             window.addEventListener("hashchange", function () { reveal(); show(); });
+            document.addEventListener("parley:named", show);
             document.addEventListener("parley:followed", function () { sort(); show(); if (window.parleyPlaceElsewhere) { window.parleyPlaceElsewhere(); } putBack(); });
 
             reveal();

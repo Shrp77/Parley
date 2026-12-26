@@ -244,19 +244,24 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
             follow,
             "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { window.addEventListener(starts, function () { " +
             "var now = performance.now(); if (!moving) { window.requestAnimationFrame(watch); } " +
-            "moving = { y: window.scrollY, since: now, frames: 0, until: now + most }; }, true); });",
+            "moving = { y: window.scrollY, since: now, frames: 0 }; }, true); });",
             "a jump no longer says that the page may glide");
         Assert.Equal(
             "var now = performance.now(); " +
             "if (window.scrollY !== moving.y) { moving.y = window.scrollY; moving.since = now; moving.frames = 0; } else { moving.frames++; } " +
-            "if (now < moving.until && (moving.frames < stillFrames || now - moving.since < stillFor)) { window.requestAnimationFrame(watch); return; } " +
-            "var chained = owed; moving = null; owed = null; if (chained !== null) { read(chained); }",
+            "if (moving.frames < stillFrames || now - moving.since < stillFor) { window.requestAnimationFrame(watch); } else { moving = null; limit = 0; } " +
+            "if (owed === null || holding()) { return; } var chained = owed; owed = null; read(chained);",
             ScriptSource.Body(follow, "watch"));
 
         // No read while the page moves, and one that was on its way is not drawn. Each is made once, when the page is still.
-        ScriptSource.Once(follow, "if (moving) { hold(chained); return; } reading = true;", "the page is read again and again while it glides");
-        ScriptSource.Once(follow, "if (moving) { hold(chained); return; } apply(", "a refresh is drawn while the page glides");
-        Assert.Equal("owed = owed === true || chained;", ScriptSource.Body(follow, "hold"));
+        ScriptSource.Once(follow, "if (holding()) { hold(chained); return; } reading = true;", "the page is read again and again while it glides");
+        ScriptSource.Once(follow, "if (holding()) { hold(chained); return; } apply(", "a refresh is drawn while the page glides");
+
+        // Pressed again and again, the page never stands still, so a refresh is held for so long from the first time and no longer. The
+        // limit is the refresh's and not a press's: with frames a second apart, a press took over the spent limit of the one before.
+        Assert.Equal("return moving !== null && (limit === 0 || performance.now() < limit);", ScriptSource.Body(follow, "holding"));
+        ScriptSource.Once(follow, "parsed.getElementById(\"followed-work\")); } limit = 0; })", "a spent limit lets the next refresh stop a glide");
+        Assert.Equal("owed = owed === true || chained; limit = limit || performance.now() + most;", ScriptSource.Body(follow, "hold"));
         ScriptSource.Once(follow, "reading = false; if (chained && owed !== true) { next(); }", "the loop goes on twice, or not at all, after a read held back");
     }
 
@@ -337,7 +342,8 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
             Main,
             "window.parleyMoved = function (sheet) { " +
             "var asked = new URLSearchParams(location.search).get(\"working\") === \"true\"; " +
-            "if (sheet) { unname(); } else if (asked !== working.checked) { thread = []; working.checked = asked; run(); } " +
+            "if (sheet) { unname(); } else if (asked !== working.checked) { thread = []; working.checked = asked; run(); " +
+            "void document.documentElement.offsetHeight; } " +
             "addressed(); };",
             "a move through the history no longer puts the filter and the address in step");
 
@@ -349,7 +355,8 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
             "if (marked()) { if (!entry) { unmark(); moved(true); } return; } " +
             "var sheet = over; over = false; " +
             "if (entry && popped()) { entry = false; close(); } " +
-            "moved(sheet); if (!sheet) { window.setTimeout(reveal, 0); } settleSheet(); });",
+            "moved(sheet); if (!sheet) { window.setTimeout(function () { reveal(); " +
+            "document.dispatchEvent(new CustomEvent(\"parley:named\")); }, 0); } settleSheet(); });",
             "a sheet that closes is taken for Back, or Back for a sheet that closes");
         ScriptSource.Once(Main, "entry = true; over = true;", "a sheet's entry is not known for one");
         Assert.StartsWith("over = false;", ScriptSource.Body(Main, "unmark"), StringComparison.Ordinal);
@@ -357,8 +364,15 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         // A message a choice hides is not left in the address, where a second press of a link to it changed nothing.
         Assert.Equal(
             "var named = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null; " +
-            "if (named && named.closest(\".filtered-out\")) { history.replaceState(history.state, \"\", location.pathname + location.search); }",
+            "if (!named || !named.closest(\".filtered-out\")) { return; } " +
+            "history.replaceState(history.state, \"\", location.pathname + location.search); document.dispatchEvent(new CustomEvent(\"parley:named\"));",
             ScriptSource.Body(Main, "unname"));
+
+        // A refresh hides one too, when its Request is no longer worked on. And no hashchange follows a move between two entries that
+        // differ in more than the message: the marks, the note and "1 of 2" stayed with the message before.
+        ScriptSource.Once(Main, "document.addEventListener(\"parley:followed\", function () { run(); unname(); });", "a refresh leaves a hidden message in the address");
+        ScriptSource.Once(Main, "document.addEventListener(\"parley:named\", function () { if (marked !== location.hash) { mark(); } });", "the marks stay with a message the address left");
+        ScriptSource.Once(Main, "document.addEventListener(\"parley:named\", show);", "the place in the list stays with a message the address left");
         ScriptSource.Once(
             Main,
             "if (at && at.closest(\".filtered-out\")) { landed = null; }",

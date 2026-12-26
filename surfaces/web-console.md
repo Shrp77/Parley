@@ -130,9 +130,11 @@ Read this before adding or changing a page, a box or a handler in the web consol
   show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first
   entry in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same.
   Putting the reader back ends a glide, so after a press or a move through the history the follow watches the page frame by
-  frame (`watch`) and makes no read until it has stood still, or for five seconds at most; a read already on its way is
-  dropped and made once more then. It counts frames because a slow device draws them far apart, and it keeps no position. A
-  minute that passes moves the digest, so neither is a live region.
+  frame (`watch`) and makes no read until it has stood still. A read already on its way is dropped and made once more then. A
+  refresh is held for five seconds at most, from the first time it was held and however often the person presses. It counts
+  frames because a slow device draws them far apart, and it keeps no position. An agent's messages are marked at the same moment,
+  so nothing that marks them may take room (`li.turn.kin`, `.kin-note`), or the glide ends beside its message. A minute that
+  passes moves the digest, so neither the strip nor the bar is a live region.
 - ***Being worked on* has two forms of one choice**: a tick in the filter row, and `working=true` in the address, which the
   bar's links carry and the server draws, so it works with no script. The address alone keeps it: the other filters are in
   `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is shown the filter
