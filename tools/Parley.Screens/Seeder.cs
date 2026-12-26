@@ -177,6 +177,7 @@ internal sealed class Seeder : IAsyncDisposable
                 };
 
                 resulting.Todos.AddRange(step.Todos ?? []);
+                resulting.TodosInOrder = step.InOrder;
 
                 Said(await _agents.ResultAsync(resulting, cancellationToken: cancellationToken).ConfigureAwait(false));
                 break;

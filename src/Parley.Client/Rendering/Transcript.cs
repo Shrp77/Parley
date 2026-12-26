@@ -182,6 +182,19 @@ public static class Transcript
                 written.Append("  ").AppendLine(role);
             }
 
+            // Whole, addresses and all: a file is a record and not something to press (SPEC.md §5.3).
+            if (message.Type == MessageType.Request && snapshot is not null)
+            {
+                for (var at = 0; at < snapshot.HeldSteps.Count; at++)
+                {
+                    written
+                        .Append("  ")
+                        .Append(at == 0 ? HeldStepWords.Next : HeldStepWords.Then)
+                        .Append(": ")
+                        .AppendLine(OneLine(snapshot.HeldSteps[at]));
+                }
+            }
+
             if (message.Type == MessageType.Request && Reading.ReadLine(readsBy[message.ExchangeId].ToList(), clock) is { } read)
             {
                 written.Append("  ").AppendLine(read);

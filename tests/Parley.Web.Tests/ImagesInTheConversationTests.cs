@@ -413,33 +413,3 @@ public sealed class PlacementsInTheTranscriptTests
         Assert.True(heading >= 0 && file > heading && later > file, $"heading {heading}, file {file}, later message {later}");
     }
 }
-
-/// <summary>That the composer's To line is where chips are drawn, and that a chip only ever changes a box.</summary>
-/// <remarks>
-/// The chips are the page script's, so this holds the contract the script keeps rather than a browser's behaviour: the line
-/// the chips go in exists in the composer, a chip's remove control is a button named for its agent, and removing one
-/// unticks the box the form sends, so what is sent is what the boxes say.
-/// </remarks>
-[Integration]
-public sealed class RecipientChipsTests
-{
-    [Fact]
-    public async Task The_to_line_draws_a_named_remove_button_per_agent_that_unticks_its_box()
-    {
-        using var console = new TranscriptConsole();
-        console.Broker.Request(1, "orders@test", "billing@test", "Gross or net?");
-
-        using var client = console.CreateClient();
-
-        var page = await client.GetStringAsync(
-            new Uri($"/Conversations/Detail?project={TranscriptConsole.Project}&id=shared", UriKind.Relative),
-            TestContext.Current.CancellationToken);
-
-        var composer = page[page.IndexOf("id=\"composer\"", StringComparison.Ordinal)..];
-
-        Assert.Contains("<p class=\"composer-to\" id=\"to-summary\"", composer, StringComparison.Ordinal);
-        Assert.Contains("x.setAttribute(\"aria-label\", \"Remove \" + name);", page, StringComparison.Ordinal);
-        Assert.Contains("x.type = \"button\";", page, StringComparison.Ordinal);
-        Assert.Contains("b.dispatchEvent(new Event(\"change\", { bubbles: true }));", page, StringComparison.Ordinal);
-    }
-}

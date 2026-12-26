@@ -281,7 +281,7 @@ public sealed class ProjectCoordinatorSchemaTests : IDisposable
         using var connection = ParleyDatabase.Open(path);
         SchemaMigrator.Migrate(connection);
 
-        connection.Execute("ALTER TABLE agents DROP COLUMN folder_missing_path; ALTER TABLE agents DROP COLUMN folder_missing_utc; ALTER TABLE agents DROP COLUMN moving_from; ALTER TABLE agents DROP COLUMN moving_froze; ALTER TABLE agents DROP COLUMN moving_utc; DROP TRIGGER tr_a_deleted_roadmap_is_not_reused; DROP TABLE deleted_roadmaps; ALTER TABLE roadmaps DROP COLUMN archived_utc; DROP TABLE roadmap_check_asked; DROP TABLE roadmap_checks; DROP TRIGGER tr_a_retired_agent_coordinates_nothing; DROP TABLE coordinator; PRAGMA user_version = 11;");
+        connection.Execute("ALTER TABLE agents DROP COLUMN folder_missing_path; ALTER TABLE agents DROP COLUMN folder_missing_utc; ALTER TABLE agents DROP COLUMN moving_from; ALTER TABLE agents DROP COLUMN moving_froze; ALTER TABLE agents DROP COLUMN moving_utc; DROP TRIGGER tr_a_deleted_roadmap_is_not_reused; DROP TABLE deleted_roadmaps; ALTER TABLE roadmaps DROP COLUMN archived_utc; DROP TABLE roadmap_check_asked; DROP TABLE roadmap_checks; DROP TRIGGER tr_a_retired_agent_coordinates_nothing; DROP TABLE coordinator; DROP TRIGGER tr_a_closed_exchange_holds_no_steps; DROP TABLE held_steps; DROP TABLE step_notes; PRAGMA user_version = 11;");
         connection.Execute("INSERT INTO conversations (id, state, opened_utc) VALUES ('kept', 'OPEN', '2026-12-03T09:00:00Z');");
 
         Assert.Equal(SchemaMigrator.LatestVersion - 11, SchemaMigrator.Migrate(connection));

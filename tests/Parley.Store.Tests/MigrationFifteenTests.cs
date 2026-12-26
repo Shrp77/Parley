@@ -43,7 +43,7 @@ public sealed class MigrationFifteenTests : IDisposable
         await PlaceAsync("theirs", "rates.md", Billing);
         Assert.Empty(Participants("handoff"));
 
-        _connection.Execute("PRAGMA user_version = 14;");
+        _connection.Execute("DROP TRIGGER tr_a_closed_exchange_holds_no_steps; DROP TABLE held_steps; DROP TABLE step_notes; PRAGMA user_version = 14;");
         Assert.Equal(SchemaMigrator.LatestVersion - 14, SchemaMigrator.Migrate(_connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));
 
@@ -65,7 +65,7 @@ public sealed class MigrationFifteenTests : IDisposable
             new { When = ExchangeRow.FormatTimestamp(Now) });
         await PlaceAsync("handoff", "spec.md", null);
 
-        _connection.Execute("PRAGMA user_version = 14;");
+        _connection.Execute("DROP TRIGGER tr_a_closed_exchange_holds_no_steps; DROP TABLE held_steps; DROP TABLE step_notes; PRAGMA user_version = 14;");
 
         Assert.Equal(SchemaMigrator.LatestVersion - 14, SchemaMigrator.Migrate(_connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));

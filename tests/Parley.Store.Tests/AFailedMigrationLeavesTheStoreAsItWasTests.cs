@@ -112,6 +112,9 @@ public sealed class AFailedMigrationLeavesTheStoreAsItWasTests : IDisposable
             DROP INDEX ix_conversation_move_exchanges_exchange;
             ALTER TABLE conversation_moves DROP COLUMN last_message;
             CREATE INDEX ix_conversation_move_exchanges_exchange ON conversation_moves(moved_utc);
+            DROP TRIGGER tr_a_closed_exchange_holds_no_steps;
+            DROP TABLE held_steps;
+            DROP TABLE step_notes;
             PRAGMA user_version = 7;
             """);
 

@@ -1,4 +1,11 @@
 @model Parley.Web.Pages.Conversations.DetailModel
-@* The bar above the message box, in the element a following page replaces the children of: it sits in the message box's form,
-   which is never replaced, so words being typed are safe. *@
-<div id="followed-work" class="followed-work"><partial name="_WorkBar" model="Model" /></div>
+@* The changing part of the message box, in the element a following page replaces the children of: the bar that says who is at
+   work, and the boxes for who the words go to. It sits in the message box's form, which is never replaced, so words being
+   typed are safe. *@
+<div id="followed-work" class="followed-work">
+    <partial name="_WorkBar" model="Model" />
+    @if (Model.Destroyed is null)
+    {
+        <partial name="_ToBoxes" model="Model" />
+    }
+</div>

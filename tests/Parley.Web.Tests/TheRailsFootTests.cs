@@ -41,11 +41,32 @@ public sealed class TheRailsFootTests
         // The foot holds the push now, on a rule the collapsed one does not touch.
         var layout = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml");
 
-        Assert.Contains(".rail nav.rail-foot { margin-top: auto;", layout, StringComparison.Ordinal);
-        Assert.DoesNotContain("rail-foot {", layout.Replace(".rail nav.rail-foot { margin-top: auto;", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        const string push = ".rail nav.rail-foot { flex: none; margin-top: auto;";
+        // On a conversation its five buttons are above the foot and hold the push instead (feature 075).
+        const string conversation = ".rail:has(.rail-conversation) > .rail-foot { margin-top: 0; }";
+
+        Assert.Contains(push, layout, StringComparison.Ordinal);
+        Assert.Contains(conversation, layout, StringComparison.Ordinal);
+        Assert.Contains(".rail > .rail-conversation { flex: none; gap: 0; margin-top: auto; }", layout, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "rail-foot {",
+            layout.Replace(push, string.Empty, StringComparison.Ordinal).Replace(conversation, string.Empty, StringComparison.Ordinal),
+            StringComparison.Ordinal);
         Assert.Contains("<nav class=\"rail-foot\"", layout, StringComparison.Ordinal);
         Assert.True(
             layout.IndexOf("<nav class=\"rail-foot\"", StringComparison.Ordinal) < layout.IndexOf("id=\"rail-toggle\"", StringComparison.Ordinal),
             "the toggle no longer comes after the foot");
+    }
+
+    [Fact]
+    public void A_low_window_takes_its_room_from_the_rows_spacing_and_never_from_their_names()
+    {
+        // In a window 720 high the folded rows were pressed together until the names lost the foot of their letters
+        // (feature 075). They give up padding instead, all alike, and a menu that is still too long scrolls.
+        var styles = ScriptSource.Styles();
+
+        Assert.Matches(@"\.rail nav > a \{[^}]*flex: none;", styles);
+        Assert.Matches(@"@@media \(max-height: 48rem\) \{ :root \{[^}]*--rail-pad-folded: 0\.125rem;", styles);
+        Assert.Equal(2, styles.Split("min-height: var(--rail-row-folded); margin: 0; padding: var(--rail-pad-folded) 0;").Length - 1);
     }
 }

@@ -79,7 +79,14 @@ public sealed class ResultTodosTests
 
         Assert.True(ResultTodos.TryRead([.. Enumerable.Range(1, ResultTodos.Most).Select(n => $"Merge PR #{n}")], out _, out _));
         Assert.False(ResultTodos.TryRead([.. Enumerable.Range(1, ResultTodos.Most + 1).Select(n => $"Merge PR #{n}")], out _, out var many));
-        Assert.Contains("at most 10", many, StringComparison.Ordinal);
+        Assert.Equal("A Result hands the person at most 10 to-dos; this one has more. Send the rest as a parley_request to the person.", many);
+
+        // In order, the rest wait: sent at once they would be open beside the first.
+        Assert.False(ResultTodos.TryRead(
+            [.. Enumerable.Range(1, ResultTodos.Most + 1).Select(n => $"Merge PR #{n}")], out _, out many, inOrder: true));
+        Assert.Contains("Send the first 10 in order", many, StringComparison.Ordinal);
+        Assert.Contains("Hand over the rest only when the last of those is done: " + ResultTodos.RestInOrder, many, StringComparison.Ordinal);
+        Assert.DoesNotContain("Send the rest as a parley_request", many, StringComparison.Ordinal);
 
         // Repeats do not count against the bound: eleven lines with one said twice are ten to-dos.
         Assert.True(ResultTodos.TryRead(

@@ -18,7 +18,7 @@
 }
 else if (Model.Messages.Count == 0)
 {
-    @* Who to write to is still offered, in the panel: a conversation that has no messages yet is how one begins. An
+    @* Who to write to is still offered, on the To line: a conversation that has no messages yet is how one begins. An
        emptied one says where everything went. *@
     @if (Model.Moves.Count > 0)
     {
@@ -261,6 +261,20 @@ else
                             <span class="ended"><span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
                             <span class="when"><span class="dot">· </span>@LocalTime.DayMonthTime(ending.AtUtc)</span></span>
                         </p>
+                        @if (ending.Next is { } next)
+                        {
+                            @* It opened at the end, which can be far below, so the way to it is here (SPEC.md §5.3). *@
+                            <p class="todo-next">
+                                @if (next.Message is { } asksIt)
+                                {
+                                    <a href="@($"#m{asksIt}")" target="_self">@next.Says</a>
+                                }
+                                else
+                                {
+                                    @next.Says
+                                }
+                            </p>
+                        }
                         @if (ending.Reason is { } why)
                         {
                             @* The agent's reason, which is no entry of its own: its anchor is at the top of this one. *@
@@ -307,12 +321,49 @@ else
                             {
                                 <button type="button" class="close-todo quiet" data-exchange="@waiting.ExchangeId"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
                             }
-                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")">Reply to this</button>
+                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-name="@Model.ShortName(waiting.From)" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")" data-steps-stays="@Model.OfSteps(waiting.ExchangeId, "")" data-steps-goes="@Model.OfSteps(waiting.ExchangeId, "done")" data-steps-ends="@Model.OfSteps(waiting.ExchangeId, "blocked")">Reply to this</button>
+                            @if (Model.Waiting.Entry(waiting.ExchangeId) is { } entry && Model.Waiting.Entries.Count > 1)
+                            {
+                                @* Its place by age among what waits here, and the way to the one above and the one below on the page. At an
+                                   end the arrow stays, off, so the other does not move under the pointer. *@
+                                <span class="waiting-place">
+                                    <span>@entry.Place of @Model.Waiting.Entries.Count</span>
+                                    @foreach (var (step, says) in new[] { (-1, "The one before, up the page"), (1, "The one after, down the page") })
+                                    {
+                                        var beside = Model.Waiting.Beside(entry, step);
+                                        <a class="icon-btn@(step < 0 ? " up" : null)" href="@(beside is { } to ? $"#m{to}" : null)" target="_self" role="@(beside is null ? "link" : null)" aria-disabled="@(beside is null ? "true" : null)" title="@says" aria-label="@says"><span class="icon" aria-hidden="true">expand_more</span></a>
+                                    }
+                                </span>
+                            }
                         </p>
-                        @if (todo)
+                        @if (Model.Waiting.Entry(waiting.ExchangeId) is { Question.HeldSteps: { Count: > 0 } after })
+                        {
+                            <div class="after-this">
+                                <p>After this one</p>
+                                <partial name="_HeldSteps" model="Parley.Client.Rendering.HeldStepWords.Whole(after)" />
+                            </div>
+                            @* Said before the press: done goes on to the next, and Close ends them all. *@
+                            @if (todo)
+                            {
+                                <p class="composer-note"><b>Mark done</b> tells @waiting.From.Value it is done, under your name, and @Parley.Client.Rendering.HeldStepWords.DoneOpens. <b>Close</b> closes it without an answer and @Parley.Client.Rendering.HeldStepWords.CloseEnds(after): you are not asked for what is left, and @waiting.From.Value is told what that was. This entry shows how it ended. @Parley.Core.ResultTodos.AgreesToClose</p>
+                            }
+                            else if (Model.OpenedByAnAgent(waiting.ExchangeId))
+                            {
+                                <p class="composer-note"><b>Mark as done</b> tells @waiting.From.Value it is done, under your name, and @Parley.Client.Rendering.HeldStepWords.DoneOpens.</p>
+                            }
+                        }
+                        else if (todo)
                         {
                             <p class="composer-note"><b>Mark done</b> tells @waiting.From.Value it is done, under your name. <b>Close</b> closes it without an answer. Either way @waiting.From.Value is told, and this entry shows how it ended; nothing is added below. @Parley.Core.ResultTodos.AgreesToClose</p>
                         }
+                        </div>
+                    }
+                    @if (Model.HeldUnder(message) is { Count: > 0 } later)
+                    {
+                        @* The agent owes the next word, so there is nothing to press; they are held until the entry ends. *@
+                        <div class="after-this">
+                            <p>After this one</p>
+                            <partial name="_HeldSteps" model="Parley.Client.Rendering.HeldStepWords.Whole(later)" />
                         </div>
                     }
                     @if (Model.SettledBy(message) is { Length: > 0 } settled)

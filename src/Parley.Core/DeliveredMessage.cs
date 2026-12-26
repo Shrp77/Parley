@@ -42,7 +42,12 @@ public sealed record DeliveredMessage(
     IReadOnlyList<SettleableQuestion>? Settleable = null,
     int SettleableLeftOut = 0,
     IReadOnlyList<AnswerSince>? Since = null,
-    RoleRequestProgress? RoleRequest = null);
+    RoleRequestProgress? RoleRequest = null)
+{
+    /// <summary>Gets what became of the steps held under the exchange this message ended (SPEC.md §5.3).</summary>
+    /// <value><see langword="null"/> on every message that ended none. The agent's own words, returned to it.</value>
+    public StepsAfter? Steps { get; init; }
+}
 
 /// <summary>Where a Request to a role stands: how many agents it reached and how many have answered (SPEC.md §5.5).</summary>
 /// <param name="Asked">The members the Request opened an exchange with.</param>

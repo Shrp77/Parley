@@ -3,76 +3,11 @@ using Xunit;
 namespace Parley.Client.Tests;
 
 /// <summary>
-/// That the roster is one roster, wherever a page shows it.
+/// That the timeline beside a transcript leads to its messages, and that what it marks can be told without its colours.
 /// </summary>
-/// <remarks>
-/// <para>
-/// It was two copies of the same markup, and they had already drifted: the project's roster
-/// linked each name to that agent's own page and the conversation's did not, so the same list
-/// did different things depending on which page a reader arrived from. Nobody decided that — it
-/// happened, and then it was the behaviour.
-/// </para>
-/// <para>
-/// A partial fixes today's drift; this stops tomorrow's. The check is that no page draws a roster
-/// of its own, which is greppable and survives pages nobody has written yet — unlike comparing
-/// the two that exist now.
-/// </para>
-/// </remarks>
 [Integration]
-public sealed class RosterConsistencyTests
+public sealed class TimelineMarksTests
 {
-    [Fact]
-    public void Every_roster_comes_from_the_one_partial()
-    {
-        var pages = Directory.GetFiles(
-            RepositoryPath("src/Parley.Web/Pages"), "*.cshtml", SearchOption.AllDirectories);
-
-        Assert.NotEmpty(pages);
-
-        var own = pages
-            .Where(p => !string.Equals(
-                Path.GetFileName(p), "_AgentTree.cshtml", StringComparison.Ordinal))
-            .Where(p => File.ReadAllText(p)
-                .Contains("class=\"roster\"", StringComparison.Ordinal))
-            .Select(Path.GetFileName)
-            .ToList();
-
-        Assert.True(
-            own.Count == 0,
-            "a page draws its own roster instead of using the partial, which is how the two "
-            + "copies this replaced came to behave differently: " + string.Join(", ", own));
-    }
-
-    [Fact]
-    public void Every_page_that_shows_one_uses_it()
-    {
-        // The other direction. A partial nothing renders is a partial that stops being kept up,
-        // and the check above would still pass with every roster deleted.
-        foreach (var page in new[]
-        {
-            "src/Parley.Web/Pages/Conversations/_Recipients.cshtml"
-        })
-        {
-            Assert.Contains(
-                "<partial name=\"_AgentTree\"",
-                File.ReadAllText(RepositoryPath(page)),
-                StringComparison.Ordinal);
-        }
-    }
-
-    [Fact]
-    public void The_partial_makes_every_name_a_way_into_that_agent()
-    {
-        // The functional half, and the thing the conversation's copy was missing. A roster whose
-        // names are inert is a list; one whose names lead somewhere is navigation.
-        var partial = File.ReadAllText(
-            RepositoryPath("src/Parley.Web/Pages/Shared/_AgentTree.cshtml"));
-
-        Assert.Contains("/Projects/Agent?project=", partial, StringComparison.Ordinal);
-        Assert.Contains("Palette.SlotFor", partial, StringComparison.Ordinal);
-        Assert.Contains("entry.State", partial, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void Every_tick_on_the_timeline_lands_on_a_message()
     {

@@ -9,9 +9,27 @@ namespace Parley.Store;
 /// <summary>What the store holds of one exchange for a read: where it is, how it stands, and a run of its messages.</summary>
 /// <param name="ConversationId">The conversation it is in now.</param>
 /// <param name="State">How it stands, in words.</param>
-/// <param name="Messages">The messages from the cursor, up to the bound, never fewer than one while any remain.</param>
+/// <param name="Messages">
+/// The messages from the cursor, up to the bound, never fewer than one while any remain; none on a first page the steps fill.
+/// </param>
 /// <param name="Remaining">How many messages are left after these.</param>
-public sealed record ExchangeSlice(string ConversationId, string State, IReadOnlyList<Message> Messages, int Remaining);
+/// <param name="OrderedBy">The agent whose words any steps below are.</param>
+/// <param name="HeldSteps">The steps held under it, in order (SPEC.md §5.3), up to their bound; normally none.</param>
+/// <param name="StepsAfter">
+/// What became of steps when a message in it ended them, up to their bound, or <see langword="null"/>. Never beside held ones.
+/// </param>
+/// <param name="StepsLeftOut">How many steps the bound left out of either.</param>
+/// <param name="NextAfter">The cursor for what remains, or nought when nothing does.</param>
+public sealed record ExchangeSlice(
+    string ConversationId,
+    string State,
+    IReadOnlyList<Message> Messages,
+    int Remaining,
+    AgentName OrderedBy,
+    IReadOnlyList<string> HeldSteps,
+    StepsAfter? StepsAfter,
+    int StepsLeftOut,
+    long NextAfter);
 
 /// <summary>What the store holds of a search: a page of matches and how many more.</summary>
 /// <param name="Matches">The page, newest first.</param>
@@ -84,9 +102,9 @@ public sealed class HistoryRepository(SqliteConnection connection)
         using var transaction = (SqliteTransaction)await _connection
             .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        var exchange = await _connection.QueryFirstOrDefaultAsync<(string Conversation, string State, string? Outcome)?>(
+        var exchange = await _connection.QueryFirstOrDefaultAsync<(string Conversation, string State, string? Outcome, string Requester, string Receiver)?>(
             new CommandDefinition(
-                "SELECT conversation_id, state, outcome FROM exchanges WHERE id = @Id;",
+                "SELECT conversation_id, state, outcome, requester, receiver FROM exchanges WHERE id = @Id;",
                 new { Id = exchangeId },
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -125,10 +143,47 @@ public sealed class HistoryRepository(SqliteConnection connection)
                     transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-            var taken = new List<Message>();
+            // Steps go on the first page alone, and count toward its bound before the messages do, so no page carries them twice
+            // and what is left of the messages is read on as ever.
+            IReadOnlyList<string> held = [];
+            StepsAfter? ended = null;
+            var stepsLeftOut = 0;
             var characters = 0;
 
-            foreach (var row in rows)
+            if (after == 0)
+            {
+                var steps = new HeldStepRepository(_connection);
+                var room = StepLines.Characters;
+
+                held = [.. (await steps.LinesAsync([exchangeId], transaction, cancellationToken).ConfigureAwait(false))[exchangeId]];
+                ended = await steps.EndedInAsync(exchangeId, transaction, cancellationToken).ConfigureAwait(false);
+
+                if (ended is null)
+                {
+                    var listed = StepLines.Fit(held, ref room);
+
+                    stepsLeftOut = held.Count - listed.Count;
+                    held = listed;
+                    characters = held.Sum(StepLines.SizeOf);
+                }
+                else
+                {
+                    ended = StepLines.Fit(ended, ref room);
+                    stepsLeftOut = ended.LeftOut;
+                    characters = StepLines.SizeOf(ended);
+                }
+
+                characters += characters > 0 ? EnvelopeAllowance : 0;
+            }
+
+            // Steps and a long first message may pass the bound together. The steps then have the first page to themselves, and
+            // the cursor stands just before that message, whose identity is above one: an earlier message led to the steps.
+            var stepsAlone = characters > 0 && rows is [{ Id: > 1 } first, ..]
+                             && characters + first.PayloadJson.Length + EnvelopeAllowance > HistoryLimits.ReplyCharacters;
+
+            var taken = new List<Message>();
+
+            foreach (var row in stepsAlone ? [] : rows)
             {
                 // Never fewer than one, so a message larger than the bound still arrives; then as many as fit.
                 if (taken.Count > 0 && characters + row.PayloadJson.Length + EnvelopeAllowance > HistoryLimits.ReplyCharacters)
@@ -144,7 +199,20 @@ public sealed class HistoryRepository(SqliteConnection connection)
                 ? "open"
                 : "closed" + (found.Outcome is { Length: > 0 } outcome ? ", " + outcome.ToLowerInvariant() : string.Empty);
 
-            slice = new ExchangeSlice(found.Conversation, state, taken, beyond - taken.Count);
+            // The person never orders steps: on their own Request the note is the agent's that settled its to-dos with the reply.
+            var requester = AgentName.Create(found.Requester);
+            var orderedBy = PersonSeat.Is(requester) ? AgentName.Create(found.Receiver) : requester;
+
+            slice = new ExchangeSlice(
+                found.Conversation,
+                state,
+                taken,
+                beyond - taken.Count,
+                orderedBy,
+                held,
+                ended,
+                stepsLeftOut,
+                beyond == taken.Count ? 0 : taken.Count > 0 ? taken[^1].Id : rows[0].Id - 1);
         }
 
         // A number that names nothing leaves no record: ids are never reused, so a row written for one that does not yet exist

@@ -44,6 +44,9 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     /// <summary>The rows under the list that say what marking a to-do done or closing it sends and agrees to.</summary>
     private const int HintRows = 5;
 
+    /// <summary>The rows more they take to say what each does to the steps that follow, where any follow.</summary>
+    private const int StepHintRows = 2;
+
     internal InboxWindow(string project, InboxReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -59,8 +62,11 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
             _rows.Add(row);
         }
 
+        var steps = reading.In(Parley.Client.Seating.InboxView.WaitingOnYou).Any(row => row.CanMarkDone && row.HeldSteps.Count > 0);
+        var hintRows = steps ? HintRows + StepHintRows : HintRows;
+
         _list.SetSource(_lines);
-        _list.Height = Dim.Fill(HintRows);
+        _list.Height = Dim.Fill(hintRows);
         _list.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -76,11 +82,11 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
         // first and the whole fits its rows at sixty columns, so a narrow terminal cuts nothing a person must read.
         var hint = new Plain
         {
-            Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)} {Table.Label(CloseTodoTitle)}",
+            Text = $"{ResultTodos.AgreesToCloseShort} {(steps ? HeldStepWords.BothInAList + " " : string.Empty)}{Table.Label(MarkDoneTitle)} {Table.Label(CloseTodoTitle)}",
             X = 0,
-            Y = Pos.AnchorEnd(HintRows),
+            Y = Pos.AnchorEnd(hintRows),
             Width = Dim.Fill(),
-            Height = HintRows,
+            Height = hintRows,
         };
 
         hint.TextFormatter.WordWrap = true;
@@ -147,11 +153,36 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
                 lines.Add(("  Nothing.", null));
             }
 
-            lines.AddRange(rows.Select(row => (Safe.Text(Line(row)), (InboxRow?)row)));
+            foreach (var row in rows)
+            {
+                lines.Add((Safe.Text(Line(row)), row));
+                lines.AddRange(Under(row).Select(line => (Safe.Text("      " + line), (InboxRow?)null)));
+            }
         }
 
         return lines;
     }
+
+    /// <summary>What stands under a row: who waits on its agent, and the steps held under it.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The lines, none of them a row to act on.</returns>
+    private static IEnumerable<string> Under(InboxRow row)
+    {
+        if (HeldStepWords.WhoWaits(row.HeldUp, row.Agent) is { } waits)
+        {
+            yield return waits;
+        }
+
+        foreach (var step in HeldStepWords.Listed(row.HeldSteps))
+        {
+            yield return Cut(step.Text);
+        }
+    }
+
+    /// <summary>The start of a line a list has no room for whole; the transcript shows it whole.</summary>
+    /// <param name="text">The line.</param>
+    /// <returns>At most 100 characters of it, with an ellipsis when cut.</returns>
+    internal static string Cut(string text) => text.Length > 100 ? HistoryText.Cut(text, 100) + "…" : text;
 
     private static string Line(InboxRow row)
     {

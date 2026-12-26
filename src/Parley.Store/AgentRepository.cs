@@ -1379,13 +1379,21 @@ public sealed class AgentRepository(SqliteConnection connection)
         // name the agent at all. They are a peer's messages, and a peer's side of an exchange,
         // in a conversation this agent was party to -- and they go because a conversation with
         // one party deleted out of it is not a smaller record but a misleading one.
-        foreach (var table in new[] { "result_sources", "result_items", "conversation_cycles" })
+        foreach (var table in new[] { "result_sources", "result_items", "conversation_cycles", "held_steps" })
         {
             // Interpolated because a table name cannot be a parameter; the names are the array above.
             await RazeAsync(table,
                 $"DELETE FROM {table} WHERE exchange_id IN (SELECT id FROM doomed_exchanges);")
                 .ConfigureAwait(false);
         }
+
+        await RazeAsync("step_notes",
+            """
+            DELETE FROM step_notes
+             WHERE message_id IN (SELECT id FROM messages
+                                   WHERE exchange_id IN (SELECT id FROM doomed_exchanges)
+                                      OR conversation_id IN (SELECT id FROM doomed_conversations));
+            """).ConfigureAwait(false);
 
         await RazeAsync("messages",
             """

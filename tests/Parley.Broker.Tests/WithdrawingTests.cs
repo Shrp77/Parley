@@ -7,7 +7,7 @@ using Xunit;
 namespace Parley.Broker.Tests;
 
 /// <summary>
-/// An agent taking back its own Request to the person while they have not replied (SPEC.md §5.6): what it closes, what it
+/// An agent taking back its own Request to the person while it waits on them (SPEC.md §5.6): what it closes, what it
 /// does not vote, what it refuses, and which of two moves at once wins.
 /// </summary>
 /// <remarks>
