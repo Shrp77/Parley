@@ -1651,6 +1651,9 @@ message RegistryRow {
 
   // The start or turn its node holds until the machine has memory for it (section 11.6); absent when none waits.
   MemoryWait memory_wait = 29;
+
+  // How many messages to it here it has not collected, so a surface can say what waits for a stopped agent (section 14).
+  int32 messages_waiting = 30;
 }
 
 // Why nothing may start an agent (section 14).

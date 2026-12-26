@@ -54,7 +54,10 @@ public sealed class AgentRepository(SqliteConnection connection)
                        o.source         AS OwnsSource,
                        a.identity       AS Identity,
                        a.held_utc       AS HeldUtc,
-                       a.held_for       AS HeldFor
+                       a.held_for       AS HeldFor,
+                       -- By ix_messages_undelivered, so an agent with a long history costs no more than one with none.
+                       (SELECT count(*) FROM messages AS m
+                         WHERE m.to_agent = a.name AND m.delivered_utc IS NULL) AS MessagesWaiting
                 FROM agents AS a
                 LEFT JOIN nodes AS n ON n.machine = a.machine
                 -- **Left joined, because most agents have no accepted line and that is not a
@@ -1631,6 +1634,9 @@ public sealed class AgentRepository(SqliteConnection connection)
         /// <summary>Why, as stored: <c>owed</c> is no hold, but a start still to be asked for.</summary>
         public string? HeldFor { get; init; }
 
+        /// <summary>How many messages to the agent it has not collected.</summary>
+        public long MessagesWaiting { get; init; }
+
         private HoldReason? Reason => HeldFor switch
         {
             null or "owed" => null,
@@ -1693,7 +1699,10 @@ public sealed class AgentRepository(SqliteConnection connection)
             Identity: AgentIdentity.TryRead(Identity, out var identity) ? identity : default,
             HeldUtc: Reason is not null && DateTimeOffset.TryParse(HeldUtc, System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out var held) ? held : null,
-            HeldFor: Reason);
+            HeldFor: Reason)
+        {
+            MessagesWaiting = (int)MessagesWaiting,
+        };
 
         /// <summary>Parses a stored ownership source.</summary>
         /// <param name="value">The token read from storage.</param>

@@ -789,6 +789,7 @@ internal static class Conversions
             Identity = record.Identity.Known ? record.Identity.ToString() : string.Empty,
             Move = record.Move is { } move ? Out(move) : null,
             NotStartedHere = record.NotStartedHere,
+            MessagesWaiting = record.MessagesWaiting,
         };
     }
 

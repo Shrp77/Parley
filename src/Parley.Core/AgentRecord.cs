@@ -129,6 +129,9 @@ public sealed record AgentRecord(
     /// </summary>
     public bool NotStartedHere { get; init; }
 
+    /// <summary>Gets how many messages to it here it has not collected, so a surface can say what waits for a stopped agent.</summary>
+    public int MessagesWaiting { get; init; }
+
     /// <summary>Whether its process is in a turn with no session attached, so it can be stopped though it reads as not running.</summary>
     /// <remarks>
     /// It was started without Parley's tools (SPEC.md §11.6), its session has been refused or lost, or it has only just been

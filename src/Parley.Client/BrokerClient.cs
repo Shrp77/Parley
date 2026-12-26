@@ -84,6 +84,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             Move(row.Move))
         {
             NotStartedHere = row.NotStartedHere,
+            MessagesWaiting = Math.Max(0, row.MessagesWaiting),
         })];
     }
 

@@ -66,6 +66,27 @@ public sealed class StoppingAnAgentTests
     }
 
     [Fact]
+    public async Task The_registry_counts_the_messages_a_stopped_agent_has_not_collected()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisterAsync(broker);
+        await using var billing = await AttachedClient.AttachAsync(broker, "billing@alpha", cancellationToken: Ct);
+        var person = broker.ConnectAsOperator();
+        _ = await person.StopAsync(Stop(), cancellationToken: Ct);
+
+        async Task<int> WaitingAsync(string agent) =>
+            (await person.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows.Single(row => row.Name == agent).MessagesWaiting;
+
+        Assert.Equal(0, await WaitingAsync(Orders));
+
+        _ = await billing.Client.RequestAsync(Requests.Open("billing@alpha", Orders, "one", "c1"), cancellationToken: Ct);
+        _ = await billing.Client.RequestAsync(Requests.Open("billing@alpha", Orders, "two", "c2"), cancellationToken: Ct);
+
+        Assert.Equal(2, await WaitingAsync(Orders));
+        Assert.Equal(0, await WaitingAsync("billing@alpha"));
+    }
+
+    [Fact]
     public async Task A_start_ends_the_stop_and_starts_an_agent_that_owes_nothing()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

@@ -140,6 +140,18 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>The starts a person asked for.</summary>
     public List<Wire.StartRequest> Started { get; } = [];
 
+    /// <summary>The agents a person let carry on.</summary>
+    public List<string> CarriedOn { get; } = [];
+
+    /// <summary>Whether an agent let carry on is told to have ended already.</summary>
+    public bool EndedAlready { get; set; }
+
+    /// <summary>The order the starts and carry-ons came in, shared by brokers a test gives the same list.</summary>
+    public List<string> Order { get; set; } = [];
+
+    /// <summary>The wait for memory a start is answered with, or null for none.</summary>
+    public Wire.MemoryWait? StartWaits { get; set; }
+
     /// <summary>What a start is answered with: false for a node that was not asked.</summary>
     public bool StartAccepted { get; set; } = true;
 
@@ -484,6 +496,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/Start" => AskedToStart(Wire.StartRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/ForceConclude" => AskedToEnd(Wire.ForceConcludeRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Stop" => AskedToStop(Wire.StopRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/CarryOn" => AskedToCarryOn(Wire.AgentRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Restart" => Asked(Restarted, Wire.StopRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Kill" => Asked(Killed, Wire.StopRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Coordinator" => new Wire.CoordinatorReply { Agent = Coordinator },
@@ -568,14 +581,38 @@ public sealed class RoadmapBroker : HttpMessageHandler
     private Wire.StartReply AskedToStart(Wire.StartRequest asked)
     {
         Started.Add(asked);
+        Order.Add(asked.EndStopOnly ? "end stop" : "start");
 
         return StartAnswerLost
             ? throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.DeadlineExceeded, string.Empty))
             : new Wire.StartReply
             {
                 Changed = StartAccepted && !asked.EndStopOnly,
-                NoLongerStopped = Registry.Any(row => row.Name == asked.Agent && row.HeldUtc.Length > 0),
+                NoLongerStopped = NoLongerHeld(asked.Agent),
+                MemoryWait = asked.EndStopOnly ? null : StartWaits,
             };
+    }
+
+    // The registry says so from here on, as the broker's does.
+    private bool NoLongerHeld(string agent)
+    {
+        if (Registry.FirstOrDefault(row => row.Name == agent && row.HeldUtc.Length > 0) is not { } held)
+        {
+            return false;
+        }
+
+        held.HeldUtc = string.Empty;
+        held.HeldFor = Wire.HoldReason.Unspecified;
+
+        return true;
+    }
+
+    private Wire.DidItReply AskedToCarryOn(Wire.AgentRequest asked)
+    {
+        CarriedOn.Add(asked.Agent);
+        Order.Add("carry on");
+
+        return new Wire.DidItReply { Changed = !EndedAlready && NoLongerHeld(asked.Agent) };
     }
 
     private Wire.StopReply AskedToStop(Wire.StopRequest asked)
