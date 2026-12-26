@@ -130,6 +130,11 @@ public sealed class NotWorkingHereTests
         Assert.Equal(RestReason.Stopped, Assert.Single(Said(Alone(beside))).Reason);
         Assert.Null(MemoryHolds.HeldBy(beside));
         Assert.NotNull(MemoryHolds.AnyFor(beside));
+
+        // Letting that command through moves nothing the agent owes, so where a start is offered it is offered that instead.
+        var offers = Assert.NotNull(WorkNow.AtRest([("alpha", beside)], "alpha", [], false, Now)).Offers;
+        Assert.Null(offers.Anyway);
+        Assert.NotNull(offers.Turn);
         Assert.Equal(Activities.Now(Row(Ended), Now), Activities.Now(beside, Now));
 
         // Background work of its own is said as ever, and it has not stopped.

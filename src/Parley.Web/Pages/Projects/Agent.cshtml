@@ -72,7 +72,7 @@ else
                         }
                     </span></td>
                 }
-                else if (Parley.Client.Views.MemoryHolds.HeldBy(agent) is { } wait && agent.Turns is not { Problem: not null })
+                else if (Parley.Client.Views.MemoryHolds.HeldBy(agent) is { } wait && !agent.Unsupervised && agent.Turns is not { Problem: not null })
                 {
                     <td><span class="setup-state"><span class="state-mark" aria-hidden="true">@Parley.Client.Views.Activities.RunningMark</span> <span>@Parley.Client.Views.MemoryHolds.State(wait). @Parley.Client.Views.MemoryHolds.Amounts(wait) @(agent.OpenOutside ? Parley.Client.Views.MemoryHolds.NextOutside : Parley.Client.Views.MemoryHolds.Next)</span>
                         <a class="button tonal" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value">@Parley.Client.Views.MemoryHolds.Act</a></span></td>

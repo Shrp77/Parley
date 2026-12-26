@@ -2095,6 +2095,12 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
+        // The session that asked closed while its node was away.
+        if (wait is { Opened: true } && ReferenceEquals(held, said) && _openedAsked.ContainsKey(agent))
+        {
+            TakeOpenedBack(agent);
+        }
+
         if (wait is not null && ReferenceEquals(held, said))
         {
             // Said by a node that was away, or that began to hold it as the act reached this broker. Retirement and a freeze are
@@ -2147,7 +2153,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     {
         _ = _unwanted.TryRemove(agent, out _);
 
-        if (!IsCurrentLaunch(agent, launchToken))
+        // Only for one that is attached, whose going is what takes the note away.
+        if (!IsCurrentLaunch(agent, launchToken) && OpenedHere(agent))
         {
             _openedAsked[agent] = true;
         }
@@ -2214,6 +2221,22 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             {
                 _startTakenBack[agent.Value] = true;
             }
+        }
+    }
+
+    private bool OpenedHere(AgentName agent) =>
+        _attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(static session => !session.StartedByParley);
+
+    /// <summary>Takes back the command that a session somebody opened waited to run, once no such session is left to run it.</summary>
+    /// <param name="agent">The agent. Its own process may still be attached: that one's turn and command stay.</param>
+    /// <remarks>With no node joined the note is kept, and what its node says when it is back brings this again.</remarks>
+    private void TakeOpenedBack(AgentName agent)
+    {
+        if (!OpenedHere(agent)
+            && _nodes.TryGetValue(agent.Machine, out var node)
+            && (_openedAsked.TryRemove(agent, out _) || MemoryWait(agent) is { Opened: true }))
+        {
+            node.ForgetOpened(agent);
         }
     }
 
@@ -4122,14 +4145,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // it would be dropped silently.
         }
 
-        // The command that a session somebody opened waited to run goes with the last such session: nobody is left to run it.
-        // Whether or not the agent's own process is attached, whose own work stays, and whether or not the wait was reported yet.
-        if (!attached.StartedByParley
-            && !(_attached.TryGetValue(attached.Name.Value, out var left) && left.Any(static session => !session.StartedByParley))
-            && (_openedAsked.TryRemove(attached.Name, out _) || MemoryWait(attached.Name) is { Opened: true })
-            && _nodes.TryGetValue(attached.Name.Machine, out var node))
+        if (!attached.StartedByParley)
         {
-            node.ForgetOpened(attached.Name);
+            TakeOpenedBack(attached.Name);
         }
 
         await EnterGateAsync(cancellationToken).ConfigureAwait(false);

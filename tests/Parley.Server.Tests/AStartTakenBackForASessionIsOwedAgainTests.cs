@@ -148,6 +148,43 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
     }
 
     [Fact]
+    public async Task A_command_asked_about_is_taken_back_though_the_session_closed_before_its_node_said_that_it_waits()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        await using (var opened = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
+        {
+            _ = await opened.Client.AskRoomAsync(new Wire.AskRoomRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        Assert.Equal("AskRoom, forget opened", await CommandsAsync(node, 2));
+    }
+
+    [Fact]
+    public async Task A_command_whose_session_closed_while_its_node_was_away_is_taken_back_when_the_node_says_it_waits()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+
+        var opened = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
+
+        await using (await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true))
+        {
+            _ = await opened.Client.AskRoomAsync(new Wire.AskRoomRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        await broker.WaitUntilNodeGoneAsync(Here, Patience);
+        await opened.DisposeAsync();
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+
+        await using var back = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await WaitsAsync(back, 1, opened: true);
+        Assert.Equal("forget opened", await CommandsAsync(back, 1));
+    }
+
+    [Fact]
     public async Task A_start_asked_for_as_the_session_goes_is_not_taken_back_with_its_command()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

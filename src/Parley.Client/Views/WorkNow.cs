@@ -146,7 +146,8 @@ public sealed record AgentOffers(
     /// Unfreeze, are what moves it on.</summary>
     public bool Moving { get; init; }
 
-    /// <summary>Gets where <see cref="MemoryHolds.Act"/> is asked for one whose work waits for memory; null for any other.</summary>
+    /// <summary>Gets where <see cref="MemoryHolds.Act"/> is asked for one whose own work waits for memory; null for any other, as it stands where a start
+    /// would: letting through the command of a session opened beside an agent does nothing for what that agent owes.</summary>
     public ActIn? Anyway { get; init; }
 
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
@@ -932,7 +933,7 @@ public static class WorkNow
             known ? mayTurn : null)
         {
             Moving = rows.Any(r => r.Agent.Move is not null),
-            Anyway = frozen ? null : First(agent => MemoryHolds.AnyFor(agent) is not null),
+            Anyway = frozen ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
         });
     }
 
