@@ -1477,7 +1477,11 @@ if (verb == "broker")
                 BrokerDirectory.Connect),
             plan.LogPath,
             Console.Out,
-            Console.Error)
+            Console.Error,
+            // On its own thread, so that Ctrl+C ends the question where a read of the console does not notice it.
+            ask: Console.IsInputRedirected || Console.IsOutputRedirected
+                ? null
+                : cancellation => Task.Run(Console.ReadLine, CancellationToken.None).WaitAsync(cancellation))
         .RunAsync(
             rest,
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)),

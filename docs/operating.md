@@ -773,11 +773,12 @@ Sometimes a node ends and the agents it started keep running, with nothing holdi
 
 - On Windows, the install script ends every Parley adapter first (it refuses without `-Force`),
   so an agent the node started loses its Parley tools rather than reading as left running. One that
-  owes open work is started again once the broker is back. A broker stopped any other way (its
-  scheduled task ended, `parley broker stop` without `--safe`, or `-Only parley`) leaves its agents running, and those read as left running.
+  owes open work is started again once the broker is back.
+- Stopping the broker ends the agents it started, on every platform. A broker that crashed, or that
+  you ended in Task Manager, may leave its agents running, and those read as left running.
 - On Linux and macOS, the agents of a broker the autostart entry runs end with it, because systemd
   and launchd end everything the entry started. A broker you started yourself and then killed outright
-  (`kill -9`) leaves its agents running, as on Windows.
+  (`kill -9`) leaves its agents running.
 - Stopping a `parley serve` or `parley up` with Ctrl+C tells its agents to quit, on every platform. On Linux and
   macOS so does SIGTERM (what `systemctl stop`, `launchctl` and a plain `kill` send) or the terminal closing.
 
@@ -1243,9 +1244,11 @@ reaches one in the last moment before the broker stops can still be cut off.
 An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
 again when the broker is back. The same goes for an agent left running by a node that is gone.
 
-Without `--safe` the broker stops at once. On Windows the agents it started are then left running
-with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS
-they end with it, in the middle of whatever they were doing.
+Without `--safe` the broker stops at once, and the agents it started end with it. An agent that has not
+finished after about 10 seconds is cut off in the middle of what it was doing. What it owes stays owed,
+and it is started again when the broker is back. So the command first names each agent that is working
+and asks `Stop the broker anyway?`. Type `y` to go on. Any other answer stops nothing. In a script, where
+nobody can answer, it names them and goes on.
 
 These commands act on the broker that `parley autostart install` set up. One you started yourself
 with `parley serve` is left alone, and stops with Ctrl+C. If one is serving a single project beside
@@ -1499,8 +1502,8 @@ which is a different thing from having registered it.
 
 **The tools can be replaced separately.** The terminal and the web console are their own tools,
 so that changing one does not stop the broker. Windows cannot replace a running executable, and
-stopping the broker the autostart entry runs ends its node: on Windows the agents it started are left running with
-nothing holding them (see *An agent left running by a node that is gone*), and under systemd or launchd they end with it. `-Only parley-terminal` on Windows, or
+stopping the broker the autostart entry runs ends the agents it started, in the middle of what they were doing if they
+do not finish within about 10 seconds. `-Only parley-terminal` on Windows, or
 `--only parley-terminal` elsewhere, replaces just that tool. Nothing in flight is interrupted, and
 no autostart entry is re-registered.
 

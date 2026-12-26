@@ -4619,8 +4619,8 @@ Five things end a resident agent, and nothing else may:
    longer than a person's stop waits. Either gives way to a person: a stop, a restart or a freeze asked meanwhile is done instead.
 
 One more act is a person's and is not one of these, because it ends no resident agent: **ending a process a node that is
-gone left running** (§10.2 `kill`). A process outlives the node that started it, and a node that is replaced, as an install
-does, knows none of the processes its predecessor started; the broker, which forgets every launch it was told of when it
+gone left running** (§10.2 `kill`). A node that is stopped ends the agents it started, but a process outlives a node that
+crashed or was killed, and the next node knows none of the processes its predecessor started; the broker, which forgets every launch it was told of when it
 restarts, then saw them as open outside Parley and blamed somebody who had not opened them. An attachment that presents a
 launch token no node now holds is **left running**, and one with no token is open outside Parley, which is somebody's. A
 left process is shown as such on every surface and a person may end it: nothing holds it, so no node can wait for its
@@ -5717,7 +5717,9 @@ the wait, one that goes on not answering) and a broker that does not stop each e
 broker answers, and what the person had frozen before left as it was: it takes back its own freezes, project by
 project, and no other. A project another broker serves goes on running and is
 named, and what was frozen there is unfrozen, since no start of that broker is coming. It is the
-person's alone: an agent a node started is refused, since the broker being stopped is what holds it. No operation of the broker's
+person's alone: an agent a node started is refused, since the broker being stopped is what holds it. A stop that is not safe ends the agents
+the broker's process runs, with a few seconds for a turn to end. A tool that offers one says first who is working and that they would be cut off, and names the safe one; it goes
+on when nobody can say who is working, so that a broker that no longer answers can still be stopped. No operation of the broker's
 does this, because a broker cannot start itself again.
 
 **Re-delivery is not re-sending.** Delivering outstanding work again marks the existing message
