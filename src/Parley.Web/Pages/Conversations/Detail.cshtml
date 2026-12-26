@@ -3363,7 +3363,8 @@ else
             function next() { window.setTimeout(read, every); }
 
             function read() {
-                if (document.hidden) { next(); return; }
+                // Read the moment it is looked at: a page opened in a tab behind would have no count on its button for a minute.
+                if (document.hidden) { document.addEventListener("visibilitychange", read, { once: true }); return; }
 
                 fetch(url, { cache: "no-store", credentials: "same-origin" })
                     .then(function (r) {

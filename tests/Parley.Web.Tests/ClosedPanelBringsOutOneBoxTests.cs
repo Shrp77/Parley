@@ -89,6 +89,17 @@ public sealed class ClosedPanelBringsOutOneBoxTests
     }
 
     [Fact]
+    public void Inside_a_roadmap_item_the_box_comes_over_the_messages()
+    {
+        // The box is a child of the buttons' own column there, and that column was under the messages, so their headers were
+        // drawn through the list.
+        Assert.Contains(
+            "body.embed .panel-closed[data-pop] .convo-panel, body.embed .panel-closed .convo-panel:has(.move-bar:not([hidden])) { z-index: 6; }",
+            ScriptSource.Fold(ScriptSource.Styles()),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_phones_Details_has_no_button_that_opens_the_panel()
     {
         // The sheet shows every row of Details, so the rule that hides this one has to win over that.

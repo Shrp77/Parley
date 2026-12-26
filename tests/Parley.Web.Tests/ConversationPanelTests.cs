@@ -309,6 +309,19 @@ public sealed class ConversationPanelTests
     }
 
     [Fact]
+    public void A_page_opened_in_a_tab_behind_reads_the_other_conversations_when_it_is_looked_at()
+    {
+        // It read once a minute and skipped the reads nobody saw, the first among them, so the button had no count for up to a
+        // minute after the person came to the page.
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "handler=WaitingElsewhere");
+
+        ScriptSource.Once(
+            script,
+            "if (document.hidden) { document.addEventListener(\"visibilitychange\", read, { once: true }); return; } fetch(url,",
+            "a page opened in a tab behind shows no count when it is looked at");
+    }
+
+    [Fact]
     public async Task The_other_conversations_list_of_a_project_this_console_does_not_know_is_not_found()
     {
         using var console = new TranscriptConsole();

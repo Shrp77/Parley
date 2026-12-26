@@ -1063,7 +1063,7 @@ pre {
 /* What waits on the person here, as one list (feature 075): its name, count and order at the top, Ask which are still open at
    the foot, and between them the entries, which are what scrolls. --list-bg is what is behind it, for the fade that says the
    list goes on. The same in the box the side menu's button brings out, in a phone's sheet and in a panel kept open. */
-.waiting-on-you, .waiting-elsewhere { --list-bg: var(--md-ext-color-card); background: var(--card); border: 1px solid var(--rule); overflow-wrap: anywhere; }
+.waiting-on-you, .waiting-elsewhere { --list-bg: var(--md-ext-color-card); margin: 0; background: var(--card); border: 1px solid var(--rule); overflow-wrap: anywhere; }
 .waiting-on-you { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .waiting-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem 0.45rem 1.1rem; min-height: 3.25rem; box-sizing: border-box; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
 .waiting-head h2, .waiting-elsewhere h2 { display: flex; align-items: center; gap: 0.6rem; margin: 0; font: var(--md-sys-typescale-title-medium); color: var(--md-sys-color-on-surface); }
@@ -1092,7 +1092,7 @@ a.waiting-go:focus-visible { outline-offset: -3px; }
 .waiting-of b { font-weight: 600; color: var(--md-sys-color-on-surface); }
 .waiting-held-up { color: var(--md-sys-color-primary); }
 .waiting-todo { display: inline-block; margin-right: 0.3rem; padding: 0 0.4rem; border: 1px solid var(--md-sys-color-outline); border-radius: 0.4rem; font-weight: 600; color: var(--md-sys-color-on-surface); }
-.waiting-asked { margin: -0.2rem 1rem 0.6rem 3.5rem; font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
+.waiting-asked { margin: 0 1rem 0.6rem 3.5rem; font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
 .waiting-asked a { color: var(--md-sys-color-primary); text-decoration: underline; }
 .waiting-none { margin: 0; padding: 0.9rem 1.1rem; font: var(--md-sys-typescale-body-medium); color: var(--ink-soft); }
 .waiting-none a { color: var(--md-sys-color-primary); text-decoration: underline; }
@@ -1685,6 +1685,9 @@ body.embed .convo-button { flex-direction: column; justify-content: center; gap:
 body.embed .convo-button .full { display: none; }
 body.embed .convo-button .short { display: inline; }
 body.embed .convo-button .convo-count { position: absolute; top: 0.1rem; right: 0.5rem; margin: 0; }
+/* The box is inside the buttons' own column here, so that column is what has to come over the messages and the timeline. */
+body.embed .panel-closed[data-pop] .convo-panel,
+body.embed .panel-closed .convo-panel:has(.move-bar:not([hidden])) { z-index: 6; }
 body.embed .panel-closed[data-pop] .panel-body,
 body.embed .panel-closed .panel-body:has(.move-bar:not([hidden])) { position: absolute; top: 0; bottom: auto; left: 5.25rem; z-index: 6; width: min(27rem, calc(100vw - 7rem)); max-height: calc(100vh - var(--composer-h, 9rem) - 2rem); }
 @media (max-width: 37.49rem) {
