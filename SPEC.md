@@ -4959,6 +4959,7 @@ its node counts before it adds.
 - **Nothing that waits outlives the wish for it.** A stop, a freeze, a retirement and a purge take back what waits. A session
   that somebody opens takes back a start, which would be a second process in its checkout (§11.7), and keeps its own command.
   The end of a process takes back the turn or the command that waited for it, whether it was stopped, crashed or was replaced.
+  When the last session somebody opened closes, its own command goes with it, and the work of a process the node runs stays.
   When a session somebody opened closes and the agent still owes work or has work to collect, the start is asked for again. A restart takes back
   what waits only once it goes ahead: one refused because the checkout is not set up leaves it waiting.
 - **The amount said is the one the decision went by**: what is free, less what work just let through is expected to take.
@@ -4966,7 +4967,8 @@ its node counts before it adds.
   a container, a sub-agent), and only then asks its broker (`AskRoom`), which asks the node of that machine. The command is
   refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
   A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
-  the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn.
+  the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn. While only
+  the opened session's command waits, the agent is not said to be held up: nothing of its own goes on by itself.
 - **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends

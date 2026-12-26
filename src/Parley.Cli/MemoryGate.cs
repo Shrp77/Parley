@@ -236,6 +236,25 @@ internal sealed class MemoryGate
         return removed;
     }
 
+    /// <summary>Takes out the command that a session somebody opened waited to run, once that session has closed.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="project">The project that asked, or null.</param>
+    /// <returns>Whether it waited.</returns>
+    internal bool RemoveOpened(string agent, string? project)
+    {
+        var key = Key(agent, project) + OpenedSuffix;
+        _ = _rooms.TryRemove(key, out _);
+
+        if (!_queue.Remove(key))
+        {
+            return false;
+        }
+
+        Say(key);
+
+        return true;
+    }
+
     /// <summary>Does an agent's waiting work now, whatever the room, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="project">The project that asked, or null.</param>
@@ -273,13 +292,15 @@ internal sealed class MemoryGate
 
     private static string OfAgent(string key) =>
         key.EndsWith(CommandSuffix, StringComparison.Ordinal) ? key[..^CommandSuffix.Length]
-        : key.EndsWith(OpenedSuffix, StringComparison.Ordinal) ? key[..^OpenedSuffix.Length]
+        : IsOpened(key) ? key[..^OpenedSuffix.Length]
         : key;
+
+    private static bool IsOpened(string key) => key.EndsWith(OpenedSuffix, StringComparison.Ordinal);
 
     private static string Named(string key) => Inert.Line(OfAgent(key)[(key.IndexOf('/', StringComparison.Ordinal) + 1)..]);
 
     private MemoryWait? WaitOf(WaitingWork work) => _queue.Left() is { } memory
-        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt)
+        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt, IsOpened(work.Key))
         : null;
 
     /// <summary>Tells a broker how one piece of work stands now.</summary>
@@ -299,7 +320,8 @@ internal sealed class MemoryGate
                 return;
             }
 
-            var work = _queue.Waiting.FirstOrDefault(one => OfAgent(one.Key) == key);
+            // The agent's own before that of a session somebody opened: only its own goes on by itself.
+            var work = _queue.Waiting.Where(one => OfAgent(one.Key) == key).OrderBy(one => IsOpened(one.Key)).FirstOrDefault();
             var wait = work is not null ? WaitOf(work) : null;
             var sequence = ++_sequence;
 

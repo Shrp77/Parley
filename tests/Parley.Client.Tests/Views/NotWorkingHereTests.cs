@@ -125,6 +125,11 @@ public sealed class NotWorkingHereTests
         Assert.StartsWith(Activities.OutsideMark + " waiting for memory since", Activities.Now(opened, Now).Words, StringComparison.Ordinal);
         Assert.DoesNotContain(Said(Alone(opened)), entry => entry.Reason == RestReason.Memory);
 
+        // Nor beside its own process, which is as stopped as it would be without that command.
+        var beside = Row(Ended with { Memory = wait with { Opened = true } });
+        Assert.Equal(RestReason.Stopped, Assert.Single(Said(Alone(beside))).Reason);
+        Assert.NotNull(MemoryHolds.HeldBy(beside));
+
         // At work or frozen says that instead.
         Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));
         Assert.Null(MemoryHolds.HeldBy(row with { FrozenUtc = Now }));

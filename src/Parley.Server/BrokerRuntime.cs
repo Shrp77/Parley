@@ -4094,14 +4094,6 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             if (remaining.IsEmpty)
             {
-                // A command that a session somebody opened was held on goes with that session: nobody is left to run it. Told
-                // before the session leaves the table: no start is asked for while it is there, so none is taken back with it.
-                if (!attached.StartedByParley && MemoryWait(attached.Name) is not null)
-                {
-                    _unwanted[attached.Name] = true;
-                    TellForget(attached.Name, startOnly: false);
-                }
-
                 if (_attached.TryRemove(
                     new KeyValuePair<string, ImmutableArray<AttachedAgent>>(
                         attached.Name.Value, sessions)))
@@ -4120,6 +4112,15 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // Somebody attached or detached between the read and the write. Read again rather
             // than assuming: the alternative is dropping a session that arrived in the gap, and
             // it would be dropped silently.
+        }
+
+        // The command that a session somebody opened waited to run goes with the last such session: nobody is left to run it.
+        // Whether or not the agent's own process is attached, whose own work stays, and whether or not the wait was reported yet.
+        if (!attached.StartedByParley
+            && !(_attached.TryGetValue(attached.Name.Value, out var left) && left.Any(static session => !session.StartedByParley))
+            && _nodes.TryGetValue(attached.Name.Machine, out var node))
+        {
+            node.ForgetOpened(attached.Name);
         }
 
         await EnterGateAsync(cancellationToken).ConfigureAwait(false);

@@ -426,6 +426,17 @@ public static class NodeCommand
                             case Wire.NodeCommand.CommandOneofCase.ForgetWaiting:
                                 var forget = command.ForgetWaiting;
 
+                                if (forget.OpenedOnly)
+                                {
+                                    if (MemoryGate.For(residents).RemoveOpened(forget.Agent, project))
+                                    {
+                                        await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: a command no longer waits for memory, because the session that asked has closed.")
+                                            .ConfigureAwait(false);
+                                    }
+
+                                    break;
+                                }
+
                                 // What waits for one this node runs is a turn, and no second process.
                                 if (!(forget.StartOnly && Holding(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents) is not null)
                                     && MemoryGate.For(residents).Remove(forget.Agent, project, forget.StartOnly))

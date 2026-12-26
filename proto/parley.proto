@@ -950,6 +950,7 @@ message MemoryWait {
   string since_utc = 1;
   int64 free_bytes = 2;            // what the machine could still give out when the node last looked
   int64 needs_bytes = 3;           // what must be free before the work goes on
+  bool opened = 4;                 // only a command of a session a person opened waits, beside the agent's own process or with none
 }
 
 message SetupStanding {
@@ -1124,6 +1125,7 @@ message LetThrough {
 message ForgetWaiting {
   string agent = 1;
   bool start_only = 2;           // a command it waits to run stays: a session somebody opened may still run it
+  bool opened_only = 3;          // only the command of a session somebody opened, which has closed
 }
 
 message TellPlaces {

@@ -132,16 +132,30 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             Assert.False(opened.Woken);
 
             // Nor is a session somebody opened beside the process this node runs, and that process keeps its own place.
+            var session = await AttachAsync(channel, "orders");
             var beside = await Room("orders", opened: true);
             Assert.NotNull(beside.Wait);
             Assert.False(beside.Woken);
             Assert.Equal(2, gate.Waiting.Count(work => work.Key.Contains("/orders@", StringComparison.Ordinal)));
+
+            // That session's command goes when it closes, though the agent's own process is still attached, and the agent's own stays.
+            session.Dispose();
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count(work => work.Key.Contains("/orders@", StringComparison.Ordinal)) == 1), said);
+            await UntilAsync(async () => await WaitOf("orders") is { Opened: false }, said);
+            _ = Assert.Single(gate.Waiting, work => work.Key.EndsWith("#command", StringComparison.Ordinal));
 
             _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
             _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
             Assert.Null((await Room("orders")).Wait);
             Assert.NotNull((await Room("orders")).Wait);
+
+            // With nothing of the agent's own waiting, the wait is said to be the opened session's, and it too goes when that closes.
+            session = await AttachAsync(channel, "inventory");
+            Assert.NotNull((await Room("inventory", opened: true)).Wait);
+            await UntilAsync(async () => await WaitOf("inventory") is { Opened: true }, said);
+            session.Dispose();
+            await UntilAsync(async () => await WaitOf("inventory") is null, said);
         }
         finally
         {

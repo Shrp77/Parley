@@ -249,7 +249,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
     /// <summary>Reads a wait for memory: null when there is none, or none with a time.</summary>
     private static MemoryWait? Waits(Wire.MemoryWait? said) => said is not null && Timestamp(said.SinceUtc) is { } since
-        ? new MemoryWait(since, Math.Max(0, said.FreeBytes), Math.Max(0, said.NeedsBytes))
+        ? new MemoryWait(since, Math.Max(0, said.FreeBytes), Math.Max(0, said.NeedsBytes), said.Opened)
         : null;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
@@ -553,6 +553,11 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="startOnly">Whether a command it waits to run stays.</param>
     internal void ForgetWaiting(AgentName agent, bool startOnly) =>
         _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, StartOnly = startOnly } });
+
+    /// <summary>Tells the node to take back the command that a session somebody opened waited to run, and nothing else of the agent.</summary>
+    /// <param name="agent">The agent.</param>
+    internal void ForgetOpened(AgentName agent) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, OpenedOnly = true } });
 
     /// <summary>Asks the node whether an agent may start a heavy command.</summary>
     /// <param name="agent">The agent.</param>

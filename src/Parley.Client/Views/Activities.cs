@@ -371,7 +371,7 @@ public static class Activities
             return new Activity(Doing.Held, Setup: setup);
         }
 
-        if (MemoryHolds.HeldBy(agent) is { } wait)
+        if (MemoryHolds.HoldsUp(agent) is { } wait)
         {
             return new Activity(Doing.Waiting, Memory: wait);
         }

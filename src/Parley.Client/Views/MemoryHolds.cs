@@ -17,11 +17,11 @@ public static class MemoryHolds
     /// <summary>What a person may do about it.</summary>
     public const string Act = "Start anyway";
 
-    /// <summary>What happens if the person does nothing.</summary>
+    /// <summary>What happens if the person does nothing, when the agent's own start, turn or command waits.</summary>
     public const string Next = "Parley starts it by itself when there is room.";
 
     /// <summary>What happens if the person does nothing, for a session that somebody opened: Parley gives it no turn.</summary>
-    public const string NextOutside = "It was opened outside Parley, so its own session tries again.";
+    public const string NextOutside = "It is for a session opened outside Parley, which tries again itself.";
 
     /// <summary>What was done once the person pressed <see cref="Act"/>.</summary>
     public const string LetThrough = "It was let through, though the machine is short of memory.";
@@ -49,6 +49,12 @@ public static class MemoryHolds
                 ? wait
                 : null;
     }
+
+    /// <summary>The wait that holds up the agent's own work, or null.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>As <see cref="HeldBy"/>, and null when only a command of a session a person opened waits: the agent is then as idle or
+    /// as stopped as it would be without it, and nothing of its own goes on by itself.</returns>
+    public static MemoryWait? HoldsUp(AgentRecord agent) => HeldBy(agent) is { Opened: false } wait ? wait : null;
 
     /// <summary>What a list says it is doing.</summary>
     /// <param name="wait">The wait.</param>
