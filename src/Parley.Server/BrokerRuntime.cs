@@ -366,6 +366,17 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     private readonly ConcurrentDictionary<string, bool> _leftPassedOver = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// The agents whose asked start was taken back because somebody opened a session of their own, until the last such session
+    /// has gone (SPEC.md §11.6).
+    /// </summary>
+    /// <remarks>
+    /// The session may close without collecting what the start was asked for. Its detach then asks again, as
+    /// <see cref="WakeIfOwingAsync"/> asks. A person's stop or kill clears the note, as each undoes the start itself, and a process
+    /// Parley started that attaches meanwhile makes it moot.
+    /// </remarks>
+    private readonly ConcurrentDictionary<string, bool> _startTakenBack = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// The agents whose lapse's start was passed over because they ran only as a left process, until that process has gone
     /// (SPEC.md §14, §11.1).
     /// </summary>
@@ -1077,10 +1088,16 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 (_, existing) => existing.Add(attached));
 
             // A start that waits for memory would put a second process beside one somebody opened (SPEC.md §11.7). What it would
-            // have been started for, this session collects. Not beside one Parley runs, whose turn is what waits.
+            // have been started for, this session collects, or it is asked for again once the session has gone. Not beside one
+            // Parley runs, whose turn is what waits.
             if (_attached.TryGetValue(registration.Name.Value, out var all) && all.All(session => !session.StartedByParley))
             {
-                ForgetWaiting(registration.Name, startOnly: true);
+                // Nobody else had it open, so what waits can only be a start: a command waits for a session that asked.
+                TakeStartBack(registration.Name, waits: all.Length == 1 && MemoryWait(registration.Name) is not null);
+            }
+            else
+            {
+                _ = _startTakenBack.TryRemove(registration.Name.Value, out _);
             }
 
             // **Closed at once when the broker has begun stopping.** CloseStreams runs once, when the host begins to
@@ -2088,7 +2105,13 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             }
             else if (OpenOutside(agent))
             {
-                ForgetWaiting(agent, startOnly: true);
+                TakeStartBack(agent, waits: false);
+
+                // The session went between the look and the note, and its detach found nothing to take.
+                if (!_attached.ContainsKey(agent.Value) && _startTakenBack.TryRemove(agent.Value, out _))
+                {
+                    _ = await WakeIfOwingAsync(agent, CancellationToken.None, StartOwedAgain).ConfigureAwait(false);
+                }
             }
         }
 
@@ -2151,17 +2174,40 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
     /// <summary>Has an agent's node take back what waits for memory for it, so that nothing starts it later (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent.</param>
-    /// <param name="startOnly">Whether a command it waits to run stays.</param>
     /// <remarks>
     /// <b>A start asked for and not come up counts as one that may wait</b>: the node's word that it does may still be on its way.
     /// </remarks>
-    public void ForgetWaiting(AgentName agent, bool startOnly = false)
+    public void ForgetWaiting(AgentName agent)
     {
-        if (!startOnly)
-        {
-            _unwanted[agent] = true;
-        }
+        _ = _startTakenBack.TryRemove(agent.Value, out _);
+        _unwanted[agent] = true;
+        TellForget(agent, startOnly: false);
+    }
 
+    private const string StartOwedAgain = "a session somebody opened has closed, and work or mail is waiting for it";
+
+    /// <summary>Takes back a start asked for an agent somebody has opened, and notes that it is owed again once they close it.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="waits">Whether its node is known to hold a start of it.</param>
+    /// <remarks>
+    /// <b>The claim goes with the start.</b> Left behind, it told every sender for the next two minutes that a start was coming when
+    /// none was, and kept the next wake from asking.
+    /// </remarks>
+    private void TakeStartBack(AgentName agent, bool waits)
+    {
+        TellForget(agent, startOnly: true);
+
+        lock (_claimAndNote)
+        {
+            if (_pending.TryRemove(agent.Value, out _) || waits)
+            {
+                _startTakenBack[agent.Value] = true;
+            }
+        }
+    }
+
+    private void TellForget(AgentName agent, bool startOnly)
+    {
         if ((_pending.ContainsKey(agent.Value) || MemoryWait(agent) is not null) && _nodes.TryGetValue(agent.Machine, out var node))
         {
             node.ForgetWaiting(agent, startOnly);
@@ -2340,7 +2386,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         if (!_attached.TryGetValue(agent.Value, out var sessions)
             || sessions.IsEmpty
             || sessions.Any(Left)
-            || !_leftPassedOver.TryRemove(agent.Value, out _))
+            || !(_leftPassedOver.TryRemove(agent.Value, out _) | (!OpenOutside(agent) && _startTakenBack.TryRemove(agent.Value, out _))))
         {
             return;
         }
@@ -2848,6 +2894,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // the stop too (review, lens 1 run A on 5de89187). Only a process a node holds gets here, so a note still owed to an
             // agent running only as a left process is not dropped by this.
             _ = _leftPassedOver.TryRemove(agent.Value, out _);
+            _ = _startTakenBack.TryRemove(agent.Value, out _);
         }
     }
 
@@ -2884,7 +2931,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // **A kill does not start the agent** (SPEC.md §10.2): what a wake passed over while it ran is not asked for when it goes.
         // Cleared before the node is asked, so the detach the kill causes cannot take the note first, and put back when no node
         // was asked, because the process then ends on its own and is owed what it was owed before.
-        var noted = _leftPassedOver.TryRemove(agent.Value, out _);
+        var noted = _leftPassedOver.TryRemove(agent.Value, out _) | _startTakenBack.TryRemove(agent.Value, out _);
 
         if (!_nodes.TryGetValue(agent.Machine, out var node) || !node.RequestKill(agent, process, because))
         {
@@ -3228,10 +3275,18 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // Its node may hold a process of its own beside the one somebody opened, with no session attached.
             _ = TellWhatIsNotAttached();
 
-            // Nor may one it was asked for earlier come up beside it, now or once this session has closed.
+            // Nor may one it was asked for earlier come up beside it, now or once this session has closed. A freeze only puts
+            // off what was owed, so it leaves the note: a frozen agent is not started, and one unfrozen by then is.
             if (!restart)
             {
+                var owed = freeze && _startTakenBack.ContainsKey(agent.Value);
+
                 ForgetWaiting(agent);
+
+                if (owed)
+                {
+                    _startTakenBack[agent.Value] = true;
+                }
             }
 
             return StopOutcome.OpenOutside;
@@ -4036,6 +4091,14 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             if (remaining.IsEmpty)
             {
+                // A command that a session somebody opened was held on goes with that session: nobody is left to run it. Told
+                // before the session leaves the table: no start is asked for while it is there, so none is taken back with it.
+                if (!attached.StartedByParley && MemoryWait(attached.Name) is not null)
+                {
+                    _unwanted[attached.Name] = true;
+                    TellForget(attached.Name, startOnly: false);
+                }
+
                 if (_attached.TryRemove(
                     new KeyValuePair<string, ImmutableArray<AttachedAgent>>(
                         attached.Name.Value, sessions)))
@@ -4081,12 +4144,6 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             return;
         }
 
-        // A command that a session somebody opened was held on goes with that session: nobody is left to run it.
-        if (!attached.StartedByParley && MemoryWait(attached.Name) is not null)
-        {
-            ForgetWaiting(attached.Name);
-        }
-
         // **A process a person stopped takes its runner's reason with it**, once it has gone and not before: while it is still
         // going its row reads running, and a reason gone then would read as Claude working again (review, lens 1 on
         // d0672fcb). A restart keeps it until the new process says (SPEC.md §11.6).
@@ -4104,6 +4161,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         var wanted = _startWanted.TryRemove(attached.Name.Value, out _);
         var unfrozen = _unfrozenWhileUp.TryRemove(attached.Name.Value, out _);
         var passedOver = _leftPassedOver.TryRemove(attached.Name.Value, out _);
+        var takenBack = _startTakenBack.TryRemove(attached.Name.Value, out _);
         var lapseOnLeft = _lapseOnLeft.TryRemove(attached.Name.Value, out _);
 
         // **The note a lapse's start waited on was taken already**: a person's kill or stop took it, neither of which starts
@@ -4113,7 +4171,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             await ClearPaidLapseAsync(attached.Name).ConfigureAwait(false);
         }
 
-        if (!(asked || wanted || unfrozen || passedOver))
+        if (!(asked || wanted || unfrozen || passedOver || takenBack))
         {
             return;
         }
@@ -4132,7 +4190,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // is declined where every wake is, so a freeze made meanwhile still holds.
         try
         {
-            if (unfrozen || passedOver)
+            if (unfrozen || passedOver || takenBack)
             {
                 // An unfreeze pays what the freeze put off, whatever else was asked: open work the agent owes as well as
                 // anything uncollected. Gated on the turn's mail alone, an agent unfrozen before its turn had ended was
@@ -4143,7 +4201,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                     CancellationToken.None,
                     unfrozen
                         ? "a person unfroze it and work or mail is waiting for it"
-                        : "a process a node that is gone left running has ended, and work or mail is waiting for it")
+                        : passedOver
+                            ? "a process a node that is gone left running has ended, and work or mail is waiting for it"
+                            : StartOwedAgain)
                     .ConfigureAwait(false);
 
                 // **A lapse's start passed over while this process ran is paid now, and only now cleared from the store.**

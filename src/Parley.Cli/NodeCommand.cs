@@ -409,8 +409,6 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Stop:
-                                // A restart starts it again by itself, so what waited is not wanted beside it either.
-                                _ = MemoryGate.For(residents).Remove(command.Stop.Agent, project);
                                 await StopAsync(
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
                                     new TurnReporter(nodes, request.Machine, output), catalogueFile)
@@ -1694,6 +1692,12 @@ public static class NodeCommand
     {
         ArgumentNullException.ThrowIfNull(stop);
 
+        // What waits for memory is not wanted after a stop. A restart takes it back only once it is accepted (ReplaceWhenIdleAsync).
+        if (!stop.Restart)
+        {
+            _ = MemoryGate.For(residents).Remove(stop.Agent, project);
+        }
+
         await ReplaceWhenIdleAsync(
             stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : stop.Freeze ? Ending.Freeze : Ending.Stop, catalogue, project, residents, output,
             cancellationToken, reporter, catalogueFile).ConfigureAwait(false);
@@ -1846,6 +1850,13 @@ public static class NodeCommand
                 $"  {agent.Value}: not restarted, and left running: {Inert.Line(SetupHolds.Reason(wrong.Kind))}.").ConfigureAwait(false);
 
             return;
+        }
+
+        // A restart starts it again by itself, so what waited for memory is not wanted beside it. Not before the look above: one
+        // that is refused leaves the process up, and the turn it waits for is still owed.
+        if (ending.Restarts)
+        {
+            _ = MemoryGate.For(residents).Remove(named, project);
         }
 
         IReadOnlyList<Asker> undone = [];
