@@ -344,6 +344,11 @@ var logPath = TakeOption("--log", null);
 // `serve`, which detaches, and by `autostart install`, which writes it into the entry it registers.
 var hidden = TakeFlag("--hidden");
 
+// **Written into the Windows entry, whose supervisor does not start a crashed program again** (BrokerWatcher). The second is
+// what the watcher gives the broker it runs.
+var restartAfterCrash = TakeFlag(Parley.Cli.BrokerWatcher.Flag);
+var untilInputCloses = TakeFlag(Parley.Cli.BrokerWatcher.ChildFlag);
+
 // **A line a second from each broker `serve` hosts, and one for every connection**, for finding out why one stopped
 // answering. Off unless asked for.
 var heartbeat = TakeFlag("--heartbeat");
@@ -807,6 +812,16 @@ if (verb == "serve" && rest.Length == 0)
             .ConfigureAwait(false);
 
         return Usage;
+    }
+
+    if (restartAfterCrash)
+    {
+        if (hidden)
+        {
+            Parley.Cli.Windowless.Detach();
+        }
+
+        return Parley.Cli.BrokerWatcher.Serve(args, logPath, hidden);
     }
 
     var serving = new List<ProjectSettings>();
@@ -2099,6 +2114,40 @@ async Task<int> UntilInterrupted(Func<CancellationToken, Task<int>> run)
     using var hungUp = OperatingSystem.IsWindows()
         ? null
         : PosixSignalRegistration.Create(PosixSignal.SIGHUP, Signalled);
+
+    // Under a watcher, its end is Ctrl+C too: the pipe closes however it ended. Not disposed here, as the read never returns
+    // while the watcher lives.
+    if (untilInputCloses)
+    {
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    var input = Console.OpenStandardInput();
+                    var buffer = new byte[256];
+
+                    while (await input.ReadAsync(buffer).ConfigureAwait(false) > 0)
+                    {
+                        // Nothing is written on purpose; anything that is, is ignored.
+                    }
+                }
+                catch (IOException)
+                {
+                    // A broken pipe is the watcher gone too.
+                }
+
+                try
+                {
+                    await stopping.CancelAsync().ConfigureAwait(false);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The broker already stopped for another reason.
+                }
+            },
+            CancellationToken.None);
+    }
 
     try
     {
