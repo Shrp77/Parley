@@ -271,9 +271,10 @@ public static class NodeCommand
                     var reporter = new TurnReporter(nodes, request.Machine, output);
                     var turn = new Wire.GiveTurn { Agent = asked.Agent, Identity = asked.Identity };
 
-                    // A session a person opened is not this node's to give a turn: it asks again when it likes.
+                    // A session a person opened is not this node's to give a turn: it asks again when it likes. One may be open beside
+                    // the process this node runs, so the token it was started with says which of the two asks.
                     var asker = Holding(catalogue, project, turn, residents);
-                    var ours = asker is not null;
+                    var ours = asker is not null && TurnReporter.Current(asker, asked.LaunchToken);
                     var wait = await MemoryGate.For(residents).AskRoomAsync(
                         asked.Agent, project,
                         () => ours
@@ -282,7 +283,7 @@ public static class NodeCommand
                         TellWait(asked.Agent), output, cancellationToken,
 
                         // This process alone was told to wait: one started after it never asked.
-                        ours ? () => asker!.IsAlive : null).ConfigureAwait(false);
+                        ours ? () => asker!.IsAlive : null, opened: !ours).ConfigureAwait(false);
 
                     await reporter.AnswerRoomAsync(asked.Token, wait, ours).ConfigureAwait(false);
                 }

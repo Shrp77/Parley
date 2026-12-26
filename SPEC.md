@@ -4965,7 +4965,8 @@ its node counts before it adds.
 - **A heavy command asks before it starts.** The runner's hook decides by name whether a command is heavy (a build, a test run,
   a container, a sub-agent), and only then asks its broker (`AskRoom`), which asks the node of that machine. The command is
   refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
-  A session that a person opened cannot be given a turn, and is told to try again.
+  A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
+  the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn.
 - **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends

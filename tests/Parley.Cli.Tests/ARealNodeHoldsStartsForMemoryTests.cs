@@ -112,7 +112,13 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
 
             // A heavy command: it may start with room, is held without, and its agent is given a turn once there is.
             var agents = new Wire.Agents.AgentsClient(channel);
-            async Task<Wire.AskRoomReply> Room(string role) => await agents.AskRoomAsync(new Wire.AskRoomRequest { Agent = Name(role).Value }, cancellationToken: Ct);
+            async Task<Wire.AskRoomReply> Room(string role, bool opened = false) => await agents.AskRoomAsync(
+                new Wire.AskRoomRequest
+                {
+                    Agent = Name(role).Value,
+                    LaunchToken = opened ? string.Empty : _residents.Values.FirstOrDefault(r => r.Name.Role == role)?.IssuedToken ?? string.Empty,
+                },
+                cancellationToken: Ct);
 
             Assert.Null((await Room("orders")).Wait);
             _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
@@ -124,6 +130,12 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             var opened = await Room("billing");
             Assert.NotNull(opened.Wait);
             Assert.False(opened.Woken);
+
+            // Nor is a session somebody opened beside the process this node runs, and that process keeps its own place.
+            var beside = await Room("orders", opened: true);
+            Assert.NotNull(beside.Wait);
+            Assert.False(beside.Woken);
+            Assert.Equal(2, gate.Waiting.Count(work => work.Key.Contains("/orders@", StringComparison.Ordinal)));
 
             _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);

@@ -1099,6 +1099,7 @@ message AskRoom {
   string token = 1;                // given back in the answer
   string agent = 2;
   string identity = 3;             // as StartAgent.identity
+  string launch_token = 4;         // as AskRoomRequest.launch_token
 }
 
 message RoomAnswer {
@@ -1108,6 +1109,7 @@ message RoomAnswer {
 
 message AskRoomRequest {
   string agent = 1;
+  string launch_token = 2;         // the asking session's own (section 11.7); empty for one a person opened
 }
 
 message AskRoomReply {

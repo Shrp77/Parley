@@ -92,12 +92,13 @@ internal sealed class MemoryGate
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Ends with the node.</param>
     /// <param name="wanted">Whether the process that asks still runs, or null when it is not this node's.</param>
+    /// <param name="opened">Whether a session a person opened asks: it waits beside the agent's own process, never in its place.</param>
     /// <returns>Null when it may start now, or how much there is and how much it needs.</returns>
     internal async Task<MemoryWait?> AskRoomAsync(
         string agent, string? project, Func<Task> wake, Func<MemoryWait?, long, Task> tell, TextWriter output,
-        CancellationToken cancellationToken, Func<bool>? wanted = null)
+        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false)
     {
-        var key = Key(agent, project) + CommandSuffix;
+        var key = Key(agent, project) + (opened ? OpenedSuffix : CommandSuffix);
 
         // It waited its turn already, so it does not wait a second time for the same command.
         if (_rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept)
@@ -176,7 +177,7 @@ internal sealed class MemoryGate
         {
             foreach (var key in _told.Where(one => one.Value.Ends.IsCancellationRequested).Select(one => one.Key).ToList())
             {
-                _ = _queue.Remove(key) | _queue.Remove(key + CommandSuffix);
+                _ = _queue.Remove(key) | _queue.Remove(key + CommandSuffix) | _queue.Remove(key + OpenedSuffix);
                 _ = _told.Remove(key);
             }
         }
@@ -220,8 +221,11 @@ internal sealed class MemoryGate
 
         if (!startOnly)
         {
-            removed |= _queue.Remove(key + CommandSuffix);
-            _ = _rooms.TryRemove(key + CommandSuffix, out _);
+            foreach (var command in new[] { key + CommandSuffix, key + OpenedSuffix })
+            {
+                removed |= _queue.Remove(command);
+                _ = _rooms.TryRemove(command, out _);
+            }
         }
 
         if (removed)
@@ -251,6 +255,7 @@ internal sealed class MemoryGate
             // Its turn or its command, whichever waits: one agent is one line on a person's screen.
             _ = await _queue.GoNowAsync(key).ConfigureAwait(false);
             _ = await _queue.GoNowAsync(key + CommandSuffix).ConfigureAwait(false);
+            _ = await _queue.GoNowAsync(key + OpenedSuffix).ConfigureAwait(false);
         }
         finally
         {
@@ -261,9 +266,15 @@ internal sealed class MemoryGate
     // No agent's name holds this character, so a command's key never reads as another agent's.
     private const string CommandSuffix = "#command";
 
+    // The command of a session a person opened, which may be open beside the agent's own process (SPEC.md §11.7).
+    private const string OpenedSuffix = "#opened";
+
     private static string Key(string agent, string? project) => $"{project}/{agent}";
 
-    private static string OfAgent(string key) => key.EndsWith(CommandSuffix, StringComparison.Ordinal) ? key[..^CommandSuffix.Length] : key;
+    private static string OfAgent(string key) =>
+        key.EndsWith(CommandSuffix, StringComparison.Ordinal) ? key[..^CommandSuffix.Length]
+        : key.EndsWith(OpenedSuffix, StringComparison.Ordinal) ? key[..^OpenedSuffix.Length]
+        : key;
 
     private static string Named(string key) => Inert.Line(OfAgent(key)[(key.IndexOf('/', StringComparison.Ordinal) + 1)..]);
 
