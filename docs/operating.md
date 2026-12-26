@@ -513,7 +513,8 @@ working: inventory*. It takes two lines at most, so on a small screen the names 
 on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
 only other filters are on, they stay unless they would hide what you sent, and then everything is shown. *Being worked on* lasts
 while you stay on the page, and is kept when you reload it. If a link takes you to a hidden message, everything is shown, and your
-browser's Back takes you back to only the requests being worked on. Unlike the other filters it is
+browser's Back takes you back to only the requests being worked on. On a phone, closing *Find* is not Back:
+when a link showed everything while *Find* was open, everything stays shown. Unlike the other filters it is
 not remembered for your next visit, so a new question to you is never hidden when you come back. While you read one thread, the
 bar names who is working again, because the thread is shown whole. When Parley knows of no work here while you look at only those
 requests, the page says *Nothing here is known to be worked on or stopped*. An agent you opened yourself may still be working.
@@ -1036,9 +1037,9 @@ two weeks.
 
 A message without files that did not go stays at the end of its conversation, with why and the buttons *Retry* and *Edit*.
 In the Inbox, the reason is said under the box and your words stay in it. In a conversation, *Not sent*
-means the console refused it or could not be reached. *Not sent to everybody* means some of the people you chose have it.
-*May not have been sent* means the console failed while it took the message. If the connection dropped or the console
-failed, look for your message in the conversation before you press *Retry*.
+means the console refused it. *Not sent to everybody* means some of the people you chose have it. *May not have been sent*
+means the console failed while it took the message, or never answered because the connection dropped. Everything is then
+shown, whatever you had chosen to see: look for your message in the conversation before you press *Retry*.
 
 **The sweep.** The broker checks the whole file location when it starts, and again whenever a
 list, fetch, removal or placement finds something wrong. This check is the sweep. It does three

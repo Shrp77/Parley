@@ -93,6 +93,15 @@ its own thread in the same breath: call the handler and `await shell.Settled`.
 - **The steps of a move follow it while they are open** (`MoveView.Follow`, from every read of the projects): the person is waiting for
   them to say that the folder is safe. They redraw only when a line changed.
 
+## Who is at work
+
+- **An agent at work is said under the Request it holds** (`Transcript.SayAtWork`, `specs/076-work-in-the-request/`), such as
+  `◆ orders is working on this with 3 helpers, 6m`, with a second line for the others it holds here. Where and in what words is
+  `WorkHere`'s, as on the web page, never worked out here. `Alt+b` on the agent lists its helpers.
+- **What is being read stays where it is when such a line comes or goes** (`TranscriptRegion.SameReading`). The lines come at a
+  message's foot, so what is held is the first message that starts on screen, unless the one before it takes up more than half of
+  the room. A reader at the end is tailed instead. The web page's `parleyReading` is the same rule: change them together.
+
 ## Reads, screens and text
 
 - **A read can land after the person has moved on.** Enter and Escape read a project off the work queue, so

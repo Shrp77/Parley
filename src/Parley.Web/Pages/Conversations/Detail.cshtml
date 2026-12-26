@@ -1153,18 +1153,51 @@ else
 
             // **A refresh waits for a jump to land.** A link to a message, a Find step and Back glide there, and putting the
             // reader back ends a glide wherever it has got to, so a refresh in the middle of one left them short of the message.
-            // Whatever can start a glide opens a moment in which one is expected, and each step the page takes in that moment
-            // opens another. No position is kept, so a jump that is broken off, or that has nowhere to go, leaves nothing behind.
-            var rest = 200;
-            var stillBy = 0;
+            // Whatever can start a glide has the page watched, frame by frame, until it has stood still: a glide moves the page in
+            // every frame drawn, however far apart a slow device draws them, where a time without a scroll would run out between
+            // two. The time is for a fast screen, whose first frames may come before the glide does. No position is kept, so a
+            // jump that is broken off, or that has nowhere to go, leaves nothing behind; and a page still moving after `most`
+            // is being moved by the person, so the refresh waits no longer.
+            var stillFrames = 5;
+            var stillFor = 200;
+            var most = 5000;
+            var moving = null;
+            // The read to make once the page is still: null for none, or whether it is the loop's own.
+            var owed = null;
+
+            function watch() {
+                var now = performance.now();
+
+                if (window.scrollY !== moving.y) {
+                    moving.y = window.scrollY;
+                    moving.since = now;
+                    moving.frames = 0;
+                } else {
+                    moving.frames++;
+                }
+
+                if (now < moving.until && (moving.frames < stillFrames || now - moving.since < stillFor)) {
+                    window.requestAnimationFrame(watch);
+                    return;
+                }
+
+                var chained = owed;
+
+                moving = null;
+                owed = null;
+                if (chained !== null) { read(chained); }
+            }
+
+            function hold(chained) { owed = owed === true || chained; }
 
             ["click", "hashchange", "popstate"].forEach(function (starts) {
-                window.addEventListener(starts, function () { stillBy = performance.now() + rest; }, true);
-            });
+                window.addEventListener(starts, function () {
+                    var now = performance.now();
 
-            window.addEventListener("scroll", function () {
-                if (performance.now() < stillBy) { stillBy = performance.now() + rest; }
-            }, { passive: true });
+                    if (!moving) { window.requestAnimationFrame(watch); }
+                    moving = { y: window.scrollY, since: now, frames: 0, until: now + most };
+                }, true);
+            });
 
             var reading = false;
 
@@ -1173,8 +1206,7 @@ else
             function read(chained) {
                 // A tab nobody is looking at asks nobody anything; it reads again when it is shown.
                 if (document.hidden || reading) { if (chained) { next(); } return; }
-
-                var wait = 0;
+                if (moving) { hold(chained); return; }
 
                 reading = true;
 
@@ -1192,9 +1224,10 @@ else
                         if (uncertain) { uncertain.hidden = true; }
 
                         if (fresh.getAttribute("data-seen") !== region.getAttribute("data-seen")) {
-                            wait = stillBy - performance.now();
+                            // Pressed while this was on its way: read again once the page is still, not kept, so it is not old by then.
+                            if (moving) { hold(chained); return; }
 
-                            if (wait <= 0) { apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work")); }
+                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
                         }
                     })
                     .catch(function () {
@@ -1205,8 +1238,8 @@ else
                     .then(function () {
                         reading = false;
 
-                        // Read again rather than kept, so a read asked for meanwhile is not turned away.
-                        if (wait > 0) { window.setTimeout(function () { read(chained); }, wait); } else if (chained) { next(); }
+                        // The loop goes on from the read owed, when that is its own.
+                        if (chained && owed !== true) { next(); }
                     });
             }
 
@@ -1682,12 +1715,6 @@ else
                 if (named && named.closest(".filtered-out")) { history.replaceState(history.state, "", location.pathname + location.search); }
             }
 
-            // Whether the last choice was made with a phone's sheet out (Find holds the filter there), which has an entry of the
-            // history to itself: the entry under it still says what was chosen before.
-            var overSheet = false;
-
-            function onSheet() { return !!(history.state && history.state.parleySheet); }
-
             // Whatever is chosen, what the reader is looking at stays where it is on screen, `first` before the rest when they
             // pressed something on it.
             function choose(set, first) {
@@ -1699,25 +1726,27 @@ else
                 run();
                 unname();
                 addressed();
-                overSheet = onSheet();
                 window.parleyReading.back(held);
             }
 
-            // **The filter, the address and the history agree after every move.** Back and Forward show what the entry they land on
-            // says, so Back from a link that showed everything returns to only the work. Closing a sheet is a move too, but not one
-            // back to an earlier choice: what was chosen in it stands, and the entry is put right. Every address here was written
-            // by addressed(), so this is not a second reading of what the server reads.
-            window.addEventListener("popstate", function () {
+            // **The filter, the address and the history agree after every move**, which the sheets' listener tells, since only it
+            // knows whose entry was left. Back and Forward show what the entry they land on says, so Back from a link that showed
+            // everything returns to only the work. A sheet closing is a move too, but not one back to an earlier choice: what is
+            // shown stands, and the entry is put right, the message it names included, before hashchange would show everything to
+            // reach that one. Every address here was written by addressed(), so this is not a second reading of what the server reads.
+            window.parleyMoved = function (sheet) {
                 var asked = new URLSearchParams(location.search).get("working") === "true";
 
-                if (!overSheet && !onSheet() && asked !== working.checked) {
+                if (sheet) {
+                    unname();
+                } else if (asked !== working.checked) {
                     thread = [];
                     working.checked = asked;
                     run();
                 }
 
                 addressed();
-            });
+            };
 
             working.addEventListener("change", function () { choose(function () { }); });
 
@@ -2326,15 +2355,18 @@ else
                     })
                     .catch(function (failure) {
                         p.state = "failed";
-                        p.label = failure.status >= 500 ? "May not have been sent" : "Not sent";
+                        // Refused is the only answer that says it did not go. With none at all the console may have taken it first.
+                        var refused = failure.status < 500;
+
+                        p.label = refused ? "Not sent" : "May not have been sent";
                         p.why = !failure.status
-                            ? "This page could not reach the console. Nothing was delivered."
-                            : failure.status < 500
+                            ? "This page heard nothing back from the console. Look for your message above before you press Retry: it may have gone."
+                            : refused
                                 ? "The console refused this page (" + failure.status + "). Nothing was delivered. Press Edit, copy your words, then reload the page and send them again."
                                 : "The console failed while it took this (" + failure.status + "). Look for your message above before you press Retry: it may have gone.";
                         draw(p);
                         // They are told to look for it, so nothing may hide it.
-                        if (failure.status >= 500) { showSent(p); }
+                        if (!refused) { showSent(p); }
                         end();
                     });
             }
@@ -2745,6 +2777,8 @@ else
             var title = document.getElementById("sheet-title");
             var from = null;
             var entry = false;
+            // Whether the history stands on a sheet's entry, which it still does for a moment after the sheet has closed.
+            var over = false;
             var landed = null;
             var jumping = false;
 
@@ -2873,6 +2907,7 @@ else
                         holdScroll();
                         window.history.pushState({ parleySheet: name }, "");
                         entry = true;
+                        over = true;
                         landed = null;
                     }
                 } catch (e) { }
@@ -2934,6 +2969,7 @@ else
             function mark(name) { try { window.history.replaceState({ parleySheet: name }, ""); } catch (e) { } }
 
             function unmark() {
+                over = false;
                 try { window.history.replaceState(null, ""); } catch (e) { }
                 restoreScroll();
             }
@@ -2966,6 +3002,8 @@ else
                     }
                 });
             }
+
+            function moved(sheet) { if (window.parleyMoved) { window.parleyMoved(sheet); } }
 
             function settleSheet() {
                 var to = landed;
@@ -3105,20 +3143,31 @@ else
             // back on its entry, and a browser may fire it inside the jump, which `jumping` covers. A close's
             // history.back() still on its way when another sheet opens lands before both entries and closes that one too;
             // it takes two inputs a few milliseconds apart, and the quiet window drops a tap that quick.
+            // The filter is told of every move but a jump's own: onto or off a sheet's entry, what is shown stands.
             window.addEventListener("popstate", function () {
                 if (jumping) { return; }
 
                 if (marked()) {
-                    if (!entry) { unmark(); }
+                    if (!entry) {
+                        unmark();
+                        moved(true);
+                    }
 
                     return;
                 }
+
+                var sheet = over;
+
+                over = false;
 
                 if (entry && popped()) {
                     entry = false;
                     close();
                 }
 
+                moved(sheet);
+                // Between two entries that name the same message no hashchange follows, and a filter may be hiding it.
+                if (!sheet) { window.setTimeout(reveal, 0); }
                 settleSheet();
             });
             pops.forEach(function (button) {

@@ -119,30 +119,37 @@ Read this before adding or changing a page, a box or a handler in the web consol
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
   keep it.
-- **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`, `specs/076-work-in-the-request/`).
-  `WorkHere` decides where, for this page and the terminal's room; whether an agent is busy is `Activities`', and whether it has
-  stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the Request's bubble and in the followed region; the bar
-  (`_WorkBar.cshtml`) is the first row of the message box and is swapped beside it by the follow, which puts back the lists that
-  were open and the focus (on the row, when what had it is gone; then on the entry; then on the bar, or the message box's form with no bar, never
-  its text box, which opens a phone's keyboard). A strip grows at an entry's foot, so what is being read is the first entry that
-  starts in the upper half of the screen, and one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for
-  every choice of what to show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first entry
-  in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same. A refresh that
-  lands while the page glides to a message is read again once the page has come to rest (`stillBy`), since putting the reader back ends a glide; it keeps no position. A minute that passes moves the digest, so
-  neither is a live region.
-- ***Being worked on* has two forms of one choice**: a tick in the filter row, and
-  `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. The address alone keeps it:
-  the other filters are in `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is
-  shown the filter is not in force, and the bar does not say it is. Only the server reads the address a page is opened with; the script takes its answer (`data-working`), writes
-  it back in one spelling (`addressed`), and reads only that. Every choice goes through `choose`, and the one `popstate` listener keeps the filter, the
-  address and the history in step: Back and Forward show what their entry says, but closing a phone's sheet keeps what was chosen in it. A choice that hides the
-  message the address names takes it off the address.
-  A send or a reply that went, or may have, turns it off, with a script and without (`parley:sent`, `OnPageHandlerExecutionAsync`), because the new message has no
-  strip and would look unsent, and with it every filter when any would hide the message (`data-just-sent` for a send with files); Mark as done, Close, *Start it* and *Ask which are still open* leave it. With no script a link to a hidden
-  message, such as one in *Waiting on you*, still shows that message (`:target`). It keeps the
-  Requests with a strip, worked on or stopped, and each one's latest message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that nothing is. The bar names both kinds
-  of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never a second reading. Its words take two lines at most at every width and
-  text size: they are written whole, for a screen reader and the title, and the style cuts the names, never the count.
+- **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`,
+  `specs/076-work-in-the-request/`). `WorkHere` decides where, for this page and the terminal's room; whether an agent is
+  busy is `Activities`', and whether it has stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the
+  Request's bubble and in the followed region; the bar (`_WorkBar.cshtml`) is the first row of the message box and is swapped
+  beside it by the follow, which puts back the lists that were open and the focus (on the row, when what had it is gone; then
+  on the entry; then on the bar, or the message box's form with no bar, never its text box, which opens a phone's keyboard).
+  A strip grows at an entry's foot, so what is being read is the first entry that starts in the upper half of the screen, and
+  one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for every choice of what to
+  show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first
+  entry in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same.
+  Putting the reader back ends a glide, so after a press or a move through the history the follow watches the page frame by
+  frame (`watch`) and makes no read until it has stood still, or for five seconds at most; a read already on its way is
+  dropped and made once more then. It counts frames because a slow device draws them far apart, and it keeps no position. A
+  minute that passes moves the digest, so neither is a live region.
+- ***Being worked on* has two forms of one choice**: a tick in the filter row, and `working=true` in the address, which the
+  bar's links carry and the server draws, so it works with no script. The address alone keeps it: the other filters are in
+  `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is shown the filter
+  is not in force, and the bar does not say it is. Only the server reads the address a page is opened with; the script takes
+  its answer (`data-working`), writes it back in one spelling (`addressed`), and reads only that. Every choice goes through
+  `choose`, and every move through the history through `parleyMoved`, which the sheets' `popstate` listener calls, because
+  only it knows whether a sheet's entry was left (`over`): Back and Forward show what their entry says, but a move onto or
+  off a sheet's entry keeps what is shown and puts the entry right. A choice, or a sheet closing over one, that hides the
+  message the address names takes it off the address. A send or a reply that went, or may have, turns it off, with a script
+  and without (`parley:sent`, `OnPageHandlerExecutionAsync`), because the new message has no strip and would look unsent, and
+  with it every filter when any would hide the message (`data-just-sent` for a send with files); Mark as done, Close,
+  *Start it* and *Ask which are still open* leave it. With no script a link to a hidden message, such as one in *Waiting on
+  you*, still shows that message (`:target`). It keeps the Requests with a strip, worked on or stopped, and each one's latest
+  message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that
+  nothing is. The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
+  a second reading. Its words take two lines at most at every width and text size: they are written whole, for a screen
+  reader and the title, and the style cuts the names, never the count.
 - **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
   the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
   need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,

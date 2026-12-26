@@ -236,29 +236,28 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
     public void A_refresh_waits_for_a_jump_to_land()
     {
         // Measured in a headless browser at 1280, 800 and 390 pixels (2026-12-25): a refresh that landed while the page was gliding
-        // to a message stopped it there, up to 18099 pixels short on a phone (feature 076).
+        // to a message stopped it there, up to 18099 pixels short on a phone (feature 076). A time without a scroll did not do: on a
+        // device four times slower the scrolls of one glide are up to 562 ms apart. Frames are as far apart as the device draws them.
         var follow = ScriptSource.Code(Detail, "window.parleyFollowNow =");
 
         ScriptSource.Once(
             follow,
-            "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { " +
-            "window.addEventListener(starts, function () { stillBy = performance.now() + rest; }, true); });",
+            "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { window.addEventListener(starts, function () { " +
+            "var now = performance.now(); if (!moving) { window.requestAnimationFrame(watch); } " +
+            "moving = { y: window.scrollY, since: now, frames: 0, until: now + most }; }, true); });",
             "a jump no longer says that the page may glide");
-        ScriptSource.Once(
-            follow,
-            "window.addEventListener(\"scroll\", function () { if (performance.now() < stillBy) { stillBy = performance.now() + rest; } }, { passive: true });",
-            "a glide under way no longer holds a refresh back");
+        Assert.Equal(
+            "var now = performance.now(); " +
+            "if (window.scrollY !== moving.y) { moving.y = window.scrollY; moving.since = now; moving.frames = 0; } else { moving.frames++; } " +
+            "if (now < moving.until && (moving.frames < stillFrames || now - moving.since < stillFor)) { window.requestAnimationFrame(watch); return; } " +
+            "var chained = owed; moving = null; owed = null; if (chained !== null) { read(chained); }",
+            ScriptSource.Body(follow, "watch"));
 
-        ScriptSource.Once(
-            follow,
-            "wait = stillBy - performance.now(); if (wait <= 0) { apply(",
-            "a refresh is drawn while the page glides");
-
-        // The refresh held back is read again, and the loop goes on by one read whichever way it ends.
-        ScriptSource.Once(
-            follow,
-            "reading = false; if (wait > 0) { window.setTimeout(function () { read(chained); }, wait); } else if (chained) { next(); }",
-            "a refresh held back is not read again");
+        // No read while the page moves, and one that was on its way is not drawn. Each is made once, when the page is still.
+        ScriptSource.Once(follow, "if (moving) { hold(chained); return; } reading = true;", "the page is read again and again while it glides");
+        ScriptSource.Once(follow, "if (moving) { hold(chained); return; } apply(", "a refresh is drawn while the page glides");
+        Assert.Equal("owed = owed === true || chained;", ScriptSource.Body(follow, "hold"));
+        ScriptSource.Once(follow, "reading = false; if (chained && owed !== true) { next(); }", "the loop goes on twice, or not at all, after a read held back");
     }
 
     [Fact]
@@ -269,7 +268,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         Assert.Equal(
             "var held = window.parleyReading.entries(); " +
             "if (first) { held.unshift({ id: first.id, top: first.getBoundingClientRect().top }); } " +
-            "set(); run(); unname(); addressed(); overSheet = onSheet(); window.parleyReading.back(held);",
+            "set(); run(); unname(); addressed(); window.parleyReading.back(held);",
             ScriptSource.Body(Main, "choose"));
 
         // Every choice goes through it.
@@ -290,7 +289,11 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
             "a send no longer turns off what would hide it");
         ScriptSource.Once(Main, "p.state = \"landed\"; showSent(p);", "a send everybody took no longer says so to the filter");
         ScriptSource.Once(Main, "if (went === \"some\") { showSent(p); }", "a send some took no longer says so to the filter");
-        ScriptSource.Once(Main, "if (failure.status >= 500) { showSent(p); }", "a send that may have gone is looked for behind a filter");
+        ScriptSource.Once(
+            Main,
+            "var refused = failure.status < 500; p.label = refused ? \"Not sent\" : \"May not have been sent\";",
+            "a send with no answer is said not to have gone, when the console may have taken it");
+        ScriptSource.Once(Main, "if (!refused) { showSent(p); }", "a send that may have gone is looked for behind a filter");
 
         // The filter judges it as the entry it will be, so an agent ticked under Any agent hid a message to another one.
         Assert.Equal(
@@ -332,12 +335,24 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         // another, and Mark as done then posted to the address (feature 076).
         ScriptSource.Once(
             Main,
-            "window.addEventListener(\"popstate\", function () { " +
+            "window.parleyMoved = function (sheet) { " +
             "var asked = new URLSearchParams(location.search).get(\"working\") === \"true\"; " +
-            "if (!overSheet && !onSheet() && asked !== working.checked) { thread = []; working.checked = asked; run(); } " +
-            "addressed(); });",
+            "if (sheet) { unname(); } else if (asked !== working.checked) { thread = []; working.checked = asked; run(); } " +
+            "addressed(); };",
             "a move through the history no longer puts the filter and the address in step");
-        Assert.Equal("return !!(history.state && history.state.parleySheet);", ScriptSource.Body(Main, "onSheet"));
+
+        // Whether a sheet's entry was left is the sheets' to say. Told by when the choice was made, a sheet closed long ago still
+        // counted, and Back showed the wrong choice; and the message the entry under it named came back and undid the choice.
+        ScriptSource.Once(
+            Main,
+            "window.addEventListener(\"popstate\", function () { if (jumping) { return; } " +
+            "if (marked()) { if (!entry) { unmark(); moved(true); } return; } " +
+            "var sheet = over; over = false; " +
+            "if (entry && popped()) { entry = false; close(); } " +
+            "moved(sheet); if (!sheet) { window.setTimeout(reveal, 0); } settleSheet(); });",
+            "a sheet that closes is taken for Back, or Back for a sheet that closes");
+        ScriptSource.Once(Main, "entry = true; over = true;", "a sheet's entry is not known for one");
+        Assert.StartsWith("over = false;", ScriptSource.Body(Main, "unmark"), StringComparison.Ordinal);
 
         // A message a choice hides is not left in the address, where a second press of a link to it changed nothing.
         Assert.Equal(
