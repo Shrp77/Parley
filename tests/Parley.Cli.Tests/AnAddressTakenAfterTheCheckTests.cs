@@ -21,8 +21,9 @@ namespace Parley.Cli.Tests;
 /// </para>
 /// <para>
 /// <b>The address is taken by this test, at the moment that matters.</b> The web UI writes its first line before it
-/// builds its host and binds; the listener here is started inside the handler that reads that line, so it is up before
-/// the web UI reaches its bind, and after the broker's check, which runs before the web UI is started at all.
+/// builds its host and binds; the listener here is started inside the handler that reads that line, so it answers only
+/// after the broker's check, which runs before the web UI is started at all. The port is this test's from the beginning
+/// (<see cref="Reserved"/>), so the listener cannot come too late.
 /// </para>
 /// </remarks>
 [Integration]
@@ -59,7 +60,7 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
     public async Task A_web_ui_whose_address_another_program_takes_before_it_binds_is_not_announced()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var held = new TcpListener(IPAddress.Loopback, _webUiPort);
+        using var held = Reserved(_webUiPort);
         var said = new StringBuilder();
         var tookIt = false;
 
@@ -74,7 +75,7 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
             {
                 if (!tookIt && line.Data?.Contains("Parley web UI on", StringComparison.Ordinal) == true)
                 {
-                    held.Start();
+                    held.Listen();
                     tookIt = true;
                 }
 
@@ -133,7 +134,7 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
             "echo 'The web UI did not start: Address already in use' >&2",
             "exit 69");
 
-        using var held = new TcpListener(IPAddress.Loopback, _webUiPort);
+        using var held = Reserved(_webUiPort);
         var said = new StringBuilder();
 
         using var broker = ToolProcess.Launch(
@@ -146,7 +147,7 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
             {
                 if (line.Data?.Contains("Parley web UI on", StringComparison.Ordinal) == true)
                 {
-                    held.Start();
+                    held.Listen();
                 }
 
                 said.AppendLine(line.Data);
@@ -235,7 +236,7 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
         // standard output, and the --log file, which is where a hidden logon task's broker keeps it: the web UI's errors
         // used to reach an inherited handle that such a broker points at nothing.
         var ct = TestContext.Current.CancellationToken;
-        using var held = new TcpListener(IPAddress.Loopback, _webUiPort);
+        using var held = Reserved(_webUiPort);
         var said = new StringBuilder();
         var output = new StringBuilder();
         var errors = new StringBuilder();
@@ -252,7 +253,7 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
             {
                 if (!tookIt && line.Data?.Contains("Parley web UI on", StringComparison.Ordinal) == true)
                 {
-                    held.Start();
+                    held.Listen();
                     tookIt = true;
                 }
 
@@ -295,6 +296,18 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
         {
             End(broker);
         }
+    }
+
+    // Bound and not listening: a connection is refused, so the broker's check finds the port free, and nobody else can bind it.
+    // Bound only when the web UI's line was read, it could lose the port, and an exception in that handler ends the reading:
+    // the test then saw nothing more and said that serve was silent for 60 seconds.
+    private static Socket Reserved(int port)
+    {
+        var held = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
+
+        held.Bind(new IPEndPoint(IPAddress.Loopback, port));
+
+        return held;
     }
 
     // A stand-in web UI. Serve asks the tool for its version as it starts, so that is answered and nothing else is.

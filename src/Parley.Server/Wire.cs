@@ -799,7 +799,7 @@ internal static class Conversions
     {
         ArgumentNullException.ThrowIfNull(wait);
 
-        return new Wire.MemoryWait { SinceUtc = Stamp(wait.Since), FreeBytes = wait.FreeBytes, NeedsBytes = wait.NeedsBytes };
+        return new Wire.MemoryWait { SinceUtc = Stamp(wait.Since), FreeBytes = wait.FreeBytes, NeedsBytes = wait.NeedsBytes, Opened = wait.Opened };
     }
 
     /// <summary>Converts a file operation's refusal reason for the wire.</summary>

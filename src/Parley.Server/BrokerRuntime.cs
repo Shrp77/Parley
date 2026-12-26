@@ -115,6 +115,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     // Whose waiting work a person's act took back, until something is asked of the agent again: a node that was away keeps its
     // queue, and says when it is back that the work still waits.
     private readonly ConcurrentDictionary<AgentName, bool> _unwanted = new();
+
+    // Agents that a session somebody opened asked for room for: its command may wait, though no node has said so yet.
+    private readonly ConcurrentDictionary<AgentName, bool> _openedAsked = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<RoomReply>> _roomAsked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
@@ -1094,8 +1097,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // Parley runs, whose turn is what waits.
             if (_attached.TryGetValue(registration.Name.Value, out var all) && all.All(session => !session.StartedByParley))
             {
-                // Nobody else had it open, so what waits can only be a start: a command waits for a session that asked.
-                TakeStartBack(registration.Name, waits: all.Length == 1 && MemoryWait(registration.Name) is not null);
+                // Nobody else had it open, so what waits is a start, unless it is the command of a session that has just closed.
+                TakeStartBack(registration.Name, waits: all.Length == 1 && MemoryWait(registration.Name) is { Opened: false });
             }
             else
             {
@@ -2131,6 +2134,12 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
+        // The session that asked closed while its node was away.
+        if (wait is { Opened: true } && ReferenceEquals(held, said) && _openedAsked.ContainsKey(agent))
+        {
+            TakeOpenedBack(agent);
+        }
+
         if (wait is not null && ReferenceEquals(held, said))
         {
             // Said by a node that was away, or that began to hold it as the act reached this broker. Retirement and a hold are
@@ -2176,11 +2185,18 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
     /// <summary>Asks an agent's node whether it may start a heavy command (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent.</param>
+    /// <param name="launchToken">The launch token of the session that asks, or empty for one a person opened.</param>
     /// <param name="cancellationToken">Ends with the call.</param>
     /// <returns>The node's answer, or that it may where no node answers in time.</returns>
-    public async Task<RoomReply> AskRoomAsync(AgentName agent, CancellationToken cancellationToken)
+    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, CancellationToken cancellationToken)
     {
         _ = _unwanted.TryRemove(agent, out _);
+
+        // Only for one that is attached, whose going is what takes the note away.
+        if (!IsCurrentLaunch(agent, launchToken) && OpenedHere(agent))
+        {
+            _openedAsked[agent] = true;
+        }
 
         var token = Guid.NewGuid().ToString("N");
         var answer = new TaskCompletionSource<RoomReply>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2188,7 +2204,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         try
         {
-            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token)
+            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken)
                 ? await answer.Task.WaitAsync(RoomPatience, cancellationToken).ConfigureAwait(false)
                 : default;
         }
@@ -2244,6 +2260,22 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             {
                 _startTakenBack[agent.Value] = true;
             }
+        }
+    }
+
+    private bool OpenedHere(AgentName agent) =>
+        _attached.TryGetValue(agent.Value, out var sessions) && sessions.Any(static session => !session.StartedByParley);
+
+    /// <summary>Takes back the command that a session somebody opened waited to run, once no such session is left to run it.</summary>
+    /// <param name="agent">The agent. Its own process may still be attached: that one's turn and command stay.</param>
+    /// <remarks>With no node joined the note is kept, and what its node says when it is back brings this again.</remarks>
+    private void TakeOpenedBack(AgentName agent)
+    {
+        if (!OpenedHere(agent)
+            && _nodes.TryGetValue(agent.Machine, out var node)
+            && (_openedAsked.TryRemove(agent, out _) || MemoryWait(agent) is { Opened: true }))
+        {
+            node.ForgetOpened(agent);
         }
     }
 
@@ -4182,14 +4214,6 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             if (remaining.IsEmpty)
             {
-                // A command that a session somebody opened was held on goes with that session: nobody is left to run it. Told
-                // before the session leaves the table: no start is asked for while it is there, so none is taken back with it.
-                if (!attached.StartedByParley && MemoryWait(attached.Name) is not null)
-                {
-                    _unwanted[attached.Name] = true;
-                    TellForget(attached.Name, startOnly: false);
-                }
-
                 if (_attached.TryRemove(
                     new KeyValuePair<string, ImmutableArray<AttachedAgent>>(
                         attached.Name.Value, sessions)))
@@ -4208,6 +4232,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // Somebody attached or detached between the read and the write. Read again rather
             // than assuming: the alternative is dropping a session that arrived in the gap, and
             // it would be dropped silently.
+        }
+
+        if (!attached.StartedByParley)
+        {
+            TakeOpenedBack(attached.Name);
         }
 
         await EnterGateAsync(cancellationToken).ConfigureAwait(false);

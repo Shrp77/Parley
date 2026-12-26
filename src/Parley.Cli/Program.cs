@@ -1743,8 +1743,8 @@ if (verb == "waiting" && rest.Length == 0)
 if (verb == "room" && rest.Length == 0)
 {
     return await RoomHere.RunAsync(
-        RepositoryAgent.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out _), Console.Out)
-        .ConfigureAwait(false);
+        RepositoryAgent.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out _), Console.Out,
+        Environment.GetEnvironmentVariable(LaunchToken.Variable)).ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`

@@ -249,7 +249,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
 
     /// <summary>Reads a wait for memory: null when there is none, or none with a time.</summary>
     private static MemoryWait? Waits(Wire.MemoryWait? said) => said is not null && Timestamp(said.SinceUtc) is { } since
-        ? new MemoryWait(since, Math.Max(0, said.FreeBytes), Math.Max(0, said.NeedsBytes))
+        ? new MemoryWait(since, Math.Max(0, said.FreeBytes), Math.Max(0, said.NeedsBytes), said.Opened)
         : null;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
@@ -558,15 +558,21 @@ public sealed class JoinedNode : IAsyncDisposable
     internal void ForgetWaiting(AgentName agent, bool startOnly) =>
         _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, StartOnly = startOnly } });
 
+    /// <summary>Tells the node to take back the command that a session somebody opened waited to run, and nothing else of the agent.</summary>
+    /// <param name="agent">The agent.</param>
+    internal void ForgetOpened(AgentName agent) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, OpenedOnly = true } });
+
     /// <summary>Asks the node whether an agent may start a heavy command.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity when the broker knows one.</param>
     /// <param name="token">What its answer gives back.</param>
+    /// <param name="launchToken">The launch token of the session that asks, or empty.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
-    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token) =>
+    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token, string launchToken) =>
         _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity) },
+            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken },
         });
 
     /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>

@@ -694,7 +694,7 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        var said = await _runtime.AskRoomAsync(Caller(request.Agent), context.CancellationToken).ConfigureAwait(false);
+        var said = await _runtime.AskRoomAsync(Caller(request.Agent), request.LaunchToken, context.CancellationToken).ConfigureAwait(false);
 
         return new Wire.AskRoomReply { Wait = said.Wait is { } wait ? Conversions.Out(wait) : null, Woken = said.Woken };
     }

@@ -125,6 +125,23 @@ public sealed class NotWorkingHereTests
         Assert.StartsWith(Activities.OutsideMark + " waiting for memory since", Activities.Now(opened, Now).Words, StringComparison.Ordinal);
         Assert.DoesNotContain(Said(Alone(opened)), entry => entry.Reason == RestReason.Memory);
 
+        // Nor beside its own process, which is as stopped as it would be without that command.
+        var beside = Row(Ended with { Memory = wait with { Opened = true } });
+        Assert.Equal(RestReason.Stopped, Assert.Single(Said(Alone(beside))).Reason);
+        Assert.Null(MemoryHolds.HeldBy(beside));
+        Assert.NotNull(MemoryHolds.AnyFor(beside));
+
+        // Letting that command through moves nothing the agent owes, so where a start is offered it is offered that instead.
+        var offers = Assert.NotNull(WorkNow.AtRest([("alpha", beside)], "alpha", [], false, Now)).Offers;
+        Assert.Null(offers.Anyway);
+        Assert.NotNull(offers.Turn);
+        Assert.Equal(Activities.Now(Row(Ended), Now), Activities.Now(beside, Now));
+
+        // Background work of its own is said as ever, and it has not stopped.
+        var busy = Row(Ended with { BackgroundTasks = 2, Memory = wait with { Opened = true } });
+        Assert.Empty(Said(Alone(busy)));
+        Assert.Equal(Activities.Now(Row(Ended with { BackgroundTasks = 2 }), Now), Activities.Now(busy, Now));
+
         // At work or frozen says that instead.
         Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));
         Assert.Null(MemoryHolds.HeldBy(row with { HeldUtc = Now }));

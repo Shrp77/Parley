@@ -665,7 +665,10 @@ internal sealed class AgentsRegion : FrameView
 
         if (record is not null && MemoryHolds.HeldBy(record) is { } wait)
         {
-            return "  — " + Safe.Text($"{MemoryHolds.State(wait)[(MemoryHolds.Reason.Length + 1)..]}. {MemoryHolds.Amounts(wait)}");
+            // Under its own heading that already says what; one open outside Parley stands under another.
+            var state = MemoryHolds.State(wait);
+
+            return "  — " + Safe.Text($"{(record.OpenOutside ? state : state[(MemoryHolds.Reason.Length + 1)..])}. {MemoryHolds.Amounts(wait)}");
         }
 
         return turns switch

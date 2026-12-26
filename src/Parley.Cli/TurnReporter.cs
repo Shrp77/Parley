@@ -239,7 +239,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     }
 
     private static Wire.MemoryWait? Said(Parley.Core.MemoryWait? wait) => wait is { } waits
-        ? new Wire.MemoryWait { SinceUtc = Stamp(waits.Since), FreeBytes = waits.FreeBytes, NeedsBytes = waits.NeedsBytes }
+        ? new Wire.MemoryWait { SinceUtc = Stamp(waits.Since), FreeBytes = waits.FreeBytes, NeedsBytes = waits.NeedsBytes, Opened = waits.Opened }
         : null;
 
     /// <summary>Reports that an agent's start or turn waits for memory, or that it no longer does.</summary>

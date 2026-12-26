@@ -32,7 +32,7 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
     private static async Task<Wire.WakeOutcome> SendAsync(AttachedClient from, string ask, string conversation) =>
         Assert.Single((await from.Client.RequestAsync(Requests.Open(Sender, Agent, ask, conversation), cancellationToken: Ct)).Outcomes).Wake;
 
-    private static async Task WaitsAsync(JoinedNodeClient node, long sequence) =>
+    private static async Task WaitsAsync(JoinedNodeClient node, long sequence, bool opened = false) =>
         _ = await node.Nodes.ReportTurnAsync(
             new Wire.TurnReport
             {
@@ -41,7 +41,7 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
                 Memory = new Wire.MemoryStanding
                 {
                     Sequence = sequence,
-                    Wait = new Wire.MemoryWait { SinceUtc = "2026-12-25T19:20:00.0000000+00:00", FreeBytes = 2, NeedsBytes = 8 },
+                    Wait = new Wire.MemoryWait { SinceUtc = "2026-12-25T19:20:00.0000000+00:00", FreeBytes = 2, NeedsBytes = 8, Opened = opened },
                 },
             },
             cancellationToken: Ct);
@@ -53,7 +53,12 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
 
         return string.Join(", ", node.Commands.Select(command => command.CommandCase switch
         {
-            Wire.NodeCommand.CommandOneofCase.ForgetWaiting => command.ForgetWaiting.StartOnly ? "forget start" : "forget",
+            Wire.NodeCommand.CommandOneofCase.ForgetWaiting => command.ForgetWaiting switch
+            {
+                { StartOnly: true } => "forget start",
+                { OpenedOnly: true } => "forget opened",
+                _ => "forget",
+            },
             var other => other.ToString(),
         }));
     }
@@ -75,8 +80,8 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
             Assert.Equal(Wire.WakeOutcome.OpenOutside, await SendAsync(docs, "second", "c2"));
         }
 
-        // The wait is still on the row, so what the closing session may have waited to run is taken back too, and only then is it started.
-        Assert.Equal("Start, forget start, forget, Start", await CommandsAsync(node, 4));
+        // The closing session asked for nothing, so nothing of it is taken back.
+        Assert.Equal("Start, forget start, Start", await CommandsAsync(node, 3));
     }
 
     [Theory]
@@ -142,6 +147,43 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
     }
 
     [Fact]
+    public async Task A_command_asked_about_is_taken_back_though_the_session_closed_before_its_node_said_that_it_waits()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        await using (var opened = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
+        {
+            _ = await opened.Client.AskRoomAsync(new Wire.AskRoomRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        Assert.Equal("AskRoom, forget opened", await CommandsAsync(node, 2));
+    }
+
+    [Fact]
+    public async Task A_command_whose_session_closed_while_its_node_was_away_is_taken_back_when_the_node_says_it_waits()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+
+        var opened = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
+
+        await using (await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true))
+        {
+            _ = await opened.Client.AskRoomAsync(new Wire.AskRoomRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        await broker.WaitUntilNodeGoneAsync(Here, Patience);
+        await opened.DisposeAsync();
+        await broker.WaitUntilDetachedAsync(Agent, Patience);
+
+        await using var back = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await WaitsAsync(back, 1, opened: true);
+        Assert.Equal("forget opened", await CommandsAsync(back, 1));
+    }
+
+    [Fact]
     public async Task A_start_asked_for_as_the_session_goes_is_not_taken_back_with_its_command()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
@@ -149,7 +191,7 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
 
         var opened = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
-        await WaitsAsync(node, 1);
+        await WaitsAsync(node, 1, opened: true);
 
         // The store is held, so the detach stops between leaving the table and its last write.
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -169,6 +211,7 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
 
         _ = await occupied;
 
-        Assert.Equal("forget start, forget, Start", await CommandsAsync(node, 3));
+        // In either order: only the session's command is taken back, so the start stands.
+        Assert.Equal(["Start", "forget opened", "forget start"], (await CommandsAsync(node, 3)).Split(", ").Order(StringComparer.Ordinal));
     }
 }

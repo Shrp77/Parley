@@ -234,7 +234,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     /// <param name="wait">The wire value.</param>
     /// <returns>The wait, or null when there is none, or none with a time.</returns>
     private static MemoryWait? Memory(Wire.MemoryWait? wait) =>
-        wait is not null && Read(wait.SinceUtc) is { } since ? new MemoryWait(since, wait.FreeBytes, wait.NeedsBytes) : null;
+        wait is not null && Read(wait.SinceUtc) is { } since ? new MemoryWait(since, wait.FreeBytes, wait.NeedsBytes, wait.Opened) : null;
 
     /// <inheritdoc/>
     public async Task<StopResult> StopAsync(
