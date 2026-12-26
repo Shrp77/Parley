@@ -350,7 +350,7 @@ public sealed class StoppingFromARowTests
         public Task<IDisposable> LeftRunningAsync(string agent, long processId, CancellationToken cancellationToken) =>
             AttachAsync(agent, "from-a-node-that-is-gone", processId, cancellationToken);
 
-        /// <summary>The next command the broker sent, in the order it sent them.</summary>
+        /// <summary>The next command the broker sent, in the order it sent them, but for its word of whom the person has stopped.</summary>
         public async Task<Wire.NodeCommand> NextAsync(TimeSpan within, CancellationToken cancellationToken)
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -358,7 +358,15 @@ public sealed class StoppingFromARowTests
 
             try
             {
-                return await _commands.Reader.ReadAsync(deadline.Token);
+                while (true)
+                {
+                    var command = await _commands.Reader.ReadAsync(deadline.Token);
+
+                    if (command.CommandCase != Wire.NodeCommand.CommandOneofCase.Stopped)
+                    {
+                        return command;
+                    }
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {

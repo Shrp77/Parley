@@ -3,20 +3,20 @@ using Wire = Parley.Transport;
 
 namespace Parley.Web.Tests;
 
-/// <summary>The Agent page's Freeze button says any start of the broker lifts an ordinary freeze (SPEC.md §14).</summary>
+/// <summary>The Agent page's Freeze button says the agent stays stopped until the person starts it (SPEC.md §10.2).</summary>
 public sealed partial class FreezingOnTheWebTests
 {
     [Fact]
-    public async Task The_freeze_button_says_an_install_or_a_crash_lifts_it_too()
+    public async Task The_freeze_button_says_only_the_person_ends_it()
     {
-        // Review, lens 3 on fc26cb8a: the tooltip was reworded with the confirmation (lens 3 run B on 6257cf80), and every
-        // test passed with the old "a logon or a restart of the computer" put back.
+        // A stop outlasts every start of the broker (SPEC.md §10.2), so the button must not promise that one ends it.
         using var console = Everyone();
 
         var page = await AgentPageAsync(console, Orders);
 
         Assert.Contains("action=freeze&subject=", page, StringComparison.Ordinal);
-        Assert.Contains("(a logon, a reboot, installing a new build, or a crash)", page, StringComparison.Ordinal);
+        Assert.Contains("keep anything from starting it until you unfreeze or start it", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("(a logon, a reboot, installing a new build, or a crash)", page, StringComparison.Ordinal);
     }
 
     [Fact]
