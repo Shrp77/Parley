@@ -231,7 +231,7 @@ public sealed partial class TheGraphsMenusTests
     {
         var post = new Parley.Client.Views.AgentPost("alpha", "orders@pc", Frozen: false);
         var at = new Parley.Client.Views.ActIn("alpha", "orders@pc");
-        var offers = new Parley.Client.Views.AgentOffers(at, at, null, null, Frozen: false, Projects: 1, Unread: []);
+        var offers = new Parley.Client.Views.AgentOffers(at, at, null, null, Held: false, Projects: 1, Unread: []);
         var now = new Parley.Client.Views.AgentNow("idle", 1);
         var stall = new Parley.Client.Views.AgentStall(1, "not running", "■", Alarm: true);
 

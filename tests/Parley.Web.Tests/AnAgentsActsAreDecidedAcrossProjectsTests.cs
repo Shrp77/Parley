@@ -234,7 +234,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var startableKey = Script(startable, Wire.AgentPresence.Startable);
         startable.Warehouse.FailsOn = "DescribeRegistry";
 
-        const string Why = "warehouse could not be read, so a freeze there is not known. See its page";
+        const string Why = "warehouse could not be read, so it may be stopped there. See its page";
         var (menu, listed) = AgentMenus(await GraphAsync(running, filter), key);
         var (startMenu, startListed) = AgentMenus(await GraphAsync(startable, filter), startableKey);
         var card = await CardAsync(startable, filter);
@@ -267,7 +267,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var key = Script(console, Wire.AgentPresence.Startable);
         console.Warehouse.Registry[0].HeldUtc = "";
 
-        const string Why = "A project, or more than one, could not be listed, so a freeze there is not known. See its page";
+        const string Why = "A project, or more than one, could not be listed, so it may be stopped there. See its page";
         var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
         var card = await CardAsync(console, filter);
 
@@ -301,7 +301,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             : AgentMenus(await GraphAsync(console, ""), key).Menu;
 
         Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
-        Assert.Contains("A project, or more than one, could not be listed, so a freeze there is not known. See its page", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
+        Assert.Contains("A project, or more than one, could not be listed, so it may be stopped there. See its page", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
     }
 
     [Fact]

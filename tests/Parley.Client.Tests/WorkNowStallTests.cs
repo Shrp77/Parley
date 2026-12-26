@@ -603,7 +603,7 @@ public sealed class WorkNowStallTests
         // person's freeze (SPEC.md §14). Stopping it agrees with the freeze, and only alpha's broker, whose row is free, offers it.
         var drawn = Assert.Single(WorkNow.Build(FrozenInBetaOnly(Idle), Now, projects: filter.Length > 0 ? [filter] : null).Working);
 
-        Assert.True(drawn.Offers.Frozen);
+        Assert.True(drawn.Offers.Held);
         Assert.Null(drawn.Offers.Restart);
         Assert.Null(drawn.Offers.Start);
         Assert.Equal("alpha", drawn.Offers.Stop?.Project);
@@ -825,7 +825,7 @@ public sealed class WorkNowStallTests
         Assert.Equal("alpha", idle.Offers.Stop?.Project);
         Assert.Null(startable.Offers.Start);
         Assert.Equal(["gamma"], idle.Offers.Unread);
-        Assert.Equal("gamma could not be read, so a freeze there is not known", idle.Offers.Unknown);
+        Assert.Equal("gamma could not be read, so it may be stopped there", idle.Offers.Unknown);
 
         // Read in full, both are offered and nothing is said.
         var read = AcrossTwo(Agent("orders@pc", Idle), Agent("orders@pc", Idle));
@@ -875,8 +875,8 @@ public sealed class WorkNowStallTests
         Assert.Null(orders.Offers.Start);
         Assert.Null(billing.Offers.Restart);
         Assert.Equal("alpha", billing.Offers.Stop?.Project);
-        Assert.Equal("A project, or more than one, could not be listed, so a freeze there is not known", orders.Offers.Unknown);
-        Assert.Equal("A project, or more than one, could not be listed, so a freeze there is not known", billing.Offers.Unknown);
+        Assert.Equal("A project, or more than one, could not be listed, so it may be stopped there", orders.Offers.Unknown);
+        Assert.Equal("A project, or more than one, could not be listed, so it may be stopped there", billing.Offers.Unknown);
         Assert.Single(WorkNow.Stalled(inputs, Now, unlisted: true), a => a.Name == "orders@pc" && a.Offers.Start is null);
     }
 
@@ -903,7 +903,7 @@ public sealed class WorkNowStallTests
     {
         var offers = new AgentOffers(new ActIn("alpha", "orders@pc"), null, null, null, false, 1, ["be" + (char)0x202E + "ta"], Unlisted: true, Withheld: true);
 
-        Assert.Equal("be ta could not be read and a project, or more than one, could not be listed, so a freeze there is not known", offers.Unknown);
+        Assert.Equal("be ta could not be read and a project, or more than one, could not be listed, so it may be stopped there", offers.Unknown);
     }
 
     [Fact]
@@ -916,7 +916,7 @@ public sealed class WorkNowStallTests
             new WorkInput("delta", null, [], "down", null),
             new WorkInput("epsilon", null, [], "down", null));
 
-        Assert.Equal("delta, epsilon and gamma could not be read, so a freeze there is not known", drawn.Offers.Unknown);
+        Assert.Equal("delta, epsilon and gamma could not be read, so it may be stopped there", drawn.Offers.Unknown);
     }
 
     [Fact]

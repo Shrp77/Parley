@@ -214,7 +214,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     }
 
     [Fact]
-    public async Task A_page_drawn_before_the_agent_was_frozen_starts_nothing()
+    public async Task A_page_drawn_before_the_person_stopped_the_agent_starts_nothing()
     {
         using var console = Stopped();
         using var client = console.CreateClient();
@@ -222,14 +222,14 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         Assert.Contains(">Start it</button>", await NoticeAsync(client), StringComparison.Ordinal);
 
         console.Broker.Registry[0].HeldUtc = Utc(DateTimeOffset.UtcNow);
+        console.Broker.Registry[0].HeldFor = Wire.HoldReason.Person;
 
         using var reply = await StartAsync(client);
-        var notice = await NoticeAsync(client);
+        var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
 
         Assert.Empty(console.Broker.Started);
-        Assert.Contains("is not working, and can’t be started now.", notice, StringComparison.Ordinal);
-        Assert.Contains("It is frozen.", notice, StringComparison.Ordinal);
-        Assert.DoesNotContain("<button", notice, StringComparison.Ordinal);
+        Assert.Contains(" is stopped, so this waits</span>", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("form=\"start-agent\"", page, StringComparison.Ordinal);
     }
 
     [Fact]

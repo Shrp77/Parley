@@ -6,6 +6,11 @@
    agent is the repository somebody opened, so the one agent that several projects list is one row with each of its projects
    on it, and an agent this machine enrolled that no broker lists is a row too. A project that cannot be read is said, not
    drawn as no agents: unreachable is not empty. *@
+@if (!Model.Drawn)
+{
+    @* Drawn above the title by the page's script. *@
+    <template data-stops><partial name="_StopNotice" model="Model.Stops" /></template>
+}
 @if (Model.Unlisted)
 {
     @* From this fragment's own look at the projects, so it is true at every refresh; without the path, which the Projects
@@ -37,7 +42,7 @@
         var ticked = stopped && Model.Tick == Parley.Web.Pages.IndexModel.TickStopped;
 
         <span role="cell" class="pick-cell">
-            <label><input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick data-acts="@acts" data-at-rest="@(stopped ? "" : null)" checked="@ticked" aria-label="Tick @who.Value" /></label>
+            <label><input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick data-acts="@acts" data-at-rest="@(stopped ? "true" : "false")" checked="@ticked" aria-label="Tick @who.Value" /></label>
         </span>
     }
 

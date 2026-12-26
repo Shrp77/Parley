@@ -13,13 +13,16 @@ public enum RestReason
     /// <summary>Its last turn had a tool call refused for want of permission, which a start alone does not mend.</summary>
     Refused,
 
-    /// <summary>A person froze it, so nothing starts it.</summary>
-    Frozen,
+    /// <summary>The person stopped it, so nothing starts it until they do.</summary>
+    ByThePerson,
+
+    /// <summary>Parley keeps it from starting for a while of its own: its repository is being moved, or the broker restarts.</summary>
+    Held,
 
     /// <summary>No node holds its machine, so nothing can start it.</summary>
     Unreachable,
 
-    /// <summary>Nothing runs it, and a project could not be read, so a freeze there is not known and it is not started.</summary>
+    /// <summary>Nothing runs it, and a project could not be read, so it may be stopped there and it is not started.</summary>
     NotKnown,
 
     /// <summary>It is attached, and a project that could not be read may have given it a turn, so it is not known to be at rest.</summary>
@@ -52,7 +55,6 @@ public readonly record struct StartEnded(DateTimeOffset Asked, DateTimeOffset En
 /// <param name="Unknown">Which project could not be read, in words, when <see cref="RestReason.NotKnown"/> or <see cref="RestReason.Unsure"/>.</param>
 /// <param name="LastTurn">When its last turn ended in any project, or null when no node said.</param>
 /// <param name="Key">What makes it one agent in every project, so a start asked from one conversation is known in another.</param>
-/// <param name="FrozenIn">The other project it is frozen in, when <see cref="RestReason.Frozen"/> and it is not frozen in this one.</param>
 /// <param name="Runner">Why its runner cannot take turns, when <see cref="RestReason.Runner"/>.</param>
 /// <param name="Setup">What is wrong with its checkout, when <see cref="RestReason.Setup"/>.</param>
 /// <param name="Uncollected">How many messages to it here it has not collected, when <see cref="RestReason.Setup"/>.</param>
@@ -71,14 +73,16 @@ public sealed record NotWorkingHere(
     string? Unknown,
     DateTimeOffset? LastTurn,
     string Key,
-    string? FrozenIn = null,
     RunnerProblem? Runner = null,
     SetupProblem? Setup = null,
     int Uncollected = 0,
     long? OwnRequest = null)
 {
-    /// <summary>Gets whether it is frozen because a person is moving its repository.</summary>
+    /// <summary>Gets whether it is held because a person is moving its repository.</summary>
     public bool Moving { get; init; }
+
+    /// <summary>Gets when the person stopped it, when <see cref="RestReason.ByThePerson"/>.</summary>
+    public DateTimeOffset? StoppedUtc { get; init; }
 
     /// <summary>Gets the wait, when <see cref="RestReason.Memory"/>.</summary>
     public MemoryWait? Memory { get; init; }
@@ -165,6 +169,21 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
+            // Nor does one the person stopped, wherever its stop is kept: every message waits until they start it (feature 079).
+            if (read.Rows.FirstOrDefault(row => row.Name == agent) is { } mine && mine.Status != AgentStatus.Retired
+                && StoppedByThePerson(mine) is { } stopped)
+            {
+                found.Add(new NotWorkingHere(
+                    agent, owing.Collected ?? owing.Sent, RestReason.ByThePerson, 0, null, null, mine.Turns?.LastEnded, WorkNow.Key(mine),
+                    Uncollected: owing.Uncollected, OwnRequest: owing.OwnRequest)
+                {
+                    StoppedUtc = stopped.StoppedUtc,
+                    Exchange = owing.NotCollected ?? owing.Exchange,
+                    ReadReply = owing.ReadReply,
+                });
+                continue;
+            }
+
             if (owing.Collected is not { } collected)
             {
                 continue;
@@ -201,7 +220,7 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
-            // With no process attached there is no turn to miss, and only a freeze is not known.
+            // With no process attached there is no turn to miss, and only a stop is not known.
             if (attached && rest.Offers.Missing is { } missing)
             {
                 found.Add(new NotWorkingHere(
@@ -216,7 +235,7 @@ public sealed record NotWorkingHere(
             // Its runner's hold, and the turn withheld for it, are WorkNow's, as on its held-up card.
             var runnerHeld = rest.Stall.Runner;
             var start = rest.Offers.Start ?? rest.Offers.Turn;
-            var reason = rest.Offers.Frozen ? RestReason.Frozen
+            var reason = rest.Offers.Held ? RestReason.Held
                 : runnerHeld is not null ? RestReason.Runner
                 : rows.All(row => row.Agent.Presence == AgentPresence.Stranded) ? RestReason.Unreachable
                 : start is null ? RestReason.NotKnown
@@ -225,7 +244,6 @@ public sealed record NotWorkingHere(
 
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
-                own.Held ? null : rows.FirstOrDefault(row => row.Agent.Held).Project,
                 reason == RestReason.Runner ? runnerHeld : null,
                 OwnRequest: owing.OwnRequest)
             {
@@ -247,6 +265,11 @@ public sealed record NotWorkingHere(
                 : ((MemoryWait, ActIn)?)null)
             .FirstOrDefault(found => found is not null);
 
+        AgentEverywhere? StoppedByThePerson(AgentRecord own) => AgentEverywhere
+            .Of(read.Projects.SelectMany(project => (project.Agents ?? []).Where(row => WorkNow.Key(row) == WorkNow.Key(own))
+                .Select(row => new AgentIn(project.Project, row))))
+            .FirstOrDefault(agent => agent.AtRest);
+
         SetupProblem? Unready(AgentRecord own) => own.Status == AgentStatus.Retired ? null : SetupHolds.HeldAcross(
             read.Projects.SelectMany(project => project.Agents ?? []).Where(row => WorkNow.Key(row) == WorkNow.Key(own)));
     }
@@ -264,7 +287,7 @@ public sealed record NotWorkingHere(
 
         return Owing(export, waiting, me).Any(owing =>
             owing.Collected is not null || roster.Any(row => row.Name == owing.Agent
-                && (SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)));
+                && (row.Stopped || SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)));
     }
 
     /// <summary>The notice's first line.</summary>
@@ -279,6 +302,7 @@ public sealed record NotWorkingHere(
         PersonClock? clock = null) => (name ?? Agent.Value) + (asked, Reason) switch
     {
         (_, RestReason.Memory) when Memory is { } wait => $" is {MemoryHolds.State(wait, now, clock)}.",
+        (_, RestReason.ByThePerson) => " is stopped, so this waits.",
         (not null, _) => " is not working yet.",
         (_, RestReason.Refused) => " is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
@@ -306,6 +330,11 @@ public sealed record NotWorkingHere(
             return $"{MemoryHolds.Amounts(wait)} {MemoryHolds.Next}";
         }
 
+        if (Reason == RestReason.ByThePerson)
+        {
+            return $"You stopped it{StopNotice.When(StoppedUtc, now, clock)}. Messages wait until you start it.";
+        }
+
         if (asked is { } at)
         {
             return $"You asked for it to start {When(at, now, clock)}. It shows as working here once it begins.";
@@ -326,13 +355,12 @@ public sealed record NotWorkingHere(
         var did = Reason switch
         {
             RestReason.Refused => "Allow it in that repository’s settings, then start it. ",
-            RestReason.Frozen when Moving => $"Its repository is being moved. See the steps on {Agent.Role}’s page, or in its menu. ",
-            RestReason.Frozen when FrozenIn is { } other => $"It is frozen in {other}. Unfreeze it in that project’s Agents list first. ",
-            RestReason.Frozen => "It is frozen. Unfreeze it in this project’s Agents list first. ",
+            RestReason.Held when Moving => $"Its repository is being moved. See the steps on {Agent.Role}’s page, or in its menu. ",
+            RestReason.Held => "Parley is restarting. It can start once that is done. ",
             RestReason.Unreachable => $"Parley is not running on its machine, {Agent.Machine}. Check that {Agent.Machine} is on and Parley is "
                 + "running there, then start it here. ",
             RestReason.Unsure => $"{Unknown}, so Parley can’t tell whether it is working there. ",
-            RestReason.NotKnown => $"{Unknown ?? "A project could not be read, so a freeze there is not known"}. ",
+            RestReason.NotKnown => $"{Unknown ?? "A project could not be read, so it may be stopped there"}. ",
             RestReason.Runner when Runner is { } problem =>
                 $"Claude can’t take its turns here: {RunnerHolds.State(problem, clock ?? PersonClock.Here)}. The banner at the "
                 + "top says what to do, and Parley starts it again by itself once Claude works. ",

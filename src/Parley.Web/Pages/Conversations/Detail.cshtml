@@ -13,6 +13,9 @@
     // Framed, the page has no side menu, so it draws its buttons itself. They carry fixed ids, so they are drawn in exactly
     // one of the two places.
     var framed = Parley.Web.ConsoleHost.Embedded(ViewContext.HttpContext);
+    // The bar above the message box says who is stopped here, and what a start of them did.
+    ViewData["StopsSaid"] = true;
+    ViewData["ActSaidHere"] = true;
     // On a phone Find is a magnifier in the top bar, which turns into the search field (feature 070).
     ViewData["TopBarFind"] = true;
 }
@@ -294,6 +297,11 @@ else
     </script>
 
     @* First in the box and never folded away with it, so it stays on screen however far the transcript is scrolled. *@
+    @if (TempData[Parley.Web.Pages.Projects.ActManyModel.Said] is string acted)
+    {
+        var undone = TempData[Parley.Web.Pages.Projects.ActManyModel.Failed] is true;
+        <p class="runner-done act-done" role="@(undone ? "alert" : "status")" data-act-done><partial name="_ActIcon" model='undone ? "warning" : "done"' /><span>@acted</span></p>
+    }
     @if (Model.Problem is null)
     {
         <partial name="_FollowedWork" model="Model" />
@@ -449,6 +457,11 @@ else
 
 @* Submitted by "Start it" on an agent that stopped, which sits in the followed region. *@
 <form method="post" id="start-agent" asp-page-handler="Start" asp-route-project="@Model.Project" asp-route-id="@Model.Id" asp-route-working="@(Model.Working ? "true" : null)" hidden></form>
+@* Submitted by Start in the bar that says who is stopped here, which is refreshed. *@
+<form method="post" id="act-start" asp-page="/Projects/ActMany" asp-page-handler="Start" hidden>
+    <input type="hidden" name="within" value="@Model.Project" />
+    <input type="hidden" name="back" value="@Model.ShowPath(Model.Working)" />
+</form>
 <p id="not-working-said" class="visually-hidden" role="status"></p>
 </div>
 </div>

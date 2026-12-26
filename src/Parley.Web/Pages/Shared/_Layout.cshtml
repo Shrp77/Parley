@@ -64,6 +64,12 @@
         banners = banners with { Moves = [.. banners.Moves.Where(move => !ownPage.Same(move))] };
     }
 
+    // The agents list and a conversation say themselves who is stopped, from what they draw.
+    if (ViewData["StopsSaid"] is true)
+    {
+        banners = banners with { Stops = null };
+    }
+
     var here = Seats.Seats();
 }
 <!DOCTYPE html>
@@ -620,8 +626,9 @@
             </p>
         }
 
-        @* What a start, a stop or a restart did, on the page it was asked from (feature 079). *@
-        @if (!embedded && TempData[Parley.Web.Pages.Projects.ActManyModel.Said] is string acted)
+        @* What a start, a stop or a restart did, on the page it was asked from (feature 079). A conversation opens at its end, so
+           it says it there. *@
+        @if (!embedded && ViewData["ActSaidHere"] is not true && TempData[Parley.Web.Pages.Projects.ActManyModel.Said] is string acted)
         {
             var undone = TempData[Parley.Web.Pages.Projects.ActManyModel.Failed] is true;
             <p class="runner-done act-done" role="@(undone ? "alert" : "status")" data-act-done><partial name="_ActIcon" model='undone ? "warning" : "done"' /><span>@acted</span></p>

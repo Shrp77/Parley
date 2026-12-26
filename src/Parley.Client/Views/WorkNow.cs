@@ -93,7 +93,7 @@ public sealed record AgentPost(string Project, string Name, bool Frozen);
 /// <param name="Name">The agent's name in that project.</param>
 /// <remarks>
 /// <b>No row's facts</b> (lens 3, round 6 on #120). An <see cref="AgentPost"/> carries its row's freeze, and a decision
-/// that handed one out would let a surface read <c>Offers.Home.Frozen</c> and decide from one row again; this carries only
+/// that handed one out would let a surface read <c>Offers.Home.Held</c> and decide from one row again; this carries only
 /// where to send the person.
 /// </remarks>
 public sealed record ActIn(string Project, string Name);
@@ -111,7 +111,7 @@ public sealed record ActIn(string Project, string Name);
 /// every project's registry was read.</param>
 /// <param name="Turn">Where a person's Start gives it a turn rather than a process, or null: its process is attached under a
 /// node with nothing to do, the guards <paramref name="Start"/> has hold, and its runner can take turns (feature 049).</param>
-/// <param name="Frozen">Whether a person froze it in any project it serves.</param>
+/// <param name="Held">Whether it is held from starting: the person stopped it, its repository is being moved, or the broker restarts, in any project it serves.</param>
 /// <param name="Projects">How many projects serve it, so a link names its project where there is more than one.</param>
 /// <param name="Unread">Every project the console serves whose registry could not be read, in order: a freeze on the agent
 /// there is not known, so neither Start nor Restart is offered while there is one.</param>
@@ -134,7 +134,7 @@ public sealed record AgentOffers(
     ActIn? Start,
     ActIn? Stop,
     ActIn? Restart,
-    bool Frozen,
+    bool Held,
     int Projects,
     IReadOnlyList<string> Unread,
     bool Unlisted = false,
@@ -151,7 +151,7 @@ public sealed record AgentOffers(
     public ActIn? Anyway { get; init; }
 
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
-    public string? Unknown => Withheld && Missing is { } missing ? missing + ", so a freeze there is not known" : null;
+    public string? Unknown => Withheld && Missing is { } missing ? missing + ", so it may be stopped there" : null;
 
     /// <summary>Which projects could not be read, in plain words, or null where every one was.</summary>
     /// <remarks>Neutralised as it is built: a project's name keeps to its grammar today, but the line is drawn text and must

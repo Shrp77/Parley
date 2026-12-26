@@ -334,20 +334,43 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
-    public void A_freeze_in_any_project_takes_the_start_away()
+    public void One_the_person_stopped_is_said_wherever_the_stop_is_kept_and_whether_or_not_it_read_the_message()
     {
         var here = Row(Ended);
-        var there = new ProjectRows("beta", [Row(Ended, frozen: true)]);
+        var there = new ProjectRows("beta", [ByThePerson(Row(Ended))]);
         var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), there], false)));
 
-        Assert.Equal(RestReason.Frozen, said.Reason);
+        Assert.Equal(RestReason.ByThePerson, said.Reason);
         Assert.Null(said.Start);
-        Assert.StartsWith("It is frozen in beta. Unfreeze it in that project’s Agents list first. ", said.Why(Now), StringComparison.Ordinal);
+        Assert.Equal("billing@server-b is stopped, so this waits.", said.Head());
+        Assert.Equal("You stopped it at 09:17. Messages wait until you start it.", said.Why(Now, clock: PersonClock.Utc));
 
-        var own = Row(Ended, frozen: true);
+        // Nothing starts it, so it reads nothing, and the message sent since is the one that waits.
+        var own = ByThePerson(Row(Ended));
 
-        Assert.StartsWith("It is frozen. Unfreeze it in this project’s Agents list first. ", Assert.Single(Said(Alone(own))).Why(Now), StringComparison.Ordinal);
+        Assert.Equal(RestReason.ByThePerson, Assert.Single(Said(Alone(own), Conversation(null))).Reason);
+        Assert.True(NotWorkingHere.Possible(Conversation(null), [Owed], Me, [own]));
+        Assert.False(NotWorkingHere.Possible(Conversation(null), [Owed], Me, [here]));
     }
+
+    [Fact]
+    public void One_that_stops_when_its_turn_ends_is_still_working()
+    {
+        var stopping = ByThePerson(Row(Ended with { RunningSince = Now.AddMinutes(-5) }));
+
+        Assert.Empty(Said(Alone(stopping)));
+    }
+
+    [Fact]
+    public void One_the_restart_holds_is_not_said_to_be_stopped_by_the_person()
+    {
+        var said = Assert.Single(Said(Alone(Row(Ended, AgentPresence.Startable, frozen: true) with { HeldFor = HoldReason.Restart })));
+
+        Assert.Equal(RestReason.Held, said.Reason);
+        Assert.StartsWith("Parley is restarting. It can start once that is done. ", said.Why(Now), StringComparison.Ordinal);
+    }
+
+    private static AgentRecord ByThePerson(AgentRecord row) => row with { HeldUtc = Now.AddHours(-1), HeldFor = HoldReason.Person };
 
     [Fact]
     public void One_whose_repository_is_being_moved_is_said_with_where_its_steps_are()
@@ -368,7 +391,7 @@ public sealed class NotWorkingHereTests
     [Fact]
     public void An_attached_agent_may_not_be_working_while_a_project_that_may_be_running_its_turn_could_not_be_read()
     {
-        // Frozen or not: a freeze does not end the turn under way.
+        // Held or not: Parley's own hold does not end the turn under way.
         foreach (var here in new[] { Row(Ended), Row(Ended, frozen: true) })
         {
             var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), new ProjectRows("beta", null)], false)));
@@ -411,7 +434,7 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal(RestReason.NotKnown, said.Reason);
         Assert.Null(said.Start);
-        Assert.StartsWith("beta could not be read, so a freeze there is not known. It read this", said.Why(Now), StringComparison.Ordinal);
+        Assert.StartsWith("beta could not be read, so it may be stopped there. It read this", said.Why(Now), StringComparison.Ordinal);
         Assert.Null(unlisted.Start);
     }
 

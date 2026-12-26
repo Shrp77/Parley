@@ -176,7 +176,7 @@
                             </g>
                             break;
                         case WorkBoxKind.Agent:
-                            var frozen = agent!.Offers.Frozen;
+                            var frozen = agent!.Offers.Held;
                             var under = agent.Current.Count + agent.Queued.Count + agent.Background;
                             var fx = x + box.Width - 40;
                             var fy = y + 14;

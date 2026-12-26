@@ -160,6 +160,13 @@ public sealed record AgentTable(
     /// <summary>The agents ticked before anything is pressed, for a link that opens the list with some ticked.</summary>
     public string? Tick { get; init; }
 
+    /// <summary>Whether it is drawn with the page, which then draws <see cref="Stops"/> in its own place.</summary>
+    public bool Drawn { get; init; }
+
+    /// <summary>Who of these agents is stopping or stopped, for the notice above the list.</summary>
+    /// <remarks>Whatever the filters leave out: a stopped agent is no less stopped for not being shown.</remarks>
+    public required StopShown Stops { get; init; }
+
     /// <summary>The agents a line stands for: two when two repositories share a name in two projects.</summary>
     /// <param name="line">The line.</param>
     /// <returns>They, none for one retired in every project.</returns>
@@ -608,8 +615,15 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// The frame draws what was last read on this page, which does not wait for brokers, so this page asks for a fresh read
     /// once it has loaded and again while it stays open. Without it, the page a person keeps open would never show a sign-out.
     /// </remarks>
-    public async Task<IActionResult> OnGetRunnerBannersAsync([FromServices] RunnerBanners banners) =>
-        Partial("_RunnerBanners", await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false));
+    public async Task<IActionResult> OnGetRunnerBannersAsync([FromServices] RunnerBanners banners)
+    {
+        var shown = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
+
+        return Partial("_RunnerBanners", SaysWhoIsStopped ? shown with { Stops = null } : shown);
+    }
+
+    /// <summary>Whether this view is the agents list, which says itself who is stopping and who is stopped.</summary>
+    public bool SaysWhoIsStopped => AgentsTab && !ByHeld;
 
     /// <summary>Says which projects' brokers are rewriting their stores, for every page to show while it is open.</summary>
     /// <returns>A sentence for each, or none.</returns>
@@ -991,6 +1005,10 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
         var listed = rows.Select(row => row.Agent.Name.Value).ToHashSet(StringComparer.Ordinal);
 
+        var agents = AgentEverywhere.Of(
+            everywhere.SelectMany(read => (read.Agents ?? []).Select(agent => new AgentIn(read.Project, agent))), InProject?.Name.Value);
+        var here = InProject?.Name.Value;
+
         return new AgentTable(
             lines,
             [.. reads.Where(read => read.Read.Value is null).Select(read => new UnreadProject(read.Project, read.Read.Problem))],
@@ -1001,8 +1019,10 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             InProject?.Name.Value,
             InProject is { } inside && reads.Any(read => read.Project == inside.Name.Value && read.CoordinatorRead))
         {
-            Agents = AgentEverywhere.Of(
-                everywhere.SelectMany(read => (read.Agents ?? []).Select(agent => new AgentIn(read.Project, agent))), InProject?.Name.Value),
+            Agents = agents,
+            Stops = new StopShown(
+                StopNotice.Of(agents.Where(agent => here is null || agent.In.Any(at => at.Project == here)), now), Here, here),
+            Drawn = Drawn,
             Tick = Tick,
         };
     }

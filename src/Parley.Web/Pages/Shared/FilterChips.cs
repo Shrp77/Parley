@@ -15,7 +15,7 @@ public static class FilterChips
     /// <summary>The page the request asked for, with one filter taken off.</summary>
     /// <param name="request">The request the page is drawn for.</param>
     /// <param name="key">The query name of the filter to take off.</param>
-    /// <returns>A path and query on this console.</returns>
+    /// <returns>A path and query on this console. Of the page, when it is one of the page's own fragments that asks.</returns>
     public static string Without(HttpRequest request, string key)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -23,7 +23,8 @@ public static class FilterChips
         var kept = request.Query
             .Where(pair => !string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(pair.Key, PersonSeats.Reloaded, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(pair.Key, "pageToken", StringComparison.OrdinalIgnoreCase))
+                && !string.Equals(pair.Key, "pageToken", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(pair.Key, "handler", StringComparison.OrdinalIgnoreCase))
             .SelectMany(pair => pair.Value.Select(value => new KeyValuePair<string, string?>(pair.Key, value)));
 
         return (request.PathBase + request.Path).ToString() + QueryString.Create(kept);

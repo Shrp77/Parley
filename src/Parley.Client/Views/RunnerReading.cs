@@ -23,6 +23,9 @@ public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<stri
         Unread.Contains(project, StringComparer.Ordinal)
         || (Unread.Contains(AgentFreezing.Unlisted, StringComparer.Ordinal) && !Listed.Contains(project, StringComparer.Ordinal));
 
+    /// <summary>Gets who is stopping and who is stopped, over the projects that were read (SPEC.md §14).</summary>
+    public StopNotice? Stops { get; init; }
+
     /// <summary>Gets the moves of a repository that stand (SPEC.md §14).</summary>
     public IReadOnlyList<RepositoryMove> Moves { get; init; } = [];
 
@@ -136,6 +139,9 @@ public static class RunnerReading
         {
             Unread = unread,
             Listed = [.. listed.Select(project => project.Name.Value)],
+            Stops = StopNotice.Of(
+                AgentEverywhere.Of(read.SelectMany(one => one.Agents.Select(agent => new AgentIn(one.Project, agent))), inView?.Value),
+                DateTimeOffset.UtcNow),
             Moves = RepositoryMove.Every(projects, unread),
             Folders = read
                 .SelectMany(one => one.Agents

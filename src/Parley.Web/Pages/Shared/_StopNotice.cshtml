@@ -1,0 +1,46 @@
+@model StopShown
+@using Parley.Client.Views
+@using Parley.Web.Pages.Projects
+@* Who is stopping, with the way to take it back and the way to end it now; or who is stopped, and what waits for them (feature 079).
+   The agents list draws it above its title from what that list was read from. Other pages draw it among the frame's banners. *@
+@if (Model.Stopping)
+{
+    var stopping = Model.Notice.Stopping.Select(agent => agent.Name.Value).ToList();
+
+    <section class="runner-banner stop-notice stop-notice-going" role="status" aria-labelledby="stop-notice-title" data-stop-notice="stopping">
+        <partial name="_ActIcon" model='"working"' />
+        <div class="runner-banner-text">
+            <p class="runner-banner-title" id="stop-notice-title">@Model.Notice.StoppingTitle</p>
+            <p class="runner-banner-body">@Model.Notice.StoppingBody</p>
+        </div>
+        <div class="stop-notice-acts">
+            @* Each asks or acts for the agents named here, and no others that began to stop since. *@
+            @foreach (var agent in stopping)
+            {
+                <input type="hidden" name="agent" value="@agent" form="@StopShown.CarryOnForm" />
+            }
+            <a class="button danger" href="@ActManyModel.Ask(AgentAct.Stop, stopping, Model.Back!, Model.Project, cut: true)" data-act-ask data-keep="now">Stop now</a>
+            <button type="submit" form="@StopShown.CarryOnForm" data-act="carry-on" data-keep="carry">Let @(stopping.Count == 1 ? "it" : "them") carry on</button>
+        </div>
+    </section>
+}
+else if (Model.Any)
+{
+    <section class="runner-banner stop-notice" role="status" aria-labelledby="stop-notice-title" data-stop-notice="stopped">
+        <partial name="_ActIcon" model='"stop"' />
+        <div class="runner-banner-text">
+            <p class="runner-banner-title" id="stop-notice-title">@Model.Notice.StoppedTitle</p>
+            <p class="runner-banner-body">@Model.Notice.StoppedBody</p>
+        </div>
+        <div class="stop-notice-acts">
+            @if (Model.Back is null)
+            {
+                <a class="button tonal" href="@Model.Tick">See @(Model.Notice.Stopped.Count == 1 ? "it" : "them")</a>
+            }
+            else
+            {
+                <a class="button tonal" href="@Model.Tick" data-tick-stopped="@Model.Notice.Stopped.Count" data-keep="tick"><partial name="_ActIcon" model='"tick"' /> Tick @(Model.Notice.Stopped.Count == 1 ? "it" : "them")</a>
+            }
+        </div>
+    </section>
+}

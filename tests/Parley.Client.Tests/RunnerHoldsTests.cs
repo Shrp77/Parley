@@ -398,9 +398,9 @@ public sealed class RunnerHoldsTests
         var line = Assert.Single(plan);
 
         Assert.Equal(0, StartEverything.Starts(plan));
-        Assert.Equal("website@devbox is not started: depot could not be read, so a freeze there is not known (1 waiting).", StartEverything.Says(line));
+        Assert.Equal("website@devbox is not started: depot could not be read, so it may be stopped there (1 waiting).", StartEverything.Says(line));
         Assert.Equal(
-            "depot could not be read, so this starts no agent: a freeze there is not known, and it may be on any of them.",
+            "depot could not be read, so this starts no agent: any of them may be stopped there.",
             StartEverything.Unread(StartEverything.UnreadProjects([new WorkInput("depot", null, [], "x")]), unlisted: false));
     }
 }

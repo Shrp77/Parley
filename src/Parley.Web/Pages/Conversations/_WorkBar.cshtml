@@ -14,7 +14,8 @@
     Func<AgentCount, Microsoft.AspNetCore.Html.IHtmlContent> count = @<b>@item.Count <span class="work-more">@item.Agents </span>@item.Doing</b>;
     Func<IReadOnlyList<WorkHere>, Microsoft.AspNetCore.Html.IHtmlContent> who = @<span>@count(WorkHere.AgentsSay(item)): @HeaderNames.Each(names(item))</span>;
 }
-@if (Model.Work.Count > 0)
+<partial name="_StopBar" model="Model" />
+@if (Model.AtWork.Count + Model.AtRest.Count > 0)
 {
     <div class="work-bar" data-work-bar="all" hidden="@Model.Working">
         <div class="work-lines">

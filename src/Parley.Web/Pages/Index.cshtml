@@ -12,6 +12,7 @@
     // Stamped in the title row below rather than above the grid, where the frame would put it and cost the grid a line.
     ViewData["Grid"] = true;
     ViewData["Deferred"] = true;
+    ViewData["StopsSaid"] = Model.SaysWhoIsStopped;
 
     // What the list is filtered on, as chips that each take one filter off (the person's feedback on feature 042).
     var filters = new List<(string Says, string Key)>();
@@ -51,6 +52,14 @@
    same reason. *@
 
 <div class="view">
+    @if (Model.SaysWhoIsStopped)
+    {
+        @* Who is stopping or stopped, from the read the list below is drawn from; the page's script fills it with the list. *@
+        <div class="stop-slot" data-stop-slot>@if (Model.Table is { } drawn) {<partial name="_StopNotice" model="drawn.Stops" />}</div>
+        <form id="@StopShown.CarryOnForm" method="post" asp-page="/Projects/ActMany" asp-page-handler="CarryOn" hidden>
+            <input type="hidden" name="back" value="@Model.Here" />
+        </form>
+    }
     <div class="view-title">
         <h1>@(Model.AgentsTab ? (Model.InProject is null ? "All Agents" : "Agents") : "Projects")</h1>
         <p class="as-of" role="status">As of @ViewData["AsOf"].</p>
@@ -375,7 +384,8 @@
         var runnerLast = null;
         function runnerRefresh() {
             if (!runnerBanners) { return; }
-            var q = new URLSearchParams();
+            // With which view this is, since the agents list says itself who is stopped.
+            var q = new URLSearchParams(location.search);
             q.set('handler', 'RunnerBanners');
             fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
                 .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
@@ -628,10 +638,35 @@
             var toTick = new URLSearchParams(location.search).get('tick') === 'stopped';
             if (toTick) { history.replaceState(history.state, '', document.getElementById('agent-pick').elements.back.value); }
             var tickStopped = function () {
-                holder.querySelectorAll('input[data-pick][data-at-rest]').forEach(function (box) { picked.add(box.value); });
+                holder.querySelectorAll('input[data-pick][data-at-rest="true"]').forEach(function (box) { picked.add(box.value); });
                 picks();
             };
             picks();
+
+            // Who is stopping or stopped comes with the rows, so the two never disagree, and is drawn above the title. Its Tick
+            // them ticks here when every one of them is in the list; a filter that leaves one out lets the link open the whole list.
+            var stopSlot = document.querySelector('[data-stop-slot]');
+            var stopLast = null;
+            var stopNotice = function (fresh) {
+                var held = fresh.querySelector('template[data-stops]');
+                if (!held) { return; }
+                held.remove();
+                if (!stopSlot || held.innerHTML === stopLast) { return; }
+                stopLast = held.innerHTML;
+                var had = stopSlot.contains(document.activeElement) ? document.activeElement.getAttribute('data-keep') : null;
+                stopSlot.replaceChildren(held.content);
+                var again = had && stopSlot.querySelector('[data-keep="' + had + '"]');
+                if (again) { again.focus({ preventScroll: true }); }
+            };
+            if (stopSlot) {
+                stopSlot.addEventListener('click', function (e) {
+                    var link = e.target.closest ? e.target.closest('a[data-tick-stopped]') : null;
+                    if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+                    if (holder.querySelectorAll('input[data-pick][data-at-rest="true"]').length < Number(link.getAttribute('data-tick-stopped'))) { return; }
+                    e.preventDefault();
+                    tickStopped();
+                });
+            }
 
             // Refreshed in place: the lines are swapped only when they differ from what is drawn, and what the person had
             // opened, ticked and where they had scrolled to are put back, so a refresh that changes nothing changes nothing.
@@ -650,6 +685,7 @@
                             function (d) { return d.getAttribute('data-agent'); });
                         var top = grid.scrollTop;
                         var fresh = parse(text);
+                        stopNotice(fresh);
 
                         fresh.querySelectorAll('details[data-agent]').forEach(function (d) {
                             if (opened.indexOf(d.getAttribute('data-agent')) >= 0) { d.open = true; }

@@ -123,7 +123,7 @@ public static class StartEverything
     /// <remarks>
     /// One sentence for the web console and the terminal, so both say the same of what they could not see. While one
     /// project's agents are not known no agent anywhere is started, since one process serves every project its agent is in
-    /// and a freeze there may be on it (<see cref="AgentOffers"/>); saying only that project's were held back named the
+    /// and it may be stopped there (<see cref="AgentOffers"/>); saying only that project's were held back named the
     /// wrong reason for every other (lens 3 on 458b3b5d).
     /// </remarks>
     public static string? Unread(IReadOnlyList<string> unread, bool unlisted)
@@ -138,7 +138,7 @@ public static class StartEverything
             _ => null,
         };
 
-        return what is null ? null : what + ", so this starts no agent: a freeze there is not known, and it may be on any of them.";
+        return what is null ? null : what + ", so this starts no agent: any of them may be stopped there.";
     }
 
     /// <summary>What is said when nothing is held up, of what could be read.</summary>
@@ -257,7 +257,7 @@ public static class StartEverything
         { Stalled.Setup: not null, Offers.Start: not null } => StartWill.WaitsForSetup,
         { Offers.Start: not null } => StartWill.StartsNow,
         { Stalled.Runner: not null } => StartWill.WaitsForRunner,
-        { Offers.Frozen: true } => StartWill.StaysFrozen,
+        { Offers.Held: true } => StartWill.StaysFrozen,
         { Stalled.Mark: Activities.OutsideMark } => StartWill.Outside,
         _ => StartWill.LeftAlone,
     };
