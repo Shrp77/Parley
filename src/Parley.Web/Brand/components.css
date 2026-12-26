@@ -452,7 +452,8 @@ label { color: var(--ink-soft); font-size: 0.9rem; }
     src: url("/brand/material-symbols.woff2") format("woff2");
 }
 
-/* Clipped to one em, so a browser that never loads the font shows an empty square and not the icon's name. */
+/* Clipped to one em, so while the font is missing an icon shows a piece of its name and never pushes the page about.
+   _IconFont.cshtml asks for the font again. */
 .icon {
     display: inline-block;
     flex: none;
