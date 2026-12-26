@@ -71,6 +71,49 @@ public sealed class TwoQuestionsThatStartAlikeTests
         Assert.Equal(ExchangeState.Open, export.Exchanges.Single(e => e.ExchangeId == first).State);
     }
 
+    /// <summary>
+    /// An ordinary question holds steps where its agent put more behind it, and closing it ends them: said in the list and before
+    /// the close, and not said of a question that holds none (SPEC.md §5.3).
+    /// </summary>
+    [Fact]
+    public async Task Closing_a_question_says_what_that_does_to_the_steps_after_it()
+    {
+        await using var seated = await Seated.OpenAsync(Ct, width: 100);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", Seated.Conversation, Ct);
+        var question = await seated.AsksAsync(Seated.Orders, seated.Person, "Merge orders PR #9", Seated.Conversation, Ct);
+        var plain = await seated.AsksAsync(Seated.Orders, seated.Person, "Which rounding?", Seated.Conversation, Ct);
+        await seated.ResultsWithTodosAsync(
+            Seated.Orders, asked, ["Merge orders PR #9", "Merge orders PR #10", "Tell the shops"], Ct, inOrder: true);
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        foreach (var (exchange, holds) in new[] { (question, true), (plain, false) })
+        {
+            await seated.Shell.CloseRequest();
+            var chooser = (ChoiceDialog)seated.Session.Find(ClosingARequest.Title);
+
+            Assert.Equal(
+                holds,
+                chooser.Choices.Source!.ToList().Cast<object?>().Single(row => row!.ToString()!.StartsWith(Numbered(exchange), StringComparison.Ordinal))!
+                    .ToString()!.EndsWith(", then 2 more steps", StringComparison.Ordinal));
+
+            seated.Session.Row(chooser.Choices, Numbered(exchange));
+            chooser.Choices.InvokeCommand(Command.Accept);
+            seated.Session.App.LayoutAndDraw(true);
+
+            var drawn = System.Text.RegularExpressions.Regex.Replace(seated.Session.Text(), @"[\s┃│]+", " ");
+
+            // In two parts: the words wrap, and what is behind the dialog stands between the lines.
+            Assert.Equal(holds, drawn.Contains("It ends the 2 steps after it too,", StringComparison.Ordinal));
+            Assert.Equal(holds, drawn.Contains("and its agent is told which.", StringComparison.Ordinal));
+            Assert.Contains("Reason (optional; they are told it):", drawn, StringComparison.Ordinal);
+
+            Assert.IsType<TextDialog>(seated.Session.App.TopRunnableView).Finish(taken: false);
+            await seated.Shell.Settled;
+        }
+    }
+
     private static string Numbered(long exchange) =>
         "#" + exchange.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ";
 }

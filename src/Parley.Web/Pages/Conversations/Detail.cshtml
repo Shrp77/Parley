@@ -332,6 +332,8 @@ else
                     <option value="@value" selected="@(Model.Outcome == value)">Close it: @says</option>
                 }
             </select>
+            @* What the outcome does to the steps held under it, before it is sent (SPEC.md §5.3). *@
+            <p class="composer-note" id="reply-steps" hidden></p>
         </div>
         @* A send that went as asked needs no reading, so what became of it waits behind the icon. *@
         @if (Model.SentAsAsked)
@@ -538,7 +540,8 @@ else
 
                 chips().forEach(function (chip) { chip.remove(); });
 
-                order.forEach(function (name) {
+                // The person's own tick has no chip: the send leaves it out, and the chips and "+N more" add up to who is sent it.
+                sentTo().forEach(function (name) {
                     var chip = document.createElement("span");
                     chip.className = "chip to-chip";
                     chip.title = name;
@@ -611,10 +614,8 @@ else
 
                 line.classList.add("cut");
                 choose.setAttribute("data-face", "more");
-                var count = sentTo().length;
-
-                label.textContent = "To " + count + (count === 1 ? " agent" : " agents");
-                if (send) { send.textContent = " to " + count; }
+                label.textContent = "To " + drawn.length + " agents";
+                if (send) { send.textContent = " to " + drawn.length; }
 
                 do {
                     shown--;
@@ -2131,6 +2132,17 @@ else
             if (!field || !bar || !form) { return; }
 
             var outcome = document.getElementById("reply-outcome");
+            var steps = document.getElementById("reply-steps");
+
+            // From the button of the entry answered, so a reply put back after a failed send says it too.
+            window.parleyReplySteps = function () {
+                var button = field.value && document.querySelector('button.reply-to[data-exchange="' + CSS.escape(field.value) + '"]');
+
+                steps.textContent = (button && button.getAttribute("data-steps")) || "";
+                steps.hidden = !steps.textContent;
+            };
+
+            window.parleyReplySteps();
 
             // Back to the agents that were chosen, which the reply only stood in front of.
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; window.parleyTree.refresh(); }
@@ -2200,6 +2212,7 @@ else
                 said.title = button.getAttribute("data-agent");
                 bar.hidden = false;
                 window.parleyTree.refresh();
+                window.parleyReplySteps();
                 outcome.value = "";
                 // Only on an agent's Request. On the person's own, where an agent asked back, only that agent can send the Result.
                 outcome.hidden = button.getAttribute("data-request") !== "1";
@@ -2300,6 +2313,7 @@ else
                     said.textContent = snap.replyText;
                     said.title = snap.to;
                     bar.hidden = false;
+                    window.parleyReplySteps();
                     outcome.value = snap.outcome;
                     outcome.hidden = !snap.outcomeShown;
                     window.parleyTree.refresh();
@@ -3494,6 +3508,9 @@ else
                 var at = links.findIndex(function (link) { return link.getAttribute("href") === location.hash; });
                 var next = at < 0 ? (step > 0 ? 0 : links.length - 1) : (at + step + links.length) % links.length;
                 go(links[next].getAttribute("href"));
+
+                // A jump takes the focus to the page, behind the list, and the next press is on the same button.
+                button.focus({ preventScroll: true });
             });
 
             window.addEventListener("hashchange", function () { reveal(); show(); });

@@ -277,6 +277,16 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
     }
 
     [Fact]
+    public void Stepping_through_the_list_keeps_the_focus_on_the_button()
+    {
+        // A jump to a message took it to the page's body, behind a phone's sheet (measured in Edge at 390 pixels, 2026-12-26).
+        ScriptSource.Once(
+            ScriptSource.Code(Detail, "data-waiting-step"),
+            "go(links[next].getAttribute(\"href\")); button.focus({ preventScroll: true }); });",
+            "a press of Next leaves the keyboard on the page behind the list");
+    }
+
+    [Fact]
     public void Choosing_what_to_show_holds_the_entry_being_read()
     {
         // Measured in a headless browser with 40 entries at 1280, 800 and 390 pixels (2026-12-25): Show put the entry being read 499 pixels

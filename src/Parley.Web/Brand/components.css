@@ -2262,6 +2262,8 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .reply-pill .chip-x { color: inherit; }
 .composer-replying #reply-outcome { width: auto; max-width: 100%; min-height: 2.25rem; padding-block: 0; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-large); }
 .composer-replying #reply-outcome[hidden] { display: none; }
+.composer-replying .composer-note { flex: 1 1 100%; margin: 0; }
+.composer-replying .composer-note[hidden] { display: none; }
 
 /* The boxes behind the line, which are what the form sends (_ToBoxes): in view only where the line cannot be used, with no
    script or in a browser that opens no dialog. */

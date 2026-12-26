@@ -649,7 +649,8 @@ internal static class Conversions
             ExchangeId = steps.ExchangeId,
             NextExchange = steps.NextExchange ?? 0,
             NextLine = steps.NextLine ?? string.Empty,
-            NotHandedOver = { steps.NotHandedOver }
+            NotHandedOver = { steps.NotHandedOver },
+            LeftOut = steps.LeftOut
         };
     }
 

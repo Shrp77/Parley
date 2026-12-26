@@ -204,6 +204,9 @@ public sealed partial class AskingInOneConversationTests
         // What each button does to them, before the press; a to-do with none after it keeps the plain words.
         Assert.Contains($"and {HeldStepWords.DoneOpens}. <b>Close</b> closes it without an answer and ends the 2 steps after it too", message, StringComparison.Ordinal);
         Assert.DoesNotContain("nothing is added below", message, StringComparison.Ordinal);
+        // And what an outcome picked for a reply in words does, which the reply box says from this button.
+        Assert.Matches($"<button [^>]*class=\"reply-to\"[^>]*data-exchange=\"2\"[^>]*data-steps=\"{HeldStepWords.ByOutcome(["", ""])}\"", message);
+        Assert.DoesNotMatch("class=\"reply-to\"[^>]*data-steps=\"[^\"]", page[page.IndexOf("id=\"m4\"", StringComparison.Ordinal)..]);
         Assert.Contains("nothing is added below", page[page.IndexOf("id=\"m4\"", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 

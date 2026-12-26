@@ -463,7 +463,7 @@
                                         else
                                         {
                                             <li><partial name="_SendMark" /><span><strong>Ask back</strong> keeps this open and waits for @who.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
-                                            <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.@(item.HeldSteps.Count > 0 ? $" Blocked {HeldStepWords.CloseEnds(item.HeldSteps)}; any other answer {HeldStepWords.DoneOpens}." : null)</span></li>
+                                            <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.@(item.HeldSteps.Count > 0 ? $" {HeldStepWords.ByOutcome(item.HeldSteps)}" : null)</span></li>
                                         }
                                     </ul>
                                     @* While the words are on the way, in place of the two lines above. *@

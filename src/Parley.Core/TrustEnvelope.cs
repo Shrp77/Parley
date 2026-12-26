@@ -219,24 +219,32 @@ public static class TrustEnvelope
             token);
     }
 
-    /// <summary>Wraps the steps held under an exchange an agent reads (SPEC.md §5.3, §13).</summary>
+    /// <summary>Wraps the steps held under an exchange an agent reads, or what became of them (SPEC.md §5.3, §13).</summary>
     /// <param name="from">The agent that ordered them, as recorded in the registry.</param>
-    /// <param name="exchangeId">The exchange they are held under.</param>
+    /// <param name="exchangeId">The exchange read.</param>
     /// <param name="stepsJson">The document that lists them.</param>
     /// <param name="token">The delimiter token for this delivery, from <see cref="NewToken"/>.</param>
-    /// <param name="notHandedOver">Whether they ended unasked, rather than being held still.</param>
+    /// <param name="ended">Whether a message in the exchange ended what they waited for, rather than their being held still.</param>
+    /// <param name="next">The exchange the next one was opened as then, or <see langword="null"/>.</param>
+    /// <param name="leftOut">How many the document does not list, for the reply's bound.</param>
     /// <returns>The text to place in the reading agent's context.</returns>
     /// <exception cref="ArgumentException">A required argument is null or empty.</exception>
     /// <remarks>A record, as <see cref="WrapHistory"/> is: the reader may be anybody, and the words are one participant's.</remarks>
-    public static string WrapHeldSteps(AgentName from, long exchangeId, string stepsJson, string token, bool notHandedOver = false)
+    public static string WrapHeldSteps(AgentName from, long exchangeId, string stepsJson, string token, bool ended = false, long? next = null, int leftOut = 0)
     {
         ArgumentException.ThrowIfNullOrEmpty(stepsJson);
         ArgumentException.ThrowIfNullOrEmpty(token);
 
+        // Only what is recorded. What they waited for may have been another exchange, which a reply in this one settled, and it
+        // may have been done: a next step that could not be opened, or found no room, is not handed over either.
+        var what = ended
+            ? $"This is what became of steps `{from}` had put in order when a message in exchange {exchangeId} ended what they waited for."
+              + (next is null ? string.Empty : $" next_opened is the one opened then, as exchange {next}.")
+              + " The person was not asked for any under not_handed_over."
+            : $"These are the steps `{from}` ordered behind exchange {exchangeId}. The person has not been asked for them yet.";
+
         return Recorded(
-            notHandedOver
-                ? $"These are steps `{from}` had put in order that were not handed over: what they waited for ended in exchange {exchangeId} without being done. The person was never asked for them."
-                : $"These are the steps `{from}` ordered behind exchange {exchangeId}. The person has not been asked for them yet.",
+            leftOut > 0 ? $"{what} {leftOut} more are not listed here." : what,
             stepsJson,
             token);
     }

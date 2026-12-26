@@ -95,6 +95,69 @@ public sealed class StepsInOrderOverTheWireTests
         Assert.Empty(told.NotHandedOver);
     }
 
+    /// <summary>
+    /// The most one Result can end: fifty to-dos settled, each holding twenty steps of 300 characters, in a script JSON writes
+    /// six characters a letter. The read was 1,787,783 characters on every page, and the reply as many steps (review round 2).
+    /// </summary>
+    [Fact]
+    public async Task A_result_that_settles_fifty_to_dos_is_answered_and_read_back_within_the_bound()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await using var seat = await AttachedClient.AttachAsync(broker, Person, cancellationToken: Ct, adapter: PersonSeat.Adapter);
+        await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
+
+        static string Step(int todo, int at) => $"{todo:00}-{at:00} ".PadRight(300, '\u0416');
+
+        var todos = new List<long>();
+
+        for (var todo = 0; todo < Settling.MostNamed; todo++)
+        {
+            // Nine at a time behind the first, which is open already the second and third time.
+            for (var from = 0; from < ResultTodos.MostHeld; from += 9)
+            {
+                var steps = Enumerable.Range(from, Math.Min(9, ResultTodos.MostHeld - from)).Select(at => Step(todo, at));
+                var (_, handed) = await HandOverAsync(seat, billing, [$"Merge {todo}", .. steps]);
+
+                Assert.True(handed.Ok, handed.ToString());
+                Assert.All(handed.Todos, one => Assert.Empty(one.NotOpened));
+
+                if (from == 0) { todos.Add(handed.Todos[0].ExchangeId); }
+            }
+        }
+
+        // One exchange's steps are never cut, however they are written.
+        var open = await billing.Client.ReadExchangeAsync(new Wire.ReadExchangeRequest { AskingAs = Billing, ExchangeId = todos[0] }, cancellationToken: Ct);
+        Assert.DoesNotContain("not listed here", open.HeldSteps, StringComparison.Ordinal);
+        Assert.Contains("00-19 ", open.HeldSteps, StringComparison.Ordinal);
+
+        var asked = Assert.Single((await seat.Client.RequestAsync(
+            Requests.Open(Person, Billing, "it is all merged", Conversation), cancellationToken: Ct)).Outcomes).ExchangeId;
+        var result = Requests.Result(Billing, asked, "done");
+        result.Settles.AddRange(todos);
+        var said = await billing.Client.ResultAsync(result, cancellationToken: Ct);
+        Assert.True(said.Ok, said.ToString());
+
+        var named = said.Steps.SelectMany(after => after.NotHandedOver).ToList();
+        var left = said.Steps.Sum(after => after.LeftOut);
+        var read = await billing.Client.ReadExchangeAsync(new Wire.ReadExchangeRequest { AskingAs = Billing, ExchangeId = asked }, cancellationToken: Ct);
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"reply {said.Steps.ToString()!.Length}, read {read.HeldSteps.Length}");
+
+        // Whole lines, from the first, and every one of the thousand is listed or counted.
+        Assert.Equal(Enumerable.Range(0, named.Count).Select(at => Step(at / ResultTodos.MostHeld, at % ResultTodos.MostHeld)), named);
+        Assert.Equal(Settling.MostNamed * ResultTodos.MostHeld, named.Count + left);
+        Assert.InRange(named.Sum(StepLines.SizeOf), 1, StepLines.Characters);
+
+        Assert.InRange(read.HeldSteps.Length + read.Messages.Sum(message => message.Envelope.Length), 1, HistoryLimits.ReplyCharacters);
+        Assert.Contains($"{left} more are not listed here", read.HeldSteps, StringComparison.Ordinal);
+
+        // The next page carries none of them again.
+        var next = await billing.Client.ReadExchangeAsync(
+            new Wire.ReadExchangeRequest { AskingAs = Billing, ExchangeId = asked, After = read.Messages[0].Id }, cancellationToken: Ct);
+        Assert.NotEmpty(next.Messages);
+        Assert.Empty(next.HeldSteps);
+    }
+
     [Fact]
     public async Task Closing_the_first_tells_the_agent_what_was_not_handed_over()
     {

@@ -41,10 +41,10 @@ public sealed record ExchangeHistory(
     bool RateLimited = false)
 {
     /// <summary>
-    /// Gets the steps held under it, or once it ended those that were not handed over, as one record in an envelope of its own
-    /// (SPEC.md §5.3, §10.1).
+    /// Gets the steps held under it, or once it ended what became of them, as one record in an envelope of its own (SPEC.md §5.3,
+    /// §10.1).
     /// </summary>
-    /// <value>Empty when there are none.</value>
+    /// <value>Empty when there are none, and on every page of a read but the first.</value>
     public string HeldStepsEnvelope { get; init; } = string.Empty;
 }
 

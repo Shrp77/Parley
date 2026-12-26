@@ -61,7 +61,7 @@ behind the **Waiting on you** button (see *A conversation's own buttons*, below)
 **Steps that come in order.** An agent can hand you several things to do that must be done one after the other, such as
 "Merge billing PR #152", then "Merge billing PR #155", then "Turn on the spring prices". Only the first waits on you. The others
 stand under it in grey, as *Next* and *Then*, with nothing to press. An address in them is shortened, so you can't follow it too
-early. When the first is done, the next becomes a to-do of its own, with its link, as the newest message: you press **Mark done**, answer
+early. When the first is done, the next becomes a to-do of its own, with its link, as the newest message, unless the agent has already asked you for that step: you press **Mark done**, answer
 it as done, or the agent closes it after your reply. The one you finished then says "The next step is open", with a link to it. When you press **Close** instead, or it ends in any other way, the rest are not handed to you, and the agent is told which
 ones, so it can hand over again what still makes sense. The words beside the two buttons say this before you press. Writing back on the first changes nothing: it is still open. The count beside *Waiting on you* counts only what is open.
 
@@ -322,7 +322,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   will not do it (the agent is told it was closed), or answer it in words. In the conversation, the
   to-do then shows how it ended and when, such as "Done · 16 Dec 14:40", on the to-do itself. Mark
   done and Close add no message for that at the bottom of the conversation. If more steps come after the to-do, they stand under
-  its row, and **Mark done** opens the next one there, as the newest message, while **Close** ends them too. An answer in words shows there as
+  its row, and **Mark done** goes on to the next one, which then waits on you, while **Close** ends them too. An answer in words shows there as
   any answer does, and so does a reason you give when you close it some other way, such as closing
   the whole conversation.
   If the agents have asked to close the conversation while it waited on you, marking done or closing
@@ -934,9 +934,10 @@ timezone, sortable either way.
   row can run past the dialog's edge, so the row under the cursor is drawn whole under the list, with who it is between and how many messages.
 - **Go to a linked conversation** (`Alt+l` in a conversation, or the links in *Details*): its parent, what was started
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
-- **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
-  ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
-  conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
+- **Close a request without answering** (`Alt+j` in a conversation) ends one question that is waiting on you, when it has gone
+  stale or been answered elsewhere. On the web, **Close without answering** is under *All Agents*, in *Held-up work*, on your own
+  requests that an agent has not answered. The conversation stays open. The agent is told it was closed, with your reason if you
+  gave one. Steps held under a question end with it, and the terminal says so before you close it. A to-do is
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
   the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it

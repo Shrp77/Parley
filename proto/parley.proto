@@ -321,7 +321,8 @@ message StepsAfter {
   int64 exchange_id = 1;         // the exchange that ended
   int64 next_exchange = 2;       // the next step's own exchange, waiting on the person; 0 when none was opened
   string next_line = 3;          // that step; empty when none was opened
-  repeated string not_handed_over = 4;  // in their order; the person was never asked for them
+  repeated string not_handed_over = 4;  // in their order; the person was not asked for them
+  int32 left_out = 5;            // how many more were not handed over: one reply carries about 40,000 characters of steps
 }
 
 // An agent's own Requests still waiting on the person in one conversation: the oldest, at most 20, and how many more.
@@ -394,8 +395,8 @@ message ReadExchangeReply {
   int64 next_after = 6;            // pass as `after` for the rest; 0 when there is none
   int32 messages_remaining = 7;
   int32 retry_after_seconds = 8;
-  // The steps held under it, or once it ended those that were not handed over (section 5.3), in one envelope that says which;
-  // empty when there are none.
+  // The steps held under it, or once it ended what became of them: the one opened next and those that were not handed over
+  // (section 5.3), in one envelope that says which and how many it leaves out. Only on the first page; empty when there are none.
   string held_steps = 9;
 }
 

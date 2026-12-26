@@ -6208,7 +6208,15 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
+        // A question may hold steps, where its agent put more behind one the person was already asked (SPEC.md §5.3). The room says
+        // which of those here do; mail from another conversation says nothing of it, so that is told what closing would do.
+        var here = waiting.Items.SelectMany(item => item.Questions).DistinctBy(q => q.Exchange).ToDictionary(q => q.Exchange);
+
+        var lines = Numbered(choices)
+            .Select(one => here.TryGetValue(one.Exchange, out var question)
+                ? (Label: one.Label + Followed(question), one.Exchange, OfSteps: EndingSteps(question))
+                : (one.Label, one.Exchange, OfSteps: HeldStepWords.CloseInAList))
+            .ToList();
 
         return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue,
             (exchange, token) => RefusalToCloseWithoutAnswerAsync(project, exchange, token), async said =>

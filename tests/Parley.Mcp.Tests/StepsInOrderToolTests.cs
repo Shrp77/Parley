@@ -135,8 +135,48 @@ public sealed class StepsInOrderToolTests
         Assert.Contains("parley_read_exchange", (string?)again["why"], StringComparison.Ordinal);
 
         var record = (string?)(await billing.ReadExchangeAsync(first, cancellationToken: Ct))["held_steps"];
-        Assert.Contains("were not handed over", record, StringComparison.Ordinal);
+        Assert.Contains("not_handed_over", record, StringComparison.Ordinal);
         Assert.Contains(Third, record, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_reply_that_names_more_steps_than_it_carries_says_how_many()
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchAsync(Billing.Value, Ct);
+        var todos = new List<long>();
+
+        // Fifteen to-dos of nine steps, each 300 characters.
+        for (var todo = 0; todo < 15; todo++)
+        {
+            var asked = await PersonAsksAsync(fixture, $"take {todo}");
+            var handed = await billing.ResultAsync(
+                asked, "done", "Ready.",
+                todos: [$"first {todo}", .. Enumerable.Range(1, 9).Select(at => $"{todo}-{at} ".PadRight(300, 'x'))],
+                todos_in_order: true, cancellationToken: Ct);
+            todos.Add((long)handed["todos_for_the_person"]![0]!["exchange_id"]!);
+        }
+
+        var said = await billing.ResultAsync(
+            await PersonAsksAsync(fixture, "all done"), "done", "Good.", settles: [.. todos], cancellationToken: Ct);
+
+        var listed = said["not_handed_over"]!.AsArray().Count;
+        Assert.InRange(listed, 100, 134);
+        Assert.Equal(135, listed + (int)said["more_not_handed_over"]!);
+    }
+
+    [Fact]
+    public async Task Not_your_turn_says_where_a_lost_reply_is_kept()
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchAsync(Billing.Value, Ct);
+        var asked = await PersonAsksAsync(fixture, "Turn on the spring prices.");
+        _ = await billing.ClarifyAsync(asked, "All of them?", cancellationToken: Ct);
+
+        var again = await billing.ClarifyAsync(asked, "All of them?", cancellationToken: Ct);
+
+        Assert.Equal("notyourturn", (string?)again["refused"]);
+        Assert.Contains("parley_read_exchange", (string?)again["why"], StringComparison.Ordinal);
     }
 
     [Fact]

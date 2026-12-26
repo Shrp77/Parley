@@ -50,6 +50,13 @@ internal sealed partial class Shell
     private static string Followed(WaitingQuestion question) =>
         HeldStepWords.Counted(question.HeldSteps) is { } more ? $", {more}" : string.Empty;
 
+    /// <summary>What closing a question does to the steps held under it.</summary>
+    /// <param name="question">What waits.</param>
+    /// <returns><c>It ends the 2 steps after it too, and its agent is told which.</c>, or nothing.</returns>
+    private static string EndingSteps(WaitingQuestion question) => question.HeldSteps.Count == 0
+        ? string.Empty
+        : $"It {HeldStepWords.CloseEnds(question.HeldSteps)}, and its agent is told which.";
+
     /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
     /// <remarks>
     /// Send result, Clarify and Close without answering say it too when the seat holding the mail is not this project's.

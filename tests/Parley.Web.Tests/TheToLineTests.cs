@@ -218,11 +218,13 @@ public sealed partial class TheToLineTests
         ScriptSource.Once(fit, "if (!shown || !width || rowOf(choose) <= 2) { return; }", "names that fit in two rows are left out");
         ScriptSource.Once(fit, "} while (shown > 1 && rowOf(choose) > 2);", "the names take more than two rows");
         ScriptSource.Once(fit, "more.textContent = \"+\" + (drawn.length - shown) + \" more\";", "how many are left out is not said");
-        ScriptSource.Once(fit, "var count = sentTo().length; label.textContent = \"To \" + count + (count === 1 ? \" agent\" : \" agents\");", "how many it goes to is not said on the line");
-        ScriptSource.Once(fit, "send.textContent = \" to \" + count;", "how many it goes to is not said on Send");
+        ScriptSource.Once(fit, "label.textContent = \"To \" + drawn.length + \" agents\";", "how many it goes to is not said on the line");
+        ScriptSource.Once(fit, "send.textContent = \" to \" + drawn.length;", "how many it goes to is not said on Send");
 
         // Read by its value: every box carries the attribute, empty for an agent, and read by its presence it said "To 0 agents".
-        // The person's own box can be ticked, and the send leaves it out, so 24 ticked with it are 23 messages.
+        // The person's own box can be ticked, and the send leaves it out, so 24 ticked with it are 23 messages. It has no chip, or
+        // the names and "+N more" would be one more than the count.
+        ScriptSource.Once(Line, "sentTo().forEach(function (name) { var chip = document.createElement(\"span\");", "the person has a name on the line that nothing is sent to");
         Assert.Equal(
             "var own = boxes().filter(function (b) { return b.getAttribute(\"data-you\") === \"you\"; }).map(function (b) { return b.value; }); " +
             "return order.filter(function (name) { return own.indexOf(name) < 0; });",
@@ -256,6 +258,13 @@ public sealed partial class TheToLineTests
             main,
             "function clear() { field.value = \"\"; bar.hidden = true; outcome.value = \"\"; outcome.hidden = true; window.parleyTree.refresh(); }",
             "calling a reply off does not bring back who was chosen");
+        ScriptSource.Once(
+            main,
+            "window.parleyReplySteps = function () { var button = field.value && document.querySelector('button.reply-to[data-exchange=\"' + CSS.escape(field.value) + '\"]'); "
+            + "steps.textContent = (button && button.getAttribute(\"data-steps\")) || \"\"; steps.hidden = !steps.textContent; }; window.parleyReplySteps();",
+            "the reply box does not say what an outcome does to the steps after it");
+        ScriptSource.Once(main, "window.parleyReplySteps(); outcome.value = \"\";", "a reply chosen says nothing of its steps");
+        ScriptSource.Once(main, "window.parleyReplySteps(); outcome.value = snap.outcome;", "an unsent reply put back says nothing of its steps");
         ScriptSource.Once(main, "outcome.hidden = !snap.outcomeShown; window.parleyTree.refresh();", "an unsent reply put back leaves the names in view");
     }
 

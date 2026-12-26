@@ -77,7 +77,7 @@ public sealed class WithdrawToolTests
         var again = await orders.ClarifyAsync(asked, "Pull request 152 is merged.", withdraw: true, cancellationToken: Ct);
 
         Assert.Equal($"Exchange #{asked} is already closed. Nothing more is owed on it. "
-            + "If you ended it and had put steps in order, parley_read_exchange lists those that were not handed over.", (string?)again["why"]);
+            + "If you ended it and had put steps in order, parley_read_exchange says what became of them.", (string?)again["why"]);
     }
 
     [Fact]

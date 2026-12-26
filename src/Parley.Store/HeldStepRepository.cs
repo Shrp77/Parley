@@ -174,34 +174,45 @@ public sealed class HeldStepRepository(SqliteConnection connection)
                 new { Message = message.Id },
                 cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
 
-        return rows.Count == 0
-            ? null
-            : new StepsAfter(
-                message.ExchangeId,
-                rows[0].Opened,
-                rows[0].Opened is null ? null : rows[0].Line,
-                [.. rows.Where(row => row.Opened is null).Select(row => row.Line)]);
+        return After(message.ExchangeId, rows);
     }
 
-    /// <summary>The steps that ended with an exchange, or with others a reply in it settled, and were never asked for.</summary>
+    /// <summary>What became of the steps held under an exchange, or under others a reply in it settled, when a message in it ended them.</summary>
     /// <param name="exchangeId">The exchange whose message carries the note.</param>
     /// <param name="transaction">The transaction to read within, or <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The lines, in order; empty when every step went on or it held none.</returns>
-    public async Task<IReadOnlyList<string>> NotHandedOverAsync(
+    /// <returns>What became of them, or <see langword="null"/> when no message in it says anything of steps.</returns>
+    /// <remarks>
+    /// One result for them all: only an exchange an agent opened holds steps, which one message ends, and only the person's own
+    /// takes a reply that settles others.
+    /// </remarks>
+    public async Task<StepsAfter?> EndedInAsync(
         long exchangeId, SqliteTransaction? transaction, CancellationToken cancellationToken = default) =>
-        [.. await _connection.QueryAsync<string>(
+        After(exchangeId, [.. await _connection.QueryAsync<NoteRow>(
             new CommandDefinition(
                 """
-                SELECT n.line
+                SELECT n.line AS Line, n.opened_exchange AS Opened
                   FROM step_notes AS n
                   JOIN messages AS m ON m.id = n.message_id
-                 WHERE m.exchange_id = @Exchange AND n.opened_exchange IS NULL
+                 WHERE m.exchange_id = @Exchange
                  ORDER BY n.message_id, n.position;
                 """,
                 new { Exchange = exchangeId },
                 transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false)];
+                cancellationToken: cancellationToken)).ConfigureAwait(false)]);
+
+    private static StepsAfter? After(long exchangeId, IReadOnlyList<NoteRow> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return null;
+        }
+
+        var next = rows.FirstOrDefault(row => row.Opened is not null);
+
+        return new StepsAfter(
+            exchangeId, next?.Opened, next?.Line, [.. rows.Where(row => row.Opened is null).Select(row => row.Line)]);
+    }
 
     private async Task<IReadOnlyList<HeldRow>> RowsAsync(
         IReadOnlyCollection<long> exchanges, SqliteTransaction? transaction, CancellationToken cancellationToken) =>

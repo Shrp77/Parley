@@ -81,19 +81,22 @@ public static partial class HeldStepWords
 
     /// <summary>What Mark done does more where steps are held, after what it always does.</summary>
     /// <remarks>
-    /// Said before the press, on every surface: the next step is an exchange of its own at the end of the conversation, far
-    /// from the one marked done, and Close ends steps the person may never have looked at (SPEC.md §5.3).
+    /// Said before the press, on every surface: another thing then waits on the person, and Close ends steps they may never have
+    /// looked at (SPEC.md §5.3). Not where it is or that it is new: they may have been asked for that step already.
     /// </remarks>
-    public const string DoneOpens = "opens the next step, as the newest entry";
+    public const string DoneOpens = "goes on to the next step, which then waits on you";
 
     /// <summary>What a list of several to-dos says of Mark done, where some have steps after them.</summary>
-    public const string DoneInAList = "Where more steps follow, done opens the next one, as the newest entry.";
+    public const string DoneInAList = "Where more steps follow, done goes on to the next one, which then waits on you.";
 
     /// <summary>What a list of several to-dos says of Close, where some have steps after them.</summary>
     public const string CloseInAList = "Where more steps follow, closing ends them too, and its agent is told which.";
 
     /// <summary><see cref="DoneInAList"/> and <see cref="CloseInAList"/> in one line, for a few rows of a narrow terminal.</summary>
-    public const string BothInAList = "Where more steps follow, done opens the next; closing ends them all.";
+    public const string BothInAList = "Where more steps follow, done goes on to the next; closing ends them all.";
+
+    /// <summary>What closing a conversation does to steps held under anything open in it.</summary>
+    public const string ConversationEnds = "Steps an agent put in order behind one of them end with it, and that agent is told which.";
 
     /// <summary>What Close does more where steps are held, after what it always does.</summary>
     /// <param name="held">The steps; at least one.</param>
@@ -105,6 +108,12 @@ public static partial class HeldStepWords
 
         return held.Count == 1 ? "ends the step after it too" : $"ends the {Number(held.Count)} steps after it too";
     }
+
+    /// <summary>What answering a Request in words does where steps are held, by the outcome the person picks.</summary>
+    /// <param name="held">The steps; at least one.</param>
+    /// <returns><c>Blocked ends the 2 steps after it too; any other answer goes on to the next step, which then waits on you.</c></returns>
+    /// <exception cref="ArgumentNullException"><paramref name="held"/> is <see langword="null"/>.</exception>
+    public static string ByOutcome(IReadOnlyList<string> held) => $"Blocked {CloseEnds(held)}; any other answer {DoneOpens}.";
 
     /// <summary>Which agents wait on one that waits on the person.</summary>
     /// <param name="heldUp">The agents held up.</param>

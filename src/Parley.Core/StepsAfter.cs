@@ -13,11 +13,16 @@ namespace Parley.Core;
 /// </param>
 /// <remarks>
 /// For the agent that ordered the steps, whose own words they are: beside the message that says how the exchange ended, or in
-/// the reply when the agent ended it itself, which <c>read_exchange</c> repeats. Steps still held under the next one are named by neither, because nothing
-/// happened to them.
+/// the reply when the agent ended it itself, which <c>read_exchange</c> repeats. Steps still held under the next one are named by
+/// neither, because nothing happened to them.
 /// </remarks>
 public sealed record StepsAfter(
     long ExchangeId,
     long? NextExchange,
     string? NextLine,
-    IReadOnlyList<string> NotHandedOver);
+    IReadOnlyList<string> NotHandedOver)
+{
+    /// <summary>Gets how many more were not handed over than <see cref="NotHandedOver"/> lists.</summary>
+    /// <value>Above zero only in the reply to a message that ended several exchanges (<see cref="StepLines"/>).</value>
+    public int LeftOut { get; init; }
+}

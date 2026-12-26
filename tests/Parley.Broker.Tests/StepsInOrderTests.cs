@@ -230,7 +230,12 @@ public sealed class StepsInOrderTests : IDisposable
     {
         var read = await _broker.ReadExchangeAsync(Billing, exchange, 0, Next(), Ct);
 
-        Assert.Contains("steps `orders@test` had put in order that were not handed over", read.HeldStepsEnvelope, StringComparison.Ordinal);
+        // Said without claiming more: what they waited for may have been done, and may have been another exchange.
+        Assert.Contains(
+            $"steps `orders@test` had put in order when a message in exchange {exchange} ended what they waited for. "
+            + "The person was not asked for any under not_handed_over.",
+            read.HeldStepsEnvelope,
+            StringComparison.Ordinal);
         Assert.Contains($"{{\"not_handed_over\":[\"{Second}\",\"{Third}\"]}}", read.HeldStepsEnvelope, StringComparison.Ordinal);
     }
 
@@ -245,6 +250,25 @@ public sealed class StepsInOrderTests : IDisposable
 
         AssertNamesBoth(said, todos[0].ExchangeId);
         await AssertTheRecordNamesBothAsync(todos[0].ExchangeId);
+    }
+
+    [Fact]
+    public async Task The_agents_closing_note_records_the_next_step_that_opened()
+    {
+        var (_, todos) = await HandOverAsync(First, Second, Third);
+        await SayAsync(todos[0].ExchangeId, Person);
+
+        Assert.True((await SayAsync(todos[0].ExchangeId, Orders, accept: true)).Succeeded);
+
+        // Its reply may be lost, and then only the record names the exchange that opened.
+        var next = Assert.Single(Open()).Id;
+        var read = await _broker.ReadExchangeAsync(Orders, todos[0].ExchangeId, 0, Next(), Ct);
+
+        Assert.Contains($"next_opened is the one opened then, as exchange {next}.", read.HeldStepsEnvelope, StringComparison.Ordinal);
+        Assert.Contains(
+            $"{{\"next_opened\":{{\"exchange_id\":{next},\"todo\":\"{Second}\"}},\"not_handed_over\":[]}}",
+            read.HeldStepsEnvelope,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -491,7 +515,9 @@ public sealed class StepsInOrderTests : IDisposable
         Assert.Contains(link, read.HeldStepsEnvelope, StringComparison.Ordinal);
 
         await AnswerAsync(todos[0].ExchangeId);
-        Assert.Empty((await _broker.ReadExchangeAsync(Billing, todos[0].ExchangeId, 0, Next(), Ct)).HeldStepsEnvelope);
+        var after = (await _broker.ReadExchangeAsync(Billing, todos[0].ExchangeId, 0, Next(), Ct)).HeldStepsEnvelope;
+        Assert.DoesNotContain("held_steps", after, StringComparison.Ordinal);
+        Assert.Contains("\"next_opened\"", after, StringComparison.Ordinal);
     }
 
     [Theory]

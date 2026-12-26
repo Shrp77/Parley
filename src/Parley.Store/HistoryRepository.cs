@@ -12,10 +12,11 @@ namespace Parley.Store;
 /// <param name="Messages">The messages from the cursor, up to the bound, never fewer than one while any remain.</param>
 /// <param name="Remaining">How many messages are left after these.</param>
 /// <param name="OrderedBy">The agent whose words any steps below are.</param>
-/// <param name="HeldSteps">The steps held under it, in order (SPEC.md §5.3); normally none.</param>
-/// <param name="NotHandedOver">
-/// The steps that ended with it, or with an exchange a reply in it settled, and that the person was never asked for.
+/// <param name="HeldSteps">The steps held under it, in order (SPEC.md §5.3), up to their bound; normally none.</param>
+/// <param name="StepsAfter">
+/// What became of steps when a message in it ended them, up to their bound, or <see langword="null"/>. Never beside held ones.
 /// </param>
+/// <param name="StepsLeftOut">How many steps the bound left out of either.</param>
 public sealed record ExchangeSlice(
     string ConversationId,
     string State,
@@ -23,7 +24,8 @@ public sealed record ExchangeSlice(
     int Remaining,
     AgentName OrderedBy,
     IReadOnlyList<string> HeldSteps,
-    IReadOnlyList<string> NotHandedOver);
+    StepsAfter? StepsAfter,
+    int StepsLeftOut);
 
 /// <summary>What the store holds of a search: a page of matches and how many more.</summary>
 /// <param name="Matches">The page, newest first.</param>
@@ -137,8 +139,43 @@ public sealed class HistoryRepository(SqliteConnection connection)
                     transaction,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-            var taken = new List<Message>();
+            // Steps go on the first page alone, and count toward its bound before the messages do, so no page carries them twice
+            // and what is left of the messages is read on as ever.
+            IReadOnlyList<string> held = [];
+            StepsAfter? ended = null;
+            var stepsLeftOut = 0;
             var characters = 0;
+
+            if (after == 0)
+            {
+                var steps = new HeldStepRepository(_connection);
+                var room = StepLines.Characters;
+
+                held = [.. (await steps.LinesAsync([exchangeId], transaction, cancellationToken).ConfigureAwait(false))[exchangeId]];
+                ended = await steps.EndedInAsync(exchangeId, transaction, cancellationToken).ConfigureAwait(false);
+
+                var all = ended?.NotHandedOver ?? held;
+                var opened = ended?.NextLine is { } next ? StepLines.SizeOf(next) : 0;
+
+                room -= opened;
+
+                var listed = StepLines.Fit(all, ref room);
+
+                stepsLeftOut = all.Count - listed.Count;
+                characters = opened + listed.Sum(StepLines.SizeOf);
+                characters += characters > 0 ? EnvelopeAllowance : 0;
+
+                if (ended is null)
+                {
+                    held = listed;
+                }
+                else
+                {
+                    ended = ended with { NotHandedOver = listed };
+                }
+            }
+
+            var taken = new List<Message>();
 
             foreach (var row in rows)
             {
@@ -156,9 +193,6 @@ public sealed class HistoryRepository(SqliteConnection connection)
                 ? "open"
                 : "closed" + (found.Outcome is { Length: > 0 } outcome ? ", " + outcome.ToLowerInvariant() : string.Empty);
 
-            var steps = new HeldStepRepository(_connection);
-            var held = await steps.LinesAsync([exchangeId], transaction, cancellationToken).ConfigureAwait(false);
-
             // The person never orders steps: on their own Request the note is the agent's that settled its to-dos with the reply.
             var requester = AgentName.Create(found.Requester);
             var orderedBy = PersonSeat.Is(requester) ? AgentName.Create(found.Receiver) : requester;
@@ -169,8 +203,9 @@ public sealed class HistoryRepository(SqliteConnection connection)
                 taken,
                 beyond - taken.Count,
                 orderedBy,
-                [.. held[exchangeId]],
-                await steps.NotHandedOverAsync(exchangeId, transaction, cancellationToken).ConfigureAwait(false));
+                held,
+                ended,
+                stepsLeftOut);
         }
 
         // A number that names nothing leaves no record: ids are never reused, so a row written for one that does not yet exist

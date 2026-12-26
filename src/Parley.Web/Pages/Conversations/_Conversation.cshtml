@@ -321,7 +321,7 @@ else
                             {
                                 <button type="button" class="close-todo quiet" data-exchange="@waiting.ExchangeId"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
                             }
-                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-name="@Model.ShortName(waiting.From)" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")">Reply to this</button>
+                            <button type="button" class="reply-to" data-exchange="@waiting.ExchangeId" data-agent="@waiting.From.Value" data-name="@Model.ShortName(waiting.From)" data-request="@(Model.OpenedByAnAgent(waiting.ExchangeId) ? "1" : "0")" data-steps="@(Model.Waiting.Entry(waiting.ExchangeId) is { Question.HeldSteps: { Count: > 0 } behind } ? Parley.Client.Rendering.HeldStepWords.ByOutcome(behind) : null)">Reply to this</button>
                             @if (Model.Waiting.Entry(waiting.ExchangeId) is { } entry && Model.Waiting.Entries.Count > 1)
                             {
                                 @* Its place by age among what waits here, and the way to the one above and the one below on the page. At an
@@ -342,7 +342,7 @@ else
                                 <p>After this one</p>
                                 <partial name="_HeldSteps" model="Parley.Client.Rendering.HeldStepWords.Whole(after)" />
                             </div>
-                            @* Said before the press: done opens the next at the end of the conversation, and Close ends them all. *@
+                            @* Said before the press: done goes on to the next, and Close ends them all. *@
                             @if (todo)
                             {
                                 <p class="composer-note"><b>Mark done</b> tells @waiting.From.Value it is done, under your name, and @Parley.Client.Rendering.HeldStepWords.DoneOpens. <b>Close</b> closes it without an answer and @Parley.Client.Rendering.HeldStepWords.CloseEnds(after): you are not asked for what is left, and @waiting.From.Value is told what that was. This entry shows how it ended. @Parley.Core.ResultTodos.AgreesToClose</p>

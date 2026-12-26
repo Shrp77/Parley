@@ -742,7 +742,7 @@ public sealed class Broker
                 return SayOutcome.RefusedToSettle(settled.Problems);
             }
 
-            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack).WithSteps(settled.Steps);
+            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack).WithSteps(Bounded(settled.Steps));
 
             if (settled.Steps.Count > 0)
             {
@@ -997,6 +997,28 @@ public sealed class Broker
             .ConfigureAwait(false);
 
         return new StepsAfter(ended.Id, next.ExchangeId, next.Line, [.. over.Select(step => step.Line)]);
+    }
+
+    /// <summary>What a reply that ended several exchanges says of their steps, within what one reply carries.</summary>
+    /// <param name="ended">What became of the steps of each.</param>
+    /// <returns>The same, each with the steps that fit, whole, and how many are left out.</returns>
+    /// <remarks>
+    /// A reply may settle <see cref="Settling.MostNamed"/> exchanges, each with <see cref="ResultTodos.MostHeld"/> steps. The
+    /// record keeps them all, and gives as many as this does.
+    /// </remarks>
+    private static IReadOnlyList<StepsAfter> Bounded(IReadOnlyList<StepsAfter> ended)
+    {
+        var room = StepLines.Characters;
+
+        return
+        [
+            .. ended.Select(after =>
+            {
+                var listed = StepLines.Fit(after.NotHandedOver, ref room);
+
+                return after with { NotHandedOver = listed, LeftOut = after.NotHandedOver.Count - listed.Count };
+            })
+        ];
     }
 
     private static StepsAfter NotHandedOver(long exchange, IReadOnlyList<string> lines) => new(exchange, null, null, lines);
@@ -1262,20 +1284,16 @@ public sealed class Broker
 
         // One envelope for them all: they are the words of whoever ordered them, and the reader may be anybody (§13). An exchange
         // never has both, since it takes its held steps with it when it closes and the person's own holds none.
-        var ended = slice.NotHandedOver.Count > 0;
-        var lines = ended ? slice.NotHandedOver : slice.HeldSteps;
-        var steps = lines.Count == 0
+        var steps = slice.StepsAfter is null && slice.HeldSteps.Count == 0
             ? string.Empty
             : TrustEnvelope.WrapHeldSteps(
                 slice.OrderedBy,
                 exchangeId,
-                new System.Text.Json.Nodes.JsonObject
-                {
-                    [ended ? "not_handed_over" : "held_steps"] =
-                        new System.Text.Json.Nodes.JsonArray([.. lines.Select(line => (System.Text.Json.Nodes.JsonNode)line)])
-                }.ToJsonString(),
+                Steps(slice).ToJsonString(),
                 TrustEnvelope.NewToken(),
-                ended);
+                slice.StepsAfter is not null,
+                slice.StepsAfter?.NextExchange,
+                slice.StepsLeftOut);
 
         _historyRate.Took(reader, nowUtc, messages.Sum(m => m.Envelope.Length) + steps.Length);
 
@@ -1290,6 +1308,29 @@ public sealed class Broker
         {
             HeldStepsEnvelope = steps
         };
+    }
+
+    /// <summary>The steps of an exchange, or what became of them, as the document an envelope carries.</summary>
+    private static System.Text.Json.Nodes.JsonObject Steps(ExchangeSlice slice)
+    {
+        static System.Text.Json.Nodes.JsonArray Listed(IReadOnlyList<string> lines) =>
+            new([.. lines.Select(line => (System.Text.Json.Nodes.JsonNode)line)]);
+
+        if (slice.StepsAfter is not { } after)
+        {
+            return new() { ["held_steps"] = Listed(slice.HeldSteps) };
+        }
+
+        var document = new System.Text.Json.Nodes.JsonObject();
+
+        if (after.NextExchange is { } next)
+        {
+            document["next_opened"] = new System.Text.Json.Nodes.JsonObject { ["exchange_id"] = next, ["todo"] = after.NextLine };
+        }
+
+        document["not_handed_over"] = Listed(after.NotHandedOver);
+
+        return document;
     }
 
     /// <summary>Finds messages of the project by words, returning snippets (§10.1).</summary>
