@@ -787,6 +787,23 @@ test runs ends, the fourth starts by itself.
 
   Windows gives a new setting only to programs started after you next sign in, so sign out and in again.
 
+### When Windows loses memory to AppXSvc
+
+On Windows, versions of the Parley plugin before 0.83.0 could make a Windows service called AppXSvc (*AppX Deployment Service*)
+keep more and more memory. The plugin started the Python that the Microsoft Store puts in place, after every round of an agent's
+work, and the service kept a little each time. On one computer it reached 19.5 GB.
+
+**To see whether it happens to you**, open Task Manager, choose *Details*, and sort by memory. Look for a `svchost.exe` that uses
+several gigabytes. Right-click it and choose *Go to service(s)*: if AppXSvc is marked, this is it.
+
+**To put it right:**
+
+1. Install Python from [python.org](https://www.python.org/downloads/) first. Without another Python, the next step stops the
+   plugin's message checks.
+2. Open Windows Settings, search for *App execution aliases*, and turn off `python.exe` and `python3.exe`.
+3. Restart the computer. That frees the memory.
+4. Bring Parley and its plugin up to date, as [Upgrading](#upgrading) says. From 0.83.0 the plugin never starts the Store's Python.
+
 ### If Parley itself crashes
 
 When it starts at logon, Parley starts itself again after a crash, usually within seconds, and its agents carry on. On Windows
@@ -1452,6 +1469,25 @@ started. Those sessions keep running without Parley until each restarts. That is
 
 When the protocol number moves, install on every machine running a broker or an agent, then
 restart the sessions that had Parley configured. See [Configuration](configuration.md#versions).
+
+**The Claude Code plugin is upgraded separately.** The install script does not touch it, and Claude Code keeps using the copy it
+made when you installed it. To replace that copy, type these in Claude Code, one at a time, then restart your open sessions:
+
+```
+/plugin marketplace update parley
+```
+
+```
+/plugin uninstall parley@parley
+```
+
+```
+/plugin install parley@parley
+```
+
+Until you do, what a new version changes in the plugin is missing. From 0.83.0 that is agents asking for room before a heavy
+command, and the [Windows memory fix](#when-windows-loses-memory-to-appxsvc). The plugin's checks need Python 3, and on Windows
+Git Bash: see [what the hook needs](claude-code.md#what-the-hook-needs).
 
 **Never use `-Reset` (`--reset`) to upgrade.** It deletes every project's store, and a store holds
 the project's work. Any other install keeps the stores. A new build that changes a store's tables

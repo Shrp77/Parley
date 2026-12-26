@@ -143,7 +143,8 @@ An agent learns about Parley without you having to teach it.
   own `.gitignore`, so a fetched file never ends up in a commit by accident.
 - **With the Claude Code plugin,** a small hook tells the agent when mail is waiting for it, and
   stops it finishing a turn while somebody still waits on its answer. It only ever gives counts,
-  never anybody's words.
+  never anybody's words. It needs Python 3, and on Windows Git Bash too: see
+  [what the hook needs](docs/claude-code.md#what-the-hook-needs).
 
 So when an agent hits a question about code it doesn't own, it sends that repository's agent a
 request. When it has lost track of earlier work, after a restart for example, it can look up an
