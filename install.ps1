@@ -329,7 +329,7 @@ function Stop-Node {
 
     Stop-ScheduledTask -TaskName $nodeTask -ErrorAction SilentlyContinue
 
-    $deadline = (Get-Date).AddSeconds(10)
+    $deadline = (Get-Date).AddSeconds(20)
 
     while (((Get-NodeEntry).State -eq 'Running') -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 200
@@ -356,10 +356,12 @@ function Stop-Broker {
     # closed its listener and its streams, which is quick but is not instant.
     #
     # **The broker alone here, and the web UI below.** Waiting for both at once would spend the
-    # whole ten seconds on exactly the machine this exists to help: an orphaned web UI is never
+    # whole wait on exactly the machine this exists to help: an orphaned web UI is never
     # going to exit on its own, so the wait would run to its deadline before reaching the code
     # that ends it.
-    $deadline = (Get-Date).AddSeconds(10)
+    #
+    # Twenty seconds, because a broker gives the agents its node started ten to end by themselves before it goes.
+    $deadline = (Get-Date).AddSeconds(20)
 
     while ((Get-Process -Name 'parley' -ErrorAction SilentlyContinue) -and
            (Get-Date) -lt $deadline) {
