@@ -4762,12 +4762,12 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        owed = Numbered(owed);
+        var lines = WithSteps(Numbered(owed), waiting, question => HeldStepWords.ByOutcome(question.HeldSteps), HeldStepWords.ByOutcomeInAList);
 
         var choosing = Prompting.Choose(
             Participation.ResultTitle,
             "Which request?",
-            [.. owed.Select(one => one.Label)]);
+            [.. lines.Select(one => one.Label)]);
 
         var token = Prompting.Open(app, choosing);
 
@@ -4775,7 +4775,7 @@ internal sealed partial class Shell : Window
         {
             Prompting.Close(app, token);
 
-            var at = owed.FindIndex(one => one.Label == picked);
+            var at = lines.FindIndex(one => one.Label == picked);
 
             if (at < 0)
             {
@@ -4786,7 +4786,7 @@ internal sealed partial class Shell : Window
                 return;
             }
 
-            var (_, exchange, shown) = owed[at];
+            var (_, exchange, shown, ofSteps) = lines[at];
 
             // Asked for again rather than used as captured, for the reason `Compose` carries — and
             // more sharply here, because answering settles somebody else's exchange. A dialog is
@@ -4800,7 +4800,7 @@ internal sealed partial class Shell : Window
                     return Task.CompletedTask;
                 }
 
-                return ResolveAsync(app, project, shown, exchange, cancellationToken);
+                return ResolveAsync(app, project, shown, exchange, ofSteps, cancellationToken);
             });
         };
 
@@ -6208,14 +6208,8 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        // A question may hold steps, where its agent put more behind one the person was already asked (SPEC.md §5.3). The room says
-        // which of those here do; mail from another conversation says nothing of it, so that is told what closing would do.
-        var here = waiting.Items.SelectMany(item => item.Questions).DistinctBy(q => q.Exchange).ToDictionary(q => q.Exchange);
-
-        var lines = Numbered(choices)
-            .Select(one => here.TryGetValue(one.Exchange, out var question)
-                ? (Label: one.Label + Followed(question), one.Exchange, OfSteps: EndingSteps(question))
-                : (one.Label, one.Exchange, OfSteps: HeldStepWords.CloseInAList))
+        var lines = WithSteps(Numbered(choices), waiting, EndingSteps, HeldStepWords.CloseInAList)
+            .Select(one => (one.Label, one.Exchange, one.OfSteps))
             .ToList();
 
         return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue,
@@ -6747,6 +6741,7 @@ internal sealed partial class Shell : Window
     /// <param name="project">The project the Request was chosen in, which the Result goes to whatever is in view by then.</param>
     /// <param name="asked">What was asked, already made safe to draw, shown above the form.</param>
     /// <param name="exchange">The exchange it belongs to.</param>
+    /// <param name="ofSteps">What the outcome does to steps held under it, or nothing.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>When the Result has been sent, or abandoned.</returns>
     /// <remarks>
@@ -6757,6 +6752,7 @@ internal sealed partial class Shell : Window
         ProjectSettings project,
         string asked,
         long exchange,
+        string ofSteps,
         CancellationToken cancellationToken)
     {
         // A Request is answered whole: one outcome and one text (SPEC.md §5.3).
@@ -6764,7 +6760,8 @@ internal sealed partial class Shell : Window
 
         List<FormField> fields =
         [
-            new(Participation.OutcomeLabel(id), SeatVoice.Outcomes[0].Value, Outcome),
+            // With what the outcome does to steps held under it, where it is chosen (SPEC.md §5.3).
+            new($"{Participation.OutcomeLabel(id)} {ofSteps}".TrimEnd(), SeatVoice.Outcomes[0].Value, Outcome),
             new(Participation.SaidLabel(id), string.Empty, Participation.ResultProblem),
         ];
 

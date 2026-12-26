@@ -678,6 +678,18 @@ public sealed class ParleyTools
         "These steps were held for later, and the person was not asked for them. Check which still make sense, and hand them " +
         "over again: in todos of your next parley_result, or as a parley_request to the person.";
 
+    /// <summary>What an agent is told of steps a reply counted and did not list, where nothing lists them any more (SPEC.md §5.3).</summary>
+    internal const string MoreCannotBeRead =
+        "more_not_handed_over counts the rest, which did not fit this reply and cannot be read back.";
+
+    /// <summary>The same beside a message too long to carry them, whose exchange still gives them.</summary>
+    internal const string MoreCanBeRead =
+        "more_not_handed_over counts the rest, which did not fit beside this message: parley_read_exchange on its exchange lists them all.";
+
+    /// <summary>What an agent is told where steps under its open requests were counted and not listed.</summary>
+    internal const string MoreStepsHeld =
+        "more_steps_held counts steps that did not fit here: parley_read_exchange on that exchange lists them all.";
+
     /// <summary>Where an agent finds its steps when the reply that named them never reached it (SPEC.md §5.3).</summary>
     private const string StepsAreInTheRecord =
         "If you ended it and had put steps in order, parley_read_exchange says what became of them.";
@@ -685,8 +697,9 @@ public sealed class ParleyTools
     /// <summary>Writes what became of the agent's own held steps when what they were held under ended (SPEC.md §5.3).</summary>
     /// <param name="entry">The message that says how it ended, or the reply to the agent that ended it.</param>
     /// <param name="steps">What became of them, one for each exchange that ended.</param>
+    /// <param name="ofMore">What to say of those left out, where any are.</param>
     /// <remarks>The lines are the agent's own words, so no envelope is needed (§13).</remarks>
-    private static void AddSteps(JsonObject entry, IReadOnlyCollection<Wire.StepsAfter> steps)
+    private static void AddSteps(JsonObject entry, IReadOnlyCollection<Wire.StepsAfter> steps, string ofMore)
     {
         // At most one: a message ends one exchange as done, and every other exchange it ends is settled, which opens nothing.
         if (steps.FirstOrDefault(after => after.NextExchange != 0) is { } opened)
@@ -694,17 +707,24 @@ public sealed class ParleyTools
             entry["next_opened"] = new JsonObject { ["exchange_id"] = opened.NextExchange, ["todo"] = opened.NextLine };
         }
 
-        if (steps.SelectMany(after => after.NotHandedOver).ToList() is { Count: > 0 } lines)
-        {
-            entry["not_handed_over"] = new JsonArray([.. lines.Select(line => (JsonNode?)JsonValue.Create(line))]);
-            entry["not_handed_over_note"] = NotHandedOver;
-        }
+        var lines = steps.SelectMany(after => after.NotHandedOver).ToList();
 
         // One reply carries so many characters of steps; a message that settled many exchanges can end more (§5.3).
-        if (steps.Sum(after => after.LeftOut) is > 0 and var more)
+        var more = steps.Sum(after => after.LeftOut);
+
+        if (lines.Count + more == 0)
+        {
+            return;
+        }
+
+        entry["not_handed_over"] = new JsonArray([.. lines.Select(line => (JsonNode?)JsonValue.Create(line))]);
+
+        if (more > 0)
         {
             entry["more_not_handed_over"] = more;
         }
+
+        entry["not_handed_over_note"] = more > 0 ? $"{NotHandedOver} {ofMore}" : NotHandedOver;
     }
 
     /// <summary>
@@ -731,7 +751,7 @@ public sealed class ParleyTools
                 + "with parley_result.";
         }
 
-        AddSteps(confirmation, reply.Steps);
+        AddSteps(confirmation, reply.Steps, MoreCannotBeRead);
 
         return confirmation;
     }
@@ -809,9 +829,9 @@ public sealed class ParleyTools
     /// <param name="entry">What they go in.</param>
     /// <param name="requests">The requests, oldest first.</param>
     /// <param name="leftOut">How many more there are.</param>
-    private static void AddWaiting(JsonObject entry, IEnumerable<Wire.SettleableQuestion> requests, int leftOut)
+    private static void AddWaiting(JsonObject entry, IReadOnlyCollection<Wire.SettleableQuestion> requests, int leftOut)
     {
-        entry["your_requests_waiting_on_the_person"] = Asked(requests);
+        AddAsked(entry, "your_requests_waiting_on_the_person", requests);
 
         if (leftOut > 0)
         {
@@ -822,10 +842,12 @@ public sealed class ParleyTools
     }
 
     /// <summary>Writes what the agent asked, in its own words, so no envelope is needed (SPEC.md §13).</summary>
+    /// <param name="entry">What they go in.</param>
+    /// <param name="name">Under what name.</param>
     /// <param name="questions">The questions.</param>
-    /// <returns>One entry for each.</returns>
-    private static JsonArray Asked(IEnumerable<Wire.SettleableQuestion> questions) =>
-        new([.. questions.Select(q =>
+    private static void AddAsked(JsonObject entry, string name, IReadOnlyCollection<Wire.SettleableQuestion> questions)
+    {
+        entry[name] = new JsonArray([.. questions.Select(q =>
         {
             var asked = new JsonObject
             {
@@ -847,6 +869,12 @@ public sealed class ParleyTools
 
             return (JsonNode?)asked;
         })]);
+
+        if (questions.Any(q => q.HeldLeftOut > 0))
+        {
+            entry["more_steps_held_note"] = MoreStepsHeld;
+        }
+    }
 
     /// <summary>Writes outcomes into the document SPEC.md §5.3 stores.</summary>
     /// <param name="outcomes">What to record.</param>
@@ -3426,7 +3454,7 @@ public sealed class ParleyTools
                 if (WireCodec.In(delivered.Message.Type) == MessageType.Request
                     && PersonSeat.Is(AgentName.Create(delivered.Message.From)))
                 {
-                    entry["your_open_questions_to_them"] = Asked(delivered.Settleable);
+                    AddAsked(entry, "your_open_questions_to_them", delivered.Settleable);
 
                     if (delivered.SettleableLeftOut > 0)
                     {
@@ -3444,7 +3472,7 @@ public sealed class ParleyTools
             // **What became of the steps you put in order** behind the request this message ended (SPEC.md §5.3).
             if (delivered.Steps is { } steps)
             {
-                AddSteps(entry, [steps]);
+                AddSteps(entry, [steps], MoreCanBeRead);
             }
 
             // **What the person said since you asked back** (SPEC.md §5.6), each in its own envelope: their answer may

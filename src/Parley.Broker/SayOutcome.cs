@@ -81,6 +81,19 @@ public sealed record SayOutcome
     /// <returns>The outcome.</returns>
     internal SayOutcome WithSteps(IReadOnlyList<StepsAfter> steps) => this with { Steps = steps };
 
+    /// <summary>The same outcome with the steps one reply carries, wherever in it they stand (SPEC.md §5.3).</summary>
+    /// <returns>The outcome. What ended comes before what is held still, and what is left out is counted where it stood.</returns>
+    /// <remarks>
+    /// The to-dos are never cut, since each says what became of it. The record keeps every step that ended, and gives as many.
+    /// </remarks>
+    internal SayOutcome WithinOneReply()
+    {
+        var room = StepLines.Characters - Todos.Sum(todo => StepLines.SizeOf(todo.Line));
+        IReadOnlyList<StepsAfter> steps = [.. Steps.Select(after => StepLines.Fit(after, ref room))];
+
+        return this with { Steps = steps, Waiting = Waiting with { Requests = StepLines.Fit(Waiting.Requests, ref room) } };
+    }
+
     /// <summary>Gets the roadmap check merges this Result sent, by being the last answer a check waited on (SPEC.md §5.7).</summary>
     /// <value>Empty unless it was; each coordinator is to be woken as any receiver is.</value>
     public IReadOnlyList<MergeSent> Merges { get; private init; } = [];

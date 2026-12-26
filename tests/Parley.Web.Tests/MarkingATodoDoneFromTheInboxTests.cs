@@ -108,7 +108,7 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
         Assert.Contains("<li><b>Then</b><bdi>five</bdi></li>", opened, StringComparison.Ordinal);
 
         Assert.Contains($"closes it and {HeldStepWords.DoneOpens}. <b>Close</b> closes it without an answer and ends the 5 steps after it too", opened, StringComparison.Ordinal);
-        Assert.Contains("Blocked ends the 5 steps after it too", opened, StringComparison.Ordinal);
+        Assert.Contains("As Blocked, it ends the 5 steps after it too; as anything else,", opened, StringComparison.Ordinal);
 
         // Asked back about, it waits on the agent and still holds them.
         (console.Broker.Edges[0].Waiter, console.Broker.Edges[0].WaitedOn) = (Person, Billing);

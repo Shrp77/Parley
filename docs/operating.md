@@ -918,7 +918,7 @@ timezone, sortable either way.
 - **Answer in the conversation.** A message waiting on you is marked where it was said, so you read
   it with what led to it. The arrows on the message move between them (`Alt+z` on the terminal goes to the next), and the conversation page also lists what waits in other conversations. On
   the web console, *Reply to this* sets the box to answer that message, and on an agent's request
-  you can leave it open or close it with an outcome. The Inbox lists what waits across every
+  you can leave it open or close it with an outcome. Where steps follow it, a line says what the choice you picked does to them. The Inbox lists what waits across every
   conversation and links to each message.
 - **Spin off a conversation** (`Alt+b` in a conversation, or **Spin off** in a message's details). A new conversation, linked to the
   one you were reading, with that message quoted for you to edit. Nothing exists or is sent until you send. What you send
@@ -937,7 +937,7 @@ timezone, sortable either way.
 - **Close a request without answering** (`Alt+j` in a conversation) ends one question that is waiting on you, when it has gone
   stale or been answered elsewhere. On the web, **Close without answering** is under *All Agents*, in *Held-up work*, on your own
   requests that an agent has not answered. The conversation stays open. The agent is told it was closed, with your reason if you
-  gave one. Steps held under a question end with it, and the terminal says so before you close it. A to-do is
+  gave one. Steps held under a question end with it, and the terminal says so before you close it, as it does before you send a result. A to-do is
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
   the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it

@@ -742,7 +742,7 @@ public sealed class Broker
                 return SayOutcome.RefusedToSettle(settled.Problems);
             }
 
-            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack).WithSteps(Bounded(settled.Steps));
+            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack).WithSteps(settled.Steps);
 
             if (settled.Steps.Count > 0)
             {
@@ -799,7 +799,7 @@ public sealed class Broker
         }
 
         scope.Complete();
-        return said;
+        return said.WithinOneReply();
     }
 
     /// <summary>Opens what a Result handed the person to do, inside the Result's own transaction (SPEC.md §5.3).</summary>
@@ -997,28 +997,6 @@ public sealed class Broker
             .ConfigureAwait(false);
 
         return new StepsAfter(ended.Id, next.ExchangeId, next.Line, [.. over.Select(step => step.Line)]);
-    }
-
-    /// <summary>What a reply that ended several exchanges says of their steps, within what one reply carries.</summary>
-    /// <param name="ended">What became of the steps of each.</param>
-    /// <returns>The same, each with the steps that fit, whole, and how many are left out.</returns>
-    /// <remarks>
-    /// A reply may settle <see cref="Settling.MostNamed"/> exchanges, each with <see cref="ResultTodos.MostHeld"/> steps. The
-    /// record keeps them all, and gives as many as this does.
-    /// </remarks>
-    private static IReadOnlyList<StepsAfter> Bounded(IReadOnlyList<StepsAfter> ended)
-    {
-        var room = StepLines.Characters;
-
-        return
-        [
-            .. ended.Select(after =>
-            {
-                var listed = StepLines.Fit(after.NotHandedOver, ref room);
-
-                return after with { NotHandedOver = listed, LeftOut = after.NotHandedOver.Count - listed.Count };
-            })
-        ];
     }
 
     private static StepsAfter NotHandedOver(long exchange, IReadOnlyList<string> lines) => new(exchange, null, null, lines);
@@ -1303,7 +1281,7 @@ public sealed class Broker
             slice.ConversationId,
             slice.State,
             messages,
-            slice.Remaining > 0 && messages.Count > 0 ? messages[^1].Id : 0,
+            slice.NextAfter,
             slice.Remaining)
         {
             HeldStepsEnvelope = steps
@@ -1829,6 +1807,20 @@ public sealed class Broker
         var lists = new WaitingLists(this, agent);
         var ridingList = riding is null ? 0 : WaitingLists.SizeOf(await lists.BesideAsync(riding, cancellationToken).ConfigureAwait(false));
 
+        // **Steps that ended are never cut to make room for other mail.** The first message and the one riding along both come
+        // whatever they carry, so where steps would take the two past the bound, the one that tells of them comes alone and the
+        // rest wait for the next collection.
+        if (kept is { One.Steps: not null } telling && !ReferenceEquals(pending[0], riding))
+        {
+            var (_, first) = await BuildAsync(pending[0], agent, cancellationToken).ConfigureAwait(false);
+            var firstList = WaitingLists.SizeOf(await lists.BesideAsync(pending[0], cancellationToken).ConfigureAwait(false));
+
+            if (first + firstList + telling.Size + ridingList > MessageCharactersPerCollection)
+            {
+                pending = [riding!];
+            }
+        }
+
         foreach (var message in pending)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1857,6 +1849,17 @@ public sealed class Broker
                 continue;
             }
 
+            // Only one that comes alone can still be too large, by its own length. Its steps give way then, and are counted:
+            // `read_exchange` gives them whole, on a page of their own where they need it.
+            if (one.Steps is { } ended && size + WaitingLists.SizeOf(list) is var whole && whole > MessageCharactersPerCollection)
+            {
+                var left = MessageCharactersPerCollection - (whole - ended.NotHandedOver.Sum(StepLines.SizeOf));
+                var listed = StepLines.Fit(ended.NotHandedOver, ref left);
+
+                one = one with { Steps = ended with { NotHandedOver = listed, LeftOut = ended.NotHandedOver.Count - listed.Count } };
+                size += StepLines.SizeOf(one.Steps) - StepLines.SizeOf(ended);
+            }
+
             if (message.Type == MessageType.Request)
             {
                 requests.Add(message.ExchangeId);
@@ -1869,6 +1872,18 @@ public sealed class Broker
 
             handed += size + lists.Place(delivered, one, list);
             handedIds.Add(message.Id);
+        }
+
+        // The steps under what still waits on the person come last, in the room the mail left: they are only so that none is
+        // handed over twice, and `read_exchange` gives them for each question. What does not fit is counted.
+        var forSteps = Math.Min(StepLines.Characters, MessageCharactersPerCollection - handed);
+
+        for (var at = 0; at < delivered.Count; at++)
+        {
+            if (delivered[at].Settleable is { } questions)
+            {
+                delivered[at] = delivered[at] with { Settleable = StepLines.Fit(questions, ref forSteps) };
+            }
         }
 
         var waiting = await _messages.CountPendingAsync(agent, [.. heldMessages, .. handedIds], cancellationToken)
@@ -2005,8 +2020,7 @@ public sealed class Broker
 
         return (one, one.Envelope.Length
                      + (one.Since?.Sum(a => a.Envelope.Length) ?? 0)
-                     + (steps?.NextLine?.Length ?? 0)
-                     + (steps?.NotHandedOver.Sum(line => line.Length) ?? 0));
+                     + StepLines.SizeOf(steps));
     }
 
     /// <summary>
@@ -2030,13 +2044,10 @@ public sealed class Broker
         private readonly bool _hasNone = PersonSeat.Is(agent) || Facilitation.Is(agent);
         private AgentName? _person;
 
-        /// <summary>How many characters a list adds to a collection.</summary>
+        /// <summary>How many characters a list adds to a collection, before the steps under it, which take what room is left.</summary>
         /// <param name="list">The list, or <see langword="null"/>.</param>
         /// <returns>The characters.</returns>
-        public static int SizeOf(StillWaiting? list) => SizeOf(list?.Requests);
-
-        private static int SizeOf(IReadOnlyList<SettleableQuestion>? questions) =>
-            questions?.Sum(question => question.Asked.Length + question.HeldSteps.Sum(step => step.Length)) ?? 0;
+        public static int SizeOf(StillWaiting? list) => StepLines.SizeOfQuestions(list?.Requests);
 
         /// <summary>The list that goes beside a message, if it were handed over next.</summary>
         /// <param name="message">The message.</param>
@@ -2082,7 +2093,7 @@ public sealed class Broker
             {
                 var before = delivered[earlier.Index];
 
-                grew -= SizeOf(before.Settleable);
+                grew -= StepLines.SizeOfQuestions(before.Settleable);
                 delivered[earlier.Index] = before with { Settleable = null, SettleableLeftOut = 0 };
             }
 

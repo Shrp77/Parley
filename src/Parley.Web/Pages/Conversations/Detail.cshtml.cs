@@ -473,6 +473,13 @@ public sealed class DetailModel(
         && WaitingOnYou.Any(on => on.Questions.Any(question => question.Exchange == message.ExchangeId))
         && Messages.Last(m => m.ExchangeId == message.ExchangeId).Id == message.Id;
 
+    /// <summary>What a reply that leaves an entry open, or closes it with an outcome, does to the steps held under it (SPEC.md §5.3).</summary>
+    /// <param name="exchange">The entry's exchange.</param>
+    /// <param name="outcome">The outcome, or empty for leaving it open.</param>
+    /// <returns>The sentence, or <see langword="null"/> when it holds none.</returns>
+    public string? OfSteps(long exchange, string outcome) =>
+        Waiting.Entry(exchange) is { Question.HeldSteps: { Count: > 0 } held } ? HeldStepWords.Chosen(outcome, held) : null;
+
     /// <summary>The steps held under an entry while the agent owes the next word, for the Request that opened it.</summary>
     /// <param name="message">The entry's message.</param>
     /// <returns>

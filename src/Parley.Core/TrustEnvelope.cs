@@ -225,7 +225,7 @@ public static class TrustEnvelope
     /// <param name="stepsJson">The document that lists them.</param>
     /// <param name="token">The delimiter token for this delivery, from <see cref="NewToken"/>.</param>
     /// <param name="ended">Whether a message in the exchange ended what they waited for, rather than their being held still.</param>
-    /// <param name="next">The exchange the next one was opened as then, or <see langword="null"/>.</param>
+    /// <param name="next">The exchange the next one is, opened then or open already, or <see langword="null"/>.</param>
     /// <param name="leftOut">How many the document does not list, for the reply's bound.</param>
     /// <returns>The text to place in the reading agent's context.</returns>
     /// <exception cref="ArgumentException">A required argument is null or empty.</exception>
@@ -239,12 +239,12 @@ public static class TrustEnvelope
         // may have been done: a next step that could not be opened, or found no room, is not handed over either.
         var what = ended
             ? $"This is what became of steps `{from}` had put in order when a message in exchange {exchangeId} ended what they waited for."
-              + (next is null ? string.Empty : $" next_opened is the one opened then, as exchange {next}.")
+              + (next is null ? string.Empty : $" next_opened is the one the person was then asked for, or had been already, as exchange {next}.")
               + " The person was not asked for any under not_handed_over."
             : $"These are the steps `{from}` ordered behind exchange {exchangeId}. The person has not been asked for them yet.";
 
         return Recorded(
-            leftOut > 0 ? $"{what} {leftOut} more are not listed here." : what,
+            leftOut > 0 ? $"{what} {leftOut} more are not listed here, and cannot be read back." : what,
             stepsJson,
             token);
     }

@@ -112,6 +112,34 @@ public sealed class TwoQuestionsThatStartAlikeTests
             Assert.IsType<TextDialog>(seated.Session.App.TopRunnableView).Finish(taken: false);
             await seated.Shell.Settled;
         }
+
+        // Sending a result ends it too, and what that does turns on the outcome, so it is said where the outcome is chosen.
+        foreach (var (exchange, holds) in new[] { (question, true), (plain, false) })
+        {
+            await seated.Shell.SendResult();
+            var chooser = (ChoiceDialog)seated.Session.Find(Participation.ResultTitle);
+
+            Assert.Equal(
+                holds,
+                chooser.Choices.Source!.ToList().Cast<object?>().Single(row => row!.ToString()!.StartsWith(Numbered(exchange), StringComparison.Ordinal))!
+                    .ToString()!.EndsWith(", then 2 more steps", StringComparison.Ordinal));
+
+            seated.Session.Row(chooser.Choices, Numbered(exchange));
+            chooser.Choices.InvokeCommand(Command.Accept);
+            await seated.Shell.Settled;
+            seated.Session.App.LayoutAndDraw(true);
+
+            var form = Assert.IsType<FormDialog>(seated.Session.App.TopRunnableView);
+            var label = form.SubViews.OfType<global::Terminal.Gui.Views.Label>().First();
+
+            Assert.Equal(
+                Participation.OutcomeLabel(PayloadShape.WholeRequest) + (holds ? " " + Parley.Client.Rendering.HeldStepWords.ByOutcome(["", ""]) : string.Empty),
+                label.Text);
+            Assert.Equal(holds, seated.Session.Text().Contains("which then", StringComparison.Ordinal));
+
+            form.Finish(taken: false);
+            await seated.Shell.Settled;
+        }
     }
 
     private static string Numbered(long exchange) =>

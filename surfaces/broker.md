@@ -105,8 +105,9 @@ The broker provides two participants in every project, neither with a machine:
   it, counted by nothing. Whatever closes an exchange takes its steps in the same write, before it saves, or storage
   refuses (`tr_a_closed_exchange_holds_no_steps`); a new way for an exchange to end decides whether it opens the next, and the
   agent is told of every step that was not (`StepsAfter`, in the reply when it ended the exchange itself, and always
-  kept with the message in `step_notes`, which `read_exchange` gives back). A reply carries only so many characters of steps
-  (`StepLines`), wherever they travel, and says how many it left out; the store keeps them all.
+  kept with the message in `step_notes`, which `read_exchange` gives back). Whatever puts a step in a reply to an agent sizes and
+  cuts it with `StepLines`, never with `Length`: `SayOutcome.WithinOneReply`, `RequestOutcome.With`, `CollectInboxAsync` and
+  `HistoryRepository.ReadExchangeAsync`. What is cut is counted. A collection leaves mail for the next one before it cuts a step that ended.
 - **The coordinator gains no operation.** The person names one agent per project. A roadmap check sent with the merge on is
   recorded by the broker, which sends the coordinator the person's words and every answer quoted once nothing the check asked
   is waited on, at most once, attributed `parley:merge` (SPEC.md §5.7). Quoting the answers unseen is a recorded reduction the

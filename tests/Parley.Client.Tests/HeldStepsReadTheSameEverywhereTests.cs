@@ -63,6 +63,27 @@ public sealed class HeldStepsReadTheSameEverywhereTests
         Assert.Equal("ends the 2 steps after it too", HeldStepWords.CloseEnds(Two));
     }
 
+    /// <summary>Every choice beside a reply, held to what the broker does with it: only a Result ends an exchange (SPEC.md §5.3).</summary>
+    [Fact]
+    public void What_a_reply_does_is_said_for_each_choice_beside_it()
+    {
+        Assert.Equal("This stays open, and the 2 steps after it still wait.", HeldStepWords.Chosen(string.Empty, Two));
+        Assert.Equal("This stays open, and the step after it still waits.", HeldStepWords.Chosen(string.Empty, ["one"]));
+
+        foreach (var (outcome, _) in Parley.Client.Seating.SeatVoice.Outcomes)
+        {
+            Assert.Equal(
+                outcome.StartsWith("blocked", StringComparison.Ordinal)
+                    ? "This ends the 2 steps after it too, and its agent is told which."
+                    : "This goes on to the next step, which then waits on you.",
+                HeldStepWords.Chosen(outcome, Two));
+        }
+
+        Assert.Equal(
+            "As Blocked, it ends the 2 steps after it too; as anything else, it goes on to the next step, which then waits on you.",
+            HeldStepWords.ByOutcome(Two));
+    }
+
     /// <summary>The step after a to-do opened at the end, in the write that closed it, so its entry says where (SPEC.md §5.3).</summary>
     [Theory]
     [InlineData(ExchangeOutcome.Complete, true, "The next step is open: exchange #11")]

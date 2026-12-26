@@ -36,6 +36,10 @@ public static partial class HeldStepWords
     /// <summary>The most steps a list shows under one entry; the message shows all of them.</summary>
     public const int MostInAList = 3;
 
+    private const string Stays = "stays";
+
+    private const string Ends = "ends";
+
     /// <summary>The most agents named as held up before the rest are counted.</summary>
     private const int MostNamed = 2;
 
@@ -111,9 +115,37 @@ public static partial class HeldStepWords
 
     /// <summary>What answering a Request in words does where steps are held, by the outcome the person picks.</summary>
     /// <param name="held">The steps; at least one.</param>
-    /// <returns><c>Blocked ends the 2 steps after it too; any other answer goes on to the next step, which then waits on you.</c></returns>
+    /// <returns><c>As Blocked, it ends the 2 steps after it too; as anything else, it goes on to the next step, which then waits on you.</c></returns>
+    /// <remarks>Only beside a choice that ends the Request: where leaving it open is offered too, <see cref="Chosen"/> says each.</remarks>
     /// <exception cref="ArgumentNullException"><paramref name="held"/> is <see langword="null"/>.</exception>
-    public static string ByOutcome(IReadOnlyList<string> held) => $"Blocked {CloseEnds(held)}; any other answer {DoneOpens}.";
+    public static string ByOutcome(IReadOnlyList<string> held) => $"As Blocked, it {CloseEnds(held)}; as anything else, it {DoneOpens}.";
+
+    /// <summary><see cref="ByOutcome"/> for a Request whose steps are not known here.</summary>
+    public const string ByOutcomeInAList =
+        "Where more steps follow, as Blocked it ends them too; as anything else it goes on to the next one, which then waits on you.";
+
+    /// <summary>What a reply does to the steps after a Request, for the one choice selected beside it.</summary>
+    /// <param name="outcome">The outcome as <see cref="Parley.Client.Seating.SeatVoice.Outcomes"/> writes it, or empty where the Request is left open.</param>
+    /// <param name="held">The steps; at least one.</param>
+    /// <returns>One sentence.</returns>
+    /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
+    public static string Chosen(string outcome, IReadOnlyList<string> held) => EffectOf(outcome) switch
+    {
+        Stays => held.Count == 1 ? "This stays open, and the step after it still waits." : $"This stays open, and the {Number(held.Count)} steps after it still wait.",
+        Ends => $"This {CloseEnds(held)}, and its agent is told which.",
+        _ => $"This {DoneOpens}."
+    };
+
+    /// <summary>What a choice does to held steps, as a page's script names it: one word for every choice that does the same.</summary>
+    /// <param name="outcome">As in <see cref="Chosen"/>.</param>
+    /// <returns><c>stays</c>, <c>ends</c> or <c>goes</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="outcome"/> is <see langword="null"/>.</exception>
+    public static string EffectOf(string outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        return outcome.Length == 0 ? Stays : outcome.StartsWith("blocked", StringComparison.Ordinal) ? Ends : "goes";
+    }
 
     /// <summary>Which agents wait on one that waits on the person.</summary>
     /// <param name="heldUp">The agents held up.</param>

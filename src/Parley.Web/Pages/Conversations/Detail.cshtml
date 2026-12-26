@@ -326,13 +326,13 @@ else
             <span class="reply-pill"><span id="replying-text" title="@Model.ReplyingTo?.Value">@(Model.ReplyTo is not { } replying ? null : Model.ReplyingTo is { } answered ? $"Reply to {Model.ShortName(answered)}, #{replying}" : $"Reply on exchange #{replying}")</span><button type="button" id="reply-cancel" class="chip-x" aria-label="Cancel the reply" title="Cancel the reply"><span class="icon" aria-hidden="true">close</span></button></span>
             @* Only on an agent's Request: a reply can close it with an outcome, or leave it open. *@
             <select name="Outcome" id="reply-outcome" aria-label="Close it with an outcome, or leave it open" hidden="@(string.IsNullOrEmpty(Model.Outcome))">
-                <option value="">Leave it open</option>
+                <option value="" data-steps="@Parley.Client.Rendering.HeldStepWords.EffectOf(string.Empty)">Leave it open</option>
                 @foreach (var (value, says) in Parley.Client.Seating.SeatVoice.Outcomes)
                 {
-                    <option value="@value" selected="@(Model.Outcome == value)">Close it: @says</option>
+                    <option value="@value" data-steps="@Parley.Client.Rendering.HeldStepWords.EffectOf(value)" selected="@(Model.Outcome == value)">Close it: @says</option>
                 }
             </select>
-            @* What the outcome does to the steps held under it, before it is sent (SPEC.md §5.3). *@
+            @* What the choice selected does to the steps held under it, before it is sent (SPEC.md §5.3). *@
             <p class="composer-note" id="reply-steps" hidden></p>
         </div>
         @* A send that went as asked needs no reading, so what became of it waits behind the icon. *@
@@ -2134,15 +2134,17 @@ else
             var outcome = document.getElementById("reply-outcome");
             var steps = document.getElementById("reply-steps");
 
-            // From the button of the entry answered, so a reply put back after a failed send says it too.
+            // What the choice now selected does, in the words of the entry's own button, so a reply put back after a failed send
+            // says it too.
             window.parleyReplySteps = function () {
                 var button = field.value && document.querySelector('button.reply-to[data-exchange="' + CSS.escape(field.value) + '"]');
 
-                steps.textContent = (button && button.getAttribute("data-steps")) || "";
+                steps.textContent = (button && button.getAttribute("data-steps-" + outcome.options[outcome.selectedIndex].getAttribute("data-steps"))) || "";
                 steps.hidden = !steps.textContent;
             };
 
             window.parleyReplySteps();
+            outcome.addEventListener("change", window.parleyReplySteps);
 
             // Back to the agents that were chosen, which the reply only stood in front of.
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; window.parleyTree.refresh(); }
@@ -2212,8 +2214,8 @@ else
                 said.title = button.getAttribute("data-agent");
                 bar.hidden = false;
                 window.parleyTree.refresh();
-                window.parleyReplySteps();
                 outcome.value = "";
+                window.parleyReplySteps();
                 // Only on an agent's Request. On the person's own, where an agent asked back, only that agent can send the Result.
                 outcome.hidden = button.getAttribute("data-request") !== "1";
 
@@ -2313,8 +2315,8 @@ else
                     said.textContent = snap.replyText;
                     said.title = snap.to;
                     bar.hidden = false;
-                    window.parleyReplySteps();
                     outcome.value = snap.outcome;
+                    window.parleyReplySteps();
                     outcome.hidden = !snap.outcomeShown;
                     window.parleyTree.refresh();
                 }

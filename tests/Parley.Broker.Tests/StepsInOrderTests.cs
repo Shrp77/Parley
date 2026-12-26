@@ -264,7 +264,7 @@ public sealed class StepsInOrderTests : IDisposable
         var next = Assert.Single(Open()).Id;
         var read = await _broker.ReadExchangeAsync(Orders, todos[0].ExchangeId, 0, Next(), Ct);
 
-        Assert.Contains($"next_opened is the one opened then, as exchange {next}.", read.HeldStepsEnvelope, StringComparison.Ordinal);
+        Assert.Contains($"next_opened is the one the person was then asked for, or had been already, as exchange {next}.", read.HeldStepsEnvelope, StringComparison.Ordinal);
         Assert.Contains(
             $"{{\"next_opened\":{{\"exchange_id\":{next},\"todo\":\"{Second}\"}},\"not_handed_over\":[]}}",
             read.HeldStepsEnvelope,

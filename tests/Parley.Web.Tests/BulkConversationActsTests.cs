@@ -283,6 +283,9 @@ public sealed partial class BulkConversationActsTests
         Assert.Contains("name=\"Typed\"", page, StringComparison.Ordinal);
         Assert.Contains("value=\"open\"", page, StringComparison.Ordinal);
         Assert.Contains("value=\"closed\"", page, StringComparison.Ordinal);
+
+        // Said before the word is typed: a question or to-do in one may hold steps (SPEC.md §5.3).
+        Assert.Contains(Parley.Client.Rendering.HeldStepWords.ConversationEnds, page, StringComparison.Ordinal);
     }
 
     [Fact]

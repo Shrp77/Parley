@@ -23,6 +23,9 @@ public sealed record StepsAfter(
     IReadOnlyList<string> NotHandedOver)
 {
     /// <summary>Gets how many more were not handed over than <see cref="NotHandedOver"/> lists.</summary>
-    /// <value>Above zero only in the reply to a message that ended several exchanges (<see cref="StepLines"/>).</value>
+    /// <value>
+    /// Above zero only in the reply to a message that ended several exchanges, and beside a message so long that the two do not
+    /// fit one collection (<see cref="StepLines"/>).
+    /// </value>
     public int LeftOut { get; init; }
 }

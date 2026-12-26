@@ -51,11 +51,32 @@ internal sealed partial class Shell
         HeldStepWords.Counted(question.HeldSteps) is { } more ? $", {more}" : string.Empty;
 
     /// <summary>What closing a question does to the steps held under it.</summary>
-    /// <param name="question">What waits.</param>
-    /// <returns><c>It ends the 2 steps after it too, and its agent is told which.</c>, or nothing.</returns>
-    private static string EndingSteps(WaitingQuestion question) => question.HeldSteps.Count == 0
-        ? string.Empty
-        : $"It {HeldStepWords.CloseEnds(question.HeldSteps)}, and its agent is told which.";
+    /// <param name="question">What waits, holding at least one.</param>
+    /// <returns><c>It ends the 2 steps after it too, and its agent is told which.</c></returns>
+    private static string EndingSteps(WaitingQuestion question) =>
+        $"It {HeldStepWords.CloseEnds(question.HeldSteps)}, and its agent is told which.";
+
+    /// <summary>Puts beside each line of a picker what the act does to steps held under its question.</summary>
+    /// <param name="lines">The lines.</param>
+    /// <param name="waiting">The room's list, which says what each question in it holds.</param>
+    /// <param name="says">What the act does to the steps of a question that holds some.</param>
+    /// <param name="unknown">What is said of a question the list does not have: mail from another conversation says nothing of steps.</param>
+    /// <returns>The lines, with how many steps follow, and what to say before the act; nothing where none are held.</returns>
+    /// <remarks>
+    /// A question may hold steps as a to-do does, where its agent put more behind one the person was already asked (SPEC.md §5.3).
+    /// </remarks>
+    private static List<(string Label, long Exchange, string Shown, string OfSteps)> WithSteps(
+        IEnumerable<(string Label, long Exchange, string Shown)> lines, WaitingList waiting, Func<WaitingQuestion, string> says, string unknown)
+    {
+        var here = waiting.Items.SelectMany(item => item.Questions).DistinctBy(q => q.Exchange).ToDictionary(q => q.Exchange);
+
+        return
+        [
+            .. lines.Select(one => here.TryGetValue(one.Exchange, out var question)
+                ? (one.Label + Followed(question), one.Exchange, one.Shown, question.HeldSteps.Count == 0 ? string.Empty : says(question))
+                : (one.Label, one.Exchange, one.Shown, unknown))
+        ];
+    }
 
     /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
     /// <remarks>
