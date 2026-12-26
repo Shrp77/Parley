@@ -2457,8 +2457,9 @@ header .build { font: var(--md-sys-typescale-body-small); }
     /* What it covers, its note's two lines on a narrow phone included, so a jump lands its message under it and not behind. */
     :root { --timeline-h: 5rem; }
     .minimap .timeline { background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-1); }
-    /* Its note lies over the messages too, so it is as solid, and no wider than its words. */
-    .minimap .kin-note { width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0 auto 0.25rem; padding: 0.15rem 0.75rem; background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); box-shadow: var(--md-sys-elevation-1); }
+    /* Its note lies over the messages too, so it is as solid, and no wider than its words. It hangs under the timeline and takes
+       no room of its own: it is filled once a jump has begun, and a note that pushed the page down left the message off its place. */
+    .minimap .kin-note { position: absolute; top: 100%; left: 0; right: 0; width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0.25rem auto 0; padding: 0.15rem 0.75rem; background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); box-shadow: var(--md-sys-elevation-1); }
 
     /* One line, however long, scrolled sideways by touch and by the page as the reader moves through the conversation.
        It wrapped once, and a long conversation's rows, pinned to the top, filled a phone's screen (the person's

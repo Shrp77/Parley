@@ -46,6 +46,9 @@ public sealed class TimelineStaysBesideTheTranscriptTests
         Assert.Matches(@"\.minimap \.kin-note \{[^}]*background: var\(--md-sys-color-surface-container-low\);", css);
         Assert.Matches(@"\n\.kin-note \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;", css);
 
+        // Filled once a jump has begun, so in the page's flow it pushed the message off the place the jump was going to.
+        Assert.Matches(@"\.minimap \.kin-note \{ position: absolute; top: 100%;", css);
+
         // A tick and a message's Reply to this name the agent too, so counting whatever names it counted buttons.
         ScriptSource.Once(
             ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "marked in the timeline"),
