@@ -807,7 +807,7 @@ Parley starts what waits, one at a time, and what you asked for goes first.
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
-- **Changed your mind?** Stop the agent from its page in the web console, or type `parley agents stop <agent>`, and the start that waits is taken back. The next work for it asks again.
+- **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. The next work for it asks again.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
@@ -1245,7 +1245,7 @@ An agent open in your own editor is named and not waited for: Parley cannot stop
 again when the broker is back. The same goes for an agent left running by a node that is gone.
 
 Without `--safe` the broker stops at once, and the agents it started end with it. An agent that has not
-finished after about 10 seconds is cut off in the middle of what it was doing. What it owes stays owed,
+finished after about 10 seconds, or sooner on Linux, is cut off in the middle of what it was doing. What it owes stays owed,
 and it is started again when the broker is back. So the command first names each agent that is working
 and asks `Stop the broker anyway?`. Type `y` to go on. Any other answer stops nothing. In a script, where
 nobody can answer, it names them and goes on.

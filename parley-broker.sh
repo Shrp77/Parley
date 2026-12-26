@@ -13,6 +13,7 @@
 #   ./parley-broker.sh --status             whether it runs, its version, which projects answer, who is in a turn
 #   ./parley-broker.sh --log [--lines <n>]  the last lines of its log, 40 unless you say
 #
+# Without --safe, a stop or restart of the broker names who is working and asks first, since they would be cut off.
 # --safe freezes every agent so that no new work starts it, waits for each turn under way to end, and only then
 # stops the broker. The next start unfreezes them. Ctrl+C while it waits leaves the broker running and unfreezes
 # them at once.
