@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +30,7 @@ SUBAGENTS = frozenset({"Agent", "Task"})
 SPLIT = re.compile(r"&&|\|\||[;&|\n(){}]")
 # Words that start a program without being it: `CI=1 npm test`, `timeout 60 dotnet test`.
 ASSIGNED = re.compile(r"[A-Za-z_]\w*=")
-LEAD = frozenset({"sudo", "time", "nohup", "exec", "call", "start", "env", "command", "then", "do", "else", "if", "while", "!"})
+LEAD = frozenset({"sudo", "time", "nohup", "exec", "call", "start", "env", "command", "xargs", "then", "do", "else", "if", "while", "!"})
 LEAD_WITH_VALUE = frozenset({"timeout", "nice"})
 RUNNERS = frozenset({"npx", "pnpx", "bunx"})
 ALWAYS = frozenset(
@@ -46,6 +45,10 @@ SUBCOMMANDS = {
     "go": frozenset("build test install run".split()),
     "docker": CONTAINERS, "podman": CONTAINERS, "docker-compose": CONTAINERS, "podman-compose": CONTAINERS,
 }
+# An option of a word in LEAD that takes the next word as its value: `env -u CI make`, `sudo -u ci make`, `xargs -n 1 make`.
+VALUED = {"env": {"-u", "-C"}, "sudo": {"-u", "-g"}, "xargs": {"-n", "-P", "-I", "-L", "-a", "-d"}, "exec": {"-a"}}
+# A program or script of tests by its own name: `Orders.Tests.exe`, `run-tests.ps1`, and never `latest.ps1`.
+TESTS = re.compile(r"((^|[\\/_.-])(run)?[Tt]ests?|Tests?)\.(exe|ps1)$")
 # Skipped before the word that says what the program is asked to do.
 BETWEEN = frozenset({"run", "compose"})
 # A command longer than this is looked at only this far: the check must cost nothing beside the command.
@@ -155,8 +158,13 @@ def starts_heavy(words: list[str]) -> bool:
             at += 2
         elif word in LEAD:
             at += 1
+            # `command -v make` asks where a program is, and starts none.
+            if word == "command" and words[at : at + 1] in (["-v"], ["-V"]):
+                return False
             while at < len(words) and words[at].startswith("-"):
-                at += 1
+                at += 2 if words[at] in VALUED.get(word, ()) else 1
+        elif (word in ("uv", "poetry")) and words[at + 1 : at + 2] == ["run"]:
+            at += 2
         elif word in LEAD_WITH_VALUE:
             at += 1
             while at < len(words) and (words[at].startswith("-") or words[at][0].isdigit() or words[at].isupper()):
@@ -171,7 +179,7 @@ def starts_heavy(words: list[str]) -> bool:
     if "--version" in rest or "--help" in rest or rest[:1] in (["-v"], ["-h"]):
         return False
 
-    if name in ALWAYS or (name == "yarn" and not rest) or re.search(r"tests?\.(exe|ps1)$", words[at], re.IGNORECASE):
+    if name in ALWAYS or (name == "yarn" and not rest) or TESTS.search(words[at]):
         return True
 
     if name in RUNNERS:
@@ -195,11 +203,8 @@ def starts_heavy(words: list[str]) -> bool:
     if re.fullmatch(r"python[\d.]*|py", name):
         return rest[:1] == ["-m"] and rest[1:2] and rest[1] in ("pytest", "unittest", "tox")
 
-    if name in ("uv", "poetry") and rest[:1] == ["run"]:
-        return starts_heavy(words[at + 2 :])
-
     if name in ("pwsh", "powershell"):
-        return any("test" in word and word.endswith(".ps1") for word in rest)
+        return any(TESTS.search(word) for word in words[at + 1 :])
 
     return False
 
@@ -248,16 +253,12 @@ def main() -> int:
     if not is_heavy(payload.get("tool_name") or "", given if isinstance(given, dict) else {}):
         return 0
 
-    from parley_waiting import enrolled
+    from parley_waiting import enrolled, the_tool
 
     folder = enrolled(Path(payload.get("cwd") or os.getcwd()))
-    tool = shutil.which("parley")
+    tool = the_tool(folder) if folder is not None else None
 
-    if folder is None or tool is None:
-        return 0
-
-    # Windows looks in the current folder first, and a repository may hold any program under this name.
-    if Path(tool).resolve().is_relative_to(Path(folder).resolve()):
+    if tool is None:
         return 0
 
     asked = subprocess.run([tool, "room"], capture_output=True, text=True, timeout=TIMEOUT, check=False, cwd=str(folder))

@@ -85,7 +85,7 @@ The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`,
 `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe`
 freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
 
-`parley agents [list|start|stop|restart|freeze|unfreeze] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
+`parley agents [list|start|stop|restart|freeze|unfreeze|start-anyway] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
 project of this machine's it is in, and only where the act can be undone (SPEC.md §10.2). A project on another broker is named, not
 acted on, and with `PARLEY_BROKER` set it refuses. `parley broker status` and `log` read.
 

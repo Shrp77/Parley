@@ -223,6 +223,16 @@ def enrolled(start: Path) -> Path | None:
     return None
 
 
+def the_tool(root: Path) -> str | None:
+    """The operator's tool, or None when there is none, or when the one found is in the repository itself.
+
+    Windows looks in the current folder before the PATH, and a repository may hold any program under this name.
+    """
+    tool = shutil.which("parley")
+
+    return None if tool is None or Path(tool).resolve().is_relative_to(root.resolve()) else tool
+
+
 def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int, bool]:
     """Ask the broker what is waiting: uncollected messages, polls owed a vote, file gone notices, work owed, and whether
     some project's broker did not answer, so the counts may be short."""
@@ -234,7 +244,7 @@ def waiting(root: Path, budget: float = TIMEOUT) -> tuple[int, int, int, int, bo
     # `parley waiting` reports counts and takes nothing: it marks nothing
     # delivered, which is what makes it safe to call
     # from something that is not going to act on the result.
-    tool = shutil.which("parley")
+    tool = the_tool(root)
 
     if tool is None:
         return 0, 0, 0, 0, False

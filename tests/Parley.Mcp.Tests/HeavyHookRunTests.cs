@@ -101,7 +101,21 @@ public sealed class HeavyHookRunTests : IDisposable
     [InlineData("git status")]
     [InlineData("parley waiting")]
     [InlineData("cat Makefile")]
+    [InlineData("command -v make")]
+    [InlineData("pwsh scripts/latest.ps1")]
+    [InlineData("git ls-files | xargs grep make")]
     public void An_ordinary_command_is_not_even_asked_about(string command) => Assert.Equal((string.Empty, false), Run(Bash(command)));
+
+    [Theory]
+    [InlineData("env -u CI make")]
+    [InlineData("ls | xargs -n 1 make")]
+    [InlineData("pwsh -File scripts/run-tests.ps1")]
+    [InlineData("uv run pytest")]
+    public void One_started_by_another_program_is_asked_about(string command) => Assert.True(Run(Bash(command)).Asked);
+
+    [Fact]
+    public void Three_thousand_of_the_same_word_still_ask() =>
+        Assert.True(Run(Bash(string.Concat(Enumerable.Repeat("uv run ", 2800)) + "make")).Asked);
 
     [Fact]
     public void A_parley_that_the_repository_itself_holds_is_never_run() =>

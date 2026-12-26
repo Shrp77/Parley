@@ -160,8 +160,10 @@ Read this before adding or changing a page, a box or a handler in the web consol
   need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,
   or a long one pushes the box off the screen. Measure a change to it in a real browser, short and long, at the three sizes.
 - **An agent that read the person's message and stopped is said in the same strip**, with *Start it*
-  (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
-  other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
+  (`NotWorkingHere`, `specs/059-says-not-working/`). It says *has stopped, and still has work to do here*, or *is not working* with the reason, never *held up*: it does not
+  ask whom the agent waits on in other conversations. A start that ended with the work unfinished says when it began and stopped, and offers
+  *Start it again*. One that waits for memory says so, with *Start anyway*, whose form field is `anyway`, so a *Start it* on a page drawn
+  earlier never overrules the wait. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
   not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. While Claude cannot work on the agent's machine
   (`RestReason.Runner`) nothing is offered: the notice says why, and the banner says what to do. The button names a form outside
   the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in

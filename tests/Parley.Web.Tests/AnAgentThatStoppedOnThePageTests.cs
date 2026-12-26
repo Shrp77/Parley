@@ -53,13 +53,13 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     private static async Task<string> NoticeAsync(HttpClient client) =>
         WebUtility.HtmlDecode(Notice().Match(await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct)).Value);
 
-    private static async Task<HttpResponseMessage> StartAsync(HttpClient client, bool followed = true)
+    private static async Task<HttpResponseMessage> StartAsync(HttpClient client, bool followed = true, string button = "agent")
     {
         var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = Token().Match(page).Groups[1].Value,
-            ["agent"] = Orders,
+            [button] = Orders,
             ["followed"] = followed ? "true" : "false",
         });
 
@@ -135,7 +135,14 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         Assert.Contains("short of memory", WebUtility.HtmlDecode(await client.GetStringAsync(
             new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=start-anyway&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
 
-        using var reply = await StartAsync(client);
+        // Start it, on a page drawn before it waited, does not overrule the wait.
+        Assert.Contains("name=\"anyway\"", notice, StringComparison.Ordinal);
+        using (await StartAsync(client))
+        {
+            Assert.Empty(console.Broker.Started);
+        }
+
+        using var reply = await StartAsync(client, button: "anyway");
 
         Assert.True(Assert.Single(console.Broker.Started).Anyway);
 

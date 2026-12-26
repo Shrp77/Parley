@@ -450,6 +450,19 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     }
 
     [Fact]
+    public async Task One_taken_out_of_the_project_while_its_start_waited_is_not_started()
+    {
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace("alpha", "beta", StringComparison.Ordinal), Ct);
+        var residents = Nobody();
+
+        Assert.Contains("no longer in this project", await StartAsync(residents, catalogue, null), StringComparison.Ordinal);
+        Assert.Empty(residents);
+    }
+
+    [Fact]
     public async Task A_turn_that_waits_for_memory_outlives_a_restart_that_is_refused_and_goes_with_one_that_is_not()
     {
         Enrol();

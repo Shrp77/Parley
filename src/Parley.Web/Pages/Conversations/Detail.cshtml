@@ -834,7 +834,7 @@ else
 
                 on = agent;
                 delete trouble[agent];
-                data.append("agent", agent);
+                data.append(button.name, agent);
                 data.append("followed", "true");
                 button.setAttribute("aria-disabled", "true");
                 button.setAttribute("aria-label", "Starting " + agent);

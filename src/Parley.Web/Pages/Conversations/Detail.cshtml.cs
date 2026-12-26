@@ -32,12 +32,13 @@ public sealed class DetailModel(
     /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
     /// <param name="agent">The agent the notice names.</param>
     /// <param name="followed">Whether the page's script asked, which reads the conversation itself afterwards.</param>
+    /// <param name="anyway">The same agent, when the button pressed was the one that lets it start though memory is short.</param>
     /// <returns>Nothing for the script; the way back to the conversation otherwise.</returns>
     /// <remarks>
     /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before somebody froze the agent, or
     /// since before it began to work, asks for nothing. What became of it is said by the notice, and kept in the bell.
     /// </remarks>
-    public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false)
+    public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false, [FromForm] string? anyway = null)
     {
         if (directory.Find(Project) is not { } project || string.IsNullOrWhiteSpace(Id))
         {
@@ -46,18 +47,28 @@ public sealed class DetailModel(
 
         await ReadAsync(project, Id).ConfigureAwait(false);
 
-        var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == agent);
+        var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == (anyway ?? agent));
 
-        if (resting is { Who: { Memory: not null, Start: { } waits } held } && directory.Find(waits.Project) is { } holds)
+        if (resting is { Who: { Memory: { } wait } waiting } && anyway is null)
         {
-            var pressed = starts.LetThrough(held.Key);
+            // Pressed on a page drawn before it waited: that button asked for a start, and one waits already.
+            notices.Add(project.Name.Value, Id, waiting.Agent.Value, $"{MemoryHolds.Amounts(wait)} {MemoryHolds.Next}", true);
+        }
+        else if (resting is { Who: { Memory: not null, Start: { } waits } held } && directory.Find(waits.Project) is { } holds)
+        {
             var went = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(holds))
                 .StartAnywayAsync(AgentName.Create(waits.Name), "a person let it through from a conversation in the web UI", HttpContext.RequestAborted))
                 .ConfigureAwait(false);
 
-            if (went.Problem is not null)
+            // Nothing waited any more, so nothing was asked and there is no start to speak of.
+            if (went.Problem is not null || went.Value)
             {
-                starts.Refuse(held.Key, pressed);
+                var pressed = starts.LetThrough(held.Key);
+
+                if (went.Problem is not null)
+                {
+                    starts.Refuse(held.Key, pressed);
+                }
             }
 
             notices.Add(

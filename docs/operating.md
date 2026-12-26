@@ -331,6 +331,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
+  its computer is short of memory, the chip says it is waiting for memory. When
   Claude can't work for that agent, the chip says why instead: can't sign in to Claude, Claude is out of
   credit, or Claude's usage limit reached. When the agent's setup is wrong, the chip says what is wrong with it.
   Beside it is a warning when one applies: stalled, not collected yet, stopped on a refused
@@ -483,6 +484,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
 | `■ can't sign in to Claude` | Held up: Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
 | `■ its setup is out of date` | Held up: the file that tells Parley who this agent is is wrong, so Parley can't start it. Other reasons read the same way, such as `its setup file is missing`. The banner says what to do |
+| `● waiting for memory since 19:20` | Its computer is short of memory, so its work waits and starts by itself when there is room. See [When the computer is short of memory](#when-the-computer-is-short-of-memory) |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |
@@ -525,7 +527,7 @@ requests, the page says *Nothing here is known to be worked on or stopped*. An a
 In the terminal, the list beside the conversation says who is working and who stopped.
 
 **When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
-*billing is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
+*billing has stopped, and still has work to do here. It read this at 10:01 and still owes you an answer.* Say you asked for
 refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
 will not help, and *Start it* sets the agent going again in one press. When it was the agent's own question
 and you replied, it says instead *It read your reply on exchange #12 at 10:01 and owes the next word on its own
@@ -534,6 +536,10 @@ request.*
 - After you press it, the notice says *not working yet* and when you asked. The agent shows as working
   once its turn begins. If none begins within a minute, the notice says the start did not work, and you can
   press *Start it* again. The reason, where Parley has one, is under the bell.
+- **It started, and stopped again.** The notice says *billing started at 14:00, but stopped at 14:05 without finishing this*, and
+  the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
+- **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
+  room. *Start anyway* does not wait.
 - **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
   it*. Otherwise it is likely to stop at the same place.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
@@ -800,7 +806,7 @@ Parley starts what waits, one at a time, and what you asked for goes first.
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
-- **Changed your mind?** Stop the agent, and the start that waits is taken back. The next work for it asks again.
+- **Changed your mind?** Stop the agent from its page in the web console, or type `parley agents stop <agent>`, and the start that waits is taken back. The next work for it asks again.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
@@ -812,8 +818,8 @@ test runs ends, the fourth starts by itself.
   taken for up to a minute.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.
 - **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
-  yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. At most half the computer's memory is used, however much you
-  set. On Linux, add `Environment=PARLEY_HOLD_BELOW_GB=8` to Parley's service with `systemctl --user edit`. On Windows:
+  yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
+  above half the computer's memory counts as half. On Linux, add `Environment=PARLEY_HOLD_BELOW_GB=8` to Parley's service with `systemctl --user edit`. On Windows:
 
   ```
   setx PARLEY_HOLD_BELOW_GB 8

@@ -106,7 +106,8 @@ public sealed class StartsAsked(TimeProvider? clock = null)
         {
             _ = asked.TryUpdate(agent, last with { Ended = ended }, last);
 
-            return (null, null, new StartEnded(last.At, ended));
+            // One that waited for memory began when it was last seen to wait, not when it was asked for, which may be hours before.
+            return (null, null, new StartEnded(last.Waited is { } waited && waited < ended ? waited : last.At, ended));
         }
 
         return since < Patience && !last.Refused ? (last.At, null, null) : (null, last.At, null);

@@ -881,6 +881,15 @@ public static class NodeCommand
             .AfreshAsync(SetupsOf(residents)).ConfigureAwait(false);
         catalogue = asker.Catalogue;
 
+        // Asked while it was in this project, and taken out of it since: a start may have waited hours for memory. One that is not
+        // in the registry at all goes on, to be told so with what to do.
+        if (!asATurn && catalogue.Identities.Contains(identity) && !catalogue.StartableIn(project).Contains(identity))
+        {
+            await output.WriteLineAsync($"  {agent.Value}: not started, because it is no longer in this project.").ConfigureAwait(false);
+
+            return;
+        }
+
         // **Looking and starting are one act.** `TryGetValue` followed later by an assignment is a
         // check-then-act, and this table is shared across every project one process hosts — so two
         // projects' node loops reaching here for one identity at the same moment would both miss and

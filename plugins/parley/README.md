@@ -100,7 +100,7 @@ parley waiting --with-files --with-owed
 Then run the hook by hand from the same repository:
 
 ```
-sh ~/.claude/plugins/cache/parley/parley/*/hooks/python.sh parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
+sh "$(ls -td ~/.claude/plugins/cache/parley/parley/*/ | head -1)hooks/python.sh" parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
 ```
 
 **The event name is part of that payload and the script decides everything from it**, including

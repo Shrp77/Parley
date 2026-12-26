@@ -11,7 +11,7 @@ hook="${0%/*}/$1"
 
 run() {
     case "$1" in
-        *[Ww]indows[Aa]pps*) store=yes ;;
+        *[Ww][Ii][Nn][Dd][Oo][Ww][Ss][Aa][Pp][Pp][Ss]*) store=yes ;;
         *) [ -f "$1" ] && [ -x "$1" ] && exec "$1" "$hook" ;;
     esac
 }

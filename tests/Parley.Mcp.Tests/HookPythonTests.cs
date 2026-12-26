@@ -77,6 +77,10 @@ public sealed class HookPythonTests : IDisposable
     }
 
     [Fact]
+    public void The_stores_folder_is_known_in_any_case() =>
+        Assert.Equal("", Run("mail", Python("Microsoft/WINDOWSAPPS", "python")));
+
+    [Fact]
     public void One_that_is_installed_but_not_on_the_path_is_found()
     {
         var store = Python("Microsoft/WindowsApps", "python");

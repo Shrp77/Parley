@@ -44,6 +44,9 @@ public sealed class StartsAskedTests
         Assert.Equal((Noon, null, null), starts.Of(Billing, null));
         Assert.Null(starts.TryBegin(Billing));
 
+        // It began when the wait ended, not half an hour before.
+        Assert.Equal(new StartEnded(Noon.AddMinutes(30), _clock.Now), starts.Of(Billing, _clock.Now).Ended);
+
         // Let through at once after it was asked: a press of its own.
         Assert.Equal(_clock.Now, starts.LetThrough(Billing));
         Assert.Equal((_clock.Now, null, null), starts.Of(Billing, null));
