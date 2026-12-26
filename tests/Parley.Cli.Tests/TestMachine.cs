@@ -7,8 +7,8 @@ namespace Parley.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An agent is <c>role@machine</c> (SPEC.md §4.1.1) and the machine is detected, so without
-/// this every fixture would embed whatever the host running the suite happens to be called —
+/// An agent is <c>role@machine</c> (SPEC.md Â§4.1.1) and the machine is detected, so without
+/// this every fixture would embed whatever the host running the suite happens to be called â€”
 /// and the same test would need a different expected name on each developer's laptop and on
 /// each CI runner.
 /// </para>
@@ -24,11 +24,6 @@ internal static class TestMachine
     public const string Name = "test";
 
     [ModuleInitializer]
-    internal static void Fix()
-    {
+    internal static void Fix() =>
         Environment.SetEnvironmentVariable("PARLEY_MACHINE", Name);
-
-        // Or a node here would hold its starts whenever the machine running the suite is short of memory.
-        MemoryGate.ReadByDefault = static () => null;
-    }
 }
