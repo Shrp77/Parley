@@ -48,6 +48,8 @@ stopped. When something is shown, it stands alone at the end, away from the requ
 7. **Given** any way of moving through the browser's history, **Then** what is shown and what the address says agree. Closing a
    phone's *Find* keeps what was chosen in it. Back from a link that showed everything returns to only the work.
 8. **Given** the filter is on, **When** the Request being read finishes and leaves, **Then** the next entry in view stays where it is.
+9. **Given** the page is gliding to a message, **When** a live refresh arrives, **Then** the glide ends at that message and the
+   refresh is drawn after it.
 
 ### User Story 3 - The message box is always at the bottom (Priority: P1)
 

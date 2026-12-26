@@ -1075,6 +1075,21 @@ else
 
             function next() { window.setTimeout(function () { read(true); }, every); }
 
+            // **A refresh waits for a jump to land.** A link to a message, a Find step and Back glide there, and putting the
+            // reader back ends a glide wherever it has got to, so a refresh in the middle of one left them short of the message.
+            // Whatever can start a glide opens a moment in which one is expected, and each step the page takes in that moment
+            // opens another. No position is kept, so a jump that is broken off, or that has nowhere to go, leaves nothing behind.
+            var rest = 200;
+            var stillBy = 0;
+
+            ["click", "hashchange", "popstate"].forEach(function (starts) {
+                window.addEventListener(starts, function () { stillBy = performance.now() + rest; }, true);
+            });
+
+            window.addEventListener("scroll", function () {
+                if (performance.now() < stillBy) { stillBy = performance.now() + rest; }
+            }, { passive: true });
+
             var reading = false;
 
             // `chained` is the loop's own read, which schedules the next; a read asked for now (a send just landed) does not,
@@ -1082,6 +1097,8 @@ else
             function read(chained) {
                 // A tab nobody is looking at asks nobody anything; it reads again when it is shown.
                 if (document.hidden || reading) { if (chained) { next(); } return; }
+
+                var wait = 0;
 
                 reading = true;
 
@@ -1099,7 +1116,9 @@ else
                         if (uncertain) { uncertain.hidden = true; }
 
                         if (fresh.getAttribute("data-seen") !== region.getAttribute("data-seen")) {
-                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
+                            wait = stillBy - performance.now();
+
+                            if (wait <= 0) { apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work")); }
                         }
                     })
                     .catch(function () {
@@ -1109,7 +1128,9 @@ else
                     })
                     .then(function () {
                         reading = false;
-                        if (chained) { next(); }
+
+                        // Read again rather than kept, so a read asked for meanwhile is not turned away.
+                        if (wait > 0) { window.setTimeout(function () { read(chained); }, wait); } else if (chained) { next(); }
                     });
             }
 

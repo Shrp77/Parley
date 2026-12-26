@@ -108,7 +108,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   its text box, which opens a phone's keyboard). A strip grows at an entry's foot, so what is being read is the first entry that
   starts in the upper half of the screen, and one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for
   every choice of what to show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first entry
-  in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same. A minute that passes moves the digest, so
+  in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same. A refresh that
+  lands while the page glides to a message is read again once the page has come to rest (`stillBy`), since putting the reader back ends a glide; it keeps no position. A minute that passes moves the digest, so
   neither is a live region.
 - ***Being worked on* has two forms of one choice**: a tick in the filter row, and
   `working=true` in the address, which the bar's links carry and the server draws, so it works with no script. The address alone keeps it:

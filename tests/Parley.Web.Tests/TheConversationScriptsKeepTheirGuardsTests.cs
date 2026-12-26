@@ -233,6 +233,35 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
     }
 
     [Fact]
+    public void A_refresh_waits_for_a_jump_to_land()
+    {
+        // Measured in a headless browser at 1280, 800 and 390 pixels (2026-12-25): a refresh that landed while the page was gliding
+        // to a message stopped it there, up to 18099 pixels short on a phone (feature 076).
+        var follow = ScriptSource.Code(Detail, "window.parleyFollowNow =");
+
+        ScriptSource.Once(
+            follow,
+            "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { " +
+            "window.addEventListener(starts, function () { stillBy = performance.now() + rest; }, true); });",
+            "a jump no longer says that the page may glide");
+        ScriptSource.Once(
+            follow,
+            "window.addEventListener(\"scroll\", function () { if (performance.now() < stillBy) { stillBy = performance.now() + rest; } }, { passive: true });",
+            "a glide under way no longer holds a refresh back");
+
+        ScriptSource.Once(
+            follow,
+            "wait = stillBy - performance.now(); if (wait <= 0) { apply(",
+            "a refresh is drawn while the page glides");
+
+        // The refresh held back is read again, and the loop goes on by one read whichever way it ends.
+        ScriptSource.Once(
+            follow,
+            "reading = false; if (wait > 0) { window.setTimeout(function () { read(chained); }, wait); } else if (chained) { next(); }",
+            "a refresh held back is not read again");
+    }
+
+    [Fact]
     public void Choosing_what_to_show_holds_the_entry_being_read()
     {
         // Measured in a headless browser with 40 entries at 1280, 800 and 390 pixels (2026-12-25): Show put the entry being read 499 pixels
