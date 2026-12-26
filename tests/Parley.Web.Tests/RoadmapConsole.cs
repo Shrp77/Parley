@@ -787,7 +787,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     {
         var reply = new Wire.ExportReply();
 
-        reply.Exchanges.AddRange(ExportExchanges);
+        // As the broker's: an exchange whose messages are another conversation's is no part of this one.
+        reply.Exchanges.AddRange(ExportExchanges.Where(exchange =>
+            ExportMessages.All(m => m.ExchangeId != exchange.ExchangeId || m.ConversationId == conversation)));
         reply.Messages.AddRange(ExportMessages.Where(m => m.ConversationId == conversation));
 
         foreach (var detail in Details.Values)

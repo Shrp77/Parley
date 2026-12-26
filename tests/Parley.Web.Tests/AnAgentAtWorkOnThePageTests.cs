@@ -266,6 +266,10 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         Assert.True(Bar(only, "all").Hidden);
         Assert.Equal(("Showing only requests being worked on or stopped Show everything", false), Bar(only, "working"));
 
+        // Asking which are still open leaves the choice as it is, with no script too.
+        Assert.Matches("""<form method="post" id="still-open"[^>]*working=true""", only);
+        Assert.DoesNotMatch("""<form method="post" id="still-open"[^>]*working=true""", all);
+
         // What a following page asks for keeps the choice, or its first read would undo it.
         Assert.Contains("&amp;working=true&amp;handler=Follow\"", only, StringComparison.Ordinal);
         Assert.Contains("only-worked", await client.GetStringAsync(new Uri(Page + "&working=true&handler=Follow", UriKind.Relative), Ct), StringComparison.Ordinal);
@@ -412,6 +416,20 @@ public sealed partial class AnAgentAtWorkOnThePageTests
 
         Assert.Matches(@"\.work-lines p > span:last-child \{[^}]*overflow: hidden;[^}]*-webkit-line-clamp: 2;", css);
         Assert.Matches(@"\.work-lines p:not\(:only-child\) > span:last-child \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;", css);
+    }
+
+    [Fact]
+    public void In_a_low_window_the_bar_takes_no_room_and_the_way_back_stays()
+    {
+        // Measured in a headless browser at 844x390, 740x360, 667x375 and 320x568 (2026-12-26): with the bar the message box reached
+        // the top bar, and no message was left in view. Under 600px only, so a phone held upright keeps its bar.
+        var css = File.ReadAllText(ScriptSource.RepositoryPath("src/Parley.Web/Brand/components.css")).ReplaceLineEndings("\n");
+        var low = css[css.IndexOf("@media (max-height: 37.49rem) {\n    .work-bar", StringComparison.Ordinal)..];
+        low = low[..low.IndexOf("\n}\n", StringComparison.Ordinal)];
+
+        Assert.Contains(".work-bar[data-work-bar=\"all\"] { display: none; }", low, StringComparison.Ordinal);
+        Assert.Contains(".composer:has([data-work-bar=\"working\"]:not([hidden])) textarea { min-height: 0; max-height: 3.25rem; }", low, StringComparison.Ordinal);
+        Assert.DoesNotMatch("""\[data-work-bar="working"\][^{]*\{[^}]*display: none""", low);
     }
 
     [Fact]

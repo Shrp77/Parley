@@ -93,11 +93,12 @@ public sealed class ConversationRepository(SqliteConnection connection)
     /// <param name="nowUtc">The instant of joining.</param>
     /// <param name="transaction">The transaction admitting the exchange.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
+    /// <param name="voidsPoll">Whether a poll in progress is discarded: false only when a step that was held is opened.</param>
     /// <remarks>
     /// Both facts come from one act. A participant is one because it is party to an exchange in the
     /// conversation, and a Request opened in a conversation discards any poll in progress and every vote
     /// cast in it (§5.0), because a participant that was finished may not be once somebody reopens the
-    /// subject.
+    /// subject. A held step reopens nothing: the agent handed it over before the poll, so the poll goes on and waits for it.
     /// </remarks>
     public async Task JoinAsync(
         string conversationId,
@@ -105,7 +106,8 @@ public sealed class ConversationRepository(SqliteConnection connection)
         AgentName second,
         DateTimeOffset nowUtc,
         SqliteTransaction? transaction = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool voidsPoll = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(conversationId);
 
@@ -126,7 +128,10 @@ public sealed class ConversationRepository(SqliteConnection connection)
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        await VoidPollAsync(conversationId, transaction, cancellationToken).ConfigureAwait(false);
+        if (voidsPoll)
+        {
+            await VoidPollAsync(conversationId, transaction, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Records that an agent that placed a file is party to the file's conversation.</summary>
@@ -581,21 +586,8 @@ public sealed class ConversationRepository(SqliteConnection connection)
 
         var payload = RenderClosed(
             ClosedWords.Request, ConversationCloser.Person, reason);
-        var messages = new MessageRepository(_connection);
 
-        await messages.AppendAsync(
-            exchange.Id, MessageType.Result, exchange.Receiver, exchange.Requester, Responder.Broker,
-            payload, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
-
-        await messages.AppendAsync(
-            exchange.Id, MessageType.Result, exchange.Requester, exchange.Receiver, Responder.Broker,
-            payload, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
-
-        if (!exchange.CloseWithConversation(nowUtc).Succeeded
-            || !await exchanges.SaveAsync(exchange, scope.Transaction, cancellationToken).ConfigureAwait(false))
-        {
-            throw new InvalidOperationException($"Exchange {exchange.Id} changed while it was being closed.");
-        }
+        await EndByBrokerAsync(exchange, payload, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
 
         // A to-do is always the agent's Request to the person, so its receiver is the person; anything else is no to-do, and
         // the step finds no conversation for it.
@@ -707,36 +699,61 @@ public sealed class ConversationRepository(SqliteConnection connection)
             return false;
         }
 
-        var exchanges = new ExchangeRepository(_connection);
-        var messages = new MessageRepository(_connection);
+        var open = await new ExchangeRepository(_connection)
+            .GetOpenInConversationAsync(conversationId, scope.Transaction, cancellationToken).ConfigureAwait(false);
 
-        var open = await exchanges.GetOpenInConversationAsync(conversationId, scope.Transaction, cancellationToken)
-            .ConfigureAwait(false);
+        var payload = ClosedResult(conversationId, closer, reason);
 
         foreach (var exchange in open)
         {
-            var payload = ClosedResult(conversationId, closer, reason);
-
-            await messages.AppendAsync(
-                exchange.Id, MessageType.Result, exchange.Receiver, exchange.Requester, Responder.Broker,
-                payload, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
-
-            await messages.AppendAsync(
-                exchange.Id, MessageType.Result, exchange.Requester, exchange.Receiver, Responder.Broker,
-                payload, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
-
-            if (!exchange.CloseWithConversation(nowUtc).Succeeded
-                || !await exchanges.SaveAsync(exchange, scope.Transaction, cancellationToken).ConfigureAwait(false))
-            {
-                // Unreachable under the write lock this transaction holds; thrown so the whole close
-                // rolls back rather than committing a conversation closed around work left open.
-                throw new InvalidOperationException(
-                    $"Exchange {exchange.Id} changed while conversation '{conversationId}' was being closed.");
-            }
+            await EndByBrokerAsync(exchange, payload, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
         }
 
         scope.Complete();
         return true;
+    }
+
+    /// <summary>Ends an open exchange with the broker's <c>closed</c> Result to each of its two sides.</summary>
+    /// <param name="exchange">The exchange, open and read in this transaction.</param>
+    /// <param name="payload">What both are told.</param>
+    /// <param name="nowUtc">The instant of closure.</param>
+    /// <param name="transaction">The write that ends it.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>A task that completes when it is ended.</returns>
+    /// <remarks>
+    /// Steps held under it end with it: nobody did the one they waited for, so the person is asked for none of them. The
+    /// Result to the agent that ordered them says which they were (SPEC.md §5.3).
+    /// </remarks>
+    private async Task EndByBrokerAsync(
+        Exchange exchange, string payload, DateTimeOffset nowUtc, SqliteTransaction transaction, CancellationToken cancellationToken)
+    {
+        var messages = new MessageRepository(_connection);
+        var steps = new HeldStepRepository(_connection);
+
+        var told = await messages.AppendAsync(
+            exchange.Id, MessageType.Result, exchange.Receiver, exchange.Requester, Responder.Broker,
+            payload, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
+
+        await messages.AppendAsync(
+            exchange.Id, MessageType.Result, exchange.Requester, exchange.Receiver, Responder.Broker,
+            payload, nowUtc, transaction, cancellationToken).ConfigureAwait(false);
+
+        if (await steps.TakeAsync(exchange.Id, transaction, cancellationToken).ConfigureAwait(false) is { Count: > 0 } held)
+        {
+            await steps.NoteAsync(
+                told.Message.Id,
+                new StepsAfter(exchange.Id, null, null, [.. held.Select(step => step.Line)]),
+                transaction,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!exchange.CloseWithConversation(nowUtc).Succeeded
+            || !await new ExchangeRepository(_connection).SaveAsync(exchange, transaction, cancellationToken).ConfigureAwait(false))
+        {
+            // Unreachable under the write lock this transaction holds; thrown so the whole close rolls back rather than
+            // committing one around work left open.
+            throw new InvalidOperationException($"Exchange {exchange.Id} changed while it was being closed.");
+        }
     }
 
     private static string ClosedResult(
@@ -1327,7 +1344,13 @@ public sealed class ConversationRepository(SqliteConnection connection)
 
         var toll = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        foreach (var table in new[] { "result_sources", "result_items", "conversation_cycles" })
+        // A step the person was never asked for is named too, so the operator is told it went (SPEC.md §5.3).
+        await RazeAsync(
+            "step_notes",
+            "DELETE FROM step_notes WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = @Conversation);")
+            .ConfigureAwait(false);
+
+        foreach (var table in new[] { "result_sources", "result_items", "conversation_cycles", "held_steps" })
         {
             await RazeAsync(
                 table,

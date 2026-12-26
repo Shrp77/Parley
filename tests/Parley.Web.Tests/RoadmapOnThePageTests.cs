@@ -559,7 +559,7 @@ public sealed class RoadmapOnThePageTests
 
         // Nor does the page's script tick the project's default agent on an item's conversation: who it is for is the item's.
         Assert.Contains("data-new=\"false\"", forged, StringComparison.Ordinal);
-        Assert.Contains(".recipients[data-new=\"true\"]", forged, StringComparison.Ordinal);
+        Assert.Contains("#to-list[data-new=\"true\"]", forged, StringComparison.Ordinal);
     }
 
     [Fact]

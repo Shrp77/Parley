@@ -1,5 +1,5 @@
 // Feature 070: a conversation on a phone (360, 412 and 448 wide: at rest, each sheet, find), and the same conversation
-// on a desktop and a tablet in every commands layout, to show them unchanged but for the exchange numbers.
+// on a desktop and a tablet in every commands layout, to show that none of them changes it.
 {
   "theme": "light",
   "scale": 1,
@@ -10,7 +10,7 @@
       "width": 360,
       "height": 740,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "at rest at 360 wide: the version in the top bar, the three buttons above the message box",
+      "shows": "at rest at 360 wide: the version in the top bar, the two buttons above the message box",
       "storage": {
         "parley-convo-composer": "closed"
       },
@@ -47,27 +47,6 @@
         },
         {
           "click": ".phone-dock [data-pop=\"waiting\"]"
-        },
-        {
-          "pause": 500
-        }
-      ]
-    },
-    {
-      "file": "linked-360.png",
-      "width": 360,
-      "height": 740,
-      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the linked sheet at 360 wide",
-      "storage": {
-        "parley-convo-composer": "closed"
-      },
-      "actions": [
-        {
-          "pause": 400
-        },
-        {
-          "click": ".phone-dock [data-pop=\"linked\"]"
         },
         {
           "pause": 500
@@ -131,7 +110,7 @@
       "width": 412,
       "height": 915,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "at rest at 412 wide: the version in the top bar, the three buttons above the message box",
+      "shows": "at rest at 412 wide: the version in the top bar, the two buttons above the message box",
       "storage": {
         "parley-convo-composer": "closed"
       },
@@ -168,27 +147,6 @@
         },
         {
           "click": ".phone-dock [data-pop=\"waiting\"]"
-        },
-        {
-          "pause": 500
-        }
-      ]
-    },
-    {
-      "file": "linked-412.png",
-      "width": 412,
-      "height": 915,
-      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the linked sheet at 412 wide",
-      "storage": {
-        "parley-convo-composer": "closed"
-      },
-      "actions": [
-        {
-          "pause": 400
-        },
-        {
-          "click": ".phone-dock [data-pop=\"linked\"]"
         },
         {
           "pause": 500
@@ -252,7 +210,7 @@
       "width": 448,
       "height": 997,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "at rest at 448 wide: the version in the top bar, the three buttons above the message box",
+      "shows": "at rest at 448 wide: the version in the top bar, the two buttons above the message box",
       "storage": {
         "parley-convo-composer": "closed"
       },
@@ -289,27 +247,6 @@
         },
         {
           "click": ".phone-dock [data-pop=\"waiting\"]"
-        },
-        {
-          "pause": 500
-        }
-      ]
-    },
-    {
-      "file": "linked-448.png",
-      "width": 448,
-      "height": 997,
-      "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the linked sheet at 448 wide",
-      "storage": {
-        "parley-convo-composer": "closed"
-      },
-      "actions": [
-        {
-          "pause": 400
-        },
-        {
-          "click": ".phone-dock [data-pop=\"linked\"]"
         },
         {
           "pause": 500
@@ -458,7 +395,7 @@
       "width": 1280,
       "height": 900,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a desktop with the main-more layout, as before",
+      "shows": "the conversation on a desktop with the main-more layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "main-more"
@@ -474,7 +411,7 @@
       "width": 800,
       "height": 1280,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a tablet with the main-more layout, as before",
+      "shows": "the conversation on a tablet with the main-more layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "main-more"
@@ -490,7 +427,7 @@
       "width": 1280,
       "height": 900,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a desktop with the toolbar layout, as before",
+      "shows": "the conversation on a desktop with the toolbar layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "toolbar"
@@ -506,7 +443,7 @@
       "width": 800,
       "height": 1280,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a tablet with the toolbar layout, as before",
+      "shows": "the conversation on a tablet with the toolbar layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "toolbar"
@@ -522,7 +459,7 @@
       "width": 1280,
       "height": 900,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a desktop with the pinned layout, as before",
+      "shows": "the conversation on a desktop with the pinned layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "pinned"
@@ -538,7 +475,7 @@
       "width": 800,
       "height": 1280,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a tablet with the pinned layout, as before",
+      "shows": "the conversation on a tablet with the pinned layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "pinned"
@@ -554,7 +491,7 @@
       "width": 1280,
       "height": 900,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a desktop with the filters layout, as before",
+      "shows": "the conversation on a desktop with the filters layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "filters"
@@ -570,7 +507,7 @@
       "width": 800,
       "height": 1280,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a tablet with the filters layout, as before",
+      "shows": "the conversation on a tablet with the filters layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "filters"
@@ -586,7 +523,7 @@
       "width": 1280,
       "height": 900,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a desktop with the rail layout, as before",
+      "shows": "the conversation on a desktop with the rail layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "rail"
@@ -602,7 +539,7 @@
       "width": 800,
       "height": 1280,
       "path": "/Conversations/Detail?project={project}&id=UI-refresh-and-fixes-for-small-screens",
-      "shows": "the conversation on a tablet with the rail layout, as before",
+      "shows": "the conversation on a tablet with the rail layout chosen: the same whichever is",
       "storage": {
         "parley-convo-composer": "closed",
         "parley.commands": "rail"
@@ -627,7 +564,7 @@
           "pause": 600
         },
         {
-          "click": ".panel-strip [data-pop=\"waiting\"]"
+          "click": ".convo-buttons [data-pop=\"waiting\"]"
         },
         {
           "pause": 600
@@ -665,7 +602,7 @@
           "pause": 600
         },
         {
-          "click": ".panel-strip [data-pop=\"waiting\"]"
+          "click": ".convo-buttons [data-pop=\"waiting\"]"
         },
         {
           "pause": 600

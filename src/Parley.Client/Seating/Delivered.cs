@@ -47,6 +47,14 @@ public sealed record Delivered(Message Message)
     /// </remarks>
     public bool? ResultOwedHere { get; init; }
 
+    /// <summary>Gets the steps held under it, whole and in their order (SPEC.md §5.3).</summary>
+    /// <value>Empty for most, and for mail just collected, which does not say.</value>
+    public IReadOnlyList<string> HeldSteps { get; init; } = [];
+
+    /// <summary>Gets the agents that wait, in this conversation, on the agent that sent it.</summary>
+    /// <value>As <see cref="WaitingQuestion.HeldUp"/>: only on that agent's oldest question there, and empty otherwise.</value>
+    public IReadOnlyList<AgentName> HeldUp { get; init; } = [];
+
     /// <summary>Gets a value indicating whether the person now owes a Result on this exchange.</summary>
     /// <value>
     /// <see langword="true"/> on an agent's Request to the person: the Request itself, or, where <see cref="ResultOwedHere"/>

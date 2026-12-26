@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Parley.Web.Tests;
@@ -28,17 +29,35 @@ public sealed class NavigationAndCommandsTests
     }
 
     [Fact]
-    public async Task A_conversations_tools_are_the_rails_commands_drawn_once()
+    public async Task A_conversations_five_buttons_are_at_the_foot_of_the_side_menu_drawn_once_and_nothing_moves_them()
     {
         var page = await PageAsync("/Conversations/Detail?project=alpha&id=shared");
 
-        var commands = page.IndexOf("class=\"rail-actions\"", StringComparison.Ordinal);
-        var strip = page.IndexOf("class=\"panel-strip\"", StringComparison.Ordinal);
-        var main = page.IndexOf("<main", StringComparison.Ordinal);
+        var commands = page.IndexOf("class=\"rail-actions rail-conversation\"", StringComparison.Ordinal);
+        var buttons = page.IndexOf("class=\"convo-buttons\"", StringComparison.Ordinal);
+        var foot = page.IndexOf("<nav class=\"rail-foot\"", StringComparison.Ordinal);
 
-        Assert.True(commands >= 0 && commands < strip && strip < main, "the conversation's tools must be in the rail's commands");
-        Assert.Equal(strip, page.LastIndexOf("class=\"panel-strip\"", StringComparison.Ordinal));
-        Assert.Contains(">This conversation</p>", page[commands..strip], StringComparison.Ordinal);
+        Assert.True(commands >= 0 && commands < buttons && buttons < foot, "the conversation's buttons must be in the side menu, above its foot");
+        Assert.Equal(buttons, page.LastIndexOf("class=\"convo-buttons\"", StringComparison.Ordinal));
+        Assert.Contains(">This conversation</p>", page[commands..buttons], StringComparison.Ordinal);
+
+        // The whole names, and the short ones a folded menu shows, in the approved order (feature 075).
+        Assert.Equal(
+            [
+                ("waiting", "Waiting on you", "Waiting"), ("elsewhere", "Other conversations", "Elsewhere"), ("about", "Details", "Details"),
+                ("find", "Find", "Find"), ("filter", "Show only some", "Filter"),
+            ],
+            Regex.Matches(
+                    page[buttons..foot],
+                    "data-pop=\"(?<pop>[a-z]+)\"[\\s\\S]*?<span class=\"full\">(?<full>[^<]+)</span><span class=\"short\">(?<short>[^<]+)</span>",
+                    RegexOptions.None,
+                    TimeSpan.FromSeconds(2))
+                .Select(m => (m.Groups["pop"].Value, m.Groups["full"].Value, m.Groups["short"].Value)));
+
+        // The script that moves a page's commands by the person's choice is not even on this page; it is on another.
+        const string placer = "section.classList.add(\"page-commands\"";
+        Assert.DoesNotContain(placer, page, StringComparison.Ordinal);
+        Assert.Contains(placer, await PageAsync("/Inbox"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -54,11 +73,11 @@ public sealed class NavigationAndCommandsTests
         using var response = await client.SendAsync(request, Ct);
         var page = await response.Content.ReadAsStringAsync(Ct);
 
-        var strip = page.IndexOf("class=\"panel-strip\"", StringComparison.Ordinal);
+        var buttons = page.IndexOf("class=\"convo-buttons\"", StringComparison.Ordinal);
 
-        Assert.DoesNotContain("class=\"rail-actions\"", page, StringComparison.Ordinal);
-        Assert.True(strip > page.IndexOf("id=\"convo-page\"", StringComparison.Ordinal), "a framed conversation keeps its tools in the page");
-        Assert.Equal(strip, page.LastIndexOf("class=\"panel-strip\"", StringComparison.Ordinal));
+        Assert.DoesNotContain("class=\"rail-actions", page, StringComparison.Ordinal);
+        Assert.True(buttons > page.IndexOf("id=\"convo-page\"", StringComparison.Ordinal), "a framed conversation keeps its buttons in the page");
+        Assert.Equal(buttons, page.LastIndexOf("class=\"convo-buttons\"", StringComparison.Ordinal));
     }
 
     [Fact]

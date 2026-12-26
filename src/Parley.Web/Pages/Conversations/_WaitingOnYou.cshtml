@@ -1,0 +1,87 @@
+@model Parley.Web.Pages.Conversations.DetailModel
+@using Parley.Client.Rendering
+@using Parley.Client.Seating
+@*
+    Everything waiting on the person in this conversation, as one list (feature 075). The one drawing of it: the side menu's
+    button brings it out, a phone's sheet holds it, and a panel kept open has it as a part. Its name and count stay at the
+    top, Ask which are still open at the foot, and only the entries between them scroll.
+
+    Drawn oldest first. The page's script turns the entries themselves round for a person who chose newest first, so the
+    keyboard and a screen reader meet the order that is seen; data-place is each one's place by age, which no sorting changes.
+
+    What an agent wrote is escaped like every other agent-written text, and is cut by the style, never here.
+*@
+@{
+    var waiting = Model.Waiting;
+    Func<WaitingEntry, Microsoft.AspNetCore.Html.IHtmlContent> about = @<span class="waiting-of"><b title="@item.From.Value">@Model.ShortName(item.From)</b> · @if (item.Question.TodoFrom is { } result) {<text><span class="waiting-todo">To do</span>exchange #@item.Question.Exchange, from the Result of #@result</text>} else {<text>exchange #@item.Question.Exchange</text>}</span>;
+}
+<section class="waiting-on-you" id="part-waiting" aria-labelledby="waiting-head">
+    <div class="waiting-head">
+        <h2 id="waiting-head">Waiting on you @if (waiting.Entries.Count > 0) {<span class="waiting-count" id="waiting-where">@waiting.Entries.Count</span>}</h2>
+        @if (waiting.Entries.Count > 1)
+        {
+            @* Only with a script, which does the sorting and the stepping. The button says the order in use; both words are drawn and the style
+               shows the one in force, so nothing changes after the page is first seen. Previous and Next are a phone's, whose
+               sheet covers the message's own arrows. *@
+            <span class="waiting-step">
+                <button type="button" class="quiet" data-waiting-step="-1" data-keep="waiting-previous">Previous</button>
+                <button type="button" class="quiet" data-waiting-step="1" data-keep="waiting-next">Next</button>
+            </span>
+            <button type="button" class="waiting-sort" id="waiting-sort" data-keep="waiting-sort" title="Turn the order round"><svg class="svgi" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 4 3 8h3v12h2V8h3zm10 16 4-4h-3V4h-2v12h-3z"/></svg><span class="oldest">Oldest first</span><span class="newest">Newest first</span></button>
+        }
+    </div>
+    @if (waiting.Entries.Count == 0)
+    {
+        <p class="waiting-none">Nothing waits on you in this conversation.</p>
+    }
+    else
+    {
+        <ol class="waiting-rows" id="waiting-rows">
+            @foreach (var entry in waiting.Entries)
+            {
+                <li class="slot-@Palette.SlotFor(entry.From)" data-place="@entry.Place">
+                    @{
+                        Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> row = @<text><span class="who" aria-hidden="true">@Palette.BadgeFor(entry.From)</span><span class="waiting-words"><bdi class="waiting-start">@DetailModel.Start(entry.Question)</bdi>@about(entry)@if (HeldStepWords.WhoWaits(entry.Question.HeldUp, entry.From) is { } held) {<span class="waiting-held-up">@held</span>}</span></text>;
+                    }
+                    @if (entry.Question.At is { } at)
+                    {
+                        <a class="waiting-go" href="@($"#m{at}")" target="_self" data-waiting data-keep="@($"waiting-{entry.Question.Exchange}")">@row(null)<span class="icon" aria-hidden="true">chevron_right</span></a>
+                    }
+                    else
+                    {
+                        <span class="waiting-go waiting-line">@row(null)</span>
+                    }
+                    <partial name="_HeldSteps" model="HeldStepWords.Listed(entry.Question.HeldSteps)" />
+                    @if (entry.Asked is { } asked)
+                    {
+                        @* From the record of the ask (StillOpen.MarkFor). Outside the entry's own link, since a reply is a link too. *@
+                        <p class="waiting-asked">
+                            @if (!asked.Replied)
+                            {
+                                <text>Asked at @LocalTime.ShortMoment(asked.AtUtc) if it is still open</text>
+                            }
+                            else if (asked.Answer is { } answer)
+                            {
+                                <a href="@($"#m{answer}")" target="_self" data-waiting-answer>@Model.ShortName(entry.From) says it is still open</a>
+                            }
+                            else
+                            {
+                                <text>@Model.ShortName(entry.From) says it is still open</text>
+                            }
+                        </p>
+                    }
+                </li>
+            }
+        </ol>
+    }
+    <div class="waiting-foot">
+        @* Asking, never closing (SPEC.md §5.6). Its form is outside this region, which is read again every few seconds. *@
+        <button type="submit" class="quiet waiting-ask" form="still-open" id="waiting-ask" data-keep="waiting-ask" aria-describedby="waiting-ask-says" disabled="@(waiting.ToAsk.Count == 0)">Ask which are still open</button>
+        <details class="waiting-sent" id="waiting-sent" data-reopen>
+            <summary data-keep="waiting-sent">What they are sent</summary>
+            <blockquote>@StillOpen.OpeningHere</blockquote>
+            <p>Then each thing of theirs that waits on you here, by exchange number, with the first @StillOpen.Quoted characters of what it said.</p>
+        </details>
+        <p class="waiting-says" id="waiting-ask-says">@string.Join(" ", waiting.AskSays(Model.ShortName))</p>
+    </div>
+</section>

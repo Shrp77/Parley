@@ -33,5 +33,8 @@ public sealed class ClosingSaysHowLongTextIsKeptTests
         var choosing = (ChoiceDialog)driving.Find(Closing.Title);
         Assert.Contains("quiet for the retention idle period", choosing.Described, StringComparison.Ordinal);
         Assert.Contains("export it to keep a copy", choosing.Described, StringComparison.Ordinal);
+
+        // A question or to-do in it may hold steps, which end with it (SPEC.md §5.3).
+        Assert.Contains(Parley.Client.Rendering.HeldStepWords.ConversationEnds, choosing.Described, StringComparison.Ordinal);
     }
 }

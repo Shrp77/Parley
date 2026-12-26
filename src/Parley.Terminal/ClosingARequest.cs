@@ -16,9 +16,9 @@ internal static class ClosingARequest
     /// <summary>The action's name, on the status line and in the menu.</summary>
     internal const string Title = "Close a request without answering";
 
-    private const string Why =
-        "Close it without answering. The conversation stays open, and they are told it was closed.\n\n"
-        + "Reason (optional; they are told it):";
+    private const string Why = "Close it without answering. The conversation stays open, and they are told it was closed.";
+
+    private const string Reason = "\n\nReason (optional; they are told it):";
 
     /// <summary>The longest reason the broker keeps.</summary>
     private const int ReasonLimit = 1000;
@@ -27,7 +27,7 @@ internal static class ClosingARequest
     /// <param name="app">The application the dialogs open in.</param>
     /// <param name="client">The operator's client for this project.</param>
     /// <param name="hold">The person's seat, which stops holding what is closed.</param>
-    /// <param name="choices">What is waiting on the person.</param>
+    /// <param name="choices">What is waiting on the person, with what the close does to steps held under it, or nothing.</param>
     /// <param name="queue">Runs the close off the loop.</param>
     /// <param name="refusal">
     /// Why the one chosen must not be closed here, read fresh just before it is, or null to close it: no to-do is closed
@@ -40,7 +40,7 @@ internal static class ClosingARequest
         IApplication app,
         BrokerClient client,
         SeatHold hold,
-        IReadOnlyList<(string Label, long Exchange)> choices,
+        IReadOnlyList<(string Label, long Exchange, string OfSteps)> choices,
         Action<Func<CancellationToken, Task>> queue,
         Func<long, CancellationToken, Task<string?>> refusal,
         Func<string, Task> done)
@@ -71,7 +71,7 @@ internal static class ClosingARequest
 
             var asking = Prompting.Text(
                 Title,
-                Why,
+                (chosen.OfSteps.Length > 0 ? $"{Why} {chosen.OfSteps}" : Why) + Reason,
                 problem: said => said.Length > ReasonLimit
                     ? string.Create(CultureInfo.InvariantCulture, $"At most {ReasonLimit} characters.")
                     : null);

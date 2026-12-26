@@ -66,7 +66,8 @@ public sealed class WhereAPagePutsItsCommandsTests
         // With no script there is no attribute, so the side menu keeps the commands, where they work.
         var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
 
-        Assert.Contains("html[data-commands]:not([data-commands=\"rail\"]) .rail-actions { display: none; }", styles, StringComparison.Ordinal);
+        // A conversation's five buttons stay in the side menu whatever is chosen (feature 075), so the rule leaves them.
+        Assert.Contains("html[data-commands]:not([data-commands=\"rail\"]) .rail-actions:not(.rail-conversation) { display: none; }", styles, StringComparison.Ordinal);
 
         // And it is the only rule keyed on the choice that hides them, so Side menu cannot lose them to a second one.
         var hiding = Regex.Matches(styles, @"[^{}]*data-commands[^{}]*\.rail-actions[^{}]*\{[^}]*display:\s*none", RegexOptions.None, TimeSpan.FromSeconds(2));
@@ -76,8 +77,8 @@ public sealed class WhereAPagePutsItsCommandsTests
     [Fact]
     public void A_command_the_page_hides_stays_hidden_in_the_page()
     {
-        // The moved section's button rules name the same elements with more weight than a plain [hidden] rule, so
-        // Waiting on you with nothing waiting was drawn. Only an outright win keeps it hidden.
+        // The moved section's button rules name the same elements with more weight than a plain [hidden] rule. Only an
+        // outright win keeps a command the page hides hidden.
         var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
 
         Assert.Contains("html[data-commands] .page-commands.page-commands [hidden] { display: none !important; }", styles, StringComparison.Ordinal);
@@ -94,50 +95,26 @@ public sealed class WhereAPagePutsItsCommandsTests
         var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
         const string twoOrMore = ":has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))";
 
-        // Waiting on you is the conversation's main command, filled, with more weight than the button rules (0,4,2).
-        Assert.Contains("html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { border-color: transparent; background: var(--md-sys-color-primary);", styles, StringComparison.Ordinal);
-
-        // Beside More it is tonal (d-main-more.js), with more weight again.
-        Assert.Contains("html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip > .strip-button[data-pop=\"waiting\"] { background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
-
         // On a phone two commands or more in the filter row are one line swiped sideways (c-filters.css), with the weight to
         // beat the section's own wrap (0,3,1); one stays beside Filter.
         Assert.Contains($"html[data-commands] .filter-bar > .page-commands.page-commands{twoOrMore} {{ flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto;", styles, StringComparison.Ordinal);
 
         // A row of one command does not go on, so no fade is laid over its end.
         Assert.Contains($"html[data-commands] .filter-bar > .page-commands.page-commands{twoOrMore}::after,", styles, StringComparison.Ordinal);
-        Assert.Contains($":not(.filter-bar > *):not(.pc-pinned-strip){twoOrMore}::after,", styles, StringComparison.Ordinal);
-
-        // With the filters, a conversation's Find and Show only some are soft filled and Open the panel is an icon
-        // (c-filters.js). On a phone a conversation has no strip (its sheets take the commands), so nothing reorders it.
-        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop=\"find\"], [data-pop=\"filter\"]) { border-color: transparent; background: var(--md-sys-color-secondary-container);", styles, StringComparison.Ordinal);
-        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open .rail-label { position: absolute; left: -100rem; }", styles, StringComparison.Ordinal);
-        Assert.DoesNotContain(".pc-filters .panel-strip [data-pop=\"find\"] { order: 20", styles, StringComparison.Ordinal);
+        Assert.Contains($":not(.filter-bar > *){twoOrMore}::after,", styles, StringComparison.Ordinal);
 
         // A moved section keeps no section's bottom margin, so its commands sit level with the title or Filter row
         // (d-main-more.css), and only the bottom, so margin-left: auto still pushes them to the row's end.
         Assert.Contains("html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; margin-bottom: 0;", styles, StringComparison.Ordinal);
 
-        // The pinned bar draws everything but the main command and Waiting on you as plain words (b-pinned.js).
-        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop=\"waiting\"])) { border-color: transparent; background: none;", styles, StringComparison.Ordinal);
+        // The pinned bar draws everything but the main command as plain words (b-pinned.js).
+        Assert.Contains("html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link) { border-color: transparent; background: none;", styles, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Mores_list_keeps_a_conversations_order_and_the_side_menus_narrow_rules_stay_in_the_side_menu()
+    public void The_side_menus_narrow_rules_stay_in_the_side_menu()
     {
         var styles = ScriptSource.Page("src/Parley.Web/Brand/components.css");
-
-        // FR-007: Who to write to second, in More as in a row. A reset in the list outweighed the order rules.
-        Assert.DoesNotContain(".pc-more-list [data-pop] { order", styles, StringComparison.Ordinal);
-        Assert.Empty(Regex.Matches(styles, @"pc-more-list[^{}]*\{[^}]*\border\s*:", RegexOptions.None, TimeSpan.FromSeconds(2)));
-
-        // And the order itself, most pressing first.
-        string[] order = ["waiting", "about", "to", "find", "filter"];
-
-        for (var i = 0; i < order.Length; i++)
-        {
-            Assert.Contains($"html[data-commands] .page-commands .panel-strip [data-pop=\"{order[i]}\"] {{ order: {i + 1}; }}", styles, StringComparison.Ordinal);
-        }
 
         // The narrow side menu's stacked buttons and its main command's icon are for the side menu: unscoped, they
         // reached the commands moved into the page.
@@ -166,7 +143,7 @@ public sealed class WhereAPagePutsItsCommandsTests
         // A section with no command in it is left where it is, so it adds no empty row and no empty pinned bar.
         ScriptSource.Once(
             script,
-            "if (!section.querySelector(\".rail-act, .rail-form, .rail-link, .strip-button, a, button, form\")) { section.classList.remove(\"rail-actions\"); section.hidden = true; return; }",
+            "if (!section.querySelector(\".rail-act, .rail-form, .rail-link, a, button, form\")) { section.classList.remove(\"rail-actions\"); section.hidden = true; return; }",
             "an empty section is moved into the page, or still leaves room for a bar of commands on a phone");
 
         // It moves the one section the server drew, never a copy: every command keeps its one form and handler.
@@ -182,9 +159,9 @@ public sealed class WhereAPagePutsItsCommandsTests
 
         Assert.True(placer > 0 && scripts > placer, "the placer must run before a page's own scripts find its tools");
 
-        // Drawn only where the side menu drew commands: a framed page has none.
-        var guard = Layout.LastIndexOf("@if (IsSectionDefined(\"Actions\") && !embedded)", placer, StringComparison.Ordinal);
-        Assert.True(guard > Layout.IndexOf("@RenderBody()", StringComparison.Ordinal), "the placer is no longer drawn only for a page with commands that is not framed");
+        // Drawn only where the side menu drew commands that may move: a framed page has none, and a conversation's stay.
+        var guard = Layout.LastIndexOf("@if (IsSectionDefined(\"Actions\") && !embedded && ViewData[\"ConversationCommands\"] is not true)", placer, StringComparison.Ordinal);
+        Assert.True(guard > Layout.IndexOf("@RenderBody()", StringComparison.Ordinal), "the placer is no longer drawn only for a page whose commands may move");
     }
 
     [Fact]
@@ -249,7 +226,7 @@ public sealed class WhereAPagePutsItsCommandsTests
 
         // Moved left of the graph, a pinned title's panel reaches the side menu, so an open one is drawn above it.
         Assert.Contains(
-            "html[data-commands] :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 36; }",
+            "html[data-commands] .view-title.pc-pinned-title:has(details[open]) { z-index: 36; }",
             ScriptSource.Page("src/Parley.Web/Brand/components.css"),
             StringComparison.Ordinal);
     }
