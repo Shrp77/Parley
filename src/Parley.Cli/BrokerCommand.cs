@@ -343,7 +343,7 @@ internal sealed class BrokerCommand(
             if (problem is not null || cancellationToken.IsCancellationRequested)
             {
                 await error.WriteLineAsync(
-                    problem is { Length: > 0 } ? problem + " Nothing was stopped. Without --safe the broker stops at once, whoever is working." : "Given up. Nothing was stopped.")
+                    problem is { Length: > 0 } ? problem + " Nothing was stopped. Without --safe it does not wait, and cuts off whoever is working." : "Given up. Nothing was stopped.")
                     .ConfigureAwait(false);
                 await UnfreezeAsync(frozen).ConfigureAwait(false);
 

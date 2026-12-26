@@ -26,7 +26,8 @@ public static class StoppingWords
     /// <param name="onlyTakesBack">Whether it is <see cref="OnlyTakesBack"/>.</param>
     /// <returns>The description.</returns>
     public static string Stopping(string agent, bool onlyTakesBack = false) => onlyTakesBack
-        ? $"'{agent}' is not running: its start waits for memory. This takes that start back. What it owes stays owed, and the next "
+        ? $"'{agent}' is not running: its start waits for memory. This takes that start back. One that waits "
+          + "for another project is not taken back here. What it owes stays owed, and the next "
           + "work for it asks again; to keep it from being started, freeze it, or retire it for good."
         : $"'{agent}' is stopped once its current turn is over. " + EveryProject + " " + WhatItKeeps + " The next work for "
         + "it starts it again, as any agent is started; to keep it from being started, freeze it, or retire it for good.";

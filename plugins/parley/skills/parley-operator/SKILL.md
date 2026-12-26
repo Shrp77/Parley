@@ -99,8 +99,8 @@ parley broker start                   start the broker that entry runs
 parley broker stop [--safe]           stop it, and the web UI with it. Always use --safe unless the
                                       person says not to wait: without it, whoever is working is
                                       cut off, and run by an agent it does not ask first
-parley broker restart [--safe]        stop it and start it again. --safe lets every agent finish its
-                                      turn first. The person's to run: an agent Parley started is
+parley broker restart [--safe]        stop it and start it again. Always use --safe here too: it lets
+                                      every agent finish its turn first. The person's to run: an agent Parley started is
                                       refused, because the broker is what holds it
 parley broker status                  whether it runs, its version, which projects answer, and who
                                       is in a turn
