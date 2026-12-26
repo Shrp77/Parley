@@ -112,8 +112,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   entry in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same.
   Putting the reader back ends a glide, so after a press or a move through the history the follow watches the page frame by
   frame (`watch`) and makes no read until it has stood still, or for five seconds at most; a read already on its way is
-  dropped and made once more then. It counts frames because a slow device draws them far apart, and it keeps no position. A
-  minute that passes moves the digest, so neither is a live region.
+  dropped and made once more then. A page opened at a message is watched too, through its loading and the glide after it. It
+  counts frames because a slow device draws them far apart, and it keeps no position. A minute that passes moves the digest,
+  so neither is a live region.
 - ***Being worked on* has two forms of one choice**: a tick in the filter row, and `working=true` in the address, which the
   bar's links carry and the server draws, so it works with no script. The address alone keeps it: the other filters are in
   `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is shown the filter

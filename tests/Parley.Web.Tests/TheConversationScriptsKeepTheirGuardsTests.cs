@@ -242,14 +242,24 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
 
         ScriptSource.Once(
             follow,
-            "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { window.addEventListener(starts, function () { " +
-            "var now = performance.now(); if (!moving) { window.requestAnimationFrame(watch); } " +
-            "moving = { y: window.scrollY, since: now, frames: 0, until: now + most }; }, true); });",
+            "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { window.addEventListener(starts, begin, true); });",
             "a jump no longer says that the page may glide");
+        Assert.Equal(
+            "var now = performance.now(); if (!moving) { window.requestAnimationFrame(watch); } " +
+            "moving = { y: window.scrollY, since: now, frames: 0, until: now + most };",
+            ScriptSource.Body(follow, "begin"));
+
+        // Opened with a message in its address the page glides too, and begins only after it has loaded (six times slower, on a phone:
+        // up to 1530 pixels short). With none in it nothing is watched, so the first refresh comes when it did.
+        ScriptSource.Once(
+            follow,
+            "var opening = location.hash.length > 1 && region.contains(document.getElementById(location.hash.slice(1))); " +
+            "if (opening) { begin(); window.addEventListener(\"load\", function () { opening = false; begin(); }); }",
+            "a page opened at a message is refreshed while it glides there");
         Assert.Equal(
             "var now = performance.now(); " +
             "if (window.scrollY !== moving.y) { moving.y = window.scrollY; moving.since = now; moving.frames = 0; } else { moving.frames++; } " +
-            "if (now < moving.until && (moving.frames < stillFrames || now - moving.since < stillFor)) { window.requestAnimationFrame(watch); return; } " +
+            "if (now < moving.until && (opening || moving.frames < stillFrames || now - moving.since < stillFor)) { window.requestAnimationFrame(watch); return; } " +
             "var chained = owed; moving = null; owed = null; if (chained !== null) { read(chained); }",
             ScriptSource.Body(follow, "watch"));
 
