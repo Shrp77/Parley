@@ -46,7 +46,12 @@ public sealed class HookPythonTests : IDisposable
         if (!OperatingSystem.IsWindows())
         {
             tools = Directory.CreateDirectory(Path.Combine(_root, "tools")).FullName;
-            _ = File.CreateSymbolicLink(Path.Combine(tools, "cat"), "/bin/cat");
+
+            // Some tests run the launcher more than once.
+            if (!File.Exists(Path.Combine(tools, "cat")))
+            {
+                _ = File.CreateSymbolicLink(Path.Combine(tools, "cat"), "/bin/cat");
+            }
         }
 
         var start = new ProcessStartInfo(Shell) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
