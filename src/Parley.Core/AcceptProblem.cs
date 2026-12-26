@@ -1,9 +1,12 @@
 namespace Parley.Core;
 
-/// <summary>Why an agent may not close an exchange with its closing note (SPEC.md §5.6).</summary>
+/// <summary>
+/// Why an agent may not end its own Request to the person: with a closing note after their reply, or by withdrawing it
+/// before one (SPEC.md §5.6).
+/// </summary>
 /// <remarks>
-/// Each says what to do instead, so the agent can act on the refusal rather than guess which rule it met. A turn that is
-/// not the agent's is <see cref="TransitionError.NotYourTurn"/>, as for any other move.
+/// Each says what to do instead, so the agent can act on the refusal rather than guess which rule it met. A closing note
+/// sent before the person replied is <see cref="TransitionError.NotYourTurn"/>, as for any other move.
 /// </remarks>
 public enum AcceptProblem
 {
@@ -15,6 +18,14 @@ public enum AcceptProblem
     /// </summary>
     NotToThePerson = 2,
 
-    /// <summary>The reply also named exchanges in <c>settles</c>, which is not given with a closing note.</summary>
-    WithSettles = 3
+    /// <summary>The reply also named exchanges in <c>settles</c>, which is given with neither.</summary>
+    WithSettles = 3,
+
+    /// <summary>
+    /// The agent is withdrawing a Request the person has already replied on: their words are read before anything ends.
+    /// </summary>
+    Replied = 4,
+
+    /// <summary>The reply asked for both endings. An exchange allows one or the other.</summary>
+    Both = 5
 }

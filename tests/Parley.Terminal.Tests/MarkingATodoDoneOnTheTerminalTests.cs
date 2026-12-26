@@ -110,6 +110,36 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
     }
 
     [Fact]
+    public async Task A_todo_its_agent_withdrew_says_so_with_the_reason_and_waits_no_more()
+    {
+        // SPEC.md §5.6: the ending and the reason on the to-do itself, on one line, and nothing left to mark done.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        Assert.Single(seated.Shell.TodosWaiting);
+
+        await seated.WithdrawsAsync(Seated.Orders, todo, "It is merged.", Ct);
+        await seated.Shell.RefreshAsync(Ct);
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        var said = Assert.Single(
+            seated.Shell.Transcript.Written.Split('\n'), line => line.Contains("It is merged.", StringComparison.Ordinal));
+
+        Assert.StartsWith("Withdrawn by orders · ", said.Trim(), StringComparison.Ordinal);
+        Assert.EndsWith(": It is merged.", said.Trim(), StringComparison.Ordinal);
+        Assert.Empty(seated.Shell.TodosWaiting);
+
+        seated.Focus<RoomRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+
+        var row = Assert.Single(
+            Assert.IsType<InboxWindow>(seated.Shell.InboxShown).Shown, line => line.Contains("It is merged.", StringComparison.Ordinal));
+
+        Assert.Contains("Withdrawn by orders", row, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_inbox_key_closes_a_todo_row_and_is_not_live_on_a_question()
     {
         var (seated, todo) = await HandedATodoAsync();

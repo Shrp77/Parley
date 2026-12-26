@@ -173,7 +173,12 @@ public sealed class ServerInstructionsTests : IDisposable
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains("Start with the local date and time (not in a todo), then the answer, in plain words", said, StringComparison.Ordinal);
-        Assert.Contains("Give a pull request's full URL every time", said, StringComparison.Ordinal);
+
+        // Owner, 2026-12-25, exchange #385: a person merges a link on sight, so a link means "merge this now".
+        Assert.Contains(
+            "Give a pull request's full URL only if they can merge now; else name it and what it waits for.",
+            said,
+            StringComparison.Ordinal);
 
         // Owner, 2026-12-14, exchange #71.
         Assert.Contains("Put commands to type in a terminal in a code block, with only those run together in one block.", said, StringComparison.Ordinal);
@@ -305,12 +310,27 @@ public sealed class ServerInstructionsTests : IDisposable
     }
 
     [Fact]
-    public void The_last_bullet_repeats_the_closing_note_for_clients_that_show_everything()
+    public void The_todo_bullet_asks_only_for_what_the_person_can_do_now_and_never_only_in_the_text()
+    {
+        // Feature 074, FR-014: the act still goes in todos or a request, and only one that needs the person now.
+        var text = ParleyInstructions.Text.ReplaceLineEndings("\r\n");
+        var start = text.IndexOf("- When the person must act", StringComparison.Ordinal);
+        var end = text.IndexOf("\r\n- ", start + 2, StringComparison.Ordinal);
+        var said = string.Join(' ', text[start..end].Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+
+        Assert.Contains("put each act in parley_result's todos, one short line each, or a parley_request", said, StringComparison.Ordinal);
+        Assert.Contains("only what needs them and can be done now", said, StringComparison.Ordinal);
+        Assert.Contains("Never put it only in a Result's text", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_last_bullet_says_both_ways_an_agent_ends_its_own_request_for_clients_that_show_everything()
     {
         var text = ParleyInstructions.Text.ReplaceLineEndings("\n");
         var last = text[text.LastIndexOf("\n- ", StringComparison.Ordinal)..];
 
         Assert.Contains("accept_reply", last, StringComparison.Ordinal);
+        Assert.Contains("withdraw", last, StringComparison.Ordinal);
     }
 
     [Fact]

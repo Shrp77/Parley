@@ -45,6 +45,16 @@ public static partial class HistoryText
         return text.EnumerateRunes().Any(NotPlain);
     }
 
+    /// <summary>Whether text draws nothing: only spaces, and characters no reader sees.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns><see langword="true"/> when nothing in it is visible.</returns>
+    public static bool Blank(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        return text.EnumerateRunes().All(rune => rune.Value == ' ' || NotPlain(rune));
+    }
+
     /// <summary>Makes text another participant wrote safe to show beside a line of one's own.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text with each unprintable character a space, and an envelope's opening made plain.</returns>

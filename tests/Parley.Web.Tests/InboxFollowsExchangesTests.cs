@@ -142,6 +142,25 @@ public sealed partial class InboxFollowsExchangesTests
     }
 
     [Fact]
+    public async Task A_request_its_agent_withdrew_is_listed_closed_with_who_and_why_and_waits_on_nobody()
+    {
+        using var console = Console();
+
+        Said(console, 1, 20, Wire.MessageType.Request, Orders, Person, Ask("Merge PR 152"));
+        Said(console, 2, 20, Wire.MessageType.Clarify, Orders, Person, """{"text":"It is merged."}""");
+        Exchange(console, 20, open: false, Wire.ExchangeOutcome.Withdrawn);
+
+        var closed = await GetAsync(console, "/Inbox?view=closed");
+
+        Assert.Contains("<span class=\"chip-state\">Withdrawn by orders</span>", closed, StringComparison.Ordinal);
+        Assert.Contains("It is merged.", closed, StringComparison.Ordinal);
+
+        // Said once: the chip names who, as it does for one the agent closed.
+        Assert.DoesNotContain("Withdrawn by orders, by", closed, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-exchange-row=\"20\"", await GetAsync(console, "/Inbox"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_exchange_closed_this_week_in_a_conversation_quiet_for_longer_is_still_listed()
     {
         // A question asked ten days ago, settled two days ago by the person's Request elsewhere: its conversation's last

@@ -1,0 +1,72 @@
+// Feature 074: the withdrawn to-do, opened by the link the Inbox gives, at 1280 and 390, dark and light.
+{
+  "theme": "dark",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "withdrawn-1280-dark.png",
+      "width": 1280,
+      "height": 900,
+      "theme": "dark",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update#m5",
+      "shows": "The first to-do, withdrawn: Withdrawn by orders, when, and the reason; the second still waits on the person.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "withdrawn-1280-light.png",
+      "width": 1280,
+      "height": 900,
+      "theme": "light",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update#m5",
+      "shows": "The first to-do, withdrawn: Withdrawn by orders, when, and the reason; the second still waits on the person.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "withdrawn-390-dark.png",
+      "width": 390,
+      "height": 844,
+      "theme": "dark",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update#m5",
+      "shows": "The first to-do, withdrawn: Withdrawn by orders, when, and the reason; the second still waits on the person.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    },
+    {
+      "file": "withdrawn-390-light.png",
+      "width": 390,
+      "height": 844,
+      "theme": "light",
+      "path": "/Conversations/Detail?project={project}&id=spring-price-update#m5",
+      "shows": "The first to-do, withdrawn: Withdrawn by orders, when, and the reason; the second still waits on the person.",
+      "storage": {
+        "parley-convo-composer": "closed"
+      },
+      "actions": [
+        {
+          "pause": 800
+        }
+      ]
+    }
+  ]
+}

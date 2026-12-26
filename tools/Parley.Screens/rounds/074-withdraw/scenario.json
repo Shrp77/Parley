@@ -1,0 +1,31 @@
+// Feature 074: an agent's Result hands the person two to-dos, and the agent takes the first back before they reply. Every name
+// and fact here is invented.
+{
+  "project": "storefront",
+  "machine": "workstation",
+  "description": "The online shop: checkout, pricing and the storefront.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-5" },
+    { "role": "billing", "owns": "Invoices and payments.", "started": "node", "model": "claude-opus-5-5" }
+  ],
+  "steps": [
+    { "do": "request", "from": "person", "to": "orders", "conversation": "spring-price-update", "label": "price", "expect": 1,
+      "text": "Please put the spring prices live. Checkout, the basket and the order emails all show a price, so say which of them you changed and how you checked each." },
+    { "do": "collect", "agent": "orders" },
+    { "do": "result", "from": "orders", "exchange": "price", "outcome": "done",
+      "text": "The spring prices are ready.\n\n- Checkout reads the new price list.\n- The basket reads the same list, so the two cannot disagree.\n- The order emails take the price from the order.\n\nI checked each with an order at the old price and one at the new price. Two steps are yours.",
+      "todos": [ "Merge the spring price pull request in the storefront repository", "Tell the support desk that the spring prices start on Monday" ] },
+    { "do": "clarify", "from": "orders", "exchange": "2", "withdraw": true,
+      "text": "The spring price pull request is merged: it went in with the release this morning." },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "spring-price-update", "label": "invoices",
+      "text": "Do the invoices need a change for the spring prices?" },
+    { "do": "collect", "agent": "billing" },
+    { "do": "result", "from": "billing", "exchange": "invoices", "outcome": "answered",
+      "text": "No. An invoice takes each price from the order it is for.\n\nI looked at three places:\n\n1. The invoice total, which adds up the order lines.\n2. The credit note, which copies the invoice.\n3. The monthly statement, which lists invoices.\n\nNone of them reads the price list." },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "spring-price-update", "label": "refunds",
+      "text": "And refunds for orders placed before Monday?" },
+    { "do": "collect", "agent": "billing" },
+    { "do": "result", "from": "billing", "exchange": "refunds", "outcome": "answered",
+      "text": "They use the price that was paid.\n\nA refund starts from the payment, so an order placed on Sunday is refunded at Sunday's price, whenever the refund is made. There is a test for an order placed the day before a price changes." }
+  ]
+}

@@ -577,10 +577,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     public bool IsTodo(long exchangeId) =>
         Exchanges.TryGetValue(exchangeId, out var snapshot) && ResultTodos.IsTodo(snapshot.RequestGroup);
 
-    /// <summary>How a to-do ended, drawn on its entry, or <see langword="null"/> for one still open or any other exchange.</summary>
+    /// <summary>
+    /// How a to-do ended or a request was withdrawn, drawn on its entry; <see langword="null"/> for one still open or any
+    /// other exchange.
+    /// </summary>
     /// <param name="message">A message of the conversation.</param>
     /// <returns>
-    /// The ending, for the Request that opened a to-do, or what is left of it once retention has taken that; otherwise
+    /// The ending, for the Request that opened it, or what is left of it once retention has taken that; otherwise
     /// <see langword="null"/>.
     /// </returns>
     public TodoEnding? EndingOf(Message message)
@@ -749,6 +752,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 TodoEndKind.ClosedWithConversation => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
                 TodoEndKind.Settled => Settled(id, ending.SettledBy),
                 TodoEndKind.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
+                TodoEndKind.Withdrawn => Withdrawn(id),
                 _ => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
             };
         }
@@ -762,8 +766,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             // The agent's own request, closed by its note after the person's reply (SPEC.md §5.6): it came to an end, so it
             // takes Done's colour and icon, and the person's word for it, Closed (exchange #379).
             ExchangeOutcome.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
+            ExchangeOutcome.Withdrawn => Withdrawn(id),
             _ => throw new ArgumentOutOfRangeException(nameof(message), snapshot.Outcome, "Not an outcome."),
         };
+
+        // Taken back by the agent that asked (SPEC.md §5.6): the neutral colour of settled, since nobody answered it, and the
+        // tick, since nothing is owed on it any more.
+        static ExchangeChip Withdrawn(long id) => new(id, ChipKind.Settled, "Withdrawn", TodoIcons.Done);
 
         static ExchangeChip Settled(long id, long? by) => new(
             id,
@@ -847,6 +856,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return turn.Count > 1 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{kind}, sent to {turn.Count} agents")
             : message.Type == MessageType.Request && IsTodo(message.ExchangeId) ? kind + ", a to-do"
             : Reading.IsClosingNote(message, Whole) ? "Closing note"
+            : Reading.IsWithdrawal(message, Whole) ? "Reason for withdrawing"
             : kind;
     }
 
@@ -871,9 +881,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             + ": it took your reply as the answer. Nothing waits on you.");
     }
 
-    /// <summary>How a to-do ended, for the header's details and the title of its mark.</summary>
+    /// <summary>How a to-do ended or a request was withdrawn, for the header's details and the title of its mark.</summary>
     /// <param name="message">The message.</param>
-    /// <returns>The sentence, or empty for a message that is not an ended to-do's Request.</returns>
+    /// <returns>The sentence, or empty for a message that carries no such ending (<see cref="EndingOf"/>).</returns>
     /// <remarks>
     /// The ending in the words of its mark on the entry, with the day and time that mark leaves to its title. Where a
     /// to-do came from is not said here: <see cref="Reading.TodoLine"/> already says it beneath the Request.
@@ -885,7 +895,12 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return EndingOf(message) is { } ending
             ? TodoEndings.Label(ending) + " on " + LocalTime.Day(ending.AtUtc, PersonClock.Here) + " at "
                 + LocalTime.ShortClock(ending.AtUtc, PersonClock.Here) + "."
-                + (ending.Kind is TodoEndKind.Settled or TodoEndKind.Accepted ? string.Empty : " The agent was told.")
+                + ending.Kind switch
+                {
+                    TodoEndKind.Settled or TodoEndKind.Accepted => string.Empty,
+                    TodoEndKind.Withdrawn => " Nothing waits on you.",
+                    _ => " The agent was told.",
+                }
             : string.Empty;
     }
 

@@ -265,6 +265,21 @@ internal sealed class Seated : IAsyncDisposable
         Assert.True(said.Stored, $"the clarification was refused: {said.Error}");
     }
 
+    /// <summary>Has an agent take its own request to the person back, straight to the broker (SPEC.md §5.6).</summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="exchange">The exchange.</param>
+    /// <param name="reason">Why the person need not answer it any more.</param>
+    /// <param name="cancellationToken">Stops the write.</param>
+    /// <returns>When it is stored.</returns>
+    internal async Task WithdrawsAsync(AgentName from, long exchange, string reason, CancellationToken cancellationToken)
+    {
+        var said = await SpeakAsync(_broker, from, DateTimeOffset.UtcNow, speaking => speaking.ClarifyAsync(
+            exchange, from, "model-a", System.Text.Json.JsonSerializer.Serialize(new { text = reason }), DateTimeOffset.UtcNow,
+            cancellationToken, withdraw: true), cancellationToken).ConfigureAwait(false);
+
+        Assert.True(said.Withdrawn, $"the withdrawal was refused: {said.Error}");
+    }
+
     /// <summary>Has an agent say a conversation is finished, straight to the broker, which begins a poll.</summary>
     /// <param name="from">The agent.</param>
     /// <param name="conversation">The conversation.</param>

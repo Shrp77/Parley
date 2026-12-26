@@ -47,7 +47,8 @@ namespace Parley.Mcp;
 /// <para>
 /// <b>How to write to the person comes straight after those</b> (the owner, exchange #58). The exchange form was once near the
 /// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. Commands are held to blocks of what is
-/// run together (the owner, exchange #71), because a person pastes a whole block, and runs past a result they had to judge. What comes last here (roadmaps,
+/// run together (the owner, exchange #71), because a person pastes a whole block, and runs past a result they had to judge. A pull
+/// request's link is for one that can be merged right then (the owner, exchange #385): a person merges a link on sight. What comes last here (roadmaps,
 /// background work, files, several projects) is said again by the tools it concerns, which a client shows whole, and an
 /// agent whose message is too long is told so when it sends it.
 /// </para>
@@ -83,12 +84,12 @@ public static class ParleyInstructions
             done, what was not, and what you need from them.
           - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
             in messages to agents too, which they also read.
-          - Give a pull request's full URL every time.
+          - Give a pull request's full URL only if they can merge now; else name it and what it waits for.
           - Put commands to type in a terminal in a code block, with only those run together in one block. If a
             result must be checked before the next, give each its own block, and say after it what to check.
-        - When the person must act - merge a pull request, approve something, sign in - put each act in
-          parley_result's todos, one short line each, or send them a parley_request. Never leave it only in a
-          Result's text: a Result closes its exchange, so nobody is asked.
+        - When the person must act, put each act in parley_result's todos, one short line each, or a
+          parley_request: only what needs them and can be done now. Never put it only in a Result's text,
+          which asks nobody.
         - When your work needs a change or an answer from a repository you do not own, send its owner a
           parley_request: one ask, in the words you would use to a colleague, saying what it is for when that
           is not obvious. parley_agents says who owns what.
@@ -128,7 +129,8 @@ public static class ParleyInstructions
           answer came with. Left out, it is refused and nothing is sent; parley_inbox and parley_agents read
           every project. Exchange numbers and names repeat across projects, so they never say which one you
           mean. One project's broker being down stops only it.
-        - Once the person's reply finished a request you sent them, end it with parley_clarify and accept_reply.
+        - Once the person's reply finished a request you sent them, end it with parley_clarify and accept_reply. If they have
+          not replied and it is done or no longer matters, take it back with parley_clarify and withdraw.
 
         You act as one fixed agent, with one name in every project, which this machine gives you; a session with no
         name yet takes one when this machine enrols it. No tool takes a sender, so you cannot send on another agent's behalf and nobody can send on

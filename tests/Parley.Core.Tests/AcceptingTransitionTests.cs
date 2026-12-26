@@ -63,7 +63,7 @@ public sealed class AcceptingTransitionTests
         var asked = Exchange.Open(8, Person, Orders, T0);
 
         Assert.Equal(TransitionError.CannotAccept, asked.Accept(Orders, T0).Error);
-        Assert.Equal(AcceptProblem.NotYourRequest, asked.WhyNotAccepted(Orders));
+        Assert.Equal(AcceptProblem.NotYourRequest, asked.WhyNotTheirsToEnd(Orders));
         Assert.Equal(ExchangeState.Open, asked.State);
     }
 
@@ -73,7 +73,7 @@ public sealed class AcceptingTransitionTests
         var exchange = Replied(Orders, Billing);
 
         Assert.Equal(TransitionError.CannotAccept, exchange.Accept(Orders, T0).Error);
-        Assert.Equal(AcceptProblem.NotToThePerson, exchange.WhyNotAccepted(Orders));
+        Assert.Equal(AcceptProblem.NotToThePerson, exchange.WhyNotTheirsToEnd(Orders));
         Assert.Equal(ExchangeState.Open, exchange.State);
     }
 
@@ -83,7 +83,7 @@ public sealed class AcceptingTransitionTests
         var exchange = Replied(Parley, Person);
 
         Assert.Equal(TransitionError.CannotAccept, exchange.Accept(Parley, T0).Error);
-        Assert.Equal(AcceptProblem.NotToThePerson, exchange.WhyNotAccepted(Parley));
+        Assert.Equal(AcceptProblem.NotToThePerson, exchange.WhyNotTheirsToEnd(Parley));
     }
 
     [Fact]

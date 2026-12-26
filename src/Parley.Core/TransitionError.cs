@@ -38,7 +38,9 @@ public enum TransitionError
     /// <remarks>The whole reply is refused and nothing is stored; the refusal says, for each exchange, why.</remarks>
     CannotSettle,
 
-    /// <summary>A closing note was sent where none may close the exchange (SPEC.md §5.6).</summary>
+    /// <summary>
+    /// An agent tried to end an exchange with a closing note, or to withdraw it, where it may not (SPEC.md §5.6).
+    /// </summary>
     /// <remarks>Nothing is stored; <see cref="AcceptProblem"/> says why.</remarks>
     CannotAccept
 }

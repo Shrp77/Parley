@@ -9,8 +9,10 @@ namespace Parley.Core;
 /// Request it answers; neither is placed anywhere else.
 /// </param>
 /// <param name="Settleable">
-/// Beside a Request from the person only: the receiving agent's own open questions to the person in that conversation,
-/// oldest first, at most <see cref="Settling.MostListed"/> (SPEC.md §5.6). Null on every other message.
+/// The receiving agent's own open questions to the person in that conversation, oldest first, at most
+/// <see cref="Settling.MostListed"/> (SPEC.md §5.6). Beside a Request from the person it holds everything the agent could
+/// name in <c>settles</c>, and is empty when there is nothing; beside any other message, only the agent's own Requests,
+/// which it may withdraw. Given once for each conversation in a collection, and null on every other message.
 /// </param>
 /// <param name="SettleableLeftOut">How many more such questions there are than are listed.</param>
 /// <param name="Since">
@@ -44,9 +46,12 @@ public sealed record DeliveredMessage(
 
 /// <summary>Where a Request to a role stands: how many agents it reached and how many have answered (SPEC.md §5.5).</summary>
 /// <param name="Asked">The members the Request opened an exchange with.</param>
-/// <param name="Answered">The members whose exchange a Result closed, complete or blocked.</param>
+/// <param name="Answered">
+/// The members whose exchange ended with their answer: a Result, complete or blocked, or a reply the requester accepted.
+/// </param>
 /// <remarks>
 /// Counted from how each member's exchange closed, never from the messages present, so retention pruning a Result's
-/// words does not take it out of the count. Whether the work needs every answer is the requester's to decide.
+/// words does not take it out of the count. One the requester withdrew was never answered, and is not counted. Whether
+/// the work needs every answer is the requester's to decide.
 /// </remarks>
 public sealed record RoleRequestProgress(int Asked, int Answered);

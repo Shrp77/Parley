@@ -223,6 +223,10 @@ message RequestOutcome {
   // What became of the receiver (section 5.4). None of these is a refusal: the Request is stored
   // before any of it is decided.
   WakeOutcome wake = 11;
+
+  // Only when the Request went to the person: the sender's other Requests still waiting on them in that conversation
+  // (section 5.6). Never this one. Absent when there are none.
+  StillWaiting still_waiting = 12;
 }
 
 message ClarifyRequest {
@@ -240,6 +244,13 @@ message ClarifyRequest {
   // anywhere else and with settles: the reply says why in cannot_accept, which names only these accept-specific
   // reasons. An exchange not open, or not the sender's turn, is refused as for any Clarify, with a transition error.
   bool accept_reply = 6;
+
+  // The requester takes back its own Request to the person before the person replies (section 5.6): payload_json is the
+  // reason and holds "text" alone, one line of at most 300 characters with words in it, refused as INVALID_ARGUMENT
+  // otherwise and never cut. The exchange closes as WITHDRAWN in the same write. It hands the person nothing,
+  // votes nothing for them, and they are not told. Refused, with nothing stored, anywhere else, with settles and with accept_reply; cannot_accept
+  // says why, REPLIED once the person has replied.
+  bool withdraw = 7;
 }
 
 message ResultRequest {
@@ -280,11 +291,25 @@ message SayReply {
   // On a Result with todos: one entry for each distinct line, in the order given (section 5.3).
   repeated TodoOpened todos = 9;
 
-  // On CANNOT_ACCEPT, why the closing note could not close its exchange. Nothing was stored (section 5.6).
+  // On CANNOT_ACCEPT, why the closing note or the withdrawal could not close its exchange. Nothing was stored
+  // (section 5.6).
   AcceptProblem cannot_accept = 10;
 
   // On success, the message was a closing note and its exchange closed as ACCEPTED.
   bool accepted = 11;
+
+  // On success, the message was a withdrawal's reason and its exchange closed as WITHDRAWN.
+  bool withdrawn = 12;
+
+  // Only on a Result that opened a to-do: the sender's other Requests still waiting on the person in that conversation
+  // (section 5.6). Never one that todos names. Absent when there are none.
+  StillWaiting still_waiting = 13;
+}
+
+// An agent's own Requests still waiting on the person in one conversation: the oldest, at most 20, and how many more.
+message StillWaiting {
+  repeated SettleableQuestion requests = 1;
+  int32 left_out = 2;
 }
 
 // One thing a Result handed the person to do.
@@ -694,8 +719,10 @@ message DeliveredMessage {
   Message message = 1;
   string envelope = 2;
 
-  // Only beside a Request from the person: the receiving agent's own open questions to the person in that conversation,
-  // oldest first, at most 20, and how many more there are (section 5.6). The agent's own words, cut at 160 characters.
+  // The receiving agent's own open questions to the person in that conversation, oldest first, at most 20, and how many
+  // more there are (section 5.6). The agent's own words, cut at 160 characters. Once for each conversation in a
+  // collection. Beside a Request from the person: everything the agent could name in settles, which includes the person's
+  // own Requests it asked back about. Beside any other message: only the agent's own Requests, which it may withdraw.
   repeated SettleableQuestion settleable = 3;
   int32 settleable_left_out = 4;
 
@@ -711,7 +738,7 @@ message DeliveredMessage {
 message RoleRequestProgress {
   int32 asked = 1;
   int32 answered = 2;               // members closed by a Result, complete or blocked, or closed by their requester
-                                    // after the person's reply (accepted)
+                                    // after the person's reply (accepted); one it withdrew was never answered
 }
 
 message AnswerSince {
@@ -1876,15 +1903,17 @@ enum TransitionError {
   TRANSITION_ERROR_CLARIFY_DEPTH_EXCEEDED = 6;
   TRANSITION_ERROR_CLOSED_IS_THE_BROKERS = 7;
   TRANSITION_ERROR_CANNOT_SETTLE = 8;
-  TRANSITION_ERROR_CANNOT_ACCEPT = 9;       // a closing note where none may close the exchange (section 5.6)
+  TRANSITION_ERROR_CANNOT_ACCEPT = 9;       // a closing note or a withdrawal where neither may end it (section 5.6)
 }
 
-// Why a closing note could not close its exchange (section 5.6).
+// Why a closing note or a withdrawal could not close its exchange (section 5.6).
 enum AcceptProblem {
   ACCEPT_PROBLEM_UNSPECIFIED = 0;
   ACCEPT_PROBLEM_NOT_YOUR_REQUEST = 1;      // a Request this agent received: answer it with a Result
   ACCEPT_PROBLEM_NOT_TO_THE_PERSON = 2;     // only an agent's own Request to the person ends this way
   ACCEPT_PROBLEM_WITH_SETTLES = 3;          // not given with settles
+  ACCEPT_PROBLEM_REPLIED = 4;               // a withdrawal after the person replied: read the reply first
+  ACCEPT_PROBLEM_BOTH = 5;                  // accept_reply and withdraw together
 }
 
 // Why an exchange named in settles could not be settled (section 5.6).
@@ -1960,6 +1989,7 @@ enum ExchangeOutcome {
   EXCHANGE_OUTCOME_CLOSED = 3;
   EXCHANGE_OUTCOME_SETTLED = 4;       // an agent's question to the person, settled by the agent (section 5.6)
   EXCHANGE_OUTCOME_ACCEPTED = 5;      // an agent's own Request to the person, closed by its note after their reply (5.6)
+  EXCHANGE_OUTCOME_WITHDRAWN = 6;     // an agent's own Request to the person, taken back before their reply (5.6)
 }
 
 // What a Request came to (section 5.3).

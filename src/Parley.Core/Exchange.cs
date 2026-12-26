@@ -357,7 +357,7 @@ public sealed class Exchange
     /// <param name="nowUtc">The instant, which is also the instant of the closing note written beside it.</param>
     /// <returns>
     /// <see cref="TransitionResult.Ok"/>, or why the move was refused; for <see cref="TransitionError.CannotAccept"/>,
-    /// <see cref="WhyNotAccepted"/> says which rule it met.
+    /// <see cref="WhyNotTheirsToEnd"/> says which rule it met.
     /// </returns>
     /// <remarks>
     /// <para>
@@ -383,7 +383,7 @@ public sealed class Exchange
             return TransitionResult.Fail(TransitionError.NotAParticipant);
         }
 
-        if (WhyNotAccepted(from) is not null)
+        if (WhyNotTheirsToEnd(from) is not null)
         {
             return TransitionResult.Fail(TransitionError.CannotAccept);
         }
@@ -399,14 +399,62 @@ public sealed class Exchange
         return TransitionResult.Ok;
     }
 
-    /// <summary>Says why a participant of this exchange may never close it with a closing note.</summary>
+    /// <summary>Closes the requester's own Request to the person, because it is done or no longer matters.</summary>
+    /// <param name="from">The participant taking it back. Must be the requester, with the turn the person's.</param>
+    /// <param name="nowUtc">The instant, which is also the instant of the reason written beside it.</param>
+    /// <returns>
+    /// <see cref="TransitionResult.Ok"/>, or why the move was refused; for <see cref="TransitionError.CannotAccept"/>,
+    /// <see cref="WhyNotWithdrawn"/> says which rule it met.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b><see cref="Accept"/>'s mirror</b> (SPEC.md §5.6): the same requester and receiver, and the other turn. The person
+    /// often does what was asked and never says so, and only the agent knows that events have overtaken its question. Once
+    /// the person has replied, their words are read before anything ends, so this is refused and
+    /// <see cref="Accept"/> is the move.
+    /// </para>
+    /// <para>
+    /// The turn stays with the person, which is what storage checks the outcome against.
+    /// </para>
+    /// </remarks>
+    public TransitionResult Withdraw(AgentName from, DateTimeOffset nowUtc)
+    {
+        if (State != ExchangeState.Open)
+        {
+            return TransitionResult.Fail(TransitionError.ExchangeNotOpen);
+        }
+
+        if (!Involves(from))
+        {
+            return TransitionResult.Fail(TransitionError.NotAParticipant);
+        }
+
+        if (WhyNotWithdrawn(from) is not null)
+        {
+            return TransitionResult.Fail(TransitionError.CannotAccept);
+        }
+
+        State = ExchangeState.Closed;
+        ClosedUtc = nowUtc;
+        Outcome = ExchangeOutcome.Withdrawn;
+        return TransitionResult.Ok;
+    }
+
+    /// <summary>Says why a participant of this exchange may not withdraw it as it stands.</summary>
+    /// <param name="from">A participant of the exchange.</param>
+    /// <returns>The rule it meets, or <see langword="null"/> when only the state could stand in the way.</returns>
+    public AcceptProblem? WhyNotWithdrawn(AgentName from) =>
+        WhyNotTheirsToEnd(from) ?? (OwedBy == from ? AcceptProblem.Replied : null);
+
+    /// <summary>Says why a participant of this exchange may never end it without a Result, whoever holds the turn.</summary>
     /// <param name="from">A participant of the exchange.</param>
     /// <returns>The rule it meets, or <see langword="null"/> when only the turn or the state could stand in the way.</returns>
     /// <remarks>
-    /// From the names alone: the person's seat and Parley's are told apart by their reserved roles. Between agents the
-    /// receiver can always send its own Result, so nothing strands there that only its requester could end (§5.6).
+    /// The one rule for <see cref="Accept"/> and <see cref="Withdraw"/>. From the names alone: the person's seat and
+    /// Parley's are told apart by their reserved roles. Between agents the receiver can always send its own Result, so
+    /// nothing strands there that only its requester could end (§5.6).
     /// </remarks>
-    public AcceptProblem? WhyNotAccepted(AgentName from)
+    public AcceptProblem? WhyNotTheirsToEnd(AgentName from)
     {
         if (from != Requester)
         {
