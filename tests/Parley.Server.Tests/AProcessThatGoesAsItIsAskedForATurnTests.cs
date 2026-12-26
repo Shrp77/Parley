@@ -1,3 +1,5 @@
+using Parley.Core;
+using Parley.Store;
 using Xunit;
 using Wire = Parley.Transport;
 
@@ -15,7 +17,12 @@ namespace Parley.Server.Tests;
 /// </para>
 /// <para>
 /// <b>Held open with a clock, because it is a race.</b> The wake reads the clock once between asking for the turn and
-/// noting it, so a clock that waits there until the process has gone puts the two in the losing order every time.
+/// noting it, so a clock that waits there until the process has gone puts the two in the losing order.
+/// </para>
+/// <para>
+/// <b>Whichever of the two takes the note asks for the start.</b> The detach looks for the note a moment after its last write,
+/// where no test can see it, so on a busy machine it may still take what the wake noted. The start is then the detach's to ask
+/// for, and the sender is told the agent was running, as it was when the wake looked.
 /// </para>
 /// </remarks>
 [Integration]
@@ -61,12 +68,13 @@ public sealed class AProcessThatGoesAsItIsAskedForATurnTests
             await agent.DisposeAsync();
             gone = true;
             await broker.WaitUntilDetachedAsync(Agent, Patience);
+            await WaitUntilTheStoreSaysItIsGoneAsync(broker);
 
             clock.LetGo();
 
             var sent = await sending.WaitAsync(Patience, Ct);
 
-            Assert.Equal(Wire.WakeOutcome.Started, Assert.Single(sent.Outcomes).Wake);
+            Assert.Contains(Assert.Single(sent.Outcomes).Wake, new[] { Wire.WakeOutcome.Started, Wire.WakeOutcome.AlreadyRunning });
 
             var command = await node.WaitForCommandAsync(Patience);
 
@@ -87,6 +95,20 @@ public sealed class AProcessThatGoesAsItIsAskedForATurnTests
             {
                 await agent.DisposeAsync();
             }
+        }
+    }
+
+    /// <summary>Waits for the last write a detach makes before it looks for notes.</summary>
+    /// <remarks>The session leaves the attached list before that write, so the list alone says too early that the detach is over.</remarks>
+    private static async Task WaitUntilTheStoreSaysItIsGoneAsync(LoopbackBroker broker)
+    {
+        var deadline = DateTime.UtcNow + Patience;
+
+        while (await broker.Runtime.UseConnectionAsync(
+            (connection, _, ct) => new AgentRepository(connection).IsAttachedAsync(AgentName.Create(Agent), cancellationToken: ct), Ct))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the store still says the agent is attached");
+            await Task.Delay(20, Ct);
         }
     }
 
