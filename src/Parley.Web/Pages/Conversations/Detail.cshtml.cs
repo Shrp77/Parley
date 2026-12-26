@@ -290,11 +290,12 @@ public sealed class DetailModel(
     /// <summary>The start of something an agent said, short enough for one line of a list.</summary>
     /// <param name="asked">What it said.</param>
     /// <returns>Up to a hundred characters, on one line, with an ellipsis when cut.</returns>
+    /// <remarks>Another participant's words, so neutralised before they are drawn, as <see cref="InboxModel.Glimpse"/> does.</remarks>
     public static string Start(string asked)
     {
         ArgumentNullException.ThrowIfNull(asked);
 
-        var flat = string.Join(' ', asked.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var flat = string.Join(' ', PlacedText.Neutralised(asked).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         return flat.Length <= 100
             ? flat

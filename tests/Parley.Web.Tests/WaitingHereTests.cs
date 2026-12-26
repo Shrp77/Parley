@@ -44,6 +44,16 @@ public sealed class WaitingHereTests
     private static WaitingOn On(AgentName from, params (long Exchange, long? At)[] questions) => new(
         from, [.. questions.Select(one => new WaitingQuestion(one.Exchange, Start, one.At, "Something"))]);
 
+    /// <summary>An agent's first words, drawn in the lists: a right-to-left override and an escape character reach no page.</summary>
+    [Fact]
+    public void The_first_words_of_a_question_carry_no_control_character()
+    {
+        var asked = "Merge" + (char)0x202E + "pull\r\nrequest" + (char)0x1B + "[31m 156";
+
+        Assert.Equal("Merge pull request [31m 156", DetailModel.Start(asked));
+        Assert.Equal(new string('a', 99) + "\u2026", DetailModel.Start(new string('a', 101)));
+    }
+
     [Fact]
     public void The_list_is_in_the_order_of_the_conversation_and_not_by_agent()
     {

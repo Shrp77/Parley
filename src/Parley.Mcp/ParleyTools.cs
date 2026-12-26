@@ -281,7 +281,7 @@ public sealed class ParleyTools
     /// <param name="responder_model">What produced this, if the caller says.</param>
     /// <param name="settles">On a reply to the person, the agent's own questions to them that this settles.</param>
     /// <param name="accept_reply">On the agent's own request to the person after their reply: close it with this note.</param>
-    /// <param name="withdraw">On the agent's own request to the person before they reply: take it back, with the text saying why.</param>
+    /// <param name="withdraw">On the agent's own request to the person while it waits on them: take it back, with the text saying why.</param>
     /// <param name="project">The project it goes to; required only when the agent is in several.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Confirmation, or the refusal.</returns>
@@ -306,8 +306,9 @@ public sealed class ParleyTools
         Your text is your closing note; the exchange closes and nothing goes back to them. Don't send a reply
         that only says it is finished: that gives them a turn with nothing to do.
 
-        On your own request to the person that they have not replied on: if it is done or no longer matters, set
-        withdraw. Your text is the reason, one line of at most 300 characters: "Pull request 152 is merged." It leaves what waits on them.
+        On your own request to the person while it waits on them (they have not replied, or you have answered
+        their reply): if it is done, no longer matters or will not be done, set withdraw. Your text is the reason,
+        one line of at most 300 characters: "Pull request 152 is merged." It leaves what waits on them.
         Check the facts first, not from memory, and never withdraw one because the person is slow.
         """)]
     public async Task<JsonNode> ClarifyAsync(
@@ -328,8 +329,9 @@ public sealed class ParleyTools
             "steps end with it, and you are told which.")]
         bool accept_reply = false,
         [Description(
-            "Optional. Only on a request or a to-do you sent to the person (human-user) that they have not replied on: take " +
-            "it back, with text as the reason: one line of at most 300 characters. Not with settles or accept_reply.")]
+            "Optional. Only on a request or a to-do you sent to the person (human-user) while it waits on them: they have not " +
+            "replied, or you have answered their reply. Take it back, with text as the reason: one line of at most 300 characters. " +
+            "Not with settles or accept_reply.")]
         bool withdraw = false,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
@@ -429,7 +431,8 @@ public sealed class ParleyTools
     /// <summary>What an agent that asked for both endings is told: which one fits is a matter of whose move it is.</summary>
     private const string BothEndings =
         "accept_reply and withdraw do not go together. Use accept_reply when the person has replied and their reply finished " +
-        "it; use withdraw when they have not replied and it is done or no longer matters.";
+        "it; use withdraw while it waits on them, because they have not replied or you have answered their reply, and it is " +
+        "done, no longer matters or will not be done.";
 
     /// <summary>Reports what a Request came to, closing its exchange.</summary>
     /// <param name="exchange_id">The exchange.</param>
@@ -480,7 +483,7 @@ public sealed class ParleyTools
         something, send a parley_request.
 
         Not todos: news, thanks, an offer, a step you can take yourself, one already waiting on them, or a step
-        that waits on something else. One that waits only on the todo before it: see todos_in_order. The reply
+        that waits on something else. For steps in order, even one now waiting: see todos_in_order. The reply
         lists what else of yours waits on them here: take back what is done or no longer matters.
         """)]
     public async Task<JsonNode> ResultAsync(
@@ -511,6 +514,8 @@ public sealed class ParleyTools
             "before it is done, so a pull request's address may stand in one. Use it only for steps that wait for " +
             "nothing but the person's step before. A step that waits on anything else too, such as another agent, a build or a " +
             "review, is not a todo yet. If a step ends any other way than done, you are told which were not handed over. " +
+            "List a step in its place even if another request of yours already asks for it: it is not asked twice, and what " +
+            "follows waits until it is done. " +
             "More than 10 steps: send the first 10, and the rest only when the last of those is done.")]
         bool todos_in_order = false,
         [Description(ProjectArgument)] string? project = null,
@@ -677,10 +682,15 @@ public sealed class ParleyTools
     }
 
     /// <summary>What an agent is told beside steps of its own that were not handed over (SPEC.md §5.3).</summary>
+    /// <remarks>
+    /// One of them may be asked for already by another Request. Left out of the order, the step after it would open beside it. Kept
+    /// in, the broker does not ask twice when its turn comes, and holds what follows behind the Request already open.
+    /// </remarks>
     internal const string NotHandedOver =
-        "These steps, in this order, were held for later and not put to the person from here. Check which still make sense, and " +
-        "leave out any that another request of yours already asks for. Hand over the rest in order, after next_opened and all held " +
-        "under it if it is named: " + ResultTodos.RestInOrder;
+        "These steps, in this order, were held and not put to the person from here. Keep all that still make sense, also one that a " +
+        "request of yours already asks for: in todos it is not asked twice; by parley_request skip it, but wait until it is done " +
+        "before the next. Hand them over in order, after next_opened and all held under it if named: " +
+        ResultTodos.RestInOrder;
 
     /// <summary>What an agent is told of steps a reply counted and did not list, where nothing lists them any more (SPEC.md §5.3).</summary>
     internal const string MoreCannotBeRead =
@@ -3152,7 +3162,7 @@ public sealed class ParleyTools
             {
                 Wire.TransitionError.NotYourTurn when ending is { } exchange =>
                     $"Exchange #{exchange} is waiting on the person, not you. Close it with accept_reply only after their reply, " +
-                    "when it is your turn. If it is done or no longer matters before they reply, take it back with withdraw.",
+                    "when it is your turn. If it is done, no longer matters or will not be done, take it back with withdraw while it waits on them.",
                 Wire.TransitionError.CannotAccept => reply.CannotAccept switch
                 {
                     Wire.AcceptProblem.NotYourRequest =>
@@ -3162,7 +3172,8 @@ public sealed class ParleyTools
                         (withdrawing ? "Take this one back with withdraw alone." : "Close this one with accept_reply alone."),
                     Wire.AcceptProblem.Replied =>
                         $"The person has replied on exchange #{ending}, so it is your turn. Read their reply first, from " +
-                        "parley_inbox. If it finished the request, close it with accept_reply; if not, answer it with parley_clarify.",
+                        "parley_inbox. If it finished the request, close it with accept_reply; if not, answer it with parley_clarify. " +
+                        "Once you have answered, it waits on them again and withdraw works.",
                     Wire.AcceptProblem.Both => BothEndings,
                     _ => "Only a request you sent to the person ends this way. Between agents, the receiver's Result " +
                          "closes it.",
@@ -3177,8 +3188,8 @@ public sealed class ParleyTools
                 Wire.TransitionError.NotAParticipant => "You are not party to that exchange.",
                 Wire.TransitionError.OnlyReceiverSendsResult =>
                     "You sent that request, so its receiver sends the Result. If you sent it to the person, close it with " +
-                    "parley_clarify: accept_reply if their reply finished it, or withdraw if they have not replied and it is " +
-                    "done or no longer matters. Otherwise use parley_clarify to answer what they asked.",
+                    "parley_clarify: accept_reply if their reply finished it, or withdraw while it waits on them and is " +
+                    "done, no longer matters or will not be done. Otherwise use parley_clarify to answer what they asked.",
                 Wire.TransitionError.ClarifyDepthExceeded =>
                     "This exchange has reached the clarification cap its deployment set. Send your Result with " +
                     "what you have — blocked with missing_information, naming what you still need, if that is " +

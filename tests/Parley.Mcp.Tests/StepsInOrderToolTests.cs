@@ -280,15 +280,163 @@ public sealed class StepsInOrderToolTests
 
         Assert.Contains(Third, mail["not_handed_over"]!.AsArray().Select(s => (string?)s));
         Assert.DoesNotContain("the person was not asked", note, StringComparison.Ordinal);
-        Assert.Contains("leave out any that another request of yours already asks for", note, StringComparison.Ordinal);
-        Assert.EndsWith("Hand over the rest in order, after next_opened and all held under it if it is named: " + ResultTodos.RestInOrder, note, StringComparison.Ordinal);
+        Assert.DoesNotContain("leave out", note, StringComparison.Ordinal);
+        Assert.Contains(
+            "already asks for: in todos it is not asked twice; by parley_request skip it, but wait until it is done before the next.", note, StringComparison.Ordinal);
+        Assert.EndsWith("Hand them over in order, after next_opened and all held under it if named: " + ResultTodos.RestInOrder, note, StringComparison.Ordinal);
 
         var record = (string?)(await billing.ReadExchangeAsync(first, cancellationToken: Ct))["held_steps"];
         Assert.Contains("was put to the person from here; another exchange may ask for one.", record, StringComparison.Ordinal);
+    }
 
-        await DoneAsync(fixture, Third);
-        await AsksAsync(billing, Second);
-        await DoneAsync(fixture, Second);
+    /// <summary>Where the step already asked for stands, the route, how often the mail comes, whether it holds steps, and who goes first.</summary>
+    public static TheoryData<int, bool, bool, bool, bool> AlreadyAsked
+    {
+        get
+        {
+            var cases = new TheoryData<int, bool, bool, bool, bool>();
+            bool[] both = [false, true];
+
+            foreach (var askedAt in new[] { 0, 1, 3 })
+            {
+                foreach (var owes in both)
+                {
+                    foreach (var twice in both)
+                    {
+                        foreach (var holds in both)
+                        {
+                            foreach (var askedFirst in both)
+                            {
+                                cases.Add(askedAt, owes, twice, holds, askedFirst);
+                            }
+                        }
+                    }
+                }
+            }
+
+            return cases;
+        }
+    }
+
+    /// <summary>
+    /// The note followed to the letter while another Request already asks for one of the steps: no step opens while one before it
+    /// in the same order is open, and all of them are done in the end, with those that Request held.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AlreadyAsked))]
+    public async Task Following_the_note_opens_no_step_while_one_before_it_is_open(
+        int askedAt, bool owesAResult, bool comesTwice, bool holdsSteps, bool personTakesTheAskedFirst)
+    {
+        string[] steps = [Second, "Merge pull request 156", Third, "Tell the shops"];
+
+        await FollowTheNoteAsync(
+            steps, [steps[askedAt], .. holdsSteps ? ["Print the price tags", "Post the news"] : Array.Empty<string>()],
+            owesAResult, comesTwice, personTakesTheAskedFirst);
+    }
+
+    /// <summary>One step left, which another Request asks for: nothing more is opened, and sent again it stays one.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task One_step_left_that_is_already_asked_for_stays_one(bool owesAResult, bool comesTwice) =>
+        await FollowTheNoteAsync([Third], [Third], owesAResult, comesTwice, personTakesTheAskedFirst: false);
+
+    private static async Task FollowTheNoteAsync(
+        string[] steps, string[] asked, bool owesAResult, bool comesTwice, bool personTakesTheAskedFirst)
+    {
+        await using var fixture = new ServerFixture(T0);
+        var (_, billing) = await fixture.LaunchAsync(Billing.Value, Ct);
+
+        // Asked for by another Result first, then put in an order behind a step the person closes.
+        _ = await billing.ResultAsync(
+            await PersonAsksAsync(fixture, "Is it ready?"), "done", "Yes.", todos: asked, todos_in_order: asked.Length > 1, cancellationToken: Ct);
+        var handed = await billing.ResultAsync(
+            await PersonAsksAsync(fixture, "Turn on the spring prices."), "done", "Ready.",
+            todos: ["Merge pull request 152", .. steps], todos_in_order: true, cancellationToken: Ct);
+        var first = (long)handed["todos_for_the_person"]![0]!["exchange_id"]!;
+        _ = await new OperatorConsole(fixture.Connection).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct);
+
+        var seen = OpenSteps(fixture).Select(open => open.Id).ToHashSet();
+        var done = new HashSet<string>(StringComparer.Ordinal);
+
+        if (comesTwice)
+        {
+            // Handed over by a call that ended before it was acknowledged, and acted on.
+            var (lost, _) = await Behind(fixture).CollectInboxAsync(Billing, new InboxHolds(), cancellationToken: Ct);
+            await FollowAsync(Assert.Single(lost.Messages, m => m.Steps is not null).Steps!.NotHandedOver);
+        }
+
+        var mail = Assert.Single((await billing.InboxAsync(cancellationToken: Ct))["messages"]!.AsArray(), m => m!["not_handed_over"] is not null)!;
+        var told = mail["not_handed_over"]!.AsArray().Select(s => (string)s!).ToList();
+        Assert.Equal(steps, told);
+        await FollowAsync(told);
+
+        for (var turn = 0; OpenSteps(fixture) is { Count: > 0 } open; turn++)
+        {
+            Assert.True(turn < 20, "the steps never end");
+
+            var next = personTakesTheAskedFirst && open.Any(one => one.Ask == asked[0])
+                ? open.First(one => one.Ask == asked[0])
+                : open.MinBy(one => Array.IndexOf(steps, one.Ask) is var at and >= 0 ? at : steps.Length);
+            var ended = await Behind(fixture).ResultAsync(
+                next.Id, Person, "human:human-user",
+                $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""", T0.AddMinutes(5), Ct);
+            Assert.True(ended.Succeeded, $"refused: {ended.Error}");
+            _ = done.Add(next.Ask);
+            NothingOpenedEarly();
+
+            if (!owesAResult)
+            {
+                await SendTheNextAsync(steps);
+            }
+        }
+
+        Assert.Equal(steps.Union(asked).Order(StringComparer.Ordinal), done.Order(StringComparer.Ordinal));
+
+        // What the note says to do when the mail arrives, to the letter.
+        async Task FollowAsync(IReadOnlyList<string> list)
+        {
+            if (!owesAResult)
+            {
+                await SendTheNextAsync(list);
+
+                return;
+            }
+
+            var said = await billing.ResultAsync(
+                await PersonAsksAsync(fixture, $"And now? {Guid.NewGuid()}"), "answered", "These.",
+                todos: [.. list], todos_in_order: list.Count > 1, cancellationToken: Ct);
+            Assert.True((bool)said["ok"]!, said.ToJsonString());
+            NothingOpenedEarly();
+        }
+
+        // One at a time: one already asked for is not sent, and the next waits until it is done.
+        async Task SendTheNextAsync(IReadOnlyList<string> list)
+        {
+            if (list.FirstOrDefault(step => !done.Contains(step)) is { } next && OpenSteps(fixture).All(open => open.Ask != next))
+            {
+                await AsksAsync(billing, next);
+                NothingOpenedEarly();
+            }
+        }
+
+        // The rule: what has just opened has nothing before it open, in either order.
+        void NothingOpenedEarly()
+        {
+            var open = OpenSteps(fixture);
+
+            foreach (var opened in open.Where(one => seen.Add(one.Id)))
+            {
+                foreach (var order in new[] { steps, asked })
+                {
+                    var before = order.Take(Math.Max(0, Array.IndexOf(order, opened.Ask)));
+
+                    Assert.DoesNotContain(open, other => before.Contains(other.Ask));
+                }
+            }
+        }
     }
 
     [Fact]
@@ -319,6 +467,17 @@ public sealed class StepsInOrderToolTests
             .Single(p => p.Name == "accept_reply").GetCustomAttribute<DescriptionAttribute>()!.Description;
         Assert.Contains("this says it was done and opens the next one", told, StringComparison.Ordinal);
         Assert.Contains("say so with parley_clarify, then take it back with another and withdraw", told, StringComparison.Ordinal);
+
+        // Refused while the reply is unanswered, and every text says what the broker then allows.
+        var early = await billing.ClarifyAsync(first, "152 is left out.", withdraw: true, cancellationToken: Ct);
+        Assert.Contains("Once you have answered, it waits on them again and withdraw works.", (string?)early["why"], StringComparison.Ordinal);
+        var both = await billing.ClarifyAsync(first, "152 is left out.", accept_reply: true, withdraw: true, cancellationToken: Ct);
+        Assert.Contains("or you have answered their reply", (string?)both["why"], StringComparison.Ordinal);
+        Assert.Contains(
+            "or you have answered their reply",
+            typeof(ParleyTools).GetMethod(nameof(ParleyTools.ClarifyAsync))!.GetParameters()
+                .Single(p => p.Name == "withdraw").GetCustomAttribute<DescriptionAttribute>()!.Description,
+            StringComparison.Ordinal);
 
         Assert.True((bool)(await billing.ClarifyAsync(first, "Then I take it back.", cancellationToken: Ct))["ok"]!);
         var said = await billing.ClarifyAsync(first, "152 is left out.", withdraw: true, cancellationToken: Ct);
@@ -367,6 +526,11 @@ public sealed class StepsInOrderToolTests
         Assert.Contains("another agent, a build or a review, is not a todo yet", said, StringComparison.Ordinal);
         Assert.Contains("a pull request's address may stand in one", said, StringComparison.Ordinal);
         Assert.Contains("the rest only when the last of those is done", said, StringComparison.Ordinal);
+
+        Assert.Contains("List a step in its place even if another request of yours already asks for it", said, StringComparison.Ordinal);
+        Assert.Contains("it is not asked twice, and what follows waits until it is done.", said, StringComparison.Ordinal);
+        Assert.Contains("For steps in order, even one now waiting: see todos_in_order.", string.Join(' ', method.GetCustomAttribute<DescriptionAttribute>()!.Description
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)), StringComparison.Ordinal);
 
         // Read alone, the todos argument must not send away a merge that only waits for the step before.
         Assert.Contains(

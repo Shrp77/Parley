@@ -104,8 +104,8 @@ public sealed class AcceptReplyToolTests
 
         var asked = await AsksThePersonAsync(orders, "Merge PR 141");
         const string Words = "You sent that request, so its receiver sends the Result. If you sent it to the person, close it "
-            + "with parley_clarify: accept_reply if their reply finished it, or withdraw if they have not replied and it is done "
-            + "or no longer matters. Otherwise use parley_clarify to answer what they asked.";
+            + "with parley_clarify: accept_reply if their reply finished it, or withdraw while it waits on them and is done, "
+            + "no longer matters or will not be done. Otherwise use parley_clarify to answer what they asked.";
 
         // The same words before and after their reply: true in every case, without reading the exchange.
         var early = await orders.ResultAsync(asked, "done", "Merged.", cancellationToken: Ct);
