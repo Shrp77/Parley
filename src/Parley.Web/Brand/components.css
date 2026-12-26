@@ -1272,7 +1272,8 @@ li.day {
    words "closed by a person" -- the colour is how you find it while scrolling, never how
    you know what it means. */
 li.turn.ghosted .bubble {
-    border-color: var(--alarm);
+    --edge: var(--alarm);
+    border-color: var(--edge);
     background: var(--alarm-wash);
 }
 
@@ -1848,12 +1849,15 @@ li.turn > .also-at { position: absolute; top: 0; left: 0; }
     outline-offset: 1px;
 }
 
-li.turn.kin .bubble { border-left-width: 7px; }
+/* Painted beside the border, never a wider border: that narrowed the words of every marked message, so they broke into other
+   lines and a jump just begun ended hundreds of pixels from its message. */
+li.turn.kin .bubble { background-image: linear-gradient(var(--edge, var(--agent)) 0 0); background-size: 4px 100%; background-repeat: no-repeat; }
 
 /* The message actually chosen, told apart from its kin. */
 li.turn:target .bubble,
 li.turn:has(> .also-at:target) .bubble {
-    border-color: var(--ink-soft);
+    --edge: var(--ink-soft);
+    border-color: var(--edge);
     box-shadow: 0 0 0 3px var(--quiet-wash);
 }
 
@@ -1900,7 +1904,8 @@ header .build { margin-left: 0.8rem; font-size: 0.8rem; color: var(--ink-faint);
 /* A message that matched, and the words in it. Outlined rather than only tinted, for
    the same reason the rest of this page is: a mark nobody can see is not a mark. */
 li.turn.hit .bubble {
-    border-color: var(--ink-soft);
+    --edge: var(--ink-soft);
+    border-color: var(--edge);
     box-shadow: 0 0 0 2px var(--quiet-wash);
 }
 

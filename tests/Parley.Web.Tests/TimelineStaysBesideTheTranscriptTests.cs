@@ -46,6 +46,11 @@ public sealed class TimelineStaysBesideTheTranscriptTests
         Assert.Matches(@"\.minimap \.kin-note \{[^}]*background: var\(--md-sys-color-surface-container-low\);", css);
         Assert.Matches(@"\n\.kin-note \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;", css);
 
+        // Marked as a jump begins too. A wider border broke the words of every marked message into other lines: 480 pixels with a
+        // hundred of them, and the jump ended that far from its message.
+        Assert.Matches(@"\nli\.turn\.kin \.bubble \{ background-image: linear-gradient\([^}]*\); background-size: 4px 100%; background-repeat: no-repeat; \}", css);
+        Assert.Single(Regex.Matches(css, @"li\.turn[^{},]*\.kin[^{},]*\{", RegexOptions.None, TimeSpan.FromSeconds(5)));
+
         // Filled once a jump has begun, so in the page's flow it pushed the message off the place the jump was going to.
         Assert.Matches(@"\.minimap \.kin-note \{ position: absolute; top: 100%;", css);
 
