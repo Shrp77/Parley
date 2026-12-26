@@ -4216,8 +4216,9 @@ could double what a collection brings (principle 2.2). The reply counts what was
 notices in a project not drained are counted the same way and listed when that project is. The next collection starts after the project last drained,
 so a project with a steady stream of mail cannot keep another's waiting for good.
 
-Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above), two calls on the
-agents' service are not operations an agent makes, so they have no row. An adapter
+Besides attaching (§4.0) and reporting a completed fetch (in `file_fetch` above), three calls on the
+agents' service are not operations an agent makes, so they have no row. One asks whether the agent's machine has memory for a
+heavy command (§11.6). For the others, an adapter
 asks how much is waiting without taking any of it, for a caller that holds no stream (an editor
 hook saying work is waiting before a turn), and marks nothing delivered. The same answer counts the move
 notices waiting for the agent (§5.0), and the
@@ -4327,7 +4328,7 @@ The terminal and the web UI are two ways in to one set of operations, and each M
 operation in this table. A surface missing one is incomplete; it is not a narrower surface by design.
 The command line is not one of them: it keeps what a script or an installer reads — the registry,
 the open conversations, what is waiting, and the file location — and the five acts on an agent that can be undone,
-`start`, `stop`, `restart`, `freeze` and `unfreeze`, on one agent, several or every one, in all its projects on that machine at
+`start` (with `anyway`, as `start-anyway`), `stop`, `restart`, `freeze` and `unfreeze`, on one agent, several or every one, in all its projects on that machine at
 once. None of them loses what is owed, and a stop waits for the turn as any person's stop does, no longer than §11.1 allows. A project
 reached by address is another broker's: it is named, and neither listed nor acted on. Where the terminal is pointed at another
 broker, these are refused rather than done to an agent of the same name here. A name that fits no agent, or more than one, does
@@ -4957,7 +4958,8 @@ its node counts before it adds.
   *Start anyway*, which lets that agent's work through whatever is free. It never passes a freeze.
 - **Nothing that waits outlives the wish for it.** A stop, a freeze, a retirement and a purge take back what waits. A session
   that somebody opens takes back a start, which would be a second process in its checkout (§11.7), and keeps its own command.
-  When that session closes and the agent still owes work or has work to collect, the start is asked for again. A restart takes back
+  The end of a process takes back the turn or the command that waited for it, whether it was stopped, crashed or was replaced.
+  When a session somebody opened closes and the agent still owes work or has work to collect, the start is asked for again. A restart takes back
   what waits only once it goes ahead: one refused because the checkout is not set up leaves it waiting.
 - **The amount said is the one the decision went by**: what is free, less what work just let through is expected to take.
 - **A heavy command asks before it starts.** The runner's hook decides by name whether a command is heavy (a build, a test run,
@@ -5688,7 +5690,7 @@ makes a new freeze, which the lapse's payment leaves alone. An agent unfrozen wh
 is asked again once that process has gone, because the turn asked for at the unfreeze went to a process the stop then ended. An
 agent that has been retired is not started by a freeze ending. A freeze made with `keep_frozen` (the person's choice, "do not unfreeze on logon")
 is not lifted by a start and stays until the person unfreezes it. Unfreezing forgets the choice. A broker restart that is not a
-logon, an install or a crash, lifts a freeze the same way, because the broker cannot tell them apart and does not try; the person
+logon, an install or a crash, lifts a freeze the same way, whatever ended the last one; the person
 who wants a freeze to outlast it sets `keep_frozen`. **A freeze is the agent's, not a project's** (the owner, 2026-11-30): its
 purpose is to halt all of the agent's work so that it can be updated, and then resume it. One process serves every project the agent
 is in on its machine (§4.1.2, §11.6), and nothing from any of them may start it or give it a turn until the one unfreeze. Each broker

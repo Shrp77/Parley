@@ -32,7 +32,7 @@ public readonly record struct ExpectedMemory(long Bytes, TimeSpan For)
 public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Func<long, MemoryLimits>? limits = null)
 {
     private readonly Lock _gate = new();
-    private readonly List<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects)> _waiting = [];
+    private readonly List<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects, Func<bool>? Wanted)> _waiting = [];
     private readonly List<(DateTimeOffset Until, long Bytes)> _counted = [];
     private readonly Func<long, MemoryLimits> _limits = limits ?? MemoryLimits.For;
 
@@ -54,8 +54,11 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     /// <param name="go">The work. When it is queued, <see cref="ReleaseAsync"/> does it.</param>
     /// <param name="expects">What it is expected to take, or null for <see cref="ExpectedMemory.Turn"/>.</param>
     /// <param name="now">Done in place of <paramref name="go"/> when it need not wait, or null for the same.</param>
+    /// <param name="wanted">Whether anything is still there to take it, or null when it is wanted until it is done or taken out. Asked
+    /// under this queue's lock, so it only looks.</param>
     /// <returns>Whether it was done now. False means it waits.</returns>
-    public async Task<bool> AskAsync(string key, bool fromPerson, Func<Task> go, ExpectedMemory? expects = null, Func<Task>? now = null)
+    public async Task<bool> AskAsync(
+        string key, bool fromPerson, Func<Task> go, ExpectedMemory? expects = null, Func<Task>? now = null, Func<bool>? wanted = null)
     {
         ArgumentNullException.ThrowIfNull(go);
 
@@ -68,14 +71,14 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
             if (at >= 0)
             {
                 var work = _waiting[at].Work;
-                _waiting[at] = (work with { FromPerson = work.FromPerson || fromPerson }, go, expected);
+                _waiting[at] = (work with { FromPerson = work.FromPerson || fromPerson }, go, expected, wanted);
 
                 return false;
             }
 
             if (_waiting.Count > 0 || !HasRoom(goingOn: false))
             {
-                _waiting.Add((new WaitingWork(key, clock.GetUtcNow(), fromPerson), go, expected));
+                _waiting.Add((new WaitingWork(key, clock.GetUtcNow(), fromPerson), go, expected, wanted));
 
                 return false;
             }
@@ -92,7 +95,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     /// <returns>What was let through, or null when nothing was.</returns>
     public async Task<WaitingWork?> ReleaseAsync()
     {
-        (WaitingWork Work, Func<Task> Go, ExpectedMemory Expects) next;
+        (WaitingWork Work, Func<Task> Go, ExpectedMemory Expects, Func<bool>? Wanted) next;
 
         lock (_gate)
         {
@@ -148,9 +151,23 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         }
     }
 
+    /// <summary>Takes out the work that nothing is left to take, such as a turn for a process that has ended.</summary>
+    /// <returns>What it was for.</returns>
+    /// <remarks>One act with the asking: work asked again under the same key for a new process is never taken out for the old one.</remarks>
+    public IReadOnlyList<string> RemoveUnwanted()
+    {
+        lock (_gate)
+        {
+            var gone = _waiting.Where(entry => entry.Wanted is { } wanted && !wanted()).Select(entry => entry.Work.Key).ToList();
+            _ = _waiting.RemoveAll(entry => gone.Contains(entry.Work.Key));
+
+            return gone;
+        }
+    }
+
     private void Count(ExpectedMemory expected) => _counted.Add((clock.GetUtcNow() + expected.For, expected.Bytes));
 
-    private IEnumerable<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects)> InOrder() =>
+    private IEnumerable<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects, Func<bool>? Wanted)> InOrder() =>
         _waiting.OrderByDescending(entry => entry.Work.FromPerson).ThenBy(entry => entry.Work.SinceUtc);
 
     /// <summary>This machine's memory less what work just let through is still expected to take: what every decision goes by.</summary>

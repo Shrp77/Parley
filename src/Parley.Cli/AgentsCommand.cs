@@ -498,7 +498,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             var let = active.Where(i => MemoryHolds.HeldBy(i.Row) is not null).ToList();
 
             return let.Count == 0
-                ? (false, "it does not wait for memory, so nothing was asked.")
+                ? (everyone, "it does not wait for memory, so nothing was asked.")
                 : await AskAsync(
                     directory,
                     let,

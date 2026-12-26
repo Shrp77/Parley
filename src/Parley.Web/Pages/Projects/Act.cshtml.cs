@@ -211,6 +211,12 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             }
         }
 
+        if (Verb == "stop" && AgentName.TryCreate(Subject, out var stopping))
+        {
+            OnlyTakesBack = await OnlyTakesBackAsync(new BrokerClient(directory.ClientFor(project)), stopping, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
+        }
+
         if (Verb is "start" or "start-anyway" or "restart" && AgentName.TryCreate(Subject, out var starting))
         {
             Offered = !await MovingAsync(project, starting).ConfigureAwait(false);
@@ -253,7 +259,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             "start-anyway" => (MemoryHolds.Asks(Subject), false),
 
             // Not destructive: what it owes stays owed. What is lost is what the session had learned, which is said.
-            "stop" => (Parley.Client.Rendering.StoppingWords.Stopping(Subject), false),
+            "stop" => (Parley.Client.Rendering.StoppingWords.Stopping(Subject, OnlyTakesBack), false),
 
             "restart" => (Parley.Client.Rendering.StoppingWords.Restarting(Subject), false),
 
@@ -414,7 +420,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
                 "uncoordinate" => Said(CoordinatorActs.ClearAsync(broker, agent, token)),
 
-                "stop" => DescribeStop(agent, broker.StopAsync(agent, "a person stopped it from the web UI", token)),
+                "stop" => StopOne(broker, agent, token),
 
                 "restart" => DescribeRestart(
                     agent, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
@@ -564,8 +570,24 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
         }
     }
 
-    private static async Task<string> DescribeStop(AgentName agent, Task<bool> asked) =>
-        Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart: false, await asked.ConfigureAwait(false));
+    private bool OnlyTakesBack { get; set; }
+
+    // A registry that cannot be read says nothing of it, and the words for a running one are the ones that promise least.
+    private static async Task<bool> OnlyTakesBackAsync(BrokerClient broker, AgentName agent, CancellationToken token)
+    {
+        var roll = await BrokerDirectory.ReadAsync(async () => await broker.RegistryAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
+
+        return Parley.Client.Rendering.StoppingWords.OnlyTakesBack(roll.Value?.FirstOrDefault(row => row.Name == agent));
+    }
+
+    private static async Task<string> StopOne(BrokerClient broker, AgentName agent, CancellationToken token)
+    {
+        // Read before it is asked: once the start is taken back, nothing says that one waited.
+        var takesBack = await OnlyTakesBackAsync(broker, agent, token).ConfigureAwait(false);
+
+        return Parley.Client.Rendering.StoppingWords.Outcome(
+            agent.Value, restart: false, await broker.StopAsync(agent, "a person stopped it from the web UI", token).ConfigureAwait(false), takesBack);
+    }
 
     private static async Task<string> DescribeRestart(AgentName agent, Task<StartAnswer> asked)
     {

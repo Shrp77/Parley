@@ -102,6 +102,7 @@ public sealed class HeavyHookRunTests : IDisposable
     [InlineData("parley waiting")]
     [InlineData("cat Makefile")]
     [InlineData("command -v make")]
+    [InlineData("pwsh -c 'Get-Content scripts/test.ps1'")]
     [InlineData("pwsh scripts/latest.ps1")]
     [InlineData("git ls-files | xargs grep make")]
     public void An_ordinary_command_is_not_even_asked_about(string command) => Assert.Equal((string.Empty, false), Run(Bash(command)));
@@ -110,7 +111,9 @@ public sealed class HeavyHookRunTests : IDisposable
     [InlineData("env -u CI make")]
     [InlineData("ls | xargs -n 1 make")]
     [InlineData("pwsh -File scripts/run-tests.ps1")]
-    [InlineData("uv run pytest")]
+    [InlineData("uv run --with x pytest")]
+    [InlineData("uv run -m pytest")]
+    [InlineData("pwsh -c './scripts/test.ps1'")]
     public void One_started_by_another_program_is_asked_about(string command) => Assert.True(Run(Bash(command)).Asked);
 
     [Fact]

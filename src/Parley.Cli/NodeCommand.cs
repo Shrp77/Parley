@@ -272,13 +272,17 @@ public static class NodeCommand
                     var turn = new Wire.GiveTurn { Agent = asked.Agent, Identity = asked.Identity };
 
                     // A session a person opened is not this node's to give a turn: it asks again when it likes.
-                    var ours = Holds(catalogue, project, turn, residents);
+                    var asker = Holding(catalogue, project, turn, residents);
+                    var ours = asker is not null;
                     var wait = await MemoryGate.For(residents).AskRoomAsync(
                         asked.Agent, project,
                         () => ours
                             ? TurnAsync(turn, catalogue, project, residents, output, cancellationToken, reporter, catalogueFile, RoomPrompt)
                             : Task.CompletedTask,
-                        TellWait(asked.Agent), output, cancellationToken).ConfigureAwait(false);
+                        TellWait(asked.Agent), output, cancellationToken,
+
+                        // This process alone was told to wait: one started after it never asked.
+                        ours ? () => asker!.IsAlive : null).ConfigureAwait(false);
 
                     await reporter.AnswerRoomAsync(asked.Token, wait, ours).ConfigureAwait(false);
                 }
@@ -402,9 +406,12 @@ public static class NodeCommand
                                     new TurnReporter(nodes, request.Machine, output), catalogueFile);
 
                                 // Only for one of ours: a turn for any other agent does nothing, so nothing of it waits.
-                                await (Holds(catalogue, project, toGive, residents)
+                                await (Holding(catalogue, project, toGive, residents) is not null
                                     ? MemoryGate.For(residents).PassAsync(
-                                        toGive.Agent, project, toGive.Person, GiveAsync, TellWait(toGive.Agent), output, cancellationToken)
+                                        toGive.Agent, project, toGive.Person, GiveAsync, TellWait(toGive.Agent), output, cancellationToken,
+
+                                        // The broker asks again for a turn that a process did not live to take.
+                                        () => Holding(catalogue, project, toGive, residents) is { IsAlive: true })
                                     : GiveAsync()).ConfigureAwait(false);
                                 break;
 
@@ -419,7 +426,7 @@ public static class NodeCommand
                                 var forget = command.ForgetWaiting;
 
                                 // What waits for one this node runs is a turn, and no second process.
-                                if (!(forget.StartOnly && Holds(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents))
+                                if (!(forget.StartOnly && Holding(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents) is not null)
                                     && MemoryGate.For(residents).Remove(forget.Agent, project, forget.StartOnly))
                                 {
                                     await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: no longer waits for memory, because its start is not wanted now.")
@@ -1266,11 +1273,13 @@ public static class NodeCommand
         "Parley: there is memory now for the command you were held on. Run it now, before anything else; the place is kept for ten "
         + "minutes. If you have already run it or no longer need it, carry on with what you owe, or finish.";
 
-    private static bool Holds(
+    private static ResidentAgent? Holding(
         NodeCatalogue catalogue, string? project, Wire.GiveTurn turn, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         AgentName.TryCreate(turn.Agent, out var agent)
         && Resolve(catalogue, project, agent, turn.Identity, out var identity, out _)
-        && residents.ContainsKey(identity);
+        && residents.TryGetValue(identity, out var held)
+            ? held
+            : null;
 
     /// <summary>What one join has told its broker of where its agents are.</summary>
     /// <param name="Reporter">What tells it.</param>

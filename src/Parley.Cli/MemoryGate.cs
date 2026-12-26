@@ -74,12 +74,13 @@ internal sealed class MemoryGate
     /// <param name="tell">Tells the project's broker that it waits, or with null that it does not, and in what order that was read.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Ends with the node.</param>
+    /// <param name="wanted">Whether the process it is for still runs, or null when it is for none.</param>
     /// <returns>A task that completes once it is done or queued.</returns>
     internal async Task PassAsync(
         string agent, string? project, bool person, Func<Task> go, Func<MemoryWait?, long, Task> tell, TextWriter output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<bool>? wanted = null)
     {
-        _ = await AskAsync(Key(agent, project), agent, person, go, ExpectedMemory.Turn, now: null, "waiting for memory", tell, output, cancellationToken)
+        _ = await AskAsync(Key(agent, project), agent, person, go, ExpectedMemory.Turn, now: null, "waiting for memory", tell, output, cancellationToken, wanted)
             .ConfigureAwait(false);
     }
 
@@ -90,10 +91,11 @@ internal sealed class MemoryGate
     /// <param name="tell">As for <see cref="PassAsync"/>.</param>
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Ends with the node.</param>
+    /// <param name="wanted">Whether the process that asks still runs, or null when it is not this node's.</param>
     /// <returns>Null when it may start now, or how much there is and how much it needs.</returns>
     internal async Task<MemoryWait?> AskRoomAsync(
         string agent, string? project, Func<Task> wake, Func<MemoryWait?, long, Task> tell, TextWriter output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<bool>? wanted = null)
     {
         var key = Key(agent, project) + CommandSuffix;
 
@@ -117,7 +119,7 @@ internal sealed class MemoryGate
 
             // Let through as it asks: it is told by the answer, and a turn for it would be one too many.
             now: static () => Task.CompletedTask,
-            "its command is waiting for memory", tell, output, cancellationToken).ConfigureAwait(false);
+            "its command is waiting for memory", tell, output, cancellationToken, wanted).ConfigureAwait(false);
 
         if (may)
         {
@@ -132,11 +134,11 @@ internal sealed class MemoryGate
 
     private async Task<bool> AskAsync(
         string key, string agent, bool person, Func<Task> go, ExpectedMemory expects, Func<Task>? now, string state, Func<MemoryWait?, long, Task> tell,
-        TextWriter output, CancellationToken cancellationToken)
+        TextWriter output, CancellationToken cancellationToken, Func<bool>? wanted)
     {
         var waited = _queue.Waiting.Any(work => work.Key == key);
 
-        if (await _queue.AskAsync(key, person, go, expects, now).ConfigureAwait(false))
+        if (await _queue.AskAsync(key, person, go, expects, now, wanted).ConfigureAwait(false))
         {
             return true;
         }
@@ -177,6 +179,17 @@ internal sealed class MemoryGate
                 _ = _queue.Remove(key) | _queue.Remove(key + CommandSuffix);
                 _ = _told.Remove(key);
             }
+        }
+    }
+
+    // A process that ended, by a stop, a crash or a restart, takes with it what waited for it. Left in the queue it read as work that
+    // Parley would start, for as long as memory stayed low, and then started nothing. What the agent owes stays owed.
+    private async Task DropUnwantedAsync()
+    {
+        foreach (var key in _queue.RemoveUnwanted())
+        {
+            await WriteAsync(key, $"  {Named(key)}: no longer waits for memory, because its process has gone.").ConfigureAwait(false);
+            Say(key);
         }
     }
 
@@ -251,6 +264,8 @@ internal sealed class MemoryGate
     private static string Key(string agent, string? project) => $"{project}/{agent}";
 
     private static string OfAgent(string key) => key.EndsWith(CommandSuffix, StringComparison.Ordinal) ? key[..^CommandSuffix.Length] : key;
+
+    private static string Named(string key) => Inert.Line(OfAgent(key)[(key.IndexOf('/', StringComparison.Ordinal) + 1)..]);
 
     private MemoryWait? WaitOf(WaitingWork work) => _queue.Left() is { } memory
         ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt)
@@ -340,6 +355,7 @@ internal sealed class MemoryGate
             {
                 await Task.Delay(Every).ConfigureAwait(false);
                 DropEnded();
+                await DropUnwantedAsync().ConfigureAwait(false);
 
                 lock (_told)
                 {
@@ -348,7 +364,7 @@ internal sealed class MemoryGate
 
                 if (await _queue.ReleaseAsync().ConfigureAwait(false) is { } went)
                 {
-                    await WriteAsync(went.Key, $"  {Inert.Line(OfAgent(went.Key)[(went.Key.IndexOf('/', StringComparison.Ordinal) + 1)..])}: there is memory again, so it goes on. {Said()}")
+                    await WriteAsync(went.Key, $"  {Named(went.Key)}: there is memory again, so it goes on. {Said()}")
                         .ConfigureAwait(false);
                     Say(went.Key);
                 }

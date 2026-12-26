@@ -2700,8 +2700,10 @@ internal sealed partial class Shell : Window
             }
 
             // Its node holds it in a turn with no session attached, and may start it again after (SPEC.md §10.2).
-            else if (Agents.SelectedStanding is { FinishingUnattached: true, Retired: false } finishing
-                && !Standing.IsFrozen(finishing.Standing))
+            // Or its start waits for memory, and a stop takes that back.
+            else if ((Agents.SelectedStanding is { FinishingUnattached: true, Retired: false } finishing
+                    && !Standing.IsFrozen(finishing.Standing))
+                || StoppingWords.OnlyTakesBack(SelectedRecord))
             {
                 entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
             }
@@ -2869,10 +2871,12 @@ internal sealed partial class Shell : Window
         }
 
         var act = (restart ? RestartThisTitle : StopThisTitle) + agent.Value;
+        var takesBack = !restart && StoppingWords.OnlyTakesBack(SelectedRecord);
+        var leave = takesBack ? LetItWait : KeepItRunning;
         var menu = Prompting.Choose(
             act,
-            restart ? StoppingWords.Restarting(agent.Value) : StoppingWords.Stopping(agent.Value),
-            [KeepItRunning, act]);
+            restart ? StoppingWords.Restarting(agent.Value) : StoppingWords.Stopping(agent.Value, takesBack),
+            [leave, act]);
         var opened = Prompting.Open(app, menu);
 
         menu.Done += (_, chosen) =>
@@ -2896,7 +2900,7 @@ internal sealed partial class Shell : Window
                 Said = asked.Problem
                     ?? (asked.Value?.Setup is { } setup
                         ? SetupHolds.NotRestarted(agent, setup)
-                        : StoppingWords.Outcome(agent.Value, restart, asked.Value?.Asked ?? false));
+                        : StoppingWords.Outcome(agent.Value, restart, asked.Value?.Asked ?? false, takesBack));
 
                 await SelectAsync(project, token).ConfigureAwait(false);
             });

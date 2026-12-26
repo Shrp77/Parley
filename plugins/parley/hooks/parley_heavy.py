@@ -46,9 +46,12 @@ SUBCOMMANDS = {
     "docker": CONTAINERS, "podman": CONTAINERS, "docker-compose": CONTAINERS, "podman-compose": CONTAINERS,
 }
 # An option of a word in LEAD that takes the next word as its value: `env -u CI make`, `sudo -u ci make`, `xargs -n 1 make`.
-VALUED = {"env": {"-u", "-C"}, "sudo": {"-u", "-g"}, "xargs": {"-n", "-P", "-I", "-L", "-a", "-d"}, "exec": {"-a"}}
+VALUED = {"env": {"-u", "-C"}, "sudo": {"-u", "-g"}, "xargs": {"-n", "-P", "-I", "-L", "-a", "-d"}, "exec": {"-a"},
+          "uv": {"--with", "-p", "--python", "--extra", "--group", "--package", "--directory", "--project"}}
 # A program or script of tests by its own name: `Orders.Tests.exe`, `run-tests.ps1`, and never `latest.ps1`.
 TESTS = re.compile(r"((^|[\\/_.-])(run)?[Tt]ests?|Tests?)\.(exe|ps1)$")
+# What `python -m` and `uv run -m` start that takes a lot of memory.
+MODULES = frozenset({"pytest", "unittest", "tox"})
 # Skipped before the word that says what the program is asked to do.
 BETWEEN = frozenset({"run", "compose"})
 # A command longer than this is looked at only this far: the check must cost nothing beside the command.
@@ -165,6 +168,10 @@ def starts_heavy(words: list[str]) -> bool:
                 at += 2 if words[at] in VALUED.get(word, ()) else 1
         elif (word in ("uv", "poetry")) and words[at + 1 : at + 2] == ["run"]:
             at += 2
+            while at < len(words) and words[at].startswith("-"):
+                if words[at] in ("-m", "--module"):
+                    return words[at + 1 : at + 2] != [] and words[at + 1] in MODULES
+                at += 2 if words[at] in VALUED["uv"] else 1
         elif word in LEAD_WITH_VALUE:
             at += 1
             while at < len(words) and (words[at].startswith("-") or words[at][0].isdigit() or words[at].isupper()):
@@ -201,10 +208,13 @@ def starts_heavy(words: list[str]) -> bool:
         return "--build" in rest
 
     if re.fullmatch(r"python[\d.]*|py", name):
-        return rest[:1] == ["-m"] and rest[1:2] and rest[1] in ("pytest", "unittest", "tox")
+        return rest[:1] == ["-m"] and rest[1:2] and rest[1] in MODULES
 
     if name in ("pwsh", "powershell"):
-        return any(TESTS.search(word) for word in words[at + 1 :])
+        # The words after -Command are a program of their own, in one word when quoted: only one that starts with the script runs it.
+        given = [("_" not in re.split(r"[\\/]", word.lstrip("_"))[0] or before not in ("-c", "-command"), word)
+                 for before, word in zip([""] + rest, words[at + 1 :])]
+        return any(runs and TESTS.search(word) for runs, word in given)
 
     return False
 

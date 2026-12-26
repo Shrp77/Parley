@@ -742,7 +742,7 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
   frozen until you unfreeze it yourself.
 
 Anything that restarts the broker lifts an ordinary freeze, such as installing a new build, or a
-crash. The broker cannot tell that from a logon.
+crash. The broker treats them all as a logon.
 
 One agent process serves every project this machine includes it in. So a freeze covers the
 agent in each project that lists it, even where it goes by another name. Another repository's
@@ -819,7 +819,7 @@ test runs ends, the fourth starts by itself.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.
 - **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
   yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
-  above half the computer's memory counts as half. On Linux, add `Environment=PARLEY_HOLD_BELOW_GB=8` to Parley's service with `systemctl --user edit`. On Windows:
+  above half the computer's memory counts as half. On Linux, add `Environment=PARLEY_HOLD_BELOW_GB=8` to Parley's service with `systemctl --user edit parley-broker`. On Windows:
 
   ```
   setx PARLEY_HOLD_BELOW_GB 8

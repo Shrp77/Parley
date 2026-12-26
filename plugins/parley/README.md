@@ -97,6 +97,13 @@ repository that is a Parley agent. It prints the counts, or says on standard err
 parley waiting --with-files --with-owed
 ```
 
+Then see that the hook finds a Python it may use. It must say that it can't open the file. If it says nothing, it found none:
+install one from python.org.
+
+```
+sh "$(ls -td ~/.claude/plugins/cache/parley/parley/*/ | head -1)hooks/python.sh" nothing-here.py < /dev/null
+```
+
 Then run the hook by hand from the same repository:
 
 ```
@@ -108,7 +115,7 @@ whether to speak at all: a payload naming no event is answered with silence, wit
 being asked anything, whatever is waiting. A recipe that left it out would return the reassuring
 answer on every run, which is the failure this check exists to catch.
 
-Silence means no mail is waiting. An error means the hook would have been silent for the wrong
+Once the check before it has passed, silence means no mail is waiting. An error means the hook would have been silent for the wrong
 reason. Work still waiting on the agent is told only when it is about to finish, so to check that,
 send `"hook_event_name":"Stop"` instead.
 

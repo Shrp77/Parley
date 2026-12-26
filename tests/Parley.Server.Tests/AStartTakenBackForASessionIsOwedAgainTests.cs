@@ -121,6 +121,28 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
     }
 
     [Fact]
+    public async Task A_command_held_while_it_is_frozen_does_not_lose_the_start_that_is_owed_once_it_is_not()
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await using var docs = await AttachedClient.AttachAsync(broker, Sender, cancellationToken: Ct);
+        var person = broker.ConnectAsOperator();
+
+        _ = await SendAsync(docs, "first", "c1");
+
+        await using (await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
+        {
+            _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            await WaitsAsync(node, 1);
+            Assert.Equal("Start, forget start, forget", await CommandsAsync(node, 3));
+            _ = await person.UnfreezeAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        Assert.EndsWith(", Start", await CommandsAsync(node, 5), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_start_asked_for_as_the_session_goes_is_not_taken_back_with_its_command()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);

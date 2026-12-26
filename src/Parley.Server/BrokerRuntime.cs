@@ -2101,7 +2101,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 || await UseConnectionAsync(
                     (connection, _, ct) => new AgentRepository(connection).IsRetiredAsync(agent, cancellationToken: ct), cancellationToken).ConfigureAwait(false))
             {
-                ForgetWaiting(agent);
+                // Only what waits. A start taken back before a freeze is still owed once it is lifted, and the act that made any
+                // other unwanted has dealt with the note itself.
+                TellForget(agent, startOnly: false);
             }
             else if (OpenOutside(agent))
             {
@@ -4205,6 +4207,17 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                             ? "a process a node that is gone left running has ended, and work or mail is waiting for it"
                             : StartOwedAgain)
                     .ConfigureAwait(false);
+
+                // Somebody opened it again before the start was asked for, so it is owed when that session closes, or now if it has.
+                if (takenBack && outcome == WakeOutcome.OpenOutside)
+                {
+                    _startTakenBack[attached.Name.Value] = true;
+
+                    if (!_attached.ContainsKey(attached.Name.Value) && _startTakenBack.TryRemove(attached.Name.Value, out _))
+                    {
+                        outcome = await WakeIfOwingAsync(attached.Name, CancellationToken.None, StartOwedAgain).ConfigureAwait(false);
+                    }
+                }
 
                 // **A lapse's start passed over while this process ran is paid now, and only now cleared from the store.**
                 // Not when nobody could be asked: a broker stopping closes its node's stream before this runs, so the asking

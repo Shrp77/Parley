@@ -194,6 +194,34 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Contains("orders@test: its command is waiting for memory.", Written(), StringComparison.Ordinal);
     }
 
+    // A stop during a turn, a crash and a restart all end the process that was told to wait.
+    [Fact]
+    public async Task What_waited_for_a_process_that_ended_leaves_the_queue_and_a_start_asked_after_it_does_not()
+    {
+        var lives = true;
+
+        Assert.NotNull(await _gate.AskRoomAsync(
+            "orders@test", "alpha", () => { _done.Enqueue("told"); return Task.CompletedTask; },
+            (wait, sequence) => { _told.Enqueue(("orders@test", wait, sequence)); return Task.CompletedTask; }, _said, Ct,
+            wanted: () => Volatile.Read(ref lives)));
+
+        // A turn for it, then the start its broker asks for once it has gone: the start takes the turn's place and stays.
+        await _gate.PassAsync(
+            "billing@test", "alpha", person: false, () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct,
+            wanted: () => Volatile.Read(ref lives));
+        await Pass("billing@test");
+        await Task.Delay(100, Ct);
+        Assert.Equal(2, _gate.Waiting.Count);
+
+        Volatile.Write(ref lives, false);
+        await UntilAsync(() => _gate.Waiting.Count == 1);
+
+        Assert.Equal("alpha/billing@test", Assert.Single(_gate.Waiting).Key);
+        Assert.Null(_told.Where(told => told.Agent == "orders@test").MaxBy(told => told.Sequence).Wait);
+        Assert.Contains("orders@test: no longer waits for memory, because its process has gone.", Written(), StringComparison.Ordinal);
+        Assert.Empty(_done);
+    }
+
     [Fact]
     public async Task Room_lets_a_command_start_and_keeps_no_place_for_a_second()
     {

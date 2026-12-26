@@ -135,6 +135,10 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         Assert.Contains("short of memory", WebUtility.HtmlDecode(await client.GetStringAsync(
             new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=start-anyway&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
 
+        // Nothing of it runs, so a stop is said as what it is.
+        Assert.Contains("This takes that start back.", WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=stop&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
+
         // Start it, on a page drawn before it waited, does not overrule the wait.
         Assert.Contains("name=\"anyway\"", notice, StringComparison.Ordinal);
         using (await StartAsync(client))
