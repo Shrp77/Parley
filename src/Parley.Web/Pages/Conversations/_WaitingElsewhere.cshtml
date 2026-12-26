@@ -18,7 +18,8 @@
                     var conversation = item.Message.ConversationId;
                     var to = Url.Page("/Conversations/Detail", new { project = Model.Project, id = conversation }) + $"#m{item.Message.Id}";
                     <li class="slot-@Palette.SlotFor(item.Message.From)">
-                        <a class="waiting-go" href="@to" target="_top" data-elsewhere><span class="waiting-words"><bdi class="waiting-start">@DetailModel.Start(Parley.Core.PayloadShape.Spoken(item.Message.PayloadJson))</bdi><span class="waiting-of">@conversation · <span title="@item.Message.From.Value">@item.Message.From.Role</span> · exchange #@item.Message.ExchangeId</span></span><span class="icon" aria-hidden="true">chevron_right</span></a>
+                        <a class="waiting-go" href="@to" target="_top" data-elsewhere><span class="waiting-words"><bdi class="waiting-start">@DetailModel.Start(Parley.Core.PayloadShape.Spoken(item.Message.PayloadJson))</bdi><span class="waiting-of">@conversation · <span title="@item.Message.From.Value">@item.Message.From.Role</span> · exchange #@item.Message.ExchangeId</span>@if (HeldStepWords.WhoWaits(item.HeldUp, item.Message.From) is { } held) {<span class="waiting-held-up">@held</span>}</span><span class="icon" aria-hidden="true">chevron_right</span></a>
+                        <partial name="_HeldSteps" model="HeldStepWords.Listed(item.HeldSteps)" />
                     </li>
                 }
             </ol>

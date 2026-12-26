@@ -743,6 +743,16 @@ public sealed class Broker
             }
 
             said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack).WithSteps(settled.Steps);
+
+            if (settled.Steps.Count > 0)
+            {
+                // As one list on the reply that ended them all. Which exchange each stood under is in the reply alone.
+                await _heldSteps.NoteAsync(
+                    appended.Message.Id,
+                    NotHandedOver(exchange.Id, [.. settled.Steps.SelectMany(step => step.NotHandedOver)]),
+                    scope.Transaction,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         if (todos is { Count: > 0 })
@@ -760,11 +770,9 @@ public sealed class Broker
 
             said = said.WithSteps([after]);
 
-            if (to == exchange.Requester)
-            {
-                // The agent that ordered the steps is told beside this message; when it ended the exchange itself, in the reply.
-                await _heldSteps.NoteAsync(appended.Message.Id, after, scope.Transaction, cancellationToken).ConfigureAwait(false);
-            }
+            // The agent that ordered the steps is told beside this message; when it ended the exchange itself, in the reply. That
+            // reply can be lost with the connection and the act cannot be repeated, so the note is kept then too, for read_exchange.
+            await _heldSteps.NoteAsync(appended.Message.Id, after, scope.Transaction, cancellationToken).ConfigureAwait(false);
         }
 
         if (marksDone)
@@ -969,7 +977,7 @@ public sealed class Broker
     {
         if (ended.Outcome is not (ExchangeOutcome.Complete or ExchangeOutcome.Accepted))
         {
-            return NotHandedOver(ended.Id, held);
+            return NotHandedOver(ended.Id, [.. held.Select(step => step.Line)]);
         }
 
         var request = await _messages.GetRequestAsync(ended.Id, transaction, cancellationToken).ConfigureAwait(false)
@@ -982,7 +990,7 @@ public sealed class Broker
 
         if (next.NotOpened is not null)
         {
-            return NotHandedOver(ended.Id, held);
+            return NotHandedOver(ended.Id, [.. held.Select(step => step.Line)]);
         }
 
         var over = await _heldSteps.HoldAsync(next.ExchangeId, [.. held.Skip(1)], transaction, cancellationToken)
@@ -991,8 +999,7 @@ public sealed class Broker
         return new StepsAfter(ended.Id, next.ExchangeId, next.Line, [.. over.Select(step => step.Line)]);
     }
 
-    private static StepsAfter NotHandedOver(long exchange, IReadOnlyList<HeldStep> held) =>
-        new(exchange, null, null, [.. held.Select(step => step.Line)]);
+    private static StepsAfter NotHandedOver(long exchange, IReadOnlyList<string> lines) => new(exchange, null, null, lines);
 
     /// <summary>An agent's own Requests that wait on the person in one conversation (SPEC.md §5.6).</summary>
     /// <param name="agent">The agent.</param>
@@ -1167,7 +1174,7 @@ public sealed class Broker
                 if (target.State == ExchangeState.Closed
                     && await _heldSteps.TakeAsync(id, transaction, cancellationToken).ConfigureAwait(false) is { Count: > 0 } held)
                 {
-                    steps.Add(NotHandedOver(id, held));
+                    steps.Add(NotHandedOver(id, [.. held.Select(step => step.Line)]));
                 }
 
                 if (!await _exchanges.SaveAsync(target, transaction, cancellationToken).ConfigureAwait(false))
@@ -1253,17 +1260,22 @@ public sealed class Broker
                     m.From, m.To, m.ResponderModel, m.PayloadJson, TrustEnvelope.NewToken(), m.ConversationId, m.ExchangeId, m.CreatedUtc)))
             .ToList();
 
-        // One envelope for them all: they are the words of whoever ordered them, and the reader may be anybody (§13).
-        var steps = slice.HeldSteps.Count == 0
+        // One envelope for them all: they are the words of whoever ordered them, and the reader may be anybody (§13). An exchange
+        // never has both, since it takes its held steps with it when it closes and the person's own holds none.
+        var ended = slice.NotHandedOver.Count > 0;
+        var lines = ended ? slice.NotHandedOver : slice.HeldSteps;
+        var steps = lines.Count == 0
             ? string.Empty
             : TrustEnvelope.WrapHeldSteps(
-                slice.Requester,
+                slice.OrderedBy,
                 exchangeId,
                 new System.Text.Json.Nodes.JsonObject
                 {
-                    ["held_steps"] = new System.Text.Json.Nodes.JsonArray([.. slice.HeldSteps.Select(line => (System.Text.Json.Nodes.JsonNode)line)])
+                    [ended ? "not_handed_over" : "held_steps"] =
+                        new System.Text.Json.Nodes.JsonArray([.. lines.Select(line => (System.Text.Json.Nodes.JsonNode)line)])
                 }.ToJsonString(),
-                TrustEnvelope.NewToken());
+                TrustEnvelope.NewToken(),
+                ended);
 
         _historyRate.Took(reader, nowUtc, messages.Sum(m => m.Envelope.Length) + steps.Length);
 
@@ -1929,8 +1941,9 @@ public sealed class Broker
             ? await _exchanges.GetRoleProgressAsync(message.ExchangeId, cancellationToken).ConfigureAwait(false)
             : null;
 
-        // What became of the steps the agent ordered behind this exchange (SPEC.md §5.3): only to the agent, whose words they are.
-        var steps = request is not null
+        // What became of the steps the agent ordered behind this exchange (SPEC.md §5.3): only to the agent, whose words they
+        // are. A reply that settles its own to-dos answers the person's Request, and its note is not for them.
+        var steps = request is not null && !PersonSeat.Is(agent)
             ? await _heldSteps.NotedAsync(message, cancellationToken).ConfigureAwait(false)
             : null;
 

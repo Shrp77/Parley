@@ -118,15 +118,16 @@ public sealed class HeldStepRepository(SqliteConnection connection)
         return rows.ToLookup(row => row.ExchangeId, row => row.Line);
     }
 
-    /// <summary>Records on a message to an agent what became of the steps its exchange held.</summary>
-    /// <param name="messageId">The message that tells the agent the exchange ended.</param>
+    /// <summary>Records on the message that ended an exchange what became of the steps its exchange held.</summary>
+    /// <param name="messageId">The message that ended it, or that tells the agent it ended.</param>
     /// <param name="after">What became of them.</param>
     /// <param name="transaction">The write that ended it.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>A task that completes when it is recorded.</returns>
     /// <remarks>
     /// Kept with the message because the agent collects it later, when the steps themselves are gone. The message's own words
-    /// are the person's or the broker's and say nothing of steps.
+    /// are the person's or the broker's and say nothing of steps. On a message the agent sent itself it is what
+    /// <c>read_exchange</c> gives an agent whose reply was lost.
     /// </remarks>
     public async Task NoteAsync(
         long messageId, StepsAfter after, SqliteTransaction? transaction, CancellationToken cancellationToken = default)
@@ -181,6 +182,26 @@ public sealed class HeldStepRepository(SqliteConnection connection)
                 rows[0].Opened is null ? null : rows[0].Line,
                 [.. rows.Where(row => row.Opened is null).Select(row => row.Line)]);
     }
+
+    /// <summary>The steps that ended with an exchange, or with others a reply in it settled, and were never asked for.</summary>
+    /// <param name="exchangeId">The exchange whose message carries the note.</param>
+    /// <param name="transaction">The transaction to read within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The lines, in order; empty when every step went on or it held none.</returns>
+    public async Task<IReadOnlyList<string>> NotHandedOverAsync(
+        long exchangeId, SqliteTransaction? transaction, CancellationToken cancellationToken = default) =>
+        [.. await _connection.QueryAsync<string>(
+            new CommandDefinition(
+                """
+                SELECT n.line
+                  FROM step_notes AS n
+                  JOIN messages AS m ON m.id = n.message_id
+                 WHERE m.exchange_id = @Exchange AND n.opened_exchange IS NULL
+                 ORDER BY n.message_id, n.position;
+                """,
+                new { Exchange = exchangeId },
+                transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false)];
 
     private async Task<IReadOnlyList<HeldRow>> RowsAsync(
         IReadOnlyCollection<long> exchanges, SqliteTransaction? transaction, CancellationToken cancellationToken) =>

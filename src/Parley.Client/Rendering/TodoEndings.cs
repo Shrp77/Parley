@@ -44,7 +44,24 @@ public enum TodoEndKind
 /// retention has taken it, while the note is an entry of its own, and for any other ending.
 /// </param>
 public sealed record TodoEnding(
-    TodoEndKind Kind, DateTimeOffset AtUtc, long? SettledBy = null, AgentName? Agent = null, Message? Reason = null);
+    TodoEndKind Kind, DateTimeOffset AtUtc, long? SettledBy = null, AgentName? Agent = null, Message? Reason = null)
+{
+    /// <summary>Gets the step that opened when this one was done (SPEC.md §5.3).</summary>
+    /// <value><see langword="null"/> when none did, or when it is no longer in this conversation.</value>
+    public NextStep? Next { get; init; }
+}
+
+/// <summary>The step that opened when the one before it was done.</summary>
+/// <param name="Exchange">Its exchange.</param>
+/// <param name="Message">The Request that asks for it, or <see langword="null"/> once retention has taken that.</param>
+/// <param name="Open">Whether it still waits.</param>
+public sealed record NextStep(long Exchange, long? Message, bool Open)
+{
+    /// <summary>Gets what the entry marked done says of it, since it opened far below, at the end.</summary>
+    /// <value><c>The next step is open: exchange #12</c>, or <c>The next step was exchange #12</c>.</value>
+    public string Says => string.Create(
+        CultureInfo.InvariantCulture, $"The next step {(Open ? "is open:" : "was")} exchange #{Exchange}");
+}
 
 /// <summary>
 /// How each to-do in a conversation ended, and each request its agent withdrew, and which messages say nothing more than
@@ -112,8 +129,33 @@ public static class TodoEndings
             _ => TodoEndKind.Done,
         };
 
-        return new TodoEnding(kind, at, kind == TodoEndKind.Settled ? snapshot.SettledBy : null, snapshot.Requester);
+        return new TodoEnding(kind, at, kind == TodoEndKind.Settled ? snapshot.SettledBy : null, snapshot.Requester)
+        {
+            Next = snapshot.Outcome is ExchangeOutcome.Complete or ExchangeOutcome.Accepted ? NextOf(snapshot, at, export) : null
+        };
     }
+
+    /// <summary>The step that opened when a to-do was done.</summary>
+    /// <param name="ended">The to-do.</param>
+    /// <param name="at">When it closed.</param>
+    /// <param name="export">The conversation.</param>
+    /// <returns>The step, or <see langword="null"/>.</returns>
+    /// <remarks>
+    /// <b>Known by its instant.</b> One write closes the one and opens the other (SPEC.md §5.3), so both carry the same time,
+    /// and nothing else that closes a to-do as done opens one. The group is no help: steps from another Result may have been
+    /// held behind this one.
+    /// </remarks>
+    private static NextStep? NextOf(ExchangeSnapshot ended, DateTimeOffset at, ConversationExport export) =>
+        export.Exchanges.FirstOrDefault(e =>
+            e.OpenedUtc == at
+            && e.ExchangeId > ended.ExchangeId
+            && e.Requester == ended.Requester
+            && ResultTodos.IsTodo(e.RequestGroup)) is { } next
+            ? new NextStep(
+                next.ExchangeId,
+                export.Messages.FirstOrDefault(m => m.ExchangeId == next.ExchangeId && m.Type == MessageType.Request)?.Id,
+                next.State == ExchangeState.Open)
+            : null;
 
     /// <summary>Every to-do in a conversation that has ended and every request withdrawn in it, by exchange.</summary>
     /// <param name="export">The conversation.</param>
@@ -191,7 +233,10 @@ public static class TodoEndings
         return !export.Messages.Any(m => m.ExchangeId == message.ExchangeId && m.Id < message.Id);
     }
 
-    /// <summary>The ending as one line: how, then when, in the reader's own time, then the reason when there is one.</summary>
+    /// <summary>
+    /// The ending as one line: how, then when, in the reader's own time, then the reason or the step that opened next, when
+    /// there is one.
+    /// </summary>
     /// <param name="ending">The ending.</param>
     /// <param name="clock">The zone to show the time in, or <see langword="null"/> for this machine's.</param>
     /// <returns>For example <c>Done · 16 Dec 14:40</c>, or <c>Withdrawn by orders · 25 Dec 09:14: PR 152 is merged.</c></returns>
@@ -208,7 +253,9 @@ public static class TodoEndings
             ? string.Join(' ', PayloadShape.Spoken(note.PayloadJson).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
             : string.Empty;
 
-        return reason.Length == 0 ? line : $"{line}: {HistoryText.Neutralised(reason)}";
+        return reason.Length > 0 ? $"{line}: {HistoryText.Neutralised(reason)}"
+            : ending.Next is { } next ? $"{line}. {next.Says}"
+            : line;
     }
 
     /// <summary>How a to-do ended, in words, without the time.</summary>

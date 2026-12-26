@@ -44,6 +44,9 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
     /// <summary>The rows under the list that say what marking a to-do done or closing it sends and agrees to.</summary>
     private const int HintRows = 5;
 
+    /// <summary>The rows more they take to say what each does to the steps that follow, where any follow.</summary>
+    private const int StepHintRows = 2;
+
     internal InboxWindow(string project, InboxReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -59,8 +62,11 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
             _rows.Add(row);
         }
 
+        var steps = reading.In(Parley.Client.Seating.InboxView.WaitingOnYou).Any(row => row.CanMarkDone && row.HeldSteps.Count > 0);
+        var hintRows = steps ? HintRows + StepHintRows : HintRows;
+
         _list.SetSource(_lines);
-        _list.Height = Dim.Fill(HintRows);
+        _list.Height = Dim.Fill(hintRows);
         _list.Accepting += (_, args) =>
         {
             args.Handled = true;
@@ -76,11 +82,11 @@ internal sealed class InboxWindow : TableDialog<InboxWindow>, IKeyTable<InboxWin
         // first and the whole fits its rows at sixty columns, so a narrow terminal cuts nothing a person must read.
         var hint = new Plain
         {
-            Text = $"{ResultTodos.AgreesToCloseShort} {Table.Label(MarkDoneTitle)} {Table.Label(CloseTodoTitle)}",
+            Text = $"{ResultTodos.AgreesToCloseShort} {(steps ? HeldStepWords.BothInAList + " " : string.Empty)}{Table.Label(MarkDoneTitle)} {Table.Label(CloseTodoTitle)}",
             X = 0,
-            Y = Pos.AnchorEnd(HintRows),
+            Y = Pos.AnchorEnd(hintRows),
             Width = Dim.Fill(),
-            Height = HintRows,
+            Height = hintRows,
         };
 
         hint.TextFormatter.WordWrap = true;

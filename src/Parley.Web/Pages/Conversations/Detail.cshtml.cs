@@ -473,6 +473,25 @@ public sealed class DetailModel(
         && WaitingOnYou.Any(on => on.Questions.Any(question => question.Exchange == message.ExchangeId))
         && Messages.Last(m => m.ExchangeId == message.ExchangeId).Id == message.Id;
 
+    /// <summary>The steps held under an entry while the agent owes the next word, for the Request that opened it.</summary>
+    /// <param name="message">The entry's message.</param>
+    /// <returns>
+    /// The steps in order; empty for any other message, once the exchange has ended, and while it waits on the person, when they
+    /// are drawn with the buttons on the entry that waits.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
+    public IReadOnlyList<string> HeldUnder(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        return message.Type == MessageType.Request
+            && Exchanges.TryGetValue(message.ExchangeId, out var snapshot)
+            && snapshot is { State: ExchangeState.Open, HeldSteps.Count: > 0 }
+            && !Messages.Any(said => said.ExchangeId == message.ExchangeId && AwaitsReply(said))
+                ? snapshot.HeldSteps
+                : [];
+    }
+
     /// <summary>Whether an exchange was opened by an agent's Request to the person, so the person's Result closes it.</summary>
     /// <param name="exchangeId">The exchange.</param>
     /// <returns>True when its first message is a Request to the person from somebody else.</returns>

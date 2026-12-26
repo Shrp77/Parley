@@ -261,6 +261,20 @@ else
                             <span class="ended"><span>@Parley.Client.Rendering.TodoEndings.Label(ending)</span>
                             <span class="when"><span class="dot">· </span>@LocalTime.DayMonthTime(ending.AtUtc)</span></span>
                         </p>
+                        @if (ending.Next is { } next)
+                        {
+                            @* It opened at the end, which can be far below, so the way to it is here (SPEC.md §5.3). *@
+                            <p class="todo-next">
+                                @if (next.Message is { } asksIt)
+                                {
+                                    <a href="@($"#m{asksIt}")" target="_self">@next.Says</a>
+                                }
+                                else
+                                {
+                                    @next.Says
+                                }
+                            </p>
+                        }
                         @if (ending.Reason is { } why)
                         {
                             @* The agent's reason, which is no entry of its own: its anchor is at the top of this one. *@
@@ -328,11 +342,28 @@ else
                                 <p>After this one</p>
                                 <partial name="_HeldSteps" model="Parley.Client.Rendering.HeldStepWords.Whole(after)" />
                             </div>
+                            @* Said before the press: done opens the next at the end of the conversation, and Close ends them all. *@
+                            @if (todo)
+                            {
+                                <p class="composer-note"><b>Mark done</b> tells @waiting.From.Value it is done, under your name, and @Parley.Client.Rendering.HeldStepWords.DoneOpens. <b>Close</b> closes it without an answer and @Parley.Client.Rendering.HeldStepWords.CloseEnds(after): you are not asked for what is left, and @waiting.From.Value is told what that was. This entry shows how it ended. @Parley.Core.ResultTodos.AgreesToClose</p>
+                            }
+                            else if (Model.OpenedByAnAgent(waiting.ExchangeId))
+                            {
+                                <p class="composer-note"><b>Mark as done</b> tells @waiting.From.Value it is done, under your name, and @Parley.Client.Rendering.HeldStepWords.DoneOpens.</p>
+                            }
                         }
-                        @if (todo)
+                        else if (todo)
                         {
                             <p class="composer-note"><b>Mark done</b> tells @waiting.From.Value it is done, under your name. <b>Close</b> closes it without an answer. Either way @waiting.From.Value is told, and this entry shows how it ended; nothing is added below. @Parley.Core.ResultTodos.AgreesToClose</p>
                         }
+                        </div>
+                    }
+                    @if (Model.HeldUnder(message) is { Count: > 0 } later)
+                    {
+                        @* The agent owes the next word, so there is nothing to press; they are held until the entry ends. *@
+                        <div class="after-this">
+                            <p>After this one</p>
+                            <partial name="_HeldSteps" model="Parley.Client.Rendering.HeldStepWords.Whole(later)" />
                         </div>
                     }
                     @if (Model.SettledBy(message) is { Length: > 0 } settled)

@@ -79,6 +79,33 @@ public static partial class HeldStepWords
         };
     }
 
+    /// <summary>What Mark done does more where steps are held, after what it always does.</summary>
+    /// <remarks>
+    /// Said before the press, on every surface: the next step is an exchange of its own at the end of the conversation, far
+    /// from the one marked done, and Close ends steps the person may never have looked at (SPEC.md §5.3).
+    /// </remarks>
+    public const string DoneOpens = "opens the next step, as the newest entry";
+
+    /// <summary>What a list of several to-dos says of Mark done, where some have steps after them.</summary>
+    public const string DoneInAList = "Where more steps follow, done opens the next one, as the newest entry.";
+
+    /// <summary>What a list of several to-dos says of Close, where some have steps after them.</summary>
+    public const string CloseInAList = "Where more steps follow, closing ends them too, and its agent is told which.";
+
+    /// <summary><see cref="DoneInAList"/> and <see cref="CloseInAList"/> in one line, for a few rows of a narrow terminal.</summary>
+    public const string BothInAList = "Where more steps follow, done opens the next; closing ends them all.";
+
+    /// <summary>What Close does more where steps are held, after what it always does.</summary>
+    /// <param name="held">The steps; at least one.</param>
+    /// <returns><c>ends the 2 steps after it too</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="held"/> is <see langword="null"/>.</exception>
+    public static string CloseEnds(IReadOnlyList<string> held)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+
+        return held.Count == 1 ? "ends the step after it too" : $"ends the {Number(held.Count)} steps after it too";
+    }
+
     /// <summary>Which agents wait on one that waits on the person.</summary>
     /// <param name="heldUp">The agents held up.</param>
     /// <param name="on">The agent they wait for.</param>

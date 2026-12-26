@@ -1105,6 +1105,12 @@ a.waiting-go:focus-visible { outline-offset: -3px; }
 .after-this { margin: 0.6rem 0 0.2rem; }
 .after-this > p { margin: 0 0 0.2rem; font: var(--md-sys-typescale-label-large); color: var(--ink-soft); }
 .after-this .held-steps { font: var(--md-sys-typescale-body-medium); }
+/* Another conversation's entry has no badge to stand clear of. */
+.waiting-elsewhere .held-steps { margin-left: 0.9rem; }
+/* Under an Inbox row, in whichever grid it is. The open row shows every step with its message, so these would say it twice. */
+.dgrid-line > .ig-held { grid-column: 1 / -1; flex: 1 1 100%; }
+.inbox-grid .dgrid-line > .ig-held { grid-column: 2 / -1; }
+details.dgrid-row[open] > .dgrid-line > .ig-held > .held-steps { display: none; }
 
 /* The foot. The fade above it is over the list's last lines, which the list's own padding lets scroll clear of it. */
 .waiting-foot { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; padding: 0.7rem 1.1rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
@@ -2000,6 +2006,8 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .todo-open .composer-note { margin: 0.5rem 0 0; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); max-width: 46rem; }
 .todo-open .composer-note b { font-weight: 600; color: var(--md-sys-color-on-surface); }
 
+.todo-next { margin: 0.35rem 0 0; font: var(--md-sys-typescale-body-medium); }
+
 /* How a to-do ended, on its own entry where its buttons were: done in the to-do's tertiary family, any other end neutral. */
 .todo-state {
     display: inline-flex;
@@ -2304,7 +2312,7 @@ html[data-commands]:not([data-no-dialog]) .to-boxes { display: none; }
 .viewer-foot .button, .viewer-foot button { min-height: 2.5rem; display: inline-flex; align-items: center; gap: 0.5rem; }
 @media (pointer: coarse) { .viewer-foot .button, .viewer-foot button { min-height: 3rem; } }
 .viewer-foot [hidden] { display: none; }
-ol.points .verdict, .tag, .msgs, .moved-note, .moved-notes li, li.day {
+ol.points .verdict, .tag, .moved-note, .moved-notes li, li.day {
     display: inline-flex;
     align-items: center;
     min-height: 1.5rem;

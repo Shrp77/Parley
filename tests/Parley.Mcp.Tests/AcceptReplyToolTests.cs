@@ -59,7 +59,8 @@ public sealed class AcceptReplyToolTests
         var again = await orders.ClarifyAsync(asked, "Thanks, that's what I needed.", accept_reply: true, cancellationToken: Ct);
 
         Assert.False((bool)again["ok"]!);
-        Assert.Equal($"Exchange #{asked} is already closed. Nothing more is owed on it.", (string?)again["why"]);
+        Assert.Equal($"Exchange #{asked} is already closed. Nothing more is owed on it. "
+            + "If you ended it and had put steps in order, parley_read_exchange lists those that were not handed over.", (string?)again["why"]);
     }
 
     [Fact]

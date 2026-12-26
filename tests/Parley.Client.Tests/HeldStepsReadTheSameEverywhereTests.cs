@@ -57,6 +57,37 @@ public sealed class HeldStepsReadTheSameEverywhereTests
     }
 
     [Fact]
+    public void What_close_ends_is_counted()
+    {
+        Assert.Equal("ends the step after it too", HeldStepWords.CloseEnds(["one"]));
+        Assert.Equal("ends the 2 steps after it too", HeldStepWords.CloseEnds(Two));
+    }
+
+    /// <summary>The step after a to-do opened at the end, in the write that closed it, so its entry says where (SPEC.md §5.3).</summary>
+    [Theory]
+    [InlineData(ExchangeOutcome.Complete, true, "The next step is open: exchange #11")]
+    [InlineData(ExchangeOutcome.Accepted, true, "The next step is open: exchange #11")]
+    [InlineData(ExchangeOutcome.Complete, false, "The next step was exchange #11")]
+    [InlineData(ExchangeOutcome.Closed, true, null)]
+    public void The_entry_marked_done_names_the_step_that_opened_next(ExchangeOutcome how, bool open, string? says)
+    {
+        var done = Now.AddMinutes(5);
+        var first = new ExchangeSnapshot(10, ExchangeState.Closed, Now, done, how, RequestGroup: "todo-3", Requester: Orders);
+
+        // Behind it stood a step of another Result, so the two groups differ. The rest opened at another time or by another agent.
+        var next = Open(11, Orders) with { OpenedUtc = done, RequestGroup = "todo-7", State = open ? ExchangeState.Open : ExchangeState.Closed };
+        var export = new ConversationExport(
+            [Asked(1, 10, Orders, Me), Asked(2, 9, Billing, Me), Asked(3, 11, Orders, Me)],
+            [Open(14, Orders), Open(12, Billing) with { OpenedUtc = done }, first, Open(13, Orders) with { OpenedUtc = done, RequestGroup = null }, next]);
+
+        var ending = TodoEndings.Of(first, export)!;
+
+        Assert.Equal(says, ending.Next?.Says);
+        Assert.Equal(says is null ? null : 3, ending.Next?.Message);
+        Assert.Equal(says is not null, TodoEndings.Line(ending).EndsWith($". {says}", StringComparison.Ordinal) && says is not null);
+    }
+
+    [Fact]
     public void Who_is_held_up_is_named_up_to_two_and_then_counted()
     {
         Assert.Null(HeldStepWords.WhoWaits([], Orders));
@@ -102,6 +133,17 @@ public sealed class HeldStepsReadTheSameEverywhereTests
 
         Assert.Equal([Billing], inbox.Rows.Single(r => r.Exchange == 10).HeldUp);
         Assert.Empty(inbox.Rows.Single(r => r.Exchange == 11).HeldUp);
+
+        // The person writes back on 10 and is answered: 11 is now the first in the list, whose order is by the latest words.
+        var answered = export with { Messages = [.. export.Messages, Asked(5, 10, Me, Orders), Asked(6, 10, Orders, Me)] };
+
+        questions = Assert.Single(WaitingOnYou.From(answered, edges, Me)).Questions;
+        inbox = Inbox.Build(Me, edges, [answered], [], [], 7, 0, Now.AddDays(-7), Now.AddDays(1));
+
+        Assert.Equal([Billing], questions.Single(q => q.Exchange == 11).HeldUp);
+        Assert.Empty(questions.Single(q => q.Exchange == 10).HeldUp);
+        Assert.Equal([Billing], inbox.Rows.Single(r => r.Exchange == 11).HeldUp);
+        Assert.Empty(inbox.Rows.Single(r => r.Exchange == 10).HeldUp);
     }
 
     [Fact]

@@ -220,6 +220,31 @@ public sealed class StepsInOrderTests : IDisposable
 
         Assert.True(said.Withdrawn);
         AssertNamesBoth(said, todos[0].ExchangeId);
+
+        // The reply may never have arrived, and the act cannot be repeated: the record says it again, in the agent's name.
+        Assert.False((await SayAsync(todos[0].ExchangeId, Orders, withdraw: true)).Succeeded);
+        await AssertTheRecordNamesBothAsync(todos[0].ExchangeId);
+    }
+
+    private async Task AssertTheRecordNamesBothAsync(long exchange)
+    {
+        var read = await _broker.ReadExchangeAsync(Billing, exchange, 0, Next(), Ct);
+
+        Assert.Contains("steps `orders@test` had put in order that were not handed over", read.HeldStepsEnvelope, StringComparison.Ordinal);
+        Assert.Contains($"{{\"not_handed_over\":[\"{Second}\",\"{Third}\"]}}", read.HeldStepsEnvelope, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_agents_closing_note_records_a_next_step_that_could_not_be_opened()
+    {
+        var (_, todos) = await HandOverAsync(First, Second, Third);
+        await SayAsync(todos[0].ExchangeId, Person);
+        await _connection.ExecuteAsync("UPDATE agents SET status = 'retired' WHERE name = 'orders@test';");
+
+        var said = await SayAsync(todos[0].ExchangeId, Orders, accept: true);
+
+        AssertNamesBoth(said, todos[0].ExchangeId);
+        await AssertTheRecordNamesBothAsync(todos[0].ExchangeId);
     }
 
     [Fact]
@@ -233,6 +258,10 @@ public sealed class StepsInOrderTests : IDisposable
 
         Assert.Equal([todos[0].ExchangeId], said.Settled);
         AssertNamesBoth(said, todos[0].ExchangeId);
+        await AssertTheRecordNamesBothAsync(later);
+
+        // The reply is the person's to read, and the steps are the agent's own: they are told nothing of them.
+        Assert.Null(Assert.Single(await CollectAsync(Person), m => m.Message.ExchangeId == later).Steps);
     }
 
     private void AssertNamesBoth(SayOutcome said, long ended)

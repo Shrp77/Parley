@@ -309,12 +309,14 @@ message SayReply {
   // (section 5.6). Never one that todos names. Absent when there are none.
   StillWaiting still_waiting = 13;
 
-  // On success, for each exchange this message ended that held steps the sender had put in order: the step opened next, or
-  // the steps that were not handed over (section 5.3).
+  // On success, for each exchange this message ended that held steps an agent had put in order: the step opened next, or the
+  // steps that were not handed over (section 5.3). To the agent when it ended the exchange itself, and to the person when
+  // their Result did, as Mark done does.
   repeated StepsAfter steps = 14;
 }
 
-// What became of the steps held under an exchange when it ended (section 5.3). They are the receiving agent's own words.
+// What became of the steps held under an exchange when it ended (section 5.3). They are the words of the agent that
+// ordered them.
 message StepsAfter {
   int64 exchange_id = 1;         // the exchange that ended
   int64 next_exchange = 2;       // the next step's own exchange, waiting on the person; 0 when none was opened
@@ -392,7 +394,9 @@ message ReadExchangeReply {
   int64 next_after = 6;            // pass as `after` for the rest; 0 when there is none
   int32 messages_remaining = 7;
   int32 retry_after_seconds = 8;
-  string held_steps = 9;           // the steps held under it (section 5.3), in one envelope; empty when there are none
+  // The steps held under it, or once it ended those that were not handed over (section 5.3), in one envelope that says which;
+  // empty when there are none.
+  string held_steps = 9;
 }
 
 message SearchHistoryRequest {

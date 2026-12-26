@@ -62,8 +62,8 @@ behind the **Waiting on you** button (see *A conversation's own buttons*, below)
 "Merge billing PR #152", then "Merge billing PR #155", then "Turn on the spring prices". Only the first waits on you. The others
 stand under it in grey, as *Next* and *Then*, with nothing to press. An address in them is shortened, so you can't follow it too
 early. When the first is done, the next becomes a to-do of its own, with its link, as the newest message: you press **Mark done**, answer
-it as done, or the agent closes it after your reply. When you press **Close** instead, or it ends in any other way, the rest are not handed to you, and the agent is told which
-ones, so it can hand over again what still makes sense. Writing back on the first changes nothing: it is still open. The count beside *Waiting on you* counts only what is open.
+it as done, or the agent closes it after your reply. The one you finished then says "The next step is open", with a link to it. When you press **Close** instead, or it ends in any other way, the rest are not handed to you, and the agent is told which
+ones, so it can hand over again what still makes sense. The words beside the two buttons say this before you press. Writing back on the first changes nothing: it is still open. The count beside *Waiting on you* counts only what is open.
 
 **Each message says its exchange at a glance.** On the web console a message's header has who sent it, to whom and
 when. At its right is a chip with the exchange's number and state: *Open*, *Done*, *Blocked*, *Closed*,
@@ -104,7 +104,9 @@ and one to the one below. Open the list again, and it is where you left it.
 - **Ask which are still open**, at the foot, asks each agent with something waiting on you in this conversation about those
   things and nothing else, to-dos included. *What they are sent* shows the words first. The agent takes back what no longer needs
   you and says what the rest still needs. Each entry then says when its agent was asked, and later what it
-  answered. An agent that has not answered yet is not asked again. When there is nothing to ask about, the button is off
+  answered. An agent that has not answered yet is not asked again about the same things. It is asked again when something new
+  waits on you here, and when you asked from the Inbox first and it also has a to-do here, because the Inbox's question leaves
+  to-dos out. When there is nothing to ask about, the button is off
   and says why.
 
 On a phone the conversation has the whole screen below the top bar. Two buttons sit just above the message box:
@@ -319,7 +321,8 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   **Mark done** once you have done it (the agent is sent "Done." from you), press **Close** if you
   will not do it (the agent is told it was closed), or answer it in words. In the conversation, the
   to-do then shows how it ended and when, such as "Done · 16 Dec 14:40", on the to-do itself. Mark
-  done and Close add nothing at the bottom of the conversation. An answer in words shows there as
+  done and Close add no message for that at the bottom of the conversation. If more steps come after the to-do, they stand under
+  its row, and **Mark done** opens the next one there, as the newest message, while **Close** ends them too. An answer in words shows there as
   any answer does, and so does a reason you give when you close it some other way, such as closing
   the whole conversation.
   If the agents have asked to close the conversation while it waited on you, marking done or closing

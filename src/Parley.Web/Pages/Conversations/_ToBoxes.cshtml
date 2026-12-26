@@ -6,6 +6,8 @@
 
     `name`, `value` and `checked` stay adjacent and in that order: tests and the form both read them that way.
 
+    The person's own box is marked, because the send leaves the person out and the counts beside the box do too.
+
     A following page replaces these every time something changes, and knows nothing of what was ticked: the page's script
     puts the ticks back. So the ticks are no part of the region's digest (_Followed), or the first read would redraw the page.
 
@@ -17,7 +19,7 @@
     <ul>
         @foreach (var row in Model.RecipientRows())
         {
-            <li><label title="@row.Name.Value"><input type="checkbox" name="Targets" value="@row.Name.Value" checked="@(Model.With.Contains(row.Name.Value, StringComparer.Ordinal) ? "checked" : null)" data-name="@Model.ShortName(row.Name)" /> <span><bdi>@row.Name.Role</bdi><small>@@@(row.Name.Machine)@(row.You ? " · you" : null)</small></span></label></li>
+            <li><label title="@row.Name.Value"><input type="checkbox" name="Targets" value="@row.Name.Value" checked="@(Model.With.Contains(row.Name.Value, StringComparer.Ordinal) ? "checked" : null)" data-name="@Model.ShortName(row.Name)" data-you="@(row.You ? "you" : null)" /> <span><bdi>@row.Name.Role</bdi><small>@@@(row.Name.Machine)@(row.You ? " · you" : null)</small></span></label></li>
         }
     </ul>
 </details>

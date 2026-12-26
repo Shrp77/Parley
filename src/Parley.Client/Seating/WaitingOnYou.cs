@@ -29,7 +29,7 @@ public sealed record WaitingQuestion(
 
     /// <summary>Gets the agents that wait on the agent asking, in this conversation.</summary>
     /// <value>
-    /// Only on the agent's oldest question, and empty when nobody waits on it. They wait on the agent; that they wait for
+    /// Only on the agent's oldest question, by when it last wrote there, and empty when nobody waits on it. They wait on the agent; that they wait for
     /// this question is not known.
     /// </value>
     public IReadOnlyList<AgentName> HeldUp { get; init; } = [];
@@ -101,6 +101,8 @@ public static class WaitingOnYou
     /// <returns>For the oldest exchange each such agent waits on the person for, the agents waiting on it, by name.</returns>
     /// <exception cref="ArgumentNullException">Any argument is <see langword="null"/>.</exception>
     /// <remarks>
+    /// The oldest is the one whose latest words from the agent are the oldest, which is the first of its entries in a list of
+    /// what waits: an exchange the person wrote back on, and was answered on, moves down that list.
     /// Only waits on exchanges in this conversation count, and never the facilitator's, whose question to an agent holds no
     /// work up.
     /// </remarks>
@@ -120,9 +122,13 @@ public static class WaitingOnYou
             .Where(edge => edge.WaitedOn == me && edge.Waiter != me && behind.Contains(edge.Waiter))
             .GroupBy(edge => edge.Waiter)
             .ToDictionary(
-                group => group.Min(edge => edge.ExchangeId),
+                group => group.MinBy(edge => (Said(export, edge.ExchangeId, group.Key)?.Id ?? 0, edge.ExchangeId))!.ExchangeId,
                 group => (IReadOnlyList<AgentName>)[.. behind[group.Key].Distinct().OrderBy(agent => agent.Value, StringComparer.Ordinal)]);
     }
+
+    /// <summary>The latest thing an agent said in an exchange, which is where a question of its stands on a page.</summary>
+    private static Message? Said(ConversationExport export, long exchange, AgentName peer) =>
+        export.Messages.LastOrDefault(message => message.ExchangeId == exchange && message.From == peer);
 
     /// <summary>One question, as the conversation holds it.</summary>
     /// <param name="export">The conversation.</param>
@@ -132,7 +138,7 @@ public static class WaitingOnYou
     /// <returns>The question.</returns>
     private static WaitingQuestion Question(ConversationExport export, ExchangeSnapshot exchange, AgentName peer, AgentName me)
     {
-        var said = export.Messages.LastOrDefault(m => m.ExchangeId == exchange.ExchangeId && m.From == peer);
+        var said = Said(export, exchange.ExchangeId, peer);
 
         // The opening Request, when the export holds it, says who opened the exchange as well as the broker's record does;
         // a summary holds only each sender's newest message, so the record is read first.

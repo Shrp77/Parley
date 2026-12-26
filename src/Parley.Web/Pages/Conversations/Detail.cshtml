@@ -562,9 +562,16 @@ else
 
                 line.hidden = replying();
                 fit();
-                say(order.map(function (name) { return says[name]; }));
+                say(sentTo().map(function (name) { return says[name]; }));
 
                 if (focused) { focusChip(focused); }
+            }
+
+            // Who the words go to: everybody chosen but the person, whose own box the send leaves out.
+            function sentTo() {
+                var own = boxes().filter(function (b) { return b.getAttribute("data-you") === "you"; }).map(function (b) { return b.value; });
+
+                return order.filter(function (name) { return own.indexOf(name) < 0; });
             }
 
             function chips() { return [].slice.call(summary.querySelectorAll(".to-chip")); }
@@ -604,8 +611,10 @@ else
 
                 line.classList.add("cut");
                 choose.setAttribute("data-face", "more");
-                label.textContent = "To " + drawn.length + " agents";
-                if (send) { send.textContent = " to " + drawn.length; }
+                var count = sentTo().length;
+
+                label.textContent = "To " + count + (count === 1 ? " agent" : " agents");
+                if (send) { send.textContent = " to " + count; }
 
                 do {
                     shown--;
@@ -1164,7 +1173,8 @@ else
             var moving = null;
             // The read to make once the page is still: null for none, or whether it is the loop's own.
             var owed = null;
-            // When a refresh held is made all the same: from the first time it was held. 0 while none is.
+            // When a refresh held is made all the same: from the first time it was held until it is drawn, so a press while it is read
+            // again gives it no more time. 0 while none is.
             var limit = 0;
 
             function watch() {
@@ -1182,7 +1192,6 @@ else
                     window.requestAnimationFrame(watch);
                 } else {
                     moving = null;
-                    limit = 0;
                 }
 
                 if (owed === null || holding()) { return; }
@@ -1248,8 +1257,6 @@ else
 
                             apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
                         }
-
-                        limit = 0;
                     })
                     .catch(function () {
                         // Said, and the transcript left as it was. Setting it again while it is
@@ -1258,6 +1265,9 @@ else
                     })
                     .then(function () {
                         reading = false;
+
+                        // Drawn, or nothing was new. One held back again keeps the time it had left.
+                        if (owed === null) { limit = 0; }
 
                         // The loop goes on from the read owed, when that is its own.
                         if (chained && owed !== true) { next(); }

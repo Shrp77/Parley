@@ -1,3 +1,4 @@
+using Parley.Client.Rendering;
 using Parley.Client.Seating;
 using Parley.Core;
 using Terminal.Gui.ViewBase;
@@ -49,6 +50,28 @@ public sealed class HeldStepsOnTheTerminalTests
             ["billing waits for orders", "Next: Merge pull/155", "Then: Turn on the prices", "Then: Tell the shops", "and 1 more", ""],
             lines.Skip(2).Take(6).Select(line => line.Line.Trim()));
         Assert.All(lines.Skip(2).Take(6), line => Assert.Null(line.Row));
+    }
+
+    /// <summary>Alt+d and Alt+t act at once in the Inbox, so what each does to the steps is said there before the press.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_inbox_says_what_each_key_does_to_the_steps_when_there_are_any(bool held)
+    {
+        using var driving = Driving.Open(width: 60, height: 40);
+        using var inbox = new InboxWindow("test", new InboxReading(
+            [Row(10) with { HeldSteps = held ? Four : [] }], 7, 0, Now.AddDays(-7), Now));
+
+        driving.Show(inbox);
+        driving.App.LayoutAndDraw(true);
+
+        var drawn = System.Text.RegularExpressions.Regex.Replace(driving.Text(), @"[\s┃│]+", " ");
+
+        Assert.Equal(held, drawn.Contains(HeldStepWords.BothInAList, StringComparison.Ordinal));
+
+        // Nothing is cut at sixty columns: the last of the hint is the Close key's.
+        Assert.Contains(ResultTodos.AgreesToCloseShort, drawn, StringComparison.Ordinal);
+        Assert.Contains(InboxWindow.CloseTodoTitle, drawn, StringComparison.Ordinal);
     }
 
     [Fact]

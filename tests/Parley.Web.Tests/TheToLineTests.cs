@@ -218,8 +218,16 @@ public sealed partial class TheToLineTests
         ScriptSource.Once(fit, "if (!shown || !width || rowOf(choose) <= 2) { return; }", "names that fit in two rows are left out");
         ScriptSource.Once(fit, "} while (shown > 1 && rowOf(choose) > 2);", "the names take more than two rows");
         ScriptSource.Once(fit, "more.textContent = \"+\" + (drawn.length - shown) + \" more\";", "how many are left out is not said");
-        ScriptSource.Once(fit, "label.textContent = \"To \" + drawn.length + \" agents\";", "how many it goes to is not said on the line");
-        ScriptSource.Once(fit, "send.textContent = \" to \" + drawn.length;", "how many it goes to is not said on Send");
+        ScriptSource.Once(fit, "var count = sentTo().length; label.textContent = \"To \" + count + (count === 1 ? \" agent\" : \" agents\");", "how many it goes to is not said on the line");
+        ScriptSource.Once(fit, "send.textContent = \" to \" + count;", "how many it goes to is not said on Send");
+
+        // Read by its value: every box carries the attribute, empty for an agent, and read by its presence it said "To 0 agents".
+        // The person's own box can be ticked, and the send leaves it out, so 24 ticked with it are 23 messages.
+        Assert.Equal(
+            "var own = boxes().filter(function (b) { return b.getAttribute(\"data-you\") === \"you\"; }).map(function (b) { return b.value; }); " +
+            "return order.filter(function (name) { return own.indexOf(name) < 0; });",
+            ScriptSource.Body(Line, "sentTo"));
+        ScriptSource.Once(Line, "say(sentTo().map(function (name) { return says[name]; }));", "the person is told their message goes to themselves");
 
         // Each time it is drawn it starts from all of them, or a line that has room again would go on leaving some out.
         ScriptSource.Once(fit, "drawn.forEach(function (chip) { chip.hidden = false; });", "a name left out stays out");
@@ -288,6 +296,9 @@ public sealed partial class TheToLineTests
         var token = Regex.Match(page, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)", RegexOptions.None, TimeSpan.FromSeconds(2)).Groups[1].Value;
 
         Assert.Matches("""<div class="composer-replying" id="replying" role="status" hidden="hidden">""", page);
+
+        // The person's own box is marked, and only that one, so the counts can leave it out.
+        Assert.Contains($"value=\"{Person}\"", Assert.Single(Regex.Matches(page, "<input[^>]*data-you=\"you\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(2))).Value, StringComparison.Ordinal);
 
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {

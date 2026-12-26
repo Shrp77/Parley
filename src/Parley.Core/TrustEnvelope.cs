@@ -224,16 +224,19 @@ public static class TrustEnvelope
     /// <param name="exchangeId">The exchange they are held under.</param>
     /// <param name="stepsJson">The document that lists them.</param>
     /// <param name="token">The delimiter token for this delivery, from <see cref="NewToken"/>.</param>
+    /// <param name="notHandedOver">Whether they ended unasked, rather than being held still.</param>
     /// <returns>The text to place in the reading agent's context.</returns>
     /// <exception cref="ArgumentException">A required argument is null or empty.</exception>
     /// <remarks>A record, as <see cref="WrapHistory"/> is: the reader may be anybody, and the words are one participant's.</remarks>
-    public static string WrapHeldSteps(AgentName from, long exchangeId, string stepsJson, string token)
+    public static string WrapHeldSteps(AgentName from, long exchangeId, string stepsJson, string token, bool notHandedOver = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(stepsJson);
         ArgumentException.ThrowIfNullOrEmpty(token);
 
         return Recorded(
-            $"These are the steps `{from}` ordered behind exchange {exchangeId}. The person has not been asked for them yet.",
+            notHandedOver
+                ? $"These are steps `{from}` had put in order that were not handed over: what they waited for ended in exchange {exchangeId} without being done. The person was never asked for them."
+                : $"These are the steps `{from}` ordered behind exchange {exchangeId}. The person has not been asked for them yet.",
             stepsJson,
             token);
     }

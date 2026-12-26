@@ -26,6 +26,14 @@ internal sealed partial class Shell
     /// <summary>The command's name.</summary>
     internal const string MarkDoneTitle = "Mark a to-do done";
 
+    /// <summary>What a list of to-dos says, with what the act does to the steps after one where any has them.</summary>
+    /// <param name="says">What it always says.</param>
+    /// <param name="ofSteps">What it says of steps.</param>
+    /// <param name="todos">The to-dos listed.</param>
+    /// <returns>The words.</returns>
+    private static string SayingOfSteps(string says, string ofSteps, IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> todos) =>
+        todos.Any(todo => todo.Todo.HeldSteps.Count > 0) ? $"{ofSteps} {says}" : says;
+
     /// <summary>What the list of to-dos says before the person picks one.</summary>
     private static readonly string MarkDoneSays =
         $"Which one did you do? It sends “{ResultTodos.DoneWords}” to its agent under your name, and closes it. {ResultTodos.AgreesToClose}";
@@ -149,7 +157,7 @@ internal sealed partial class Shell
 
         var conversation = Transcript.Open;
 
-        var choosing = Prompting.Choose(MarkDoneTitle, MarkDoneSays, [.. todos.Select(t => t.Label)]);
+        var choosing = Prompting.Choose(MarkDoneTitle, SayingOfSteps(MarkDoneSays, HeldStepWords.DoneInAList, TodosIn(waiting)), [.. todos.Select(t => t.Label)]);
         var token = Prompting.Open(app, choosing);
 
         choosing.Done += (_, picked) =>
@@ -264,7 +272,7 @@ internal sealed partial class Shell
 
         var conversation = Transcript.Open;
 
-        var choosing = Prompting.Choose(CloseTodoTitle, CloseTodoSays, [.. todos.Select(t => t.Label)]);
+        var choosing = Prompting.Choose(CloseTodoTitle, SayingOfSteps(CloseTodoSays, HeldStepWords.CloseInAList, TodosIn(waiting)), [.. todos.Select(t => t.Label)]);
         var token = Prompting.Open(app, choosing);
 
         choosing.Done += (_, picked) =>

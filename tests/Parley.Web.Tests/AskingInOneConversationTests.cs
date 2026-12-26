@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Parley.Client.Rendering;
 using Parley.Client.Seating;
 using Parley.Core;
 using Xunit;
@@ -199,5 +200,84 @@ public sealed partial class AskingInOneConversationTests
         Assert.Contains("class=\"icon-btn\" href=\"#m4\"", message, StringComparison.Ordinal);
         Assert.Contains("After this one", message, StringComparison.Ordinal);
         Assert.Contains("<b>Next</b><bdi>Merge pull/155</bdi>", message, StringComparison.Ordinal);
+
+        // What each button does to them, before the press; a to-do with none after it keeps the plain words.
+        Assert.Contains($"and {HeldStepWords.DoneOpens}. <b>Close</b> closes it without an answer and ends the 2 steps after it too", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("nothing is added below", message, StringComparison.Ordinal);
+        Assert.Contains("nothing is added below", page[page.IndexOf("id=\"m4\"", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Held_steps_stay_on_the_entry_while_the_agent_owes_the_next_word_and_go_when_it_ends()
+    {
+        using var console = Waiting();
+        var edge = console.Broker.Edges.Single(one => one.ExchangeId == 2);
+
+        // The person asked back, so the entry waits on the agent and has no buttons.
+        console.Broker.ExportMessages.Add(Said(5, 2, Person, Orders, "shared", "Which price list?", Wire.MessageType.Clarify));
+        (edge.Waiter, edge.WaitedOn) = (Person, Orders);
+        using var client = console.CreateClient();
+
+        static string Entry(string page) =>
+            page[page.IndexOf("id=\"m2\"", StringComparison.Ordinal)..page.IndexOf("id=\"m4\"", StringComparison.Ordinal)];
+
+        var page = await client.GetStringAsync(PageUri, Ct);
+
+        Assert.Contains("After this one", Entry(page), StringComparison.Ordinal);
+        Assert.Contains("<b>Next</b><bdi>Merge pull/155</bdi>", Entry(page), StringComparison.Ordinal);
+        Assert.Equal(1, page.Split("After this one").Length - 1);
+        Assert.DoesNotContain("Mark done</b>", Entry(page), StringComparison.Ordinal);
+
+        // The agent answers: they are drawn once, on the entry that waits, with the buttons.
+        console.Broker.ExportMessages.Add(Said(6, 2, Orders, Person, "shared", "The spring one.", Wire.MessageType.Clarify));
+        (edge.Waiter, edge.WaitedOn) = (Orders, Person);
+        page = await client.GetStringAsync(PageUri, Ct);
+
+        Assert.DoesNotContain("After this one", Entry(page), StringComparison.Ordinal);
+        Assert.Equal(1, page.Split("After this one").Length - 1);
+
+        // Ended: nothing is after it.
+        var ended = console.Broker.ExportExchanges.Single(exchange => exchange.ExchangeId == 2);
+        (ended.State, ended.Outcome, ended.ClosedUtc) = (Wire.ExchangeState.Closed, Wire.ExchangeOutcome.Closed, "2026-12-25T11:00:00Z");
+        console.Broker.Edges.Remove(edge);
+
+        Assert.DoesNotContain("After this one", await client.GetStringAsync(PageUri, Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Other_conversations_shows_the_steps_held_there_and_who_waits()
+    {
+        using var console = Waiting();
+        Asks(console, 5, Orders, "other", "Merge one.", ResultTodos.GroupFor(92), "two", "three", "four", "five", "six");
+        console.Broker.ExportMessages.Add(Said(6, 6, Billing, Orders, "other", "Which one?", Wire.MessageType.Request));
+        console.Broker.ExportExchanges.Add(new Wire.ExchangeSnapshot { ExchangeId = 6, State = Wire.ExchangeState.Open, OpenedUtc = "2026-12-25T10:00:00Z", Requester = Billing });
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Billing, WaitedOn = Orders, ExchangeId = 6 });
+        using var client = console.CreateClient();
+
+        // The page reads this list by itself, once it is shown.
+        var there = await client.GetStringAsync(new Uri(PageUri + "&handler=WaitingElsewhere", UriKind.Relative), Ct);
+
+        Assert.Contains("<span class=\"waiting-held-up\">billing waits for orders</span>", there, StringComparison.Ordinal);
+        Assert.Contains("<li><b>Next</b><bdi>two</bdi></li>", there, StringComparison.Ordinal);
+        Assert.Matches("<bdi>four</bdi></li>\\s*<li><bdi>and 2 more</bdi></li>", there);
+    }
+
+    [Fact]
+    public async Task The_entry_marked_done_leads_to_the_step_that_opened_at_the_end()
+    {
+        using var console = Waiting();
+        var first = console.Broker.ExportExchanges.Single(exchange => exchange.ExchangeId == 2);
+
+        (first.State, first.Outcome, first.ClosedUtc) = (Wire.ExchangeState.Closed, Wire.ExchangeOutcome.Complete, "2026-12-25T11:00:00Z");
+        first.HeldSteps.Clear();
+        console.Broker.Edges.Remove(console.Broker.Edges.Single(edge => edge.ExchangeId == 2));
+        Asks(console, 7, Orders, "shared", "Merge the next.", ResultTodos.GroupFor(90));
+        console.Broker.ExportExchanges.Single(exchange => exchange.ExchangeId == 7).OpenedUtc = "2026-12-25T11:00:00Z";
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(PageUri, Ct);
+        var entry = page[page.IndexOf("id=\"m2\"", StringComparison.Ordinal)..page.IndexOf("id=\"m4\"", StringComparison.Ordinal)];
+
+        Assert.Contains("<a href=\"#m7\" target=\"_self\">The next step is open: exchange #7</a>", entry, StringComparison.Ordinal);
     }
 }

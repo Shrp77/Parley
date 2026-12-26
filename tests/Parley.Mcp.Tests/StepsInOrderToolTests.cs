@@ -129,6 +129,14 @@ public sealed class StepsInOrderToolTests
 
         Assert.Equal("closed", (string?)said["exchange"]);
         Assert.Equal([Second, Third], said["not_handed_over"]!.AsArray().Select(s => (string?)s));
+
+        // Had that reply been lost, sending it again is refused, and the refusal says where the steps still are.
+        var again = await billing.ClarifyAsync(first, "The prices stay as they are.", withdraw: true, cancellationToken: Ct);
+        Assert.Contains("parley_read_exchange", (string?)again["why"], StringComparison.Ordinal);
+
+        var record = (string?)(await billing.ReadExchangeAsync(first, cancellationToken: Ct))["held_steps"];
+        Assert.Contains("were not handed over", record, StringComparison.Ordinal);
+        Assert.Contains(Third, record, StringComparison.Ordinal);
     }
 
     [Fact]

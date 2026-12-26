@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Parley.Client.Rendering;
 using Parley.Core;
 using Xunit;
 using Wire = Parley.Transport;
@@ -86,6 +87,34 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
 
         // Marking the last one done can close the conversation (SPEC.md §5.0), so the button says so before it is pressed.
         Assert.Contains(System.Net.WebUtility.HtmlEncode(ResultTodos.AgreesToClose), page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Held_steps_stand_under_the_row_and_the_buttons_say_what_they_do_to_them()
+    {
+        using var console = Waiting(ResultTodos.GroupFor(RaisedBy));
+        console.Broker.ExportExchanges[0].HeldSteps.AddRange(["Merge https://example.com/shop/billing/pull/155", "two", "three", "four", "five"]);
+        console.Broker.ExportExchanges[0].Requester = Billing;
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri("/Inbox", UriKind.Relative), Ct);
+        var line = Regex.Match(page, "<summary class=\"dgrid-line\">.*?</summary>", RegexOptions.Singleline, TimeSpan.FromSeconds(1)).Value;
+        var opened = page[page.IndexOf("class=\"dgrid-detail\"", StringComparison.Ordinal)..];
+
+        // Three on the row, so they are seen before it is opened; all of them with the message.
+        Assert.Contains("<li><b>Next</b><bdi>Merge pull/155</bdi></li>", line, StringComparison.Ordinal);
+        Assert.Contains("<bdi>and 2 more</bdi>", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("<bdi>four</bdi>", line, StringComparison.Ordinal);
+        Assert.Contains("<li><b>Then</b><bdi>five</bdi></li>", opened, StringComparison.Ordinal);
+
+        Assert.Contains($"closes it and {HeldStepWords.DoneOpens}. <b>Close</b> closes it without an answer and ends the 5 steps after it too", opened, StringComparison.Ordinal);
+        Assert.Contains("Blocked ends the 5 steps after it too", opened, StringComparison.Ordinal);
+
+        // Asked back about, it waits on the agent and still holds them.
+        (console.Broker.Edges[0].Waiter, console.Broker.Edges[0].WaitedOn) = (Person, Billing);
+        var flight = await client.GetStringAsync(new Uri("/Inbox?view=flight", UriKind.Relative), Ct);
+
+        Assert.Contains("<li><b>Next</b><bdi>Merge pull/155</bdi></li>", flight, StringComparison.Ordinal);
     }
 
     [Fact]

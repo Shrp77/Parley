@@ -11,15 +11,19 @@ namespace Parley.Store;
 /// <param name="State">How it stands, in words.</param>
 /// <param name="Messages">The messages from the cursor, up to the bound, never fewer than one while any remain.</param>
 /// <param name="Remaining">How many messages are left after these.</param>
-/// <param name="Requester">Who opened it, whose words any held steps are.</param>
+/// <param name="OrderedBy">The agent whose words any steps below are.</param>
 /// <param name="HeldSteps">The steps held under it, in order (SPEC.md §5.3); normally none.</param>
+/// <param name="NotHandedOver">
+/// The steps that ended with it, or with an exchange a reply in it settled, and that the person was never asked for.
+/// </param>
 public sealed record ExchangeSlice(
     string ConversationId,
     string State,
     IReadOnlyList<Message> Messages,
     int Remaining,
-    AgentName Requester,
-    IReadOnlyList<string> HeldSteps);
+    AgentName OrderedBy,
+    IReadOnlyList<string> HeldSteps,
+    IReadOnlyList<string> NotHandedOver);
 
 /// <summary>What the store holds of a search: a page of matches and how many more.</summary>
 /// <param name="Matches">The page, newest first.</param>
@@ -92,9 +96,9 @@ public sealed class HistoryRepository(SqliteConnection connection)
         using var transaction = (SqliteTransaction)await _connection
             .BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        var exchange = await _connection.QueryFirstOrDefaultAsync<(string Conversation, string State, string? Outcome, string Requester)?>(
+        var exchange = await _connection.QueryFirstOrDefaultAsync<(string Conversation, string State, string? Outcome, string Requester, string Receiver)?>(
             new CommandDefinition(
-                "SELECT conversation_id, state, outcome, requester FROM exchanges WHERE id = @Id;",
+                "SELECT conversation_id, state, outcome, requester, receiver FROM exchanges WHERE id = @Id;",
                 new { Id = exchangeId },
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
@@ -152,11 +156,21 @@ public sealed class HistoryRepository(SqliteConnection connection)
                 ? "open"
                 : "closed" + (found.Outcome is { Length: > 0 } outcome ? ", " + outcome.ToLowerInvariant() : string.Empty);
 
-            var held = await new HeldStepRepository(_connection)
-                .LinesAsync([exchangeId], transaction, cancellationToken).ConfigureAwait(false);
+            var steps = new HeldStepRepository(_connection);
+            var held = await steps.LinesAsync([exchangeId], transaction, cancellationToken).ConfigureAwait(false);
+
+            // The person never orders steps: on their own Request the note is the agent's that settled its to-dos with the reply.
+            var requester = AgentName.Create(found.Requester);
+            var orderedBy = PersonSeat.Is(requester) ? AgentName.Create(found.Receiver) : requester;
 
             slice = new ExchangeSlice(
-                found.Conversation, state, taken, beyond - taken.Count, AgentName.Create(found.Requester), [.. held[exchangeId]]);
+                found.Conversation,
+                state,
+                taken,
+                beyond - taken.Count,
+                orderedBy,
+                [.. held[exchangeId]],
+                await steps.NotHandedOverAsync(exchangeId, transaction, cancellationToken).ConfigureAwait(false));
         }
 
         // A number that names nothing leaves no record: ids are never reused, so a row written for one that does not yet exist

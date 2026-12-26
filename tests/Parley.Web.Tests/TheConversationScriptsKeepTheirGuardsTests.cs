@@ -259,7 +259,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         Assert.Equal(
             "var now = performance.now(); " +
             "if (window.scrollY !== moving.y) { moving.y = window.scrollY; moving.since = now; moving.frames = 0; } else { moving.frames++; } " +
-            "if (opening || moving.frames < stillFrames || now - moving.since < stillFor) { window.requestAnimationFrame(watch); } else { moving = null; limit = 0; } " +
+            "if (opening || moving.frames < stillFrames || now - moving.since < stillFor) { window.requestAnimationFrame(watch); } else { moving = null; } " +
             "if (owed === null || holding()) { return; } var chained = owed; owed = null; read(chained);",
             ScriptSource.Body(follow, "watch"));
 
@@ -270,9 +270,10 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         // Pressed again and again, the page never stands still, so a refresh is held for so long from the first time and no longer. The
         // limit is the refresh's and not a press's: with frames a second apart, a press took over the spent limit of the one before.
         Assert.Equal("return moving !== null && (limit === 0 || performance.now() < limit);", ScriptSource.Body(follow, "holding"));
-        ScriptSource.Once(follow, "parsed.getElementById(\"followed-work\")); } limit = 0; })", "a spent limit lets the next refresh stop a glide");
         Assert.Equal("owed = owed === true || chained; limit = limit || performance.now() + most;", ScriptSource.Body(follow, "hold"));
-        ScriptSource.Once(follow, "reading = false; if (chained && owed !== true) { next(); }", "the loop goes on twice, or not at all, after a read held back");
+        // It ends when the read owed is drawn or finds nothing new. Ended when the page stood still, a click every 500 ms with reads that
+        // take 300 ms held the refresh again each time, and nothing was drawn in 16 seconds; never ended, it stops the next glide.
+        ScriptSource.Once(follow, "reading = false; if (owed === null) { limit = 0; } if (chained && owed !== true) { next(); }", "the loop goes on twice, or not at all, after a read held back");
     }
 
     [Fact]

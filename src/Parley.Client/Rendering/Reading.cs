@@ -232,7 +232,7 @@ public static class Reading
                     .Select(step => new TranscriptLine(Pad(step.Text), LineKind.Annotation, null, id)));
             }
 
-            if (endings.TryGetValue(message.ExchangeId, out var ending) &&TodoEndings.CarriesState(message, export))
+            if (endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, export))
             {
                 lines.Add(new TranscriptLine(Pad(TodoEndings.Line(ending, clock)), LineKind.Annotation, null, id));
             }
