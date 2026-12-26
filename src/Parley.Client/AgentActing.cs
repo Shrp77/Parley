@@ -36,6 +36,9 @@ public sealed record ActOutcome(
     IReadOnlyList<(string Project, string Problem)> Unread,
     IReadOnlyList<string> Missing)
 {
+    /// <summary>The most reasons said one by one: a person can tick two hundred agents.</summary>
+    private const int MostReasons = 8;
+
     /// <summary>Gets whether it was done for every agent chosen, in every project.</summary>
     public bool Complete => Done.Count > 0 && Left.Count == 0 && Unread.Count == 0 && Missing.Count == 0 && Done.All(Whole);
 
@@ -87,14 +90,16 @@ public sealed record ActOutcome(
                 break;
         }
 
-        // By agent, since each may be for a reason of its own.
+        // By agent, since each may be for a reason of its own, and a line for each only while they are few.
+        var not = new List<string>();
+
         foreach (var done in Done)
         {
             var name = done.On.Agent.Name.Role;
 
             if (Act != AgentAct.Stop && !Took(done) && done.In.All(at => at.Problem is null) && Answer(done) is { } answer)
             {
-                said.Add(answer.Setup is { } setup
+                not.Add(answer.Setup is { } setup
                     ? $"{name} was not {Past}: {SetupHolds.Reason(setup.Kind)}."
                     : Act == AgentAct.Start
                         ? $"{name} was not started: no node on its computer could be asked."
@@ -103,12 +108,18 @@ public sealed record ActOutcome(
 
             foreach (var at in done.In.Where(at => at.Problem is not null))
             {
-                said.Add($"{name} was not {Past} in {at.Project}: {at.Problem}");
+                not.Add($"{name} was not {Past} in {at.Project}: {at.Problem}");
             }
         }
 
-        said.AddRange(Left.Select(one => one.Why));
-        said.AddRange(Missing.Select(name => $"{name} is in no project that could be read."));
+        not.AddRange(Left.Select(one => one.Why));
+        not.AddRange(Missing.Select(name => $"{name} is in no project that could be read."));
+        said.AddRange(not.Take(MostReasons));
+
+        if (not.Count > MostReasons)
+        {
+            said.Add($"And {(not.Count - MostReasons).ToString(System.Globalization.CultureInfo.InvariantCulture)} more were left as they were.");
+        }
 
         if (Unread.Count > 0)
         {
@@ -267,6 +278,8 @@ public static class AgentActing
     /// <param name="because">Why, for whoever reads the nodes' logs.</param>
     /// <param name="project">The project they were chosen in, or null when it was all of them.</param>
     /// <param name="now">Whether to cut off those at work.</param>
+    /// <param name="cutOff">Whether this is about agents whose stop waits for their turn already, which are then reached too. Apart from
+    /// <paramref name="now"/>, because a question that said one of them is left alone must leave it alone.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>What was done.</returns>
     public static async Task<ActOutcome> DoAsync(
@@ -276,11 +289,12 @@ public static class AgentActing
         string because,
         string? project = null,
         bool now = false,
+        bool cutOff = false,
         CancellationToken cancellationToken = default)
     {
         var read = await ReadAsync(directory, project, cancellationToken).ConfigureAwait(false);
         var (agents, missing) = Named(read, names, project);
-        var plan = AgentActs.Plan(act, agents, DateTimeOffset.UtcNow, project, cutOff: now);
+        var plan = AgentActs.Plan(act, agents, DateTimeOffset.UtcNow, project, cutOff);
         var done = await Task.WhenAll(plan.Who.Select(async on => new ActedOn(on, act switch
         {
             AgentAct.Stop => await StopAsync(directory, on.Agent, because, now, cancellationToken).ConfigureAwait(false),

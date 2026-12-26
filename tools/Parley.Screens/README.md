@@ -114,7 +114,7 @@ then lists steps in order. Each step is one act a broker understands:
 | `place` | A placed file | `by`, `name`, and `file` (a path) or `render` (an HTML page, with `width` and `height`, captured as a PNG); `conversation` optional |
 | `propose` | A roadmap proposal | `by`, `title`, `items`, `label`; `conversation` optional |
 | `confirm` | The person confirms a proposal | `proposal` (its label) |
-| `freeze` | The person freezes an agent | `agent`; `keep` to outlast a broker restart |
+| `stop` | The person stops an agent, until they start it | `agent` |
 | `collect` | An agent collects what waits for it, so its messages are read | `agent` |
 | `move` | The person starts a move of an agent's repository; each agent's folder is `C:/src/<role>` | `agent` |
 | `turn` | The node reports a turn | `agent`, `phase` (`working`, `ended`, `background`, `signed-out`, `not-set-up` with the file as `name`, or `folder-missing` with the folder as `name`); `tasks` for background, and `labels`, the runner's label for each task, which get the ids `t1`, `t2` and on |

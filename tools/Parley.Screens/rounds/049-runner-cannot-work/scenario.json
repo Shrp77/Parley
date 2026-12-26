@@ -24,7 +24,7 @@
       "text": "Can checkout re-price a basket when the supplier feed changes mid-session?" },
     { "do": "request", "from": "person", "to": "inventory", "conversation": "price-feed",
       "text": "The supplier price feed was a day late twice this week. Can you find out why?" },
-    { "do": "freeze", "agent": "inventory" },
+    { "do": "stop", "agent": "inventory" },
     { "do": "request", "from": "person", "to": "website", "conversation": "holiday-banner",
       "text": "Put the holiday opening hours in the banner on every page." },
     { "do": "turn", "agent": "billing", "phase": "signed-out", "text": "OAuth token has expired. Please run /login." },

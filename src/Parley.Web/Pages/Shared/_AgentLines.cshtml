@@ -28,11 +28,16 @@
 @{
     // The box that picks the agent. Its name and value are what the bar's pages read, by the form beside the grid, which sits
     // outside what the page refreshes. The value is the agent's whole name: never a folder or an identity, so the pages it
-    // leads to look the agent up again themselves.
-    void Pick(Parley.Core.AgentName who)
+    // leads to look the agent up again themselves. What each of the bar's buttons reaches is said beside the box, for their
+    // counts (feature 079); the page that answers decides it again. The label is the whole cell, so a finger finds the box.
+    void Pick(Parley.Core.AgentName who, IReadOnlyList<AgentEverywhere> agents)
     {
+        var acts = string.Join(' ', Enum.GetValues<AgentAct>().Where(act => agents.Any(agent => AgentActs.Reaches(act, agent))).Select(act => act.ToString().ToLowerInvariant()));
+        var stopped = agents.Any(agent => agent.AtRest);
+        var ticked = stopped && Model.Tick == Parley.Web.Pages.IndexModel.TickStopped;
+
         <span role="cell" class="pick-cell">
-            <input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick aria-label="Tick @who.Value" />
+            <label><input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick data-acts="@acts" data-at-rest="@(stopped ? "" : null)" checked="@ticked" aria-label="Tick @who.Value" /></label>
         </span>
     }
 
@@ -80,7 +85,7 @@
 
         <details class="dgrid-row slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value">
         <summary class="dgrid-line">
-            @{ Pick(who); }
+            @{ Pick(who, Model.Of(line)); }
             <span role="cell">
                 <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
                 <a class="name" title="@who.Value" href="/Projects/Agent?project=@best.Project&amp;agent=@who.Value">@who.Role</a>
@@ -157,7 +162,7 @@
 
         <div class="dgrid-row dgrid-local slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value" data-local>
         <div class="dgrid-line">
-            @{ Pick(who); }
+            @{ Pick(who, []); }
             <span role="cell">
                 <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
                 <span class="name" title="@who.Value">@who.Role</span>

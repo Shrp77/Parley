@@ -2,6 +2,7 @@
 @model Parley.Web.Pages.IndexModel
 @using Parley.Core
 @using Parley.Web.Pages.Shared
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
     // Not reloaded by the frame: the page refreshes its own grid in place (below), sooner on the agents tab, which is where a
     // person looks to see who is working. A reload drew every placeholder again before it filled them, which flashed.
@@ -170,13 +171,25 @@
         }
         else
         {
-        @* What the ticked agents are for (the owner, exchange #91). The boxes are in the rows the page refreshes, so they belong
-           to this form by name rather than by being inside it. Both pages it leads to are GETs that say what would happen and
-           change nothing; the form carries only the agents' names. With script the bar shows once a box is ticked; without,
-           it is always there. *@
-        <form id="agent-pick" method="get" action="/Conversations/Start" hidden></form>
+        @* What the ticked agents are for (the owner, exchanges 91 and 412). The boxes are in the rows the page refreshes, so they
+           belong to this form by name rather than by being inside it. Its pages are GETs that say what would happen and change
+           nothing, Stop's and Restart's among them; the form carries the agents' names and where to come back to. Start alone
+           is a POST, and its token is the button's own value, so no other button puts it in an address. With script the bar
+           shows once a box is ticked, with a count on each button; without, it is always there.
+           Enter on a tick box presses a form's first button, which would be Start: the first is one that can't be pressed. *@
+        <form id="agent-pick" method="get" action="/Conversations/Start" hidden>
+            <button type="submit" disabled hidden></button>
+            <input type="hidden" name="within" value="@Model.InProject?.Name.Value" />
+            <input type="hidden" name="back" value="@Model.Here" />
+        </form>
         <div class="pick-bar" data-pick-bar role="region" aria-label="Ticked agents">
             <span class="pick-count" data-pick-count aria-live="polite">Tick agents, then:</span>
+            <div class="pick-acts">
+                <button type="submit" form="agent-pick" formmethod="post" formaction="/Projects/ActMany?handler=Start" name="__RequestVerificationToken" value="@Antiforgery.GetAndStoreTokens(HttpContext).RequestToken" class="tonal pick-act" data-act="start"><partial name="_ActIcon" model='"start"' /> <span>Start<span data-act-count></span></span></button>
+                <button type="submit" form="agent-pick" formaction="/Projects/ActMany" name="act" value="stop" class="tonal pick-act" data-act="stop"><partial name="_ActIcon" model='"stop"' /> <span>Stop<span data-act-count></span></span></button>
+                <button type="submit" form="agent-pick" formaction="/Projects/ActMany" name="act" value="restart" class="tonal pick-act" data-act="restart"><partial name="_ActIcon" model='"restart"' /> <span>Restart<span data-act-count></span></span></button>
+            </div>
+            <span class="pick-rule" aria-hidden="true"></span>
             <button type="submit" form="agent-pick" formaction="/Projects/IncludeMany" class="tonal"><span class="icon" aria-hidden="true">add</span> Add to project</button>
             <button type="submit" form="agent-pick" formaction="/Conversations/Start" class="tonal"><span class="icon" aria-hidden="true">chat_bubble</span> Start a conversation</button>
             <button type="reset" form="agent-pick" class="quiet" data-pick-clear>Clear</button>
@@ -216,7 +229,16 @@
                    brokers have answered and then refreshes it in place, swapping it only when it changed. A broker that is down
                    is said and delays the lines by no more than a few seconds. *@
                 <div class="dgrid-group" style="display: contents;" data-agent-table>
-                    <p class="dgrid-empty faint" role="status">Reading the agents…</p>
+                    @if (Model.Table is { } table)
+                    {
+                        <partial name="_AgentLines" model="table" />
+                    }
+                    else
+                    {
+                        <p class="dgrid-empty faint" role="status">Reading the agents…</p>
+                        @* The script fills the list; a browser with none asks for it drawn. *@
+                        <noscript><p class="dgrid-empty"><a class="button" href="@($"{Model.Here}{(Model.Here.Contains('?', StringComparison.Ordinal) ? "&" : "?")}drawn=true{(Model.Tick is { Length: > 0 } ? "&tick=" + Uri.EscapeDataString(Model.Tick) : "")}")">Show the agents</a></p></noscript>
+                    }
                 </div>
 
                 @* As on Held-up work: none named only when the projects were read; otherwise the grid's own fragment says a
@@ -535,6 +557,8 @@
             var pickForm = document.getElementById('agent-pick');
             if (all) { all.hidden = false; }
 
+            var acts = bar ? Array.prototype.slice.call(bar.querySelectorAll('[data-act]')) : [];
+
             var picks = function () {
                 var boxes = holder.querySelectorAll('input[data-pick]');
                 var shown = new Set();
@@ -556,6 +580,17 @@
                 if (bar) { bar.hidden = n === 0; }
                 // Only the ticked rows shown are sent, so only they are counted; the rest are said apart.
                 if (said) { said.textContent = n + ' selected' + (away > 0 ? ' (' + away + ' more kept, not shown now)' : ''); }
+                // Each button says how many of the ticked agents it reaches, and one that reaches none cannot be pressed. By the
+                // rows as last read: the page that answers looks again.
+                acts.forEach(function (button) {
+                    var act = button.getAttribute('data-act');
+                    var reached = 0;
+                    boxes.forEach(function (box) {
+                        if (box.checked && (' ' + box.getAttribute('data-acts') + ' ').indexOf(' ' + act + ' ') >= 0) { reached++; }
+                    });
+                    button.disabled = reached === 0;
+                    button.querySelector('[data-act-count]').textContent = reached > 0 ? ' ' + reached : '';
+                });
                 if (all) {
                     all.checked = n > 0 && n === boxes.length;
                     all.indeterminate = n > 0 && n < boxes.length;
@@ -589,6 +624,13 @@
                 // Clear is the form's own reset, so it works with no script; here it also forgets the ticks.
                 pickForm.addEventListener('reset', function () { picked.clear(); setTimeout(picks, 0); });
             }
+            // A link can open the list with the stopped agents ticked, once: what the person ticks afterwards stands.
+            var toTick = new URLSearchParams(location.search).get('tick') === 'stopped';
+            if (toTick) { history.replaceState(history.state, '', document.getElementById('agent-pick').elements.back.value); }
+            var tickStopped = function () {
+                holder.querySelectorAll('input[data-pick][data-at-rest]').forEach(function (box) { picked.add(box.value); });
+                picks();
+            };
             picks();
 
             // Refreshed in place: the lines are swapped only when they differ from what is drawn, and what the person had
@@ -617,6 +659,7 @@
                         grid.scrollTop = top;
                         count();
                         picks();
+                        if (toTick) { toTick = false; tickStopped(); }
                     })
                     .catch(function () {
                         // Said only when nothing has been drawn yet; a refresh that fails leaves the last lines where they are.

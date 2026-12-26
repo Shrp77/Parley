@@ -262,7 +262,7 @@ internal sealed class Seeder : IAsyncDisposable
                     new Wire.AgentRequest { Agent = _scenario.NameOf(step.Agent!) }, cancellationToken: cancellationToken).ConfigureAwait(false);
                 break;
 
-            case StepKind.Freeze:
+            case StepKind.Stop:
                 _ = await _operators.StopAsync(
                     new Wire.StopRequest { Agent = _scenario.NameOf(step.Agent!) }, cancellationToken: cancellationToken).ConfigureAwait(false);
                 break;

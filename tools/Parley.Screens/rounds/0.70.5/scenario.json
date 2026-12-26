@@ -82,6 +82,6 @@
     { "do": "turn", "agent": "orders", "phase": "working" },
     { "do": "turn", "agent": "orders", "phase": "ended" },
     { "do": "turn", "agent": "orders", "phase": "background", "tasks": 2 },
-    { "do": "freeze", "agent": "inventory" }
+    { "do": "stop", "agent": "inventory" }
   ]
 }

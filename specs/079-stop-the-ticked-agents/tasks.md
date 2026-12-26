@@ -17,7 +17,7 @@ Each guard is seen to fail before its fix. Each step leaves the build green.
 
 ## Surfaces
 - [x] T010 Who is acted on, and the words (D7).
-- [ ] T011 The bar, the question and its page, the result line; without script (FR-009).
+- [x] T011 The bar, the question and its page, the result line; without script (FR-009).
 - [ ] T012 The notices: stopping, stopped, other pages, a conversation (US3).
 - [ ] T013 One agent's page, the graph's menus, the held-up card, the row; Freeze gone.
 - [ ] T014 Phone and tablet, 44 px targets, measured in a browser (FR-010, SC-004).

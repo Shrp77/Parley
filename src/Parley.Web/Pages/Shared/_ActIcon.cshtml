@@ -1,0 +1,20 @@
+@model string
+@* The marks of a start, a stop and a restart, and of what the question says about an agent (feature 079): Material Symbols' own shapes,
+   drawn here because the console's cut-down icon font does not carry them. Decoration: the words beside each carry the meaning. *@
+@{
+    var shape = Model switch
+    {
+        "start" => "M8 5v14l11-7z",
+        "stop" => "M6 6h12v12H6z",
+        "restart" => "M12 5V2L8 6l4 4V7c3.31 0 6 2.69 6 6 0 2.97-2.17 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93 0-4.42-3.58-8-8-8zm-6 8c0-1.65.67-3.15 1.76-4.24L6.34 7.34C4.9 8.79 4 10.79 4 13c0 4.08 3.05 7.44 7 7.93v-2.02c-2.83-.48-5-2.94-5-5.91z",
+        "working" => "M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z",
+        "idle" => "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+        "editor" => "M20 18c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z",
+        "warning" => "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+        "done" => "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+        "tick" => "M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 14-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z",
+        "more" => "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+        _ => throw new InvalidOperationException($"No picture is called {Model}."),
+    };
+}
+<svg class="act-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="@shape" /></svg>

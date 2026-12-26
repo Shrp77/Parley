@@ -561,6 +561,7 @@
             <div class="runner-banners" data-runner-banners>
                 <partial name="_RunnerBanners" model="banners" />
             </div>
+            <partial name="_ActDialog" />
             <dialog class="runner-dialog" data-runner-dialog aria-label="What to do"></dialog>
             <script>
                 (function () {
@@ -617,6 +618,13 @@
             <p class="file-problems-banner">
                 <a href="@Parley.Web.FileProblemBanner.Page?project=@Uri.EscapeDataString(problemProject)">@Parley.Client.Files.FileProblemSaid.Says(problemCount) in @problemProject. See them.</a>
             </p>
+        }
+
+        @* What a start, a stop or a restart did, on the page it was asked from (feature 079). *@
+        @if (!embedded && TempData[Parley.Web.Pages.Projects.ActManyModel.Said] is string acted)
+        {
+            var undone = TempData[Parley.Web.Pages.Projects.ActManyModel.Failed] is true;
+            <p class="runner-done act-done" role="@(undone ? "alert" : "status")" data-act-done><partial name="_ActIcon" model='undone ? "warning" : "done"' /><span>@acted</span></p>
         }
 
         @RenderBody()

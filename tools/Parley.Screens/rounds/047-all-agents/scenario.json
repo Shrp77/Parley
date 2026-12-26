@@ -21,7 +21,7 @@
       "text": "Should the basket page show the tax on its own line, or only inside each price?" },
     { "do": "request", "from": "person", "to": "inventory", "conversation": "price-feed",
       "text": "The supplier price feed was a day late twice this week. Can you find out why?" },
-    { "do": "freeze", "agent": "inventory" },
+    { "do": "stop", "agent": "inventory" },
     { "do": "request", "from": "person", "to": "website", "conversation": "holiday-banner",
       "text": "Put the holiday opening hours in the banner on every page." },
     { "do": "request", "from": "person", "to": "orders", "conversation": "checkout-repricing",

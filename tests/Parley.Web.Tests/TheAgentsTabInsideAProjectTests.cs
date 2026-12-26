@@ -70,7 +70,9 @@ public sealed class TheAgentsTabInsideAProjectTests
 
             Assert.Contains("orders@test", grid, StringComparison.Ordinal);
             Assert.DoesNotContain("billing@test", grid, StringComparison.Ordinal);
-            Assert.Empty(beta.Paths);
+
+            // The other project is asked for its agents and nothing else: a stop is the agent's in every project (feature 079).
+            Assert.All(beta.Paths, path => Assert.EndsWith("/DescribeRegistry", path, StringComparison.Ordinal));
         }
     }
 

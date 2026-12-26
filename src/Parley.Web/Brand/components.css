@@ -2909,6 +2909,8 @@ table.registry { display: table; width: 100%; }
 @media (max-width: 37.49rem) {
     .pick-bar .pick-count { flex-basis: 100%; }
     .pick-bar button { flex: 1 1 auto; }
+    .pick-acts { flex: 1 1 100%; }
+    .pick-rule { display: none; }
 }
 
 /* ---- Appearance on the Settings page (feature 042, the person's layout sample) ------------------------------------------
@@ -2987,6 +2989,40 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 .pick-bar[hidden] { display: none; }
 .pick-bar .pick-count { margin-right: auto; font: var(--md-sys-typescale-title-small); }
 .pick-bar button { margin: 0; }
+.pick-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0 0.95rem; white-space: nowrap; }
+.pick-bar button:disabled { opacity: 0.45; box-shadow: none; }
+.pick-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pick-bar .pick-act { --md-btn-container: var(--md-sys-color-surface-container-lowest); --md-btn-content: var(--md-sys-color-primary); }
+.pick-rule { width: 1px; height: 1.75rem; background: var(--md-sys-color-outline-variant); }
+.act-icon { width: 1.25rem; height: 1.25rem; flex: none; fill: currentColor; }
+/* What a start, a stop or a restart would do (feature 079): the same markup in the dialog and on its own page. */
+.act-dialog { width: min(35rem, 94vw); max-height: 94dvh; overflow: auto; box-sizing: border-box; }
+.act-page { max-width: 35rem; margin: 0 auto; padding: 1.5rem; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-high); }
+form.act-question { display: block; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.act-question h2 { margin: 0 0 0.6rem; font: var(--md-sys-typescale-headline-small); }
+.act-question p { margin: 0 0 0.75rem; }
+.act-who { list-style: none; margin: 0 0 1rem; padding: 0.4rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-lowest); }
+.act-who li { display: flex; gap: 0.7rem; align-items: center; margin: 0; padding: 0.45rem 0; background: none; border: 0; box-shadow: none; overflow-wrap: anywhere; }
+.act-who li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.act-who .act-icon { color: var(--md-sys-color-primary); }
+.act-who small { display: block; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.act-left { margin: 0 0 1rem; padding: 0 1rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); overflow-wrap: anywhere; }
+.act-left p { margin: 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
+.act-question .act-note { padding: 0 1rem; color: var(--md-sys-color-error); }
+.act-question .act-wait { margin: 0 0 0.25rem; font: var(--md-sys-typescale-title-medium); }
+.act-question .act-waits { margin: 0 0 0.5rem 4rem; color: var(--md-sys-color-on-surface-variant); }
+.act-cuts { display: flex; gap: 0.7rem; margin: 0.5rem 0 0.75rem; padding: 0.8rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.act-cuts > div { flex: 1; min-width: 0; }
+.act-question .act-cuts p { margin: 0 0 0.35rem; }
+.act-question .act-cuts p:last-child { margin: 0; }
+.act-question .dialog-actions { flex-wrap: wrap; margin: 1.1rem 0 0; }
+.act-question .dialog-actions > * { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+/* The switch says which words are true, and with none drawn the question is only about cutting off. */
+.act-question:has([name="finish"]:checked) :is(.act-cuts, .act-now) { display: none; }
+.act-question:not(:has([name="finish"]:checked)) :is(.act-waits, .act-later) { display: none; }
+.act-question:has(.act-cuts):not(:has([name="finish"]:checked)) .act-go { --md-btn-container: var(--md-sys-color-error); --md-btn-content: var(--md-sys-color-on-error); background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); }
+.act-done { overflow-wrap: anywhere; }
+.act-done[role="alert"] { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .pick-cell { display: inline-flex; align-items: center; align-self: center; }
 .pick-cell input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--md-sys-color-primary); cursor: pointer; }
 .pick-cell input[hidden] { display: none; }

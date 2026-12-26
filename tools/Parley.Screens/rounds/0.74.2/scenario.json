@@ -100,6 +100,6 @@
       "text": "Recalculating every catalogue price as tax-inclusive, per vat-rules.md." },
     { "do": "describe", "agent": "orders", "task": "t2", "name": "Checking checkout totals",
       "text": "Running the checkout tests against the worked examples in vat-rules.md." },
-    { "do": "freeze", "agent": "inventory" }
+    { "do": "stop", "agent": "inventory" }
   ]
 }

@@ -154,6 +154,26 @@ public sealed record AgentTable(
     string? CoordinatorOf = null,
     bool CoordinatorKnown = false)
 {
+    /// <summary>Every agent as all its projects have it, which decides what the bar's buttons reach (feature 079).</summary>
+    public IReadOnlyList<AgentEverywhere> Agents { get; init; } = [];
+
+    /// <summary>The agents ticked before anything is pressed, for a link that opens the list with some ticked.</summary>
+    public string? Tick { get; init; }
+
+    /// <summary>The agents a line stands for: two when two repositories share a name in two projects.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>They, none for one retired in every project.</returns>
+    public IReadOnlyList<AgentEverywhere> Of(AgentLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        return
+        [
+            .. Agents.Where(agent => agent.In.Any(at => line.Rows.Any(row =>
+                string.Equals(row.Project, at.Project, StringComparison.Ordinal) && row.Agent.Name == at.Agent.Name))),
+        ];
+    }
+
     /// <summary>Every row, in the order the grid draws them: by state, then name; or A to Z.</summary>
     /// <remarks>
     /// One flat list (the owner, exchange #91): by state is an order, not sections. An agent only this machine knows has no
@@ -422,7 +442,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// arrive: a server that had to ask before it could filter would be back to waiting.
     /// </para>
     /// </remarks>
-    public void OnGet()
+    public async Task OnGetAsync()
     {
         // The projects and why any were left out, from one look, so the two cannot disagree.
         var look = directory.Read();
@@ -439,8 +459,36 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             // A console with no deployment root has no registry, so nothing is offered; the Enrol page says why.
             OnThisMachine = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
             RegisterPicks = InProject is { } here ? PicksFor(OnThisMachine, here.Name.Value) : [];
+
+            if (Drawn && !ByHeld)
+            {
+                Table = await TableAsync().ConfigureAwait(false);
+            }
         }
     }
+
+    /// <summary>Whether to draw the agents with the page, waiting for every broker, for a browser with no script to fill them in.</summary>
+    [BindProperty(SupportsGet = true)]
+    public bool Drawn { get; set; }
+
+    /// <summary>Which agents the list opens with ticked: <see cref="TickStopped"/>, or none.</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Tick { get; set; }
+
+    /// <summary>The value of <see cref="Tick"/> that ticks every agent the person stopped.</summary>
+    public const string TickStopped = "stopped";
+
+    /// <summary>The agents, when they are drawn with the page.</summary>
+    public AgentTable? Table { get; private set; }
+
+    /// <summary>The address of this list as it is, for a page that comes back to it; without what a link asked to tick.</summary>
+    public string Here => Parley.Web.Pages.Shared.FilterChips.Without(Request, "tick");
+
+    /// <summary>The address of the agents list.</summary>
+    /// <param name="project">The project, or none for every project's.</param>
+    /// <returns>The address.</returns>
+    public static string AgentsOf(string? project) =>
+        project is { Length: > 0 } ? $"/?tab=agents&project={Uri.EscapeDataString(project)}" : "/?tab=agents";
 
     /// <summary>The agents in this machine's Agents registry, usable or not, for a project's Register panel to offer.</summary>
     public IReadOnlyList<RegisteredAgent> OnThisMachine { get; private set; } = [];
@@ -466,7 +514,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// <summary>Holds the agents tab to the project it was opened inside, when the address names one.</summary>
     /// <remarks>
     /// Run by the page and by the answer that fills its grid alike. The grid's answer is a named handler, which does not run
-    /// <see cref="OnGet"/>, so "Agents in alpha" once listed every project's agents and reported other projects' failures.
+    /// <see cref="OnGetAsync"/>, so "Agents in alpha" once listed every project's agents and reported other projects' failures.
     /// </remarks>
     private void ScopeToTheProjectItIsIn()
     {
@@ -867,9 +915,14 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     /// </remarks>
     public async Task<IActionResult> OnGetAgentTableAsync()
     {
-        var token = HttpContext.RequestAborted;
-
         ScopeToTheProjectItIsIn();
+
+        return Partial("_AgentLines", await TableAsync().ConfigureAwait(false));
+    }
+
+    private async Task<AgentTable> TableAsync()
+    {
+        var token = HttpContext.RequestAborted;
 
         // One look at the projects: which are read and whether any was left out, so the fragment says what it read.
         var look = directory.Read();
@@ -905,15 +958,21 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
 
         // A turn is reported to the project that asked for it alone (SPEC.md §11.6), so an agent is shown working in each
         // project it is in. With every project read, the others' rows are already here.
-        var shown = await Task.WhenAll(reads
+        var everywhere = reads.Where(read => read.Read.Value is not null).Select(read => new ProjectRows(read.Project, read.Read.Value)).ToList();
+
+        // A stop is the agent's, so what the bar's buttons reach is decided over every project, the ones left out here too.
+        if (!string.IsNullOrEmpty(Scope) && everywhere is [var one])
+        {
+            everywhere = [.. (await TurnsElsewhere.ReadAsync(
+                directory, look.Projects.First(project => project.Name.Value == one.Project), one.Agents!, token).ConfigureAwait(false)).Projects];
+        }
+
+        var shown = reads
             .Where(read => read.Read.Value is not null)
-            .Select(async read => (read.Project, read.Coordinator, Agents: string.IsNullOrEmpty(Scope)
-                ? TurnsElsewhere.Merge(
-                    read.Read.Value!,
-                    [.. reads.Where(other => other.Project != read.Project).SelectMany(other => other.Read.Value ?? [])])
-                : await TurnsElsewhere.AddAsync(
-                    directory, look.Projects.First(project => project.Name.Value == read.Project), read.Read.Value!, token)
-                    .ConfigureAwait(false)))).ConfigureAwait(false);
+            .Select(read => (read.Project, read.Coordinator, Agents: TurnsElsewhere.Merge(
+                read.Read.Value!,
+                [.. everywhere.Where(other => other.Project != read.Project).SelectMany(other => other.Agents ?? [])])))
+            .ToList();
 
         var now = DateTimeOffset.UtcNow;
 
@@ -932,7 +991,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         var registered = WebCatalogue.Path(directory) is { } registry ? EnrollCommand.Registered(registry) : [];
         var listed = rows.Select(row => row.Agent.Name.Value).ToHashSet(StringComparer.Ordinal);
 
-        return Partial("_AgentLines", new AgentTable(
+        return new AgentTable(
             lines,
             [.. reads.Where(read => read.Read.Value is null).Select(read => new UnreadProject(read.Project, read.Read.Problem))],
             ByName,
@@ -940,7 +999,12 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             [.. LocalOnly(registered, listed).Where(Matches)],
             [.. registered.Where(agent => agent.Row is null)],
             InProject?.Name.Value,
-            InProject is { } inside && reads.Any(read => read.Project == inside.Name.Value && read.CoordinatorRead)));
+            InProject is { } inside && reads.Any(read => read.Project == inside.Name.Value && read.CoordinatorRead))
+        {
+            Agents = AgentEverywhere.Of(
+                everywhere.SelectMany(read => (read.Agents ?? []).Select(agent => new AgentIn(read.Project, agent))), InProject?.Name.Value),
+            Tick = Tick,
+        };
     }
 
     /// <summary>This machine's usable agents that no broker read lists, each by the name it has here.</summary>
