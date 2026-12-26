@@ -3040,7 +3040,23 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             //
             // So is a process launched with no session attached: its node holds it still, and may be waiting for its turn to
             // end to replace it (§11.1), after the person said stop or froze it.
-            return TellWhatIsNotAttached() && launched && TurnRunningSince(agent) is not null ? StopOutcome.Sent : StopOutcome.NotRunning;
+            if (TellWhatIsNotAttached())
+            {
+                return launched && TurnRunningSince(agent) is not null ? StopOutcome.Sent : StopOutcome.NotRunning;
+            }
+
+            // A start asked for and not come up may be waiting for memory at its node, which would make it later, after the
+            // person said stop or froze it.
+            if (!restart && _pending.ContainsKey(agent.Value) && _nodes.TryGetValue(agent.Machine, out var waits))
+            {
+                lock (_claimAndNote)
+                {
+                    ForgetWakes(agent);
+                    waits.ForgetWaiting(agent);
+                }
+            }
+
+            return StopOutcome.NotRunning;
         }
 
         if (sessions.All(session => !session.StartedByParley))
@@ -3409,7 +3425,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 return Held(agent);
             }
 
-            if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because) : node.RequestStart(agent, IdentityOf(agent), because)))
+            if (!(running ? node.RequestTurn(agent, IdentityOf(agent), because, person) : node.RequestStart(agent, IdentityOf(agent), because, person)))
             {
                 // The node holds this machine but does not name the role among what it can launch, so
                 // nothing here will run it. Not marked pending: nothing is coming, and marking would
@@ -3450,7 +3466,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                     return Held(agent);
                 }
 
-                if (!node.RequestStart(agent, IdentityOf(agent), because))
+                if (!node.RequestStart(agent, IdentityOf(agent), because, person))
                 {
                     return WakeOutcome.Unreachable;
                 }

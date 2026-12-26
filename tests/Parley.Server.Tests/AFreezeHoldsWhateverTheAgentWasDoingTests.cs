@@ -84,6 +84,12 @@ public sealed class AFreezeHoldsWhateverTheAgentWasDoingTests
         Assert.True(frozen.Changed);
         Assert.Equal("not_running", frozen.Process);
 
+        // Its start may be waiting for memory at the node, which then takes it back.
+        var takenBack = await node.WaitForCommandAsync(Patience);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, takenBack.CommandCase);
+        Assert.Equal(Orders, takenBack.ForgetWaiting.Agent);
+
         await using var agent = await LaunchedAsync(broker, node, "t-2");
 
         var command = await node.WaitForCommandAsync(Patience);

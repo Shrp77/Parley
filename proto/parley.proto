@@ -1029,7 +1029,14 @@ message NodeCommand {
     // Say where its agents are and which run (Nodes.ReportPlaces), once every command before this one is done. What lets a broker
     // know that a start it asked for earlier is not still on its way.
     TellPlaces places = 7;
+
+    // Take back a start that waits for memory, for a stop or a freeze of an agent the broker knows no process of. Ends nothing.
+    ForgetWaiting forget_waiting = 8;
   }
+}
+
+message ForgetWaiting {
+  string agent = 1;
 }
 
 message TellPlaces {
@@ -1066,6 +1073,7 @@ message StartAgent {
   string agent = 1;
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
+  bool person = 4;               // a person asked, so it goes before other work that waits for memory
 }
 
 // A turn, for an agent this node already holds. Distinct from StartAgent because a second process
@@ -1076,6 +1084,7 @@ message GiveTurn {
   string agent = 1;
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
+  bool person = 4;               // as StartAgent.person
 }
 
 message DescribeNodeRequest {

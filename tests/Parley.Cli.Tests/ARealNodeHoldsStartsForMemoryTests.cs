@@ -1,0 +1,183 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Grpc.Core;
+using Grpc.Net.Client;
+using Microsoft.Data.Sqlite;
+using Parley.Client;
+using Parley.Configuration;
+using Parley.Core;
+using Parley.Headless;
+using Parley.Store;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>
+/// Starts a person asks for reach a node through a real broker, wait while memory is low, leave the queue when the agent is
+/// stopped or frozen, and are made when there is room.
+/// </summary>
+[Integration]
+[Slow]
+public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
+{
+    private const long Gibibyte = 1L << 30;
+    private const string Project = "beta";
+
+    private static readonly string[] Roles = ["orders", "billing", "inventory"];
+
+    private readonly SqliteConnection _store = ParleyDatabase.OpenInMemory();
+    private readonly LoopbackOperator _broker;
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "parley-memory-" + Path.GetRandomFileName());
+    private readonly ConcurrentDictionary<AgentIdentity, ResidentAgent> _residents = new();
+    private long _free = 2 * Gibibyte;
+
+    public ARealNodeHoldsStartsForMemoryTests()
+    {
+        _broker = LoopbackOperator.Start(_store);
+        _ = Directory.CreateDirectory(_root);
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var resident in _residents.Values)
+        {
+            await resident.DisposeAsync();
+        }
+
+        await _broker.DisposeAsync();
+        _store.Dispose();
+
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task Low_memory_starts_nobody_and_room_starts_those_still_wanted()
+    {
+        var gate = MemoryGate.For(_residents);
+        gate.Read = () => new MachineMemory(Interlocked.Read(ref _free), 64 * Gibibyte);
+        gate.Every = TimeSpan.FromMilliseconds(50);
+
+        var said = new StringWriter();
+        var output = TextWriter.Synchronized(said);
+        using var channel = GrpcChannel.ForAddress(_broker.Address);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var catalogue = await CatalogueAsync(channel);
+        var node = NodeCommand.RunAsync(channel, _broker.Address, catalogue, output, Project, _residents, stopping.Token);
+        var person = new BrokerClient(_broker.Operators);
+
+        try
+        {
+            foreach (var role in Roles)
+            {
+                // Refused until the node has joined.
+                await UntilAsync(async () => (await person.StartAsync(Name(role), "a person asked", Ct)).Asked, said);
+            }
+
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 3), said);
+            Assert.All(gate.Waiting, work => Assert.True(work.FromPerson));
+
+            await Task.Delay(300, Ct);
+            Assert.Empty(_residents);
+
+            // Frozen while it waits: it is not started when there is room.
+            _ = await _broker.Operators.FreezeAsync(new Wire.FreezeRequest { Agent = Name("billing").Value }, cancellationToken: Ct);
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 2), said);
+
+            _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+            await UntilAsync(() => Task.FromResult(_residents.Count == 2), said);
+
+            Assert.Equal(["inventory", "orders"], _residents.Values.Select(r => r.Name.Role).Order());
+            Assert.Empty(gate.Waiting);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+        }
+    }
+
+    private static AgentName Name(string role) => AgentName.Create($"{role}@{NodeCatalogue.Machine}");
+
+    private static async Task UntilAsync(Func<Task<bool>> done, StringWriter said)
+    {
+        for (var look = 0; look < 200; look++)
+        {
+            if (await done())
+            {
+                return;
+            }
+
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.Fail("It never came. The node said: " + said);
+    }
+
+    // Three checkouts, each registered here once, so the broker knows whom it may start.
+    private async Task<string> CatalogueAsync(GrpcChannel channel)
+    {
+        var entries = new List<string>();
+
+        foreach (var role in Roles)
+        {
+            var identity = AgentIdentity.Mint();
+            var workspace = Path.Combine(_root, role);
+            _ = Directory.CreateDirectory(workspace);
+
+            await File.WriteAllTextAsync(
+                Path.Combine(workspace, ".mcp.json"),
+                $$"""
+                {
+                  "mcpServers": {
+                    "parley": { "command": "parley-mcp" }
+                  },
+                  "parleyAgentId": "{{identity}}"
+                }
+                """,
+                Ct);
+
+            entries.Add(
+                $$"""
+                "{{identity}}": {
+                  "name": "{{role}}",
+                  "command": {{JsonSerializer.Serialize(StandingAgent.Command)}},
+                  "workspace": {{JsonSerializer.Serialize(workspace)}},
+                  "projects": { "{{Project}}": {} }
+                }
+                """);
+
+            using var attached = new Wire.Agents.AgentsClient(channel).Attach(
+                new Wire.AttachRequest
+                {
+                    Agent = Name(role).Value,
+                    Adapter = "test",
+                    Tier = Wire.AgentTier.Pull,
+                    Identity = identity.ToString(),
+                    ProtocolVersion = ProtocolVersion.Current,
+                },
+                cancellationToken: Ct);
+            Assert.True(await attached.ResponseStream.MoveNext(Ct));
+        }
+
+        var path = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+        await File.WriteAllTextAsync(path, $$"""{ "agents": { {{string.Join(",", entries)}} } }""", Ct);
+
+        return path;
+    }
+}

@@ -345,23 +345,40 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Start:
-                                await StartAsync(command.Start, catalogue, project, residents, output,
-                                    cancellationToken, new TurnReporter(nodes, request.Machine, output), catalogueFile)
-                                    .ConfigureAwait(false);
+                                var toStart = command.Start;
+
+                                await MemoryGate.For(residents).PassAsync(
+                                    toStart.Agent, project, toStart.Person,
+                                    () => StartAsync(toStart, catalogue, project, residents, output,
+                                        cancellationToken, new TurnReporter(nodes, request.Machine, output), catalogueFile),
+                                    output, cancellationToken).ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Turn:
-                                await TurnAsync(
-                                        command.Turn, catalogue, project, residents, output, cancellationToken,
-                                        new TurnReporter(nodes, request.Machine, output), catalogueFile)
-                                    .ConfigureAwait(false);
+                                var toGive = command.Turn;
+
+                                Task GiveAsync() => TurnAsync(
+                                    toGive, catalogue, project, residents, output, cancellationToken,
+                                    new TurnReporter(nodes, request.Machine, output), catalogueFile);
+
+                                // Only for one of ours: a turn for any other agent does nothing, so nothing of it waits.
+                                await (Holds(catalogue, project, toGive, residents)
+                                    ? MemoryGate.For(residents).PassAsync(
+                                        toGive.Agent, project, toGive.Person, GiveAsync, output, cancellationToken)
+                                    : GiveAsync()).ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Stop:
+                                // A restart starts it again by itself, so what waited is not wanted beside it either.
+                                MemoryGate.For(residents).Remove(command.Stop.Agent, project);
                                 await StopAsync(
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
                                     new TurnReporter(nodes, request.Machine, output), catalogueFile)
                                     .ConfigureAwait(false);
+                                break;
+
+                            case Wire.NodeCommand.CommandOneofCase.ForgetWaiting:
+                                MemoryGate.For(residents).Remove(command.ForgetWaiting.Agent, project);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Kill:
@@ -1185,6 +1202,12 @@ public static class NodeCommand
         // silent; a turn that fails is a turn the operator needs to hear about.
         DispatchTurn(resident, identity, residents, asker);
     }
+
+    private static bool Holds(
+        NodeCatalogue catalogue, string? project, Wire.GiveTurn turn, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        AgentName.TryCreate(turn.Agent, out var agent)
+        && Resolve(catalogue, project, agent, turn.Identity, out var identity, out _)
+        && residents.ContainsKey(identity);
 
     /// <summary>What one join has told its broker of where its agents are.</summary>
     /// <param name="Reporter">What tells it.</param>

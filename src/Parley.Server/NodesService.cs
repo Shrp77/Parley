@@ -477,8 +477,9 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="person">Whether a person asked, which puts it first where work waits for memory.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
-    internal bool RequestStart(AgentName agent, AgentIdentity identity, string because)
+    internal bool RequestStart(AgentName agent, AgentIdentity identity, string because, bool person = false)
     {
         if (!Can(agent, identity))
         {
@@ -487,7 +488,7 @@ public sealed class JoinedNode : IAsyncDisposable
 
         return _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
+            Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity), Person = person }
         });
     }
 
@@ -501,13 +502,14 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="person">Whether a person asked, which puts it first where work waits for memory.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
     /// <remarks>
     /// Sent when an agent is attached, which is exactly when a start is not asked for. The node
     /// gives the turn only if the session is one of its own residents, because an agent attached
     /// through somebody's editor window is not something this machine can drive.
     /// </remarks>
-    internal bool RequestTurn(AgentName agent, AgentIdentity identity, string because)
+    internal bool RequestTurn(AgentName agent, AgentIdentity identity, string because, bool person = false)
     {
         if (!Can(agent, identity))
         {
@@ -516,9 +518,14 @@ public sealed class JoinedNode : IAsyncDisposable
 
         return _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            Turn = new Wire.GiveTurn { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
+            Turn = new Wire.GiveTurn { Agent = agent.Value, Because = because, Identity = IdentityText(identity), Person = person }
         });
     }
+
+    /// <summary>Tells the node to take back a start that waits for memory, for an agent no process of is known.</summary>
+    /// <param name="agent">The agent.</param>
+    internal void ForgetWaiting(AgentName agent) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value } });
 
     /// <summary>Asks the node to stop an agent it started, or restart it, once its turn is over (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
