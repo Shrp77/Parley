@@ -27,6 +27,15 @@ public sealed class WorkWaitsForMemoryTests
         _gate.Every = TimeSpan.FromMilliseconds(20);
     }
 
+    // Under the lock the synchronized writer takes: the gate still writes while a test looks.
+    private string Written()
+    {
+        lock (_said)
+        {
+            return _written.ToString();
+        }
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private Task Pass(string agent, string project = "alpha", bool person = false, Exception? fails = null) =>
@@ -49,7 +58,7 @@ public sealed class WorkWaitsForMemoryTests
             await Task.Delay(20, Ct);
         }
 
-        Assert.True(true_(), _written.ToString());
+        Assert.True(true_(), Written());
     }
 
     [Fact]
@@ -62,10 +71,10 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Empty(_done);
         Assert.Equal(
             "  orders@test: waiting for memory. 2.0 GB is free, and it goes on at 8.0 GB.",
-            Assert.Single(_written.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)));
+            Assert.Single(Written().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)));
 
         _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
-        await UntilAsync(() => _written.ToString().Contains("orders@test: there is memory again, so it goes on.", StringComparison.Ordinal));
+        await UntilAsync(() => Written().Contains("orders@test: there is memory again, so it goes on.", StringComparison.Ordinal));
 
         Assert.Equal(["orders@test"], _done);
         Assert.Empty(_gate.Waiting);
@@ -80,7 +89,7 @@ public sealed class WorkWaitsForMemoryTests
         _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
 
         await UntilAsync(() => _done.Count == 2);
-        await UntilAsync(() => _written.ToString().Contains("no such folder", StringComparison.Ordinal));
+        await UntilAsync(() => Written().Contains("no such folder", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -143,7 +152,7 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Equal(["billing@test"], _done);
         Assert.Equal("alpha/orders@test", Assert.Single(_gate.Waiting).Key);
         Assert.Null(_told.Where(told => told.Agent == "billing@test").MaxBy(told => told.Sequence).Wait);
-        Assert.Contains("billing@test: the person asked for it anyway, so it goes on. 2.0 GB is free", _written.ToString(), StringComparison.Ordinal);
+        Assert.Contains("billing@test: the person asked for it anyway, so it goes on. 2.0 GB is free", Written(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -182,7 +191,7 @@ public sealed class WorkWaitsForMemoryTests
         _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
         Assert.Null(await Room("orders@test"));
         Assert.NotNull(await Room("orders@test"));
-        Assert.Contains("orders@test: its command is waiting for memory.", _written.ToString(), StringComparison.Ordinal);
+        Assert.Contains("orders@test: its command is waiting for memory.", Written(), StringComparison.Ordinal);
     }
 
     [Fact]
