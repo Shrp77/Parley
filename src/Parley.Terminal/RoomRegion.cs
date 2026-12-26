@@ -399,6 +399,7 @@ internal sealed class RoomRegion : FrameView
                     item,
                     Palette.SlotFor(item.Peer),
                     null));
+                rows.AddRange(Beneath(item).Select(line => new Row("    " + Safe.Text(line), null, null, null, Wraps: true)));
             }
         }
 
@@ -422,6 +423,33 @@ internal sealed class RoomRegion : FrameView
 
         _rows = rows;
         _list.Replace([.. rows.Select(r => r.Text)], at is >= 0 ? at : _list.SelectedItem);
+    }
+
+    /// <summary>What stands under an agent waiting on the person: who waits on it, and the steps held under its questions.</summary>
+    /// <param name="item">The agent and its questions.</param>
+    /// <returns>The lines, none of them a row to act on.</returns>
+    /// <remarks>
+    /// The agent has one row however many questions it has, so with more than one the exchange the steps come after is named.
+    /// </remarks>
+    private static IEnumerable<string> Beneath(OutstandingItem item)
+    {
+        if (HeldStepWords.WhoWaits(item.Questions.FirstOrDefault(question => question.HeldUp.Count > 0)?.HeldUp ?? [], item.Peer) is { } waits)
+        {
+            yield return waits;
+        }
+
+        foreach (var question in item.Questions.Where(question => question.HeldSteps.Count > 0))
+        {
+            if (item.Questions.Count > 1)
+            {
+                yield return $"after exchange #{question.Exchange.ToString(CultureInfo.InvariantCulture)}:";
+            }
+
+            foreach (var step in HeldStepWords.Listed(question.HeldSteps))
+            {
+                yield return InboxWindow.Cut(step.Text);
+            }
+        }
     }
 
     /// <summary>Whether two rows are about the same agent or the same thing owed.</summary>
@@ -461,6 +489,28 @@ internal sealed class RoomRegion : FrameView
 
         foreach (var row in rows)
         {
+            if (row.Wraps)
+            {
+                if (row.Text.Length <= width)
+                {
+                    fitted.Add(row);
+
+                    continue;
+                }
+
+                // Words under an entry, so a line that goes on is indented past where it began.
+                var under = row.Text.Length - row.Text.TrimStart().Length;
+                var first = true;
+
+                foreach (var piece in WrapWords(row.Text.Trim(), Math.Max(width - under - 2, 1)))
+                {
+                    fitted.Add(row with { Text = new string(' ', first ? under : under + 2) + piece });
+                    first = false;
+                }
+
+                continue;
+            }
+
             var dash = row.Text.IndexOf(" — ", StringComparison.Ordinal);
 
             if (row.Text.Length <= width || dash < 0)
@@ -609,12 +659,13 @@ internal sealed class RoomRegion : FrameView
     /// <param name="Slot">The colour slot, or null for a heading.</param>
     /// <param name="Peer">The participant this row is a checkbox for, or null.</param>
     /// <param name="Role">The role of an agent that has not registered, which choosing starts, or null.</param>
+    /// <param name="Wraps">Whether it is words under an entry, which wrap whole when the column is narrower than they are.</param>
     /// <remarks>
     /// <b>At most one of <paramref name="Item"/> and <paramref name="Peer"/> is ever set</b>, and which one
     /// decides what Enter does. A row that was both would be a keystroke whose meaning depended on the order
     /// two branches were written in.
     /// </remarks>
-    private sealed record Row(string Text, OutstandingItem? Item, int? Slot, AgentName? Peer, string? Role = null);
+    private sealed record Row(string Text, OutstandingItem? Item, int? Slot, AgentName? Peer, string? Role = null, bool Wraps = false);
 }
 
 /// <summary>What waits on the person, and the project and conversation it was read from, as one value.</summary>

@@ -29,8 +29,8 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [GeneratedRegex("""<li id="working-orders@test".*?</li>""", RegexOptions.Singleline)]
-    private static partial Regex WorkingTile();
+    [GeneratedRegex("""<div class="work-agent[^>]*id="work-orders@test".*?</li>""", RegexOptions.Singleline)]
+    private static partial Regex WorkingRow();
 
     [Fact]
     public void A_forms_token_is_tied_to_the_console_and_not_to_the_folder_it_runs_from()
@@ -85,11 +85,11 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
         using var console = TwoProjects.Two();
         using var client = console.CreateClient();
 
-        Assert.DoesNotMatch(WorkingTile(), await client.GetStringAsync(Conversation, Ct));
+        Assert.DoesNotMatch(WorkingRow(), await client.GetStringAsync(Conversation, Ct));
 
         console.Beta.Registry.Single().TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
 
-        Assert.Contains("running 3m", WorkingTile().Match(await client.GetStringAsync(Conversation, Ct)).Value, StringComparison.Ordinal);
+        Assert.Contains(">3m</span>", WorkingRow().Match(await client.GetStringAsync(Conversation, Ct)).Value, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,6 +99,7 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
         using var client = console.CreateClient();
 
         console.Alpha.Edges.Clear();
+        console.Alpha.ExportExchanges[0].State = Wire.ExchangeState.Closed;
         Assert.DoesNotContain("working 3m", await client.GetStringAsync(Conversation, Ct), StringComparison.Ordinal);
 
         console.Beta.Registry.Single().TurnRunningSinceUtc = DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O");
@@ -106,7 +107,7 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
         var page = await client.GetStringAsync(Conversation, Ct);
 
         Assert.Contains("working 3m", page, StringComparison.Ordinal);
-        Assert.DoesNotMatch(WorkingTile(), page);
+        Assert.DoesNotMatch(WorkingRow(), page);
     }
 
     [Fact]
@@ -157,7 +158,7 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
         var page = await client.GetStringAsync(Conversation, Ct);
 
         Assert.Contains("id=\"composer\"", page, StringComparison.Ordinal);
-        Assert.DoesNotMatch(WorkingTile(), page);
+        Assert.DoesNotMatch(WorkingRow(), page);
     }
 
     [Fact]
@@ -181,8 +182,8 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
     public void What_the_page_adds_is_put_back_before_it_decides_where_to_scroll()
     {
         var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
-        var follow = ScriptSource.Code(page, "function apply(fresh, freshSide)");
-        var apply = ScriptSource.Once(follow, "function apply(fresh, freshSide)", "the follow no longer has an apply");
+        var follow = ScriptSource.Code(page, "function apply(fresh, freshSide, freshWork)");
+        var apply = ScriptSource.Once(follow, "function apply(fresh, freshSide, freshWork)", "the follow no longer has an apply");
         var back = follow.IndexOf("new CustomEvent(\"parley:followed\")", apply, StringComparison.Ordinal);
 
         Assert.True(back > 0, "nothing says the transcript was replaced");
@@ -233,6 +234,7 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
                 PayloadJson = """{"ask":"Is anybody there?"}""",
                 ConversationId = "shared",
                 CreatedUtc = "2026-12-14T15:00:36Z",
+                DeliveredUtc = "2026-12-14T15:00:40Z",
             });
             Alpha.ExportExchanges.Add(new Wire.ExchangeSnapshot
             {

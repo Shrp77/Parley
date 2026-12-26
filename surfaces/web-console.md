@@ -77,12 +77,31 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - **A page's commands are drawn once by the server, in the side menu.** The frame's script moves that one section into the
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu), kept
   in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu
-  (`specs/050-page-commands/`).
-- **A conversation on a phone has no panel and no strip of commands.** The panel's parts are sheets from the bottom,
-  brought up by the dock above the message box (*Waiting on you*, *Linked*, *Details*) and the top bar's Find, which are
-  the panel's own `data-pop` buttons worked by its one script; the script marks the page `.sheets`, and a framed page
-  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`). Every line of what waits on the
-  person names its exchange, at every width.
+  (`specs/050-page-commands/`). A conversation is the exception, and the choice does nothing there.
+- **A conversation's own five buttons are in the side menu, in a part of their own** (`specs/075-conversation-sidebar/`):
+  *Waiting on you*, *Other conversations*, *Details*, *Find* and *Show only some*, the same five on every conversation, in view with the
+  menu open or folded at 1280 by 720. Room for them is taken from every row's spacing on every page (`--rail-row`, `--rail-pad-folded`), never
+  from one page and never by hiding a button. Each is a link to its part, which a script makes a `data-pop` button that brings the part out of the closed
+  panel, beside it and over the conversation. A new part needs its button and its rule
+  (`ClosedPanelBringsOutOneBoxTests`). Pressed with a key, a button takes the focus into its part, and Escape takes it back. A framed page has
+  no side menu and draws them itself.
+- **A conversation on a phone has no side menu and no panel.** The parts are sheets from the bottom, brought up by the dock above the
+  message box (*Waiting on you*, *Details*) and the top bar's Find, `data-pop` buttons worked by the same script. *Other
+  conversations* is the last part of *Details*, and the links are in it too. The script marks the page `.sheets`; a framed page
+  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`).
+- **What waits on the person in a conversation is one list, drawn once** (`_WaitingOnYou`, `WaitingHere`), for the box, the phone's sheet
+  and the open panel. No pages and no groups by agent: the title and the foot stay, and the entries scroll. Every line names its
+  exchange. The server draws it oldest first; the script turns the elements themselves round by `parley.waiting.order` in
+  `localStorage`, so the keyboard meets the order that is seen. An entry's place is by age, and no sorting changes it. A follow keeps
+  the order, the scroll place, the entry marked and the focus.
+- **A held step has no button, no link and no count** (`_HeldSteps`, `HeldStepWords`, SPEC.md §5.3), and an address in one is shortened.
+- ***Ask which are still open* has two forms of one round** (`StillOpen`): the Inbox's asks about questions in every conversation, a
+  conversation's asks there alone, to-dos included. Who was asked, when and what they answered are read from the record, never
+  from what the console remembers.
+- **Who the words go to is one list of boxes** (`_ToBoxes`, `Targets`), in the message box's own form. The To line and *Choose recipients* are drawn from
+  them, so nothing can name one agent while the words go to another; with no script the boxes themselves are in view. *Reply to this* takes
+  the names' place, because the words then go to that agent alone, and the ticks are kept for when it is cancelled. The follow replaces the
+  boxes and the script puts the ticks back, so who is ticked is left out of the region's digest (`TheToLineTests`).
 - **What Enter does in a message box** is the browser's choice on Settings (Enter sends by default, or Enter starts a new
   line), kept in `localStorage` (`parley.enter`) and set as `data-enter` on the root before the first paint. The one key
   handler has three paths into one `send`: a box that holds one line (`OneLine`, `data-one-line="true"`) sends on Enter,
@@ -100,7 +119,47 @@ Read this before adding or changing a page, a box or a handler in the web consol
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
   keep it.
-- **An agent that read the person's message and stopped is said at the end of the conversation**, with *Start it*
+- **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`,
+  `specs/076-work-in-the-request/`). `WorkHere` decides where, for this page and the terminal's room; whether an agent is
+  busy is `Activities`', and whether it has stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the
+  Request's bubble and in the followed region; the bar (`_WorkBar.cshtml`) is the first row of the message box and is swapped
+  beside it by the follow, which puts back the lists that were open and the focus (on the row, when what had it is gone; then
+  on the entry; then on the bar, or the message box's form with no bar, never its text box, which opens a phone's keyboard).
+  In a window under 600 px high (a phone held sideways) the bar is not drawn, because it left the messages no room; while the
+  filter is on it is one low row with *Show everything*, and the text box gives up the height.
+  A strip grows at an entry's foot, so what is being read is the first entry that starts in the upper half of the screen, and
+  one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for every choice of what to
+  show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first
+  entry in view that is still shown, since a filter can hide the one being read; the terminal's `SameReading` is the same.
+  Putting the reader back ends a glide, so after a press or a move through the history the follow watches the page frame by
+  frame (`watch`) and makes no read until it has stood still. A read already on its way is dropped and made once more then. A
+  refresh is held for five seconds at most, from the first time it was held until it is drawn, however often the person presses. A page opened
+  at a message is watched too, through its loading and the glide after it, and the five seconds start again once it has loaded.
+  It counts frames because a slow device draws them far apart, and it keeps no position. An agent's messages are marked at the
+  same moment, so nothing that marks them may take room (`li.turn.kin`, `.kin-note`), or the glide ends beside its message. A
+  minute that passes moves the digest, so neither the strip nor the bar is a live region.
+- ***Being worked on* has two forms of one choice**: a tick in the filter row, and `working=true` in the address, which the
+  bar's links carry and the server draws, so it works with no script. The address alone keeps it: the other filters are in
+  `localStorage` too, and this one is not, or a later visit would hide a new question. While one thread is shown the filter
+  is not in force, and the bar does not say it is. Only the server reads the address a page is opened with; the script takes
+  its answer (`data-working`), writes it back in one spelling (`addressed`), and reads only that. Every choice goes through
+  `choose`, and every move through the history through `parleyMoved`, which the sheets' `popstate` listener calls, because
+  only it knows whether a sheet's entry was left (`over`): Back and Forward show what their entry says, but a move onto or
+  off a sheet's entry keeps what is shown and puts the entry right. A choice, or a sheet closing over one, that hides the
+  message the address names takes it off the address. A send or a reply that went, or may have, turns it off, with a script
+  and without (`parley:sent`, `OnPageHandlerExecutionAsync`), because the new message has no strip and would look unsent, and
+  with it every filter when any would hide the message (`data-just-sent` for a send with files); Mark as done, Close,
+  *Start it* and *Ask which are still open* leave it. With no script a link to a hidden message, such as one in *Waiting on
+  you*, still shows that message (`:target`). It keeps the Requests with a strip, worked on or stopped, and each one's latest
+  message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that
+  nothing is. The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
+  a second reading. Its words take two lines at most at every width and text size: they are written whole, for a screen
+  reader and the title, and the style cuts the names, never the count.
+- **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
+  the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
+  need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,
+  or a long one pushes the box off the screen. Measure a change to it in a real browser, short and long, at the three sizes.
+- **An agent that read the person's message and stopped is said in the same strip**, with *Start it*
   (`NotWorkingHere`, `specs/059-says-not-working/`). It says *not working*, never *held up*: it does not ask whom the agent waits on in
   other conversations. An attached agent needs a turn known to have ended since it read the message, and while a project cannot be read it *may
   not be working*, with no button. Its reasons and its offer come from `WorkNow`, and the press decides again. While Claude cannot work on the agent's machine

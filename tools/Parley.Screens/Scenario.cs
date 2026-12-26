@@ -169,6 +169,11 @@ internal sealed record Scenario(
                 yield return $"{at}: only a result hands the person to-dos";
             }
 
+            if (step.InOrder && step.Todos is not { Count: > 1 })
+            {
+                yield return $"{at}: only a result with two to-dos or more hands them over in order";
+            }
+
             if (step.Withdraw && (step.Do != StepKind.Clarify || step.Accept))
             {
                 yield return $"{at}: only a clarify withdraws, and not one that accepts";
@@ -327,6 +332,8 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// (<c>accept_reply</c>, feature 073).</param>
 /// <param name="Withdraw">On a clarify, the agent's reason for taking back its own Request to the person before their
 /// reply (<c>withdraw</c>, feature 074).</param>
+/// <param name="InOrder">On a result, whether its to-dos are steps in order, so only the first is opened
+/// (<c>todos_in_order</c>, feature 075).</param>
 /// <param name="Label">A name later steps and shots use for what a request or a proposal made.</param>
 /// <param name="Expect">
 /// The exchange number a request must get. Set it only where a shot or the site's words name the number: the run stops
@@ -362,7 +369,8 @@ internal sealed record ScenarioStep(
     IReadOnlyList<string>? Sources = null,
     IReadOnlyList<string>? Todos = null,
     bool Accept = false,
-    bool Withdraw = false)
+    bool Withdraw = false,
+    bool InOrder = false)
 {
     /// <summary>Says which members this kind of step needs and does not have.</summary>
     /// <returns>One line per missing member.</returns>

@@ -1,8 +1,7 @@
 @model Parley.Web.Pages.Conversations.DetailModel
 @*
-    The changing half of the panel beside the transcript: what is waiting on the person, then who to write to. What is
-    waiting comes first because the tree can be taller than the window, and below it the list was on the page but never
-    on the screen. A destroyed conversation has nobody left to write to, so only its links are drawn.
+    The changing half of the panel beside the transcript: the conversation's links, what waits on the person here, what the
+    agents searched the history for, and what waits in other conversations. In a destroyed conversation nothing waits.
 *@
 @if (Model.Links.Parent is not null || Model.Links.Children.Count > 0)
 {
@@ -30,55 +29,7 @@
 
 @if (Model.Destroyed is null)
 {
-    @if (Model.WaitingOnYou.Count > 0)
-    {
-        @* Each agent once with how many of its questions, and each question a link to where it was asked. The words are
-           the agent's and are escaped like every other agent-written text. *@
-        <section class="waiting-on-you" aria-label="Waiting on you">
-            <h2>Waiting on you <span class="waiting-count">@Model.WaitingOnYou.Sum(on => on.Questions.Count)</span></h2>
-            <p class="waiting-step">
-                <button type="button" class="quiet" data-waiting-step="-1">Previous</button>
-                <button type="button" id="next-waiting" class="quiet" data-waiting-step="1">Next</button>
-                <span id="waiting-where" class="waiting-where" role="status"></span>
-            </p>
-            <ul>
-                @foreach (var on in Model.WaitingOnYou)
-                {
-                    <li>
-                        <strong>@on.Peer.Value</strong> (@on.Questions.Count)
-                        <ol>
-                            @foreach (var question in on.Questions)
-                            {
-                                @* Under its start, the exchange it is, and a to-do's Result, so a person can name either in a
-                                   reply or find it in the transcript (feature 070). *@
-                                Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> of = @<span class="waiting-of">Exchange #@question.Exchange · @if (question.TodoFrom is { } result) {<text>from the Result of exchange #@result</text>} else {<text>a question for you</text>}</span>;
-                                <li>
-                                    @* ResultTodos.Tag's one word, as on the Inbox, which starts it with a capital (FR-007). *@
-                                    @if (question.TodoFrom is not null)
-                                    {
-                                        <span class="tag todo">@Parley.Core.ResultTodos.Tag</span>
-                                    }
-                                    @if (question.At is { } at)
-                                    {
-                                        <a href="@($"#m{at}")" target="_self" data-waiting><bdi class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</bdi> @of(null)</a>
-                                    }
-                                    else
-                                    {
-                                        <span class="waiting-line"><bdi class="waiting-start">@Parley.Web.Pages.Conversations.DetailModel.Start(question)</bdi> @of(null)</span>
-                                    }
-                                </li>
-                            }
-                        </ol>
-                    </li>
-                }
-            </ul>
-        </section>
-    }
-    else
-    {
-        @* Said only in a phone's Waiting on you sheet, which is opened whether or not anything waits (feature 070). *@
-        <p class="waiting-none">Nothing waits on you in this conversation.</p>
-    }
+    <partial name="_WaitingOnYou" model="Model" />
 
     @if (Model.SearchLines.Count > 0)
     {
@@ -93,15 +44,8 @@
             </ul>
         </section>
     }
-
-    @* What is waiting in the project's other conversations is read far less often than this region, so the page's script
-       keeps it and puts it back here each time this region is replaced. *@
-    <div id="elsewhere"></div>
-
-    <partial name="_Recipients" model="Model" />
-
-    @if (Model.Messages.Count > 0)
-    {
-        <p class="roster-legend">@Parley.Client.Rendering.RoomRoster.ParticipantLegend</p>
-    }
 }
+
+@* What is waiting in the project's other conversations is read far less often than this region, so the page's script
+   keeps it and puts it back here each time this region is replaced. Until it has, and with no script, the way to all of it. *@
+<div id="elsewhere"><p class="waiting-none"><a href="@Url.Page("/Inbox", new { project = Model.Project })" target="_top">The Inbox</a> has everything waiting on you.</p></div>

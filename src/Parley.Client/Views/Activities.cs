@@ -44,12 +44,13 @@ public enum Doing
 /// <param name="Since">When that began: the turn's start when working, its end when stopped; null otherwise.</param>
 /// <param name="PermissionDenials">Tool calls its last turn had refused for want of permission, when stopped.</param>
 /// <param name="WaitingOn">Who it is waiting on, when waiting.</param>
-/// <param name="BackgroundTasks">How many background tasks it has running, when waiting on its own background work.</param>
+/// <param name="BackgroundTasks">How many background tasks it has running, when working or waiting on its own background work.</param>
 /// <param name="Problem">When <see cref="Doing.Held"/>: why its runner cannot take turns.</param>
 /// <param name="Setup">When <see cref="Doing.Held"/>: what is wrong with its checkout, when that is the reason instead.</param>
 /// <param name="Left">
 /// When <see cref="Doing.Outside"/>: a node that is gone started it, rather than somebody opening it in an editor (SPEC.md §11.1).
 /// </param>
+/// <param name="Tasks">Each of those background tasks that its node named, or null when it has none running.</param>
 public sealed record Activity(
     Doing Doing,
     DateTimeOffset? Since = null,
@@ -58,7 +59,8 @@ public sealed record Activity(
     int BackgroundTasks = 0,
     bool Left = false,
     RunnerProblem? Problem = null,
-    SetupProblem? Setup = null);
+    SetupProblem? Setup = null,
+    IReadOnlyList<BackgroundTask>? Tasks = null);
 
 /// <summary>What a list of agents says about one.</summary>
 /// <param name="Words">What it is doing.</param>
@@ -69,11 +71,6 @@ public sealed record Activity(
 /// agents list draws the mark alone where the words do not fit (feature 042), so a state is never told by its wording.
 /// </param>
 public sealed record AgentNow(string Words, int Rank, bool Working = false, string Mark = Activities.NotRunningMark);
-
-/// <summary>An agent with a turn running that owes an answer in this conversation.</summary>
-/// <param name="Agent">The agent.</param>
-/// <param name="Since">When the turn started.</param>
-public sealed record WorkingHere(AgentName Agent, DateTimeOffset Since);
 
 /// <summary>
 /// Derives what each participant in a conversation is doing, and how both surfaces say it.
@@ -163,44 +160,6 @@ public static class Activities
         }
 
         return result;
-    }
-
-    /// <summary>Who in this conversation owes an answer and has a turn running.</summary>
-    /// <param name="export">The conversation.</param>
-    /// <param name="waiting">The wait-for graph, deployment-wide.</param>
-    /// <param name="activity">What each participant is doing, from <see cref="Of"/>.</param>
-    /// <returns>One entry per agent, longest running first.</returns>
-    /// <remarks>
-    /// <b>A turn does not say which conversation it is for</b> (SPEC.md §11.6), so an agent owing answers in two
-    /// conversations reads as working in both. Owing one is required, so it never reads as working on a conversation it
-    /// has already answered. An agent whose turns nobody reports has no entry, because nothing is known.
-    /// </remarks>
-    public static IReadOnlyList<WorkingHere> WorkingOn(
-        ConversationExport export,
-        IReadOnlyList<WaitingEdge> waiting,
-        IReadOnlyDictionary<AgentName, Activity> activity)
-    {
-        ArgumentNullException.ThrowIfNull(export);
-        ArgumentNullException.ThrowIfNull(waiting);
-        ArgumentNullException.ThrowIfNull(activity);
-
-        var open = export.Exchanges
-            .Where(exchange => exchange.State == ExchangeState.Open)
-            .Select(exchange => exchange.ExchangeId)
-            .ToHashSet();
-
-        return
-        [
-            .. waiting
-                .Where(edge => open.Contains(edge.ExchangeId))
-                .Select(edge => edge.WaitedOn)
-                .Distinct()
-                .Select(agent => activity.TryGetValue(agent, out var doing) && doing is { Doing: Doing.Working, Since: { } since }
-                    ? new WorkingHere(agent, since)
-                    : null)
-                .OfType<WorkingHere>()
-                .OrderBy(entry => entry.Since),
-        ];
     }
 
     /// <summary>The word after a participant's name, or nothing.</summary>
@@ -384,7 +343,9 @@ public static class Activities
 
         if (turns.RunningSince is { } running)
         {
-            return new Activity(Doing.Working, running);
+            return agent.Presence == AgentPresence.Running
+                ? new Activity(Doing.Working, running, BackgroundTasks: turns.BackgroundTasks, Tasks: turns.Named)
+                : new Activity(Doing.Working, running);
         }
 
         // Its runner cannot take turns: that reason, instead of anything but working (SPEC.md §11.6).
@@ -401,7 +362,7 @@ public static class Activities
         // Its turn ended but work it started runs on, and it takes that up on its own: neither stopped nor idle.
         if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
         {
-            return new Activity(Doing.Background, BackgroundTasks: turns.BackgroundTasks);
+            return new Activity(Doing.Background, BackgroundTasks: turns.BackgroundTasks, Tasks: turns.Named);
         }
 
         // Asked somebody and waiting is not stopped, whatever else it owes.

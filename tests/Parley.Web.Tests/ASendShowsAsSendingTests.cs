@@ -106,9 +106,10 @@ public sealed partial class ASendShowsAsSendingTests
         Assert.Contains("<strong data-not-sent-label>Not sent:</strong>", form, StringComparison.Ordinal);
         Assert.Contains("Your words are still here<span data-again>; send again when you are ready</span>.", form, StringComparison.Ordinal);
 
-        // A console that failed may have sent it, so the box says neither "Not sent" nor "send again" (feature 059).
+        // A console that failed, or never answered, may have sent it, so the box says neither "Not sent" nor "send again"
+        // (features 059 and 076).
         Assert.Contains("uncertain ? \"May not have been sent:\" : \"Not sent:\"", page, StringComparison.Ordinal);
-        Assert.Contains("failure.status >= 500);", page, StringComparison.Ordinal);
+        Assert.Matches(@"var refused = failure\.status < 500;\s+unlock\(!failure\.status\s+\? ""this page heard nothing back from the console, so it may have gone\.[^;]*,\s+!refused\);", page);
         Assert.Matches("""<span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Sending…</span>""", form);
         Assert.Matches("""<span class="ob-busy" hidden><span class="sending-spin" aria-hidden="true"></span> Closing…</span>""", form);
 
@@ -232,6 +233,10 @@ public sealed partial class ASendShowsAsSendingTests
 
         Assert.Equal(state, Header(response, Parley.Web.Pages.Conversations.DetailModel.SendHeader));
 
+        // Told to the filter, which the browser remembers and which must not hide what was just sent (feature 076).
+        Assert.Contains("data-just-sent=\"false\"", page, StringComparison.Ordinal);
+        Assert.Contains($"data-just-sent=\"{(picked ? "true" : "false")}\"", after, StringComparison.Ordinal);
+
         if (picked)
         {
             Assert.Contains($"data-draft-sent=\"{RoadmapConsole.Project}/conversation/shared\"", after, StringComparison.Ordinal);
@@ -240,6 +245,48 @@ public sealed partial class ASendShowsAsSendingTests
         {
             Assert.DoesNotContain("data-draft-sent=\"", after, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData("request", true)]
+    [InlineData("reply", true)]
+    [InlineData("refused", false)]
+    public async Task A_send_from_a_page_showing_only_the_work_shows_everything_again_once_it_went(string what, bool went)
+    {
+        // The new message has no strip, so the page that answered hid it, as if it had not gone (feature 076).
+        using var console = Seated();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri(Conversation + "&working=true", UriKind.Relative), Ct);
+        var form = Regex.Match(page, """<form method="post" id="composer".*?</form>""", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
+        var action = System.Net.WebUtility.HtmlDecode(Regex.Match(form, "\\baction=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(2)).Groups[1].Value);
+        var carried = Regex.Match(form, """<input type="hidden" name="(\w+)" id="sent-while-working" value="(\w+)" />""", RegexOptions.None, TimeSpan.FromSeconds(2));
+
+        // Its address shows everything, so with no script a send that went leaves the filter in neither the page nor its address.
+        Assert.Equal(Conversation, action);
+
+        using var sent = new MultipartFormDataContent
+        {
+            { new StringContent(Token().Match(form).Groups[1].Value), "__RequestVerificationToken" },
+            { new StringContent(carried.Groups[2].Value), carried.Groups[1].Value },
+            { new StringContent("Put the roadmap shot first.", Encoding.UTF8), "Says" },
+        };
+
+        if (what == "request")
+        {
+            sent.Add(new StringContent(Orders), "Targets");
+        }
+        else if (what == "reply")
+        {
+            sent.Add(new StringContent(Asked.ToString(CultureInfo.InvariantCulture)), "ReplyTo");
+        }
+
+        using var response = await client.PostAsync(new Uri(action, UriKind.Relative), sent, Ct);
+        var after = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal(went ? "all" : "none", Header(response, Parley.Web.Pages.Conversations.DetailModel.SendHeader));
+        Assert.Contains($"data-working=\"{(went ? "false" : "true")}\"", after, StringComparison.Ordinal);
+        Assert.Contains(went ? "<div class=\"conversation\">" : "<div class=\"conversation only-worked\">", after, StringComparison.Ordinal);
     }
 
     [Fact]

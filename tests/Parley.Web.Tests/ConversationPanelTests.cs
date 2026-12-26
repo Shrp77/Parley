@@ -5,8 +5,7 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// That the conversation page's panel keeps the name, find, the filter and what is waiting within reach, and that what is
-/// waiting is drawn above the tree of who to write to, which can be taller than the window.
+/// That the conversation page's panel keeps the name, find, the filter and what is waiting within reach.
 /// </summary>
 [Integration]
 public sealed class ConversationPanelTests
@@ -55,17 +54,28 @@ public sealed class ConversationPanelTests
     }
 
     [Fact]
-    public async Task What_is_waiting_is_drawn_above_who_to_write_to()
+    public async Task The_page_carries_what_the_filter_reads()
+    {
+        using var console = Asked();
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
+
+        // Who "me" is, and who each message went to as well as who sent it.
+        Assert.Contains("data-human=\"" + Person + "\"", page, StringComparison.Ordinal);
+        Assert.Contains("data-to=\"" + Person + "\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_is_waiting_is_in_the_panel()
     {
         using var console = Asked();
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
         var waiting = page.IndexOf("<section class=\"waiting-on-you\"", StringComparison.Ordinal);
-        var tree = page.IndexOf("<aside class=\"recipients\"", StringComparison.Ordinal);
 
-        Assert.True(waiting >= 0 && tree > waiting, "what is waiting is not above the tree");
-        Assert.True(waiting < page.IndexOf("id=\"followed\"", StringComparison.Ordinal), "what is waiting is not in the panel");
+        Assert.True(waiting >= 0 && waiting < page.IndexOf("id=\"followed\"", StringComparison.Ordinal), "what is waiting is not in the panel");
     }
 
     [Fact]
@@ -79,7 +89,7 @@ public sealed class ConversationPanelTests
         var before = await client.GetStringAsync(FollowUri, TestContext.Current.CancellationToken);
 
         Assert.Contains("id=\"followed-side\"", before, StringComparison.Ordinal);
-        Assert.DoesNotContain("waiting-on-you", before, StringComparison.Ordinal);
+        Assert.Contains("Nothing waits on you in this conversation.", before, StringComparison.Ordinal);
 
         // Only the wait-for graph changes, on a message to somebody else that no mark can sit on, so the panel alone moves the digest,
         // and a digest of the transcript alone would leave this list stale on screen.
@@ -87,7 +97,7 @@ public sealed class ConversationPanelTests
 
         var after = await client.GetStringAsync(FollowUri, TestContext.Current.CancellationToken);
 
-        Assert.Contains("<section class=\"waiting-on-you\"", after, StringComparison.Ordinal);
+        Assert.Contains("class=\"waiting-start\">Gross or net?<", after, StringComparison.Ordinal);
         Assert.NotEqual(Seen(before), Seen(after));
     }
 
@@ -175,7 +185,7 @@ public sealed class ConversationPanelTests
     }
 
     [Fact]
-    public async Task Each_question_is_listed_once_under_its_agent()
+    public async Task Each_question_is_listed_once_and_the_list_says_how_many()
     {
         using var console = new TranscriptConsole();
 
@@ -190,8 +200,10 @@ public sealed class ConversationPanelTests
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "href=\"#m1\" target=\"_self\" data-waiting"));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "href=\"#m2\" target=\"_self\" data-waiting"));
-        Assert.Contains("<strong>orders@test</strong> (2)", page, StringComparison.Ordinal);
-        Assert.Contains("Waiting on you <span class=\"waiting-count\">2</span>", page, StringComparison.Ordinal);
+        Assert.Contains("Waiting on you <span class=\"waiting-count\" id=\"waiting-where\">2</span>", page, StringComparison.Ordinal);
+
+        // The side menu's button says the same number.
+        Assert.Contains("id=\"strip-count\">2</span>", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -210,7 +222,7 @@ public sealed class ConversationPanelTests
     }
 
     [Fact]
-    public async Task The_other_conversations_list_says_how_many_wait_on_the_person_in_all_and_in_each()
+    public async Task The_other_conversations_list_says_how_many_wait_on_the_person_in_all()
     {
         using var console = Asked();
 
@@ -224,7 +236,7 @@ public sealed class ConversationPanelTests
         var list = await client.GetStringAsync(Elsewhere("other"), TestContext.Current.CancellationToken);
 
         Assert.Contains("<span class=\"waiting-count\">2</span>", list, StringComparison.Ordinal);
-        Assert.Contains("<strong>shared</strong> (2)", list, StringComparison.Ordinal);
+        Assert.Contains("data-count=\"2\"", list, StringComparison.Ordinal);
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(list, "data-elsewhere"));
     }
 
@@ -236,7 +248,11 @@ public sealed class ConversationPanelTests
 
         var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
-        Assert.Contains("<div id=\"elsewhere\"></div>", page, StringComparison.Ordinal);
+        // Until the list has arrived, and with no script, it is the way to the Inbox, which has all of it.
+        Assert.Contains(
+            $"<div id=\"elsewhere\"><p class=\"waiting-none\"><a href=\"/Inbox?project={TranscriptConsole.Project}\" target=\"_top\">The Inbox</a>",
+            page,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -251,7 +267,7 @@ public sealed class ConversationPanelTests
         var list = await client.GetStringAsync(Elsewhere("other"), TestContext.Current.CancellationToken);
 
         Assert.Empty(console.Broker.Listings);
-        Assert.Contains("<strong>shared</strong> (1)", list, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"waiting-of\">shared ", list, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -263,7 +279,7 @@ public sealed class ConversationPanelTests
         // The scripted broker's messages are all in "shared", so a page open on another conversation sees them as elsewhere.
         var list = await client.GetStringAsync(Elsewhere("other"), TestContext.Current.CancellationToken);
 
-        Assert.Contains("<strong>shared</strong> (1)", list, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"waiting-of\">shared ", list, StringComparison.Ordinal);
         Assert.Contains($"href=\"/Conversations/Detail?project={TranscriptConsole.Project}&amp;id=shared#m1\"", list, StringComparison.Ordinal);
         Assert.DoesNotContain("<b>bold", list, StringComparison.Ordinal);
         Assert.Contains("&lt;b&gt;bold", list, StringComparison.Ordinal);
@@ -293,6 +309,19 @@ public sealed class ConversationPanelTests
     }
 
     [Fact]
+    public void A_page_opened_in_a_tab_behind_reads_the_other_conversations_when_it_is_looked_at()
+    {
+        // It read once a minute and skipped the reads nobody saw, the first among them, so the button had no count for up to a
+        // minute after the person came to the page.
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "handler=WaitingElsewhere");
+
+        ScriptSource.Once(
+            script,
+            "if (document.hidden) { document.addEventListener(\"visibilitychange\", read, { once: true }); return; } fetch(url,",
+            "a page opened in a tab behind shows no count when it is looked at");
+    }
+
+    [Fact]
     public async Task The_other_conversations_list_of_a_project_this_console_does_not_know_is_not_found()
     {
         using var console = new TranscriptConsole();
@@ -308,7 +337,7 @@ public sealed class ConversationPanelTests
     [Fact]
     public async Task A_new_conversation_says_so_to_the_script_that_ticks_the_default_agent()
     {
-        // The page's script ticks the project's default agent only in `.recipients[data-new="true"]`. Without the marker a
+        // The page's script ticks the project's default agent only in `#to-list[data-new="true"]`. Without the marker a
         // new conversation started with nobody ticked; with it on every conversation, the default was ticked into one that
         // already had its own people (review, lens 3 round 41).
         using (var fresh = new TranscriptConsole())
@@ -316,7 +345,7 @@ public sealed class ConversationPanelTests
         {
             var page = await client.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
-            Assert.Contains("<aside class=\"recipients\" aria-label=\"Who to talk to\" data-new=\"true\">", page, StringComparison.Ordinal);
+            Assert.Contains("id=\"to-list\" open data-new=\"true\">", page, StringComparison.Ordinal);
         }
 
         using var asked = Asked();
@@ -324,7 +353,7 @@ public sealed class ConversationPanelTests
 
         var said = await spoken.GetStringAsync(PageUri, TestContext.Current.CancellationToken);
 
-        Assert.Contains("<aside class=\"recipients\" aria-label=\"Who to talk to\" data-new=\"false\">", said, StringComparison.Ordinal);
+        Assert.Contains("id=\"to-list\" open data-new=\"false\">", said, StringComparison.Ordinal);
     }
 
     private static string Seen(string html)

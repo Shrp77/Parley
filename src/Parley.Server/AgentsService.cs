@@ -273,10 +273,17 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             from,
             (broker, now, ct) => broker.ResultAsync(
                 request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles],
-                [.. request.Todos]),
+                [.. request.Todos], request.TodosInOrder),
             context).ConfigureAwait(false);
 
         await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+
+        // Done with one step, the person has the next one, so whatever else they have open is told. Only told: they have just
+        // spoken, so nobody is started or given a turn for it.
+        if (outcome is { Stored: true } && outcome.Steps.Any(step => step.NextExchange is not null))
+        {
+            await _runtime.NudgeAsync(from, context.CancellationToken).ConfigureAwait(false);
+        }
 
         // What it handed the person to do is a Request to them, and a surface they have open is told, as for any (§5.4). Once,
         // however many: one asking covers everything waiting.
@@ -389,6 +396,7 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             NextAfter = history.NextAfter,
             MessagesRemaining = history.MessagesRemaining,
             RetryAfterSeconds = history.RetryAfterSeconds,
+            HeldSteps = history.HeldStepsEnvelope,
         };
 
         reply.Messages.AddRange(history.Messages.Select(m => new Wire.HistoryMessage
@@ -865,8 +873,10 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             ExchangeId = t.ExchangeId,
             Line = t.Line,
             AlreadyOpen = t.AlreadyOpen,
-            NotOpened = t.NotOpened ?? string.Empty
+            NotOpened = t.NotOpened ?? string.Empty,
+            Held = t.Held
         }));
+        reply.Steps.AddRange(outcome.Steps.Select(Conversions.Out));
         return reply;
     }
 

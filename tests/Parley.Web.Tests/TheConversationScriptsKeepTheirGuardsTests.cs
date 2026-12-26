@@ -27,7 +27,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
     private static string Attach =>
         ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml"), "holder.parleyAttach = addAll;");
 
-    /// <summary>The recipients tree's script, which draws the To line and its chips.</summary>
+    /// <summary>The script that draws the To line and its chips from the boxes the form sends.</summary>
     private static string Tree => ScriptSource.Code(Detail, "window.parleyTree = (function () {");
 
     [Fact]
@@ -115,7 +115,7 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
         // the whole conversation (review, lens 3 round 37).
         ScriptSource.Once(
             Main,
-            "thread = thread.length > 0 ? [] : (button.getAttribute(\"data-exchanges\") || \"\").split(\" \"); run();",
+            "choose(function () { thread = thread.length > 0 ? [] : (button.getAttribute(\"data-exchanges\") || \"\").split(\" \"); }, button.closest(\"li.turn[id]\"));",
             "a press on a thread no longer returns to the whole conversation when a thread is shown");
     }
 
@@ -157,8 +157,277 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
 
         Assert.True(active.Success, "the filter no longer works out whether it is active");
         Assert.Equal(
-            new HashSet<string>(StringComparer.Ordinal) { "only.checked", "picked.length > 0", "thread.length > 0" },
+            new HashSet<string>(StringComparer.Ordinal) { "only.checked", "working.checked", "picked.length > 0", "thread.length > 0" },
             ScriptSource.Terms(active.Groups["condition"].Value, "||"));
+    }
+
+    [Fact]
+    public void The_bar_does_not_say_the_filter_is_in_force_while_a_thread_is_shown()
+    {
+        // A thread is shown whole, whatever is ticked, so the bar names who is at work again (feature 076).
+        ScriptSource.Once(Main, "var onlyWork = working.checked && thread.length === 0;", "a thread no longer comes before Being worked on");
+        ScriptSource.Once(
+            Main,
+            "b.hidden = (b.getAttribute(\"data-work-bar\") === \"working\") !== onlyWork;",
+            "the bar no longer asks whether the filter is in force");
+    }
+
+    [Fact]
+    public void Being_worked_on_is_not_remembered_for_a_later_visit()
+    {
+        // A person who came back found a new question to them hidden by a choice made days before (feature 076). The address keeps it.
+        ScriptSource.Once(
+            Main,
+            "window.localStorage.setItem(memory, JSON.stringify({ only: only.checked, chosen: chosen }));",
+            "what is remembered of the filter changed");
+        Assert.DoesNotContain("saved.working", Main, StringComparison.Ordinal);
+        ScriptSource.Once(
+            Main,
+            "working.checked = bar.getAttribute(\"data-working\") === \"true\";",
+            "the page no longer takes the server's word for what the address says");
+    }
+
+    [Fact]
+    public void A_follow_holds_the_entry_being_read_and_not_the_one_whose_foot_grows()
+    {
+        // Measured in a headless browser at 1280, 800 and 390 pixels (2026-12-25): with the first entry that had any part on screen
+        // held, a strip that came to that entry's foot moved the message below it 46 to 383 pixels (feature 076).
+        var follow = ScriptSource.Code(Detail, "window.parleyFollowNow =");
+
+        Assert.Equal(
+            "var turns = document.querySelectorAll(\"#followed li.turn[id]:not(.filtered-out)\"); var through = null; var starts = []; " +
+            "if (!turns.length) { return starts; } " +
+            "var clear = parseFloat(getComputedStyle(turns[0]).scrollMarginTop) - parseFloat(getComputedStyle(document.documentElement).fontSize); " +
+            "var foot = edge(); " +
+            "for (var i = 0; i < turns.length; i++) { var box = turns[i].getBoundingClientRect(); " +
+            "var entry = { id: turns[i].id, top: box.top }; " +
+            "if (box.bottom <= clear) { continue; } " +
+            "if (box.top < clear) { through = entry; continue; } " +
+            "if (box.top >= foot && (through || starts.length)) { break; } " +
+            "starts.push(entry); } " +
+            "if (!through) { return starts; } " +
+            "return starts.length && starts[0].top <= (clear + foot) / 2 ? starts.concat(through) : [through].concat(starts);",
+            ScriptSource.Body(follow, "entries"));
+
+        // One the filter has just hidden has no place to go back to.
+        Assert.Equal(
+            "var again = document.getElementById(entry.id); if (!again || !again.offsetParent) { return false; } " +
+            "window.scrollTo({ top: window.scrollY + again.getBoundingClientRect().top - entry.top, left: 0, behavior: \"instant\" }); return true;",
+            ScriptSource.Body(follow, "put"));
+
+        // Every entry in view is held: with only the first, a Request that finished under Being worked on left the filter and took the
+        // reader's place with it, 311 to -815 on a phone.
+        Assert.Equal(
+            "if (held.some(put)) { return; } " +
+            "var was = held.map(function (entry) { return document.getElementById(entry.id); }).filter(Boolean)[0]; " +
+            "var next = was && [].find.call(document.querySelectorAll(\"#followed li.turn[id]:not(.filtered-out)\"), function (turn) { " +
+            "return was.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING; }); " +
+            "if (next) { next.scrollIntoView({ block: \"start\", behavior: \"instant\" }); } " +
+            "else { window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: \"instant\" }); }",
+            ScriptSource.Body(follow, "back"));
+        ScriptSource.Once(follow, "var held = window.parleyReading.entries(); var kept =", "a follow no longer asks what is in view before it draws");
+        ScriptSource.Once(follow, "if (bottom) { arrived.hidden = false; } window.parleyReading.back(held);", "a follow no longer puts the reader back");
+
+        // The page that answers Mark as done, whose filter may hide the entry pressed.
+        Assert.Equal("window.parleyReading.back([kept]);", ScriptSource.Body(follow, "stay"));
+    }
+
+    [Fact]
+    public void A_refresh_waits_for_a_jump_to_land()
+    {
+        // Measured in a headless browser at 1280, 800 and 390 pixels (2026-12-25): a refresh that landed while the page was gliding
+        // to a message stopped it there, up to 18099 pixels short on a phone (feature 076). A time without a scroll did not do: on a
+        // device four times slower the scrolls of one glide are up to 562 ms apart. Frames are as far apart as the device draws them.
+        var follow = ScriptSource.Code(Detail, "window.parleyFollowNow =");
+
+        ScriptSource.Once(
+            follow,
+            "[\"click\", \"hashchange\", \"popstate\"].forEach(function (starts) { window.addEventListener(starts, begin, true); });",
+            "a jump no longer says that the page may glide");
+        Assert.Equal(
+            "var now = performance.now(); if (!moving) { window.requestAnimationFrame(watch); } " +
+            "moving = { y: window.scrollY, since: now, frames: 0 };",
+            ScriptSource.Body(follow, "begin"));
+
+        // Opened with a message in its address the page glides too, and begins only after it has loaded (six times slower, on a phone:
+        // up to 1530 pixels short). With none in it nothing is watched, so the first refresh comes when it did.
+        ScriptSource.Once(
+            follow,
+            "var opening = location.hash.length > 1 && region.contains(document.getElementById(location.hash.slice(1))); " +
+            "if (opening) { begin(); window.addEventListener(\"load\", function () { opening = false; limit = limit && performance.now() + most; begin(); }); }",
+            "a page opened at a message is refreshed while it glides there");
+        Assert.Equal(
+            "var now = performance.now(); " +
+            "if (window.scrollY !== moving.y) { moving.y = window.scrollY; moving.since = now; moving.frames = 0; } else { moving.frames++; } " +
+            "if (opening || moving.frames < stillFrames || now - moving.since < stillFor) { window.requestAnimationFrame(watch); } else { moving = null; } " +
+            "if (owed === null || holding()) { return; } var chained = owed; owed = null; read(chained);",
+            ScriptSource.Body(follow, "watch"));
+
+        // No read while the page moves, and one that was on its way is not drawn. Each is made once, when the page is still.
+        ScriptSource.Once(follow, "if (holding()) { hold(chained); return; } reading = true;", "the page is read again and again while it glides");
+        ScriptSource.Once(follow, "if (holding()) { hold(chained); return; } apply(", "a refresh is drawn while the page glides");
+
+        // Pressed again and again, the page never stands still, so a refresh is held for so long from the first time and no longer. The
+        // limit is the refresh's and not a press's: with frames a second apart, a press took over the spent limit of the one before.
+        Assert.Equal("return moving !== null && (limit === 0 || performance.now() < limit);", ScriptSource.Body(follow, "holding"));
+        Assert.Equal("owed = owed === true || chained; limit = limit || performance.now() + most;", ScriptSource.Body(follow, "hold"));
+        // It ends when the read owed is drawn or finds nothing new. Ended when the page stood still, a click every 500 ms with reads that
+        // take 300 ms held the refresh again each time, and nothing was drawn in 16 seconds; never ended, it stops the next glide.
+        ScriptSource.Once(follow, "reading = false; if (owed === null) { limit = 0; } if (chained && owed !== true) { next(); }", "the loop goes on twice, or not at all, after a read held back");
+    }
+
+    [Fact]
+    public void Stepping_through_the_list_keeps_the_focus_on_the_button()
+    {
+        // A jump to a message took it to the page's body, behind a phone's sheet (measured in Edge at 390 pixels, 2026-12-26).
+        ScriptSource.Once(
+            ScriptSource.Code(Detail, "data-waiting-step"),
+            "go(links[next].getAttribute(\"href\")); button.focus({ preventScroll: true }); });",
+            "a press of Next leaves the keyboard on the page behind the list");
+    }
+
+    [Fact]
+    public void Choosing_what_to_show_holds_the_entry_being_read()
+    {
+        // Measured in a headless browser with 40 entries at 1280, 800 and 390 pixels (2026-12-25): Show put the entry being read 499 pixels
+        // above the screen of a phone, and Show everything put it 5241 pixels below (feature 076). One rule with the follow's.
+        Assert.Equal(
+            "var held = window.parleyReading.entries(); " +
+            "if (first) { held.unshift({ id: first.id, top: first.getBoundingClientRect().top }); } " +
+            "set(); run(); unname(); addressed(); window.parleyReading.back(held);",
+            ScriptSource.Body(Main, "choose"));
+
+        // Every choice goes through it.
+        ScriptSource.Once(Main, "only.addEventListener(\"change\", function () { choose(", "Only between me and an agent no longer holds the page");
+        ScriptSource.Once(Main, "working.addEventListener(\"change\", function () { choose(", "Being worked on no longer holds the page");
+        ScriptSource.Once(Main, "choose(function () { chosen[e.target.value] = e.target.checked; });", "the list of agents no longer holds the page");
+        ScriptSource.Once(Main, "choose(function () { thread = []; working.checked = true; });", "the bar's Show no longer holds the page");
+        Assert.StartsWith("choose(function () { thread = []; only.checked = false; working.checked = false;", ScriptSource.Body(Main, "everything"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_send_that_went_shows_everything_so_the_new_message_is_seen()
+    {
+        // The new message has no strip, so under Being worked on it was stored and never drawn, as if it had not gone (feature 076).
+        ScriptSource.Once(
+            Main,
+            "document.addEventListener(\"parley:sent\", function (e) { if (working.checked || !keeps(e.detail, wanted())) { everything(); } });",
+            "a send no longer turns off what would hide it");
+        ScriptSource.Once(Main, "p.state = \"landed\"; showSent(p);", "a send everybody took no longer says so to the filter");
+        ScriptSource.Once(Main, "if (went === \"some\") { showSent(p); }", "a send some took no longer says so to the filter");
+        ScriptSource.Once(
+            Main,
+            "var refused = failure.status < 500; p.label = refused ? \"Not sent\" : \"May not have been sent\";",
+            "a send with no answer is said not to have gone, when the console may have taken it");
+        ScriptSource.Once(Main, "if (!refused) { showSent(p); }", "a send that may have gone is looked for behind a filter");
+
+        // The filter judges it as the entry it will be, so an agent ticked under Any agent hid a message to another one.
+        Assert.Equal(
+            "var entry = document.createElement(\"li\"); entry.setAttribute(\"data-agent\", person); " +
+            "entry.setAttribute(\"data-to\", p.snap.replyTo ? p.snap.to : p.snap.targets.join(\" \")); " +
+            "entry.setAttribute(\"data-exchanges\", p.snap.replyTo); " +
+            "document.dispatchEvent(new CustomEvent(\"parley:sent\", { detail: entry })); end();",
+            ScriptSource.Body(Main, "showSent"));
+
+        // A send with files is a plain post, and its page starts with the choice the browser remembered.
+        ScriptSource.Once(
+            Main,
+            "if (mine && mine.classList.contains(\"filtered-out\")) { everything(); }",
+            "the page that answers a send may hide what was sent");
+
+        // On its way, or not sent, it is shown under any filter.
+        ScriptSource.Once(
+            Main,
+            "items.forEach(function (li) { if (li.hasAttribute(\"data-pending\")) { return; }",
+            "a filter hides a message on its way");
+    }
+
+    [Fact]
+    public void The_address_is_put_right_whatever_case_it_was_written_in()
+    {
+        var addressed = ScriptSource.Body(Main, "addressed");
+
+        ScriptSource.Once(addressed, "return key.toLowerCase() === \"working\";", "working in another case stays in the address, and the server reads it");
+        ScriptSource.Once(
+            addressed,
+            "if (carried) { carried.value = working.checked ? \"true\" : \"false\"; }",
+            "a send no longer says what the page shows");
+    }
+
+    [Fact]
+    public void The_filter_the_address_and_the_history_agree_after_every_move()
+    {
+        // Closing a phone's Find, or Back from a link that showed everything, left the address saying one thing and the page showing
+        // another, and Mark as done then posted to the address (feature 076).
+        ScriptSource.Once(
+            Main,
+            "window.parleyMoved = function (sheet) { " +
+            "var asked = new URLSearchParams(location.search).get(\"working\") === \"true\"; " +
+            "if (sheet) { unname(); } else if (asked !== working.checked) { thread = []; working.checked = asked; run(); " +
+            "void document.documentElement.offsetHeight; } " +
+            "addressed(); };",
+            "a move through the history no longer puts the filter and the address in step");
+
+        // Whether a sheet's entry was left is the sheets' to say. Told by when the choice was made, a sheet closed long ago still
+        // counted, and Back showed the wrong choice; and the message the entry under it named came back and undid the choice.
+        ScriptSource.Once(
+            Main,
+            "window.addEventListener(\"popstate\", function () { if (jumping) { return; } " +
+            "if (marked()) { if (!entry) { unmark(); moved(true); } return; } " +
+            "var sheet = over; over = false; " +
+            "if (entry && popped()) { entry = false; close(); } " +
+            "moved(sheet); if (!sheet) { window.setTimeout(function () { reveal(); " +
+            "document.dispatchEvent(new CustomEvent(\"parley:named\")); }, 0); } settleSheet(); });",
+            "a sheet that closes is taken for Back, or Back for a sheet that closes");
+        ScriptSource.Once(Main, "entry = true; over = true;", "a sheet's entry is not known for one");
+        Assert.StartsWith("over = false;", ScriptSource.Body(Main, "unmark"), StringComparison.Ordinal);
+
+        // A message a choice hides is not left in the address, where a second press of a link to it changed nothing.
+        Assert.Equal(
+            "var named = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null; " +
+            "if (!named || !named.closest(\".filtered-out\")) { return; } " +
+            "history.replaceState(history.state, \"\", location.pathname + location.search); document.dispatchEvent(new CustomEvent(\"parley:named\"));",
+            ScriptSource.Body(Main, "unname"));
+
+        // A refresh hides one too, when its Request is no longer worked on. And no hashchange follows a move between two entries that
+        // differ in more than the message: the marks, the note and "1 of 2" stayed with the message before.
+        ScriptSource.Once(Main, "document.addEventListener(\"parley:followed\", function () { run(); unname(); });", "a refresh leaves a hidden message in the address");
+        ScriptSource.Once(Main, "document.addEventListener(\"parley:named\", function () { if (marked !== location.hash) { mark(); } });", "the marks stay with a message the address left");
+        ScriptSource.Once(Main, "document.addEventListener(\"parley:named\", show);", "the place in the list stays with a message the address left");
+        ScriptSource.Once(
+            Main,
+            "if (at && at.closest(\".filtered-out\")) { landed = null; }",
+            "closing a sheet goes to a message a choice made in it has hidden, which shows everything again");
+    }
+
+    [Fact]
+    public void The_keyboards_place_goes_to_the_agents_row_when_what_had_it_is_gone()
+    {
+        // An agent that stops has no list of helpers any more, and the focus fell to the page's body; a link to #6 whose place #9 took lost
+        // it to #9; and a row or a bar that went altogether lost it to the body too (feature 076).
+        var follow = ScriptSource.Code(Detail, "window.parleyFollowNow =");
+
+        ScriptSource.Once(
+            follow,
+            "return [].find.call(again.querySelectorAll(\"summary, a\"), function (el) { " +
+            "return el.tagName === at.tagName && el.getAttribute(\"href\") === at.getAttribute(\"href\"); }) || takesFocus(again);",
+            "focus no longer goes to the same link, or else to the agent's row");
+        ScriptSource.Once(
+            follow,
+            "return turn && turn.offsetParent ? takesFocus(turn) : work ? besideTheBox() : null;",
+            "focus no longer falls back to the entry, or else beside the message box");
+
+        // The form and never its text box, which would open a phone's keyboard. Nor a bar a low window does not draw, which takes no focus.
+        Assert.Equal(
+            "var link = document.querySelector(\"#followed-work .work-bar:not([hidden]) a\"); " +
+            "return link && link.offsetParent ? link : takes(document.getElementById(\"composer\"));",
+            ScriptSource.Body(follow, "besideTheBox"));
+
+        // Show everything takes its own bar away when nothing is at work.
+        ScriptSource.Once(
+            Main,
+            "else { everything(); } window.parleyFocus.besideTheBox().focus({ preventScroll: true });",
+            "the bar's links no longer hand the keyboard's place on");
     }
 
     [Fact]

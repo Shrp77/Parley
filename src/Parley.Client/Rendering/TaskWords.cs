@@ -45,6 +45,13 @@ public static class TaskWords
             _ => "task",
         };
 
+    /// <summary>What kind of work a named task is, where the person reads of them all as an agent's helpers (feature 076); empty for
+    /// an unnamed one, whose stand-in already says it.</summary>
+    /// <param name="task">The task.</param>
+    /// <returns>The word, or empty.</returns>
+    public static string Helper(BackgroundTask? task) =>
+        Kind(task) is { Length: > 0 } kind ? task?.Kind == TaskKind.Agent ? "helper" : kind : string.Empty;
+
     /// <summary>What a link is called beside its task: where it goes, and for a web address that it opens a new tab.</summary>
     /// <param name="link">The link.</param>
     /// <returns>The words.</returns>

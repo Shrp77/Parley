@@ -409,9 +409,9 @@ public sealed class Exchange
     /// <remarks>
     /// <para>
     /// <b><see cref="Accept"/>'s mirror</b> (SPEC.md §5.6): the same requester and receiver, and the other turn. The person
-    /// often does what was asked and never says so, and only the agent knows that events have overtaken its question. Once
-    /// the person has replied, their words are read before anything ends, so this is refused and
-    /// <see cref="Accept"/> is the move.
+    /// often does what was asked and never says so, and only the agent knows that events have overtaken its question. While
+    /// the person's reply is unanswered, their words are read before anything ends, so this is refused: the agent closes it
+    /// with <see cref="Accept"/>, or answers, and may then withdraw.
     /// </para>
     /// <para>
     /// The turn stays with the person, which is what storage checks the outcome against.

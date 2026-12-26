@@ -92,6 +92,11 @@
                 if (kept === "toolbar" || kept === "pinned" || kept === "filters" || kept === "rail") { commands = kept; }
             } catch (e) { }
             document.documentElement.setAttribute("data-commands", commands);
+            // The order of what waits on the person in a conversation (feature 075): oldest first until the person turns it round.
+            // Set here so the list is never drawn one way and then the other.
+            var order = "oldest";
+            try { if (localStorage.getItem("parley.waiting.order") === "newest") { order = "newest"; } } catch (e) { }
+            document.documentElement.setAttribute("data-waiting-order", order);
         })();
     </script>
     @* **A page drawn as the answer to a form is remembered as a plain load of its address** (the person's report,
@@ -370,10 +375,11 @@
            the top bar. That is the Side menu layout, and what a browser with no script keeps: otherwise the placer after
            the page moves this one section into the page (feature 050). Each opens with no script. A page names the heading with ViewData["CommandsTitle"] when its title
            would not do (a conversation's, whose name is in the top bar). A framed page has no rail, so its commands, if
-           any, are drawn by the page itself. *@
+           any, are drawn by the page itself. A conversation's stay here whatever the person chose, at the foot of the menu, with
+           the same five on every one (ViewData["ConversationCommands"], feature 075). *@
         @if (IsSectionDefined("Actions") && !embedded)
         {
-            <section class="rail-actions" aria-labelledby="rail-actions-head">
+            <section class="rail-actions@(ViewData["ConversationCommands"] is true ? " rail-conversation" : null)" aria-labelledby="rail-actions-head">
                 <p class="rail-heading" id="rail-actions-head">@(ViewData["CommandsTitle"] ?? ViewData["Title"] ?? "This page")</p>
                 @await RenderSectionAsync("Actions")
             </section>
@@ -615,13 +621,13 @@
         @RenderBody()
     </main>
     </div>
-    @if (IsSectionDefined("Actions") && !embedded)
+    @if (IsSectionDefined("Actions") && !embedded && ViewData["ConversationCommands"] is not true)
     {
         <script>
             // Where a page puts its commands (feature 050). The server draws them once, in the side menu; this moves that
             // one section into the page, so every command keeps its one form, panel and handler. Run here, before the page
-            // is first drawn and before the page's own scripts, which find a conversation's tools wherever they are. If
-            // anything goes wrong the side menu's copy is shown again rather than lost.
+            // is first drawn. If anything goes wrong the side menu's copy is shown again rather than lost. A conversation has
+            // none of this: its buttons are always in the side menu.
             (function () {
                 var root = document.documentElement;
                 var layout = root.getAttribute("data-commands");
@@ -632,17 +638,16 @@
                 // A section the page drew with no command in it (Files while it asks to confirm, All Agents) stays where it
                 // is, hidden: moved, it would be an empty row, or a pinned title bar with nothing to pin. It gives up its
                 // side menu class, which a phone's layout reads as a bar of commands to leave room for.
-                if (!section.querySelector(".rail-act, .rail-form, .rail-link, .strip-button, a, button, form")) { section.classList.remove("rail-actions"); section.hidden = true; return; }
+                if (!section.querySelector(".rail-act, .rail-form, .rail-link, a, button, form")) { section.classList.remove("rail-actions"); section.hidden = true; return; }
 
                 var home = section.parentNode;
                 var after = section.nextSibling;
 
                 try {
                     var main = document.getElementById("main");
-                    var convo = main.querySelector(".convo-main");
                     var title = main.querySelector(".view-title");
 
-                    if (!convo && !title) {
+                    if (!title) {
                         // A page whose title is a bare heading: give it a title row to share.
                         var heading = main.querySelector("h1");
 
@@ -662,13 +667,10 @@
                     if (heading2) { heading2.classList.add("visually-hidden"); }
 
                     if (layout === "main-more") {
-                        moreMenu(section, convo);
+                        moreMenu(section);
                     }
 
-                    if (convo) {
-                        section.classList.add("pc-pinned-strip");
-                        convo.insertBefore(section, convo.firstChild);
-                    } else if (layout === "filters" && main.querySelector(".filter-bar")) {
+                    if (layout === "filters" && main.querySelector(".filter-bar")) {
                         // On the right, before the count of what is shown, which then follows the commands.
                         var bar = main.querySelector(".filter-bar");
 
@@ -681,9 +683,8 @@
                         if (layout === "pinned") { title.classList.add("pc-pinned-title"); }
                     }
 
-                    // Measured whenever the strip changes height, not only once: the page's script shows its tools after
-                    // this runs, the follow loop shows and hides Waiting on you, and fonts arrive late.
-                    var pin = document.querySelector(".page-commands.pc-pinned-strip, .pc-pinned-title");
+                    // Measured whenever the bar changes height, not only once: fonts arrive late.
+                    var pin = document.querySelector(".pc-pinned-title");
 
                     if (pin) {
                         pinned();
@@ -693,26 +694,16 @@
                 } catch (e) {
                     // Back where the server drew it, as the side menu's again, so the commands are never lost.
                     root.setAttribute("data-commands", "rail");
-                    section.classList.remove("page-commands", "pc-" + layout, "pc-pinned-strip");
+                    section.classList.remove("page-commands", "pc-" + layout);
                     section.classList.add("rail-actions");
 
                     if (section.parentNode !== home) { home.insertBefore(section, after); }
                 }
 
-                // Main + More: the page's main command stays a button; everything else goes, itself, into one menu. A
-                // conversation's tools go into a list that is a panel strip too, so its own script still finds them.
-                function moreMenu(section, convo) {
-                    var strip = section.querySelector(".panel-strip");
-                    var items;
-                    var main;
-
-                    if (strip) {
-                        main = strip.querySelector("[data-pop='waiting']");
-                        items = Array.prototype.filter.call(strip.querySelectorAll(":scope > .strip-button"), function (b) { return b !== main; });
-                    } else {
-                        main = section.querySelector(":scope > .rail-act-main") || section.querySelector(":scope > .rail-act, :scope > .rail-form, :scope > a");
-                        items = Array.prototype.filter.call(section.querySelectorAll(":scope > .rail-act, :scope > .rail-form, :scope > a, :scope > form"), function (one) { return one !== main; });
-                    }
+                // Main + More: the page's main command stays a button; everything else goes, itself, into one menu.
+                function moreMenu(section) {
+                    var main = section.querySelector(":scope > .rail-act-main") || section.querySelector(":scope > .rail-act, :scope > .rail-form, :scope > a");
+                    var items = Array.prototype.filter.call(section.querySelectorAll(":scope > .rail-act, :scope > .rail-form, :scope > a, :scope > form"), function (one) { return one !== main; });
 
                     if (items.length === 0) { return; }
 
@@ -720,10 +711,10 @@
                     more.className = "pc-more";
                     more.innerHTML = '<summary title="More for this page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="19" r="2" fill="currentColor"/></svg><span class="pc-more-label">More</span></summary>';
                     var list = document.createElement("div");
-                    list.className = strip ? "pc-more-list panel-strip" : "pc-more-list";
+                    list.className = "pc-more-list";
                     items.forEach(function (one) { list.appendChild(one); });
                     more.appendChild(list);
-                    (strip || section).appendChild(more);
+                    section.appendChild(more);
 
                     // A pick that is not a panel of its own closes the menu, as a menu does.
                     list.addEventListener("click", function (e) {
@@ -733,12 +724,11 @@
                     });
                 }
 
-                // A strip pinned at the top of the page: what must sit below it (the dates beside a conversation, where a
-                // jump lands) is told how tall it is.
+                // A title pinned at the top of the page: what must sit below it is told how tall it is.
                 function pinned() {
-                    var strip = document.querySelector(".page-commands.pc-pinned-strip, .pc-pinned-title");
+                    var bar = document.querySelector(".pc-pinned-title");
 
-                    if (strip) { document.body.style.setProperty("--cmd-h", strip.offsetHeight + "px"); }
+                    if (bar) { document.body.style.setProperty("--cmd-h", bar.offsetHeight + "px"); }
                 }
             })();
 

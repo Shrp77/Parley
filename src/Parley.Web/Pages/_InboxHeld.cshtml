@@ -1,0 +1,17 @@
+@model (IReadOnlyList<string> Steps, IReadOnlyList<Parley.Core.AgentName> HeldUp, Parley.Core.AgentName Agent)
+@using Parley.Client.Rendering
+@* What stands under an Inbox row in every view: who waits on its agent, and the steps held under it, at most three (SPEC.md §5.3).
+   In the row's own line, so it is seen before the row is opened; once it is, the message shows every step and these go. *@
+@{
+    var waits = HeldStepWords.WhoWaits(Model.HeldUp, Model.Agent);
+}
+@if (waits is not null || Model.Steps.Count > 0)
+{
+    <div role="cell" class="ig-held">
+        @if (waits is not null)
+        {
+            <span class="waiting-held-up">@waits</span>
+        }
+        <partial name="~/Pages/Conversations/_HeldSteps.cshtml" model="HeldStepWords.Listed(Model.Steps)" />
+    </div>
+}

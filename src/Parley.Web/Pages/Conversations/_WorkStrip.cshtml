@@ -1,0 +1,116 @@
+@model Parley.Web.Pages.Conversations.WorkStrip
+@using Microsoft.AspNetCore.Html
+@using Parley.Client.Views
+@* What each agent is doing about this Request, at the foot of its bubble (feature 076): one row an agent. A helper's words are its
+   agent's own, so they are drawn as text and never as markup. Nothing here is a live region: the page's own line says a change
+   once, where a row read out again at every minute would not stop. *@
+<div class="work-strip">
+    @foreach (var entry in Model.Work)
+    {
+        var name = Model.Page.ShortName(entry.Agent);
+
+        @if (entry.Busy is { } busy)
+        {
+            Func<object?, IHtmlContent> who = @<text><span class="who-mini" aria-hidden="true">@Palette.BadgeFor(entry.Agent)</span>
+                <span class="busy-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="work-what"><strong>@HeaderNames.Each([name])</strong> @WorkHere.IsWorking</span></text>;
+            Func<object?, IHtmlContent> since = @<text>@if (busy is { Doing: Doing.Working, Since: { } at })
+                {<span class="stamp"><span class="visually-hidden">for </span>@Activities.For(at, DateTimeOffset.UtcNow)</span>}</text>;
+
+            <div class="work-agent slot-@Palette.SlotFor(entry.Agent)" id="@($"work-{entry.Agent.Value}")" data-work="@entry.Agent.Value" data-name="@name">
+                @if (entry.Helpers == 0)
+                {
+                    <div class="work-row">@who(null) @since(null)</div>
+                }
+                else
+                {
+                    @* The whole row opens the list, so it is a big target and works with no script. *@
+                    var helpers = TaskWords.Every(busy.Tasks ?? [], entry.Helpers);
+
+                    <details>
+                        <summary class="work-row">@who(null)
+                            <span class="busy-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3" /><path d="M3 19a6 6 0 0 1 12 0" /><circle cx="17" cy="9" r="2.5" /><path d="M15.5 14.2A5 5 0 0 1 21 19" /></svg>@WorkHere.HelpersSay(entry.Helpers)<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6" /></svg></span>
+                            @since(null)</summary>
+                        <ul class="busy-list" aria-label="What each helper of @name is doing">
+                            @foreach (var task in helpers.Take(TaskWords.MostListed))
+                            {
+                                <li>
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">@if (task?.Kind == Parley.Core.TaskKind.Command)
+                                        {<rect x="3" y="4" width="18" height="16" rx="2" /><path d="m7 9 3 3-3 3M12 15h5" />}
+                                        else
+                                        {<circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" />}</svg>
+                                    <span class="label">@TaskWords.Name(task)</span>
+                                    @if (TaskWords.Helper(task) is { Length: > 0 } kind)
+                                    {
+                                        <span class="kind">@kind</span>
+                                    }
+                                </li>
+                            }
+                            @if (helpers.Count > TaskWords.MostListed)
+                            {
+                                <li><a class="label" target="_top" href="@($"/Projects/Agent?project={Uri.EscapeDataString(Model.Page.Project ?? string.Empty)}&agent={Uri.EscapeDataString(entry.Agent.Value)}#background-work")">All @entry.Helpers of them, on @(name)’s page</a></li>
+                            }
+                        </ul>
+                    </details>
+                }
+                @if (entry.Also.Count > 0)
+                {
+                    <p class="work-also">@WorkHere.AlsoHolds(entry.Also.Count) @Others(entry), above. @WorkHere.CannotTell(entry.Also.Count)</p>
+                }
+            </div>
+        }
+        else if (Model.Page.NotWorkingNow.FirstOrDefault(rest => rest.Who.Agent == entry.Agent) is { } rest)
+        {
+            @* An agent that read the person's message and stopped (feature 059). Its button belongs to a form outside this region, so
+               the form's token is no part of the digest, and it works with no script. *@
+            <div class="work-agent work-rest" id="@($"work-{entry.Agent.Value}")" data-work="@entry.Agent.Value" data-name="@name">
+                <div class="nw-text">
+                    <partial name="_RestIcon" model="rest.Icon" />
+                    <div>
+                        <p class="nw-head">@rest.Head</p>
+                        <p class="nw-why">@rest.Why</p>
+                        @if (entry.Also.Count > 0)
+                        {
+                            <p class="nw-why">@WorkHere.AlsoHolds(entry.Also.Count) @Others(entry).</p>
+                        }
+                    </div>
+                </div>
+                @if (rest.Who.Setup is { } setup)
+                {
+                    @* What to do stands where Start it would be: a start can't help (feature 065). An embedded page has no
+                       banner of its own, so there it opens the agent's page, which has one. *@
+                    <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(
+                        SetupHolds.KeyFor(setup.Kind, entry.Agent.Machine), SetupHolds.Act, entry.Agent.Value, "tonal",
+                        ConsoleHost.Embedded(Context) ? $"/Projects/Agent?project={Uri.EscapeDataString(Model.Page.Project ?? string.Empty)}&agent={Uri.EscapeDataString(entry.Agent.Value)}" : null)' />
+                }
+                else if (rest.Starting is not null)
+                {
+                    <button type="button" class="tonal" data-start aria-disabled="true" aria-label="Starting @entry.Agent.Value"><span class="sending-spin" aria-hidden="true"></span> Starting…</button>
+                }
+                else if (rest.Who.Start is not null)
+                {
+                    <button type="submit" form="start-agent" name="agent" value="@entry.Agent.Value" data-start
+                            class="@(rest.Who.Reason == RestReason.Refused ? "quiet" : "tonal")" aria-label="Start it: @entry.Agent.Value">Start it</button>
+                }
+            </div>
+        }
+    }
+</div>
+@functions {
+    private IHtmlContent Others(WorkHere entry)
+    {
+        var html = new HtmlContentBuilder();
+
+        for (var i = 0; i < entry.Also.Count; i++)
+        {
+            if (i > 0)
+            {
+                html.Append(i == entry.Also.Count - 1 ? " and " : ", ");
+            }
+
+            html.AppendFormat("<a href=\"{0}\" target=\"_self\">#{1}</a>", Model.Page.EntryOf(entry.Also[i]), entry.Also[i].Exchange);
+        }
+
+        return html;
+    }
+}

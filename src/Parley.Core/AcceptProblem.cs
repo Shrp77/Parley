@@ -2,7 +2,7 @@ namespace Parley.Core;
 
 /// <summary>
 /// Why an agent may not end its own Request to the person: with a closing note after their reply, or by withdrawing it
-/// before one (SPEC.md §5.6).
+/// while it waits on them (SPEC.md §5.6).
 /// </summary>
 /// <remarks>
 /// Each says what to do instead, so the agent can act on the refusal rather than guess which rule it met. A closing note
@@ -22,7 +22,8 @@ public enum AcceptProblem
     WithSettles = 3,
 
     /// <summary>
-    /// The agent is withdrawing a Request the person has already replied on: their words are read before anything ends.
+    /// The agent is withdrawing a Request while the person's reply on it is unanswered: their words are read before
+    /// anything ends, and once the agent has answered it may withdraw.
     /// </summary>
     Replied = 4,
 

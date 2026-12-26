@@ -521,6 +521,10 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// <param name="requestGroup">The group binding the exchanges of one Request to a role (§5.5), or <see langword="null"/>.</param>
     /// <param name="transaction">A transaction to enlist in, or <see langword="null"/> to own one.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <param name="voidsPoll">
+    /// Whether it discards a poll in progress, as a Request does (§5.0). False only for a step that was held and is opened now:
+    /// it was handed over with the first, so opening it reopens no subject.
+    /// </param>
     /// <returns>The opened exchange, with any cycle it closed; or the refusal.</returns>
     /// <exception cref="ArgumentException">The requester and receiver are the same participant.</exception>
     /// <remarks>
@@ -548,7 +552,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         ExchangePolicy? policy = null,
         string? requestGroup = null,
         SqliteTransaction? transaction = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool voidsPoll = true)
     {
         if (requester == receiver)
         {
@@ -640,7 +645,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
 
         // Membership and the void of any poll in progress, both consequences of this one act (§5.0).
         await conversations
-            .JoinAsync(conversationId, requester, receiver, nowUtc, scope.Transaction, cancellationToken)
+            .JoinAsync(conversationId, requester, receiver, nowUtc, scope.Transaction, cancellationToken, voidsPoll)
             .ConfigureAwait(false);
 
         var id = await _connection.ExecuteScalarAsync<long>(
@@ -775,28 +780,40 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     {
         ArgumentException.ThrowIfNullOrEmpty(conversationId);
 
+        // One statement, so an exchange and the steps held under it are read at one moment: one row for each held step, or one
+        // row for an exchange that holds none.
         var rows = await _connection.QueryAsync<SnapshotRow>(
             new CommandDefinition(
                 """
-                SELECT id AS Id, state AS State, opened_utc AS OpenedUtc, closed_utc AS ClosedUtc,
-                       outcome AS Outcome, settled_by AS SettledBy, request_group AS RequestGroup,
-                       requester AS Requester
-                  FROM exchanges
-                 WHERE conversation_id = @Conversation
-                 ORDER BY id;
+                SELECT e.id AS Id, e.state AS State, e.opened_utc AS OpenedUtc, e.closed_utc AS ClosedUtc,
+                       e.outcome AS Outcome, e.settled_by AS SettledBy, e.request_group AS RequestGroup,
+                       e.requester AS Requester, h.line AS Held
+                  FROM exchanges AS e
+                  LEFT JOIN held_steps AS h ON h.exchange_id = e.id
+                 WHERE e.conversation_id = @Conversation
+                 ORDER BY e.id, h.position;
                 """,
                 new { Conversation = conversationId },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return [.. rows.Select(r => new ExchangeSnapshot(
-            r.Id,
-            ExchangeRow.ParseState(r.State),
-            ExchangeRow.ParseTimestamp(r.OpenedUtc),
-            r.ClosedUtc is null ? null : ExchangeRow.ParseTimestamp(r.ClosedUtc),
-            OutcomeTokens.ParseExchange(r.Outcome),
-            r.SettledBy,
-            r.RequestGroup,
-            AgentName.Create(r.Requester)))];
+        return [.. rows.GroupBy(r => r.Id).Select(steps =>
+        {
+            var r = steps.First();
+
+            return new ExchangeSnapshot(
+                r.Id,
+                ExchangeRow.ParseState(r.State),
+                ExchangeRow.ParseTimestamp(r.OpenedUtc),
+                r.ClosedUtc is null ? null : ExchangeRow.ParseTimestamp(r.ClosedUtc),
+                OutcomeTokens.ParseExchange(r.Outcome),
+                r.SettledBy,
+                r.RequestGroup,
+                AgentName.Create(r.Requester))
+            {
+                // An array, so none is the one empty list and two snapshots that hold none are equal.
+                HeldSteps = steps.Select(step => step.Held).OfType<string>().ToArray()
+            };
+        })];
     }
 
     /// <summary>Where the Request to a role an exchange belongs to stands (SPEC.md §5.5).</summary>
@@ -924,8 +941,16 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false)).ToList();
 
+        // The steps held under those kept, so the agent does not hand one over twice (SPEC.md §5.6). Bounded for each exchange.
+        var held = await new HeldStepRepository(_connection)
+            .LinesAsync([.. rows.Select(r => r.Id)], transaction, cancellationToken).ConfigureAwait(false);
+
         return ([.. rows.Select(r => new SettleableQuestion(
-            r.Id, ExchangeRow.ParseTimestamp(r.OpenedUtc), PayloadShape.Spoken(r.Said)))], rows.Count == 0 ? 0 : (int)rows[0].Total);
+            r.Id, ExchangeRow.ParseTimestamp(r.OpenedUtc), PayloadShape.Spoken(r.Said))
+        {
+            HeldSteps = held[r.Id].Take(Settling.MostHeldListed).ToArray(),
+            HeldLeftOut = Math.Max(0, held[r.Id].Count() - Settling.MostHeldListed)
+        })], rows.Count == 0 ? 0 : (int)rows[0].Total);
     }
 
     private sealed class SettleableRow
@@ -956,6 +981,8 @@ public sealed class ExchangeRepository(SqliteConnection connection)
         public string? RequestGroup { get; init; }
 
         public string Requester { get; init; } = string.Empty;
+
+        public string? Held { get; init; }
     }
 
     private sealed class ProgressRow

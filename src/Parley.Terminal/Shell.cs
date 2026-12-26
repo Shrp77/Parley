@@ -4361,6 +4361,34 @@ internal sealed partial class Shell : Window
         return Task.CompletedTask;
     }
 
+    /// <summary>Says under each open Request of the conversation who is at work on it, and with how many helpers.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="export">What the broker holds of it.</param>
+    /// <param name="waiting">Who waits on whom.</param>
+    /// <param name="activity">What each agent is doing.</param>
+    private void SayAtWork(
+        ProjectSettings project,
+        string conversationId,
+        ConversationExport export,
+        IReadOnlyList<WaitingEdge> waiting,
+        IReadOnlyDictionary<AgentName, Activity> activity)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var roles = Pairing.Participants(export).ToLookup(agent => agent.Role, StringComparer.Ordinal);
+
+        // The role alone where one participant has it, as the room column names them.
+        Transcript.SayAtWork(
+            conversationId,
+            project.Name.Value,
+            [
+                .. WorkHere.Of(export, waiting, activity, [])
+                    .SelectMany(work => work
+                        .Lines(roles[work.Agent.Role].Skip(1).Any() ? work.Agent.Value : work.Agent.Role, now)
+                        .Select(line => (work.On.Entry, line))),
+            ]);
+    }
+
     /// <summary>Says under the open conversation which agents cannot answer the person because they are not set up.</summary>
     /// <param name="project">The project.</param>
     /// <param name="export">The conversation.</param>
@@ -4734,12 +4762,12 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        owed = Numbered(owed);
+        var lines = WithSteps(Numbered(owed), waiting, question => HeldStepWords.ByOutcome(question.HeldSteps), HeldStepWords.ByOutcomeInAList);
 
         var choosing = Prompting.Choose(
             Participation.ResultTitle,
             "Which request?",
-            [.. owed.Select(one => one.Label)]);
+            [.. lines.Select(one => one.Label)]);
 
         var token = Prompting.Open(app, choosing);
 
@@ -4747,7 +4775,7 @@ internal sealed partial class Shell : Window
         {
             Prompting.Close(app, token);
 
-            var at = owed.FindIndex(one => one.Label == picked);
+            var at = lines.FindIndex(one => one.Label == picked);
 
             if (at < 0)
             {
@@ -4758,7 +4786,7 @@ internal sealed partial class Shell : Window
                 return;
             }
 
-            var (_, exchange, shown) = owed[at];
+            var (_, exchange, shown, ofSteps) = lines[at];
 
             // Asked for again rather than used as captured, for the reason `Compose` carries — and
             // more sharply here, because answering settles somebody else's exchange. A dialog is
@@ -4772,7 +4800,7 @@ internal sealed partial class Shell : Window
                     return Task.CompletedTask;
                 }
 
-                return ResolveAsync(app, project, shown, exchange, cancellationToken);
+                return ResolveAsync(app, project, shown, exchange, ofSteps, cancellationToken);
             });
         };
 
@@ -5375,7 +5403,7 @@ internal sealed partial class Shell : Window
             var name = project.Name.Value;
             var read = await BrokerDirectory.ReadAsync(async () =>
                 await StillOpen.AskAsync(
-                        new BrokerClient(_directory.ClientFor(project)), voice, name, _stillOpen.Latest(), token)
+                        new BrokerClient(_directory.ClientFor(project)), voice, name, _stillOpen.Latest(), cancellationToken: token)
                     .ConfigureAwait(false))
                 .ConfigureAwait(false);
 
@@ -6180,7 +6208,9 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var lines = Numbered(choices).Select(one => (one.Label, one.Exchange)).ToList();
+        var lines = WithSteps(Numbered(choices), waiting, EndingSteps, HeldStepWords.CloseInAList)
+            .Select(one => (one.Label, one.Exchange, one.OfSteps))
+            .ToList();
 
         return ClosingARequest.OpenAsync(app, new BrokerClient(_directory.ClientFor(project)), hold, lines, Queue,
             (exchange, token) => RefusalToCloseWithoutAnswerAsync(project, exchange, token), async said =>
@@ -6361,7 +6391,10 @@ internal sealed partial class Shell : Window
 
             var participants = Pairing.Participants(export).OrderBy(a => a.Value, StringComparer.Ordinal).ToList();
 
+            var unseatedActivity = Activities.Of(export, [], unseatedRows);
+
             Room.Unstarted = UnstartedIn(unseatedRegistry.Value);
+            SayAtWork(project, conversationId, export, [], unseatedActivity);
 
             Room.Show(
                 [.. participants.Select(a => new PairState(a, null, Turn.Nobody))],
@@ -6369,7 +6402,7 @@ internal sealed partial class Shell : Window
                 seated: false,
                 me: null,
                 addressed: null,
-                activity: Activities.Of(export, [], unseatedRows),
+                activity: unseatedActivity,
                 now: null,
                 others: RoomRoster.NotInIt(unseatedRegistry.Value, participants, me: null));
 
@@ -6395,6 +6428,7 @@ internal sealed partial class Shell : Window
 
         var activity = Activities.Of(export, waiting.Value ?? [], rows);
 
+        SayAtWork(project, conversationId, export, waiting.Value ?? [], activity);
         await SayNotSetUpAsync(project, export, waiting.Value ?? [], hold.Seat.Name, registry.Value, cancellationToken).ConfigureAwait(false);
 
         Room.Unstarted = UnstartedIn(registry.Value);
@@ -6542,7 +6576,8 @@ internal sealed partial class Shell : Window
             .Select((question, at) => (
                 Question: question,
                 Label: $"{at + 1}. {LocalTime.MinuteColumn(question.AskedUtc)}  {Safe.Text(Cut(question.Asked))}"
-                    + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")))
+                    + (question.TodoFrom is null ? string.Empty : $" ({ResultTodos.Tag})")
+                    + Followed(question)))
             .ToList();
 
         var dialog = Prompting.Choose(
@@ -6706,6 +6741,7 @@ internal sealed partial class Shell : Window
     /// <param name="project">The project the Request was chosen in, which the Result goes to whatever is in view by then.</param>
     /// <param name="asked">What was asked, already made safe to draw, shown above the form.</param>
     /// <param name="exchange">The exchange it belongs to.</param>
+    /// <param name="ofSteps">What the outcome does to steps held under it, or nothing.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>When the Result has been sent, or abandoned.</returns>
     /// <remarks>
@@ -6716,6 +6752,7 @@ internal sealed partial class Shell : Window
         ProjectSettings project,
         string asked,
         long exchange,
+        string ofSteps,
         CancellationToken cancellationToken)
     {
         // A Request is answered whole: one outcome and one text (SPEC.md §5.3).
@@ -6723,7 +6760,8 @@ internal sealed partial class Shell : Window
 
         List<FormField> fields =
         [
-            new(Participation.OutcomeLabel(id), SeatVoice.Outcomes[0].Value, Outcome),
+            // With what the outcome does to steps held under it, where it is chosen (SPEC.md §5.3).
+            new($"{Participation.OutcomeLabel(id)} {ofSteps}".TrimEnd(), SeatVoice.Outcomes[0].Value, Outcome),
             new(Participation.SaidLabel(id), string.Empty, Participation.ResultProblem),
         ];
 

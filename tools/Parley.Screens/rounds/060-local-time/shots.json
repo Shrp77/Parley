@@ -130,6 +130,12 @@
       "shows": "The same on a phone.",
       "actions": [
         {
+          "click": ".phone-dock [data-pop=\"about\"]"
+        },
+        {
+          "pause": 300
+        },
+        {
           "click": ".export-menu > summary"
         },
         {

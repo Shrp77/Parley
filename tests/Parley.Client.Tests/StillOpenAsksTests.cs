@@ -30,4 +30,21 @@ public sealed class StillOpenAsksTests
 
         Assert.Equal([alpha, newBeta], asks.Latest());
     }
+
+    [Fact]
+    public void Replacing_one_conversations_asks_keeps_the_same_projects_others_and_another_projects_of_that_name()
+    {
+        // A conversation's page asks in that conversation alone, so what the Inbox asked elsewhere is still asked. A
+        // conversation's name repeats across projects, so the project is part of the match.
+        var asks = new StillOpenAsks();
+        var elsewhere = Ask("alpha", "orders", 10) with { Conversation = "other" };
+        var sameNameInBeta = Ask("beta", "billing", 20);
+        var oldAsk = Ask("alpha", "billing", 30);
+        var newAsk = Ask("alpha", "inventory", 40);
+
+        asks.Replace(["alpha", "beta"], [elsewhere, sameNameInBeta, oldAsk]);
+        asks.Replace("alpha", "room", [newAsk]);
+
+        Assert.Equal([elsewhere, sameNameInBeta, newAsk], asks.Latest());
+    }
 }

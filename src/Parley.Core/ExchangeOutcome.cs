@@ -32,7 +32,7 @@ public enum ExchangeOutcome
     Accepted = 4,
 
     /// <summary>
-    /// The requester's own Request to the person, taken back by the requester while the person had not replied, because it
+    /// The requester's own Request to the person, taken back by the requester while it waited on them, because it
     /// was done or no longer mattered (SPEC.md §5.6). No Result was written for it; the requester's reason was written at
     /// the instant it closed.
     /// </summary>

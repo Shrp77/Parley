@@ -250,6 +250,18 @@ internal sealed class Seated : IAsyncDisposable
         return sent.Exchange!.Id;
     }
 
+    /// <summary>Has an agent collect everything waiting for it, straight from the broker.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>When it is marked delivered.</returns>
+    internal async Task CollectsAsync(AgentName agent, CancellationToken cancellationToken) =>
+        _ = await SpeakAsync(
+            _broker,
+            agent,
+            DateTimeOffset.UtcNow,
+            speaking => speaking.DrainInboxAsync(agent, DateTimeOffset.UtcNow, cancellationToken: cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+
     /// <summary>Has an agent ask back on an exchange, straight to the broker.</summary>
     /// <param name="from">The agent.</param>
     /// <param name="exchange">The exchange.</param>
@@ -326,9 +338,10 @@ internal sealed class Seated : IAsyncDisposable
     /// <param name="exchange">The request it answers.</param>
     /// <param name="todos">What it hands the person.</param>
     /// <param name="cancellationToken">Stops the write.</param>
+    /// <param name="inOrder">Whether each waits for the one before it.</param>
     /// <returns>The exchange of each to-do.</returns>
     internal async Task<IReadOnlyList<long>> ResultsWithTodosAsync(
-        AgentName from, long exchange, IReadOnlyList<string> todos, CancellationToken cancellationToken)
+        AgentName from, long exchange, IReadOnlyList<string> todos, CancellationToken cancellationToken, bool inOrder = false)
     {
         var said = await SpeakAsync(_broker, from, DateTimeOffset.UtcNow, speaking => speaking.ResultAsync(
             exchange,
@@ -337,7 +350,8 @@ internal sealed class Seated : IAsyncDisposable
             """{"outcomes":[{"id":"request","outcome":"done","text":"Fixed; it is in a pull request."}]}""",
             DateTimeOffset.UtcNow,
             cancellationToken,
-            todos: todos), cancellationToken).ConfigureAwait(false);
+            todos: todos,
+            todosInOrder: inOrder), cancellationToken).ConfigureAwait(false);
 
         Assert.True(said.Succeeded, $"the result was refused: {said.Error}");
 

@@ -37,7 +37,7 @@ public sealed class FragmentLinksStayInTheFrameTests
         var html = await page.Content.ReadAsStringAsync(token);
 
         Assert.Contains("data-embed-links", html, StringComparison.Ordinal);
-        Assert.Equal(askingThePerson, html.Contains("<section class=\"waiting-on-you\"", StringComparison.Ordinal));
+        Assert.Equal(askingThePerson, Regex.IsMatch(html, "<a [^>]*data-waiting", RegexOptions.None, TimeSpan.FromSeconds(2)));
 
         // The script's own predicate: an <a href> with no target, no download, whose origin is the page's. A fragment-only
         // href resolves against the frame's address, so its origin is the page's and the click navigates the top window to

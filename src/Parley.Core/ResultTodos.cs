@@ -26,6 +26,29 @@ public static class ResultTodos
     /// <remarks>The bound already set for the other line an agent writes for the person to read, a background task's description.</remarks>
     public const int LongestLine = 300;
 
+    /// <summary>The most steps held under one exchange, over every Result that ordered some behind it.</summary>
+    /// <remarks>
+    /// One Result holds at most nine. More gather only when an agent keeps ordering new steps behind a first one that is open
+    /// already, and every write that ends an exchange reads what it holds, so there is a bound.
+    /// </remarks>
+    public const int MostHeld = 20;
+
+    /// <summary>Why a step past <see cref="MostHeld"/> is not held, as the reply names it.</summary>
+    public const string TooManyHeld = "too_many_held";
+
+    /// <summary>What a Result is refused with when it says its to-dos come in order and there are not two of them.</summary>
+    public const string OrderNeedsTwo =
+        "todos_in_order needs at least two different to-dos: the first is handed over, and each of the others when the one before it is done.";
+
+    /// <summary>How an agent hands over later the steps that still come after others, as every text that says so ends (SPEC.md §5.3).</summary>
+    /// <remarks>
+    /// A Result closes its exchange, so an agent often owes none when the last step before these is done. A Request to the person
+    /// is always open to it, and carries no order, so those go one at a time.
+    /// </remarks>
+    public const string RestInOrder =
+        "in todos of a parley_result you owe then (todos_in_order if two or more); owing none, by parley_request to the person, " +
+        "one at a time, each when the one before it is done.";
+
     /// <summary>What every to-do's group starts with.</summary>
     /// <remarks>
     /// A prefix a role's group can never have, since that is sixteen hexadecimal digits, so the store can tell the two
@@ -91,13 +114,14 @@ public static class ResultTodos
     /// <param name="todos">The lines as given, or null for none.</param>
     /// <param name="lines">Each line trimmed, repeats once, in the order given; empty when there is a problem.</param>
     /// <param name="problem">What is wrong, in a sentence naming the line, or null.</param>
+    /// <param name="inOrder">Whether each waits for the one before it, so what is said of too many never puts two to the person at once.</param>
     /// <returns>True when every line may be opened.</returns>
     /// <remarks>
     /// Checked before anything is stored, so a bad line refuses the whole Result and the agent can send it again put right.
     /// One pass with a set, stopping at the first distinct line past <see cref="Most"/>: the wire carries any number of
     /// lines, and reading them must not cost the broker the square of how many there are.
     /// </remarks>
-    public static bool TryRead(IReadOnlyList<string>? todos, out IReadOnlyList<string> lines, out string? problem)
+    public static bool TryRead(IReadOnlyList<string>? todos, out IReadOnlyList<string> lines, out string? problem, bool inOrder = false)
     {
         lines = [];
         problem = null;
@@ -143,9 +167,13 @@ public static class ResultTodos
             // Stops at the first line past the cap: any number may arrive on the wire, and the answer is already no.
             if (kept.Count > Most)
             {
-                problem = string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"A Result hands the person at most {Most} to-dos; this one has more. Send the rest as a parley_request to the person.");
+                var more = string.Create(CultureInfo.InvariantCulture, $"A Result hands the person at most {Most} to-dos; this one has more. ");
+
+                problem = more + (inOrder
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Send the first {Most} in order, and say in text what comes after them. Hand over the rest only when the last of those is done: {RestInOrder}")
+                    : "Send the rest as a parley_request to the person.");
                 return false;
             }
         }
