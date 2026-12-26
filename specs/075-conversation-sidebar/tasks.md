@@ -15,17 +15,17 @@ Plan: [plan.md](plan.md). Watch each new test fail first. Unset every `PARLEY_` 
 
 ## The page (after 074 and 076 are merged in)
 
-- [ ] T008 The section in the side menu, open and folded, on every conversation; the strip and *More* gone; 050's placing
+- [x] T008 The section in the side menu, open and folded, on every conversation; the strip and *More* gone; 050's placing
   skips a conversation; Settings' words.
-- [ ] T009 The list: scrolling, foot, sort, remembered place, "11 of 20", arrows, held steps, who is held up.
-- [ ] T010 *Ask which are still open* for one conversation, to-dos included (exchange #394), with *What they are sent* and
+- [x] T009 The list: scrolling, foot, sort, remembered place, "11 of 20", arrows, held steps, who is held up.
+- [x] T010 *Ask which are still open* for one conversation, to-dos included (exchange #394), with *What they are sent* and
   who was asked and when.
-- [ ] T011 The To line, *Reply to orders, #3*, *Send to 20*; the panel without *To*.
-- [ ] T012 The phone: the list in its sheet, *Other conversations* last in *Details*.
-- [ ] T013 Browser checks at 1280x800, 1280x720, 800x1280 and 390x844, light and dark, open and folded, 0, 1 and 20 waiting, no
+- [x] T011 The To line, *Reply to orders, #3*, *Send to 20*; the panel without *To*.
+- [x] T012 The phone: the list in its sheet, *Other conversations* last in *Details*.
+- [x] T013 Browser checks at 1280x800, 1280x720, 800x1280 and 390x844, light and dark, open and folded, 0, 1 and 20 waiting, no
   script, keyboard only. SC-001 to SC-005 measured. Pictures beside the approved ones.
 
 ## Closing
 
-- [ ] T014 `docs/`, `README.md`, `surfaces/`, the plugin's prose, `CLAUDE.md` State, `Directory.Build.props`, `tools/Parley.Screens`.
-- [ ] T015 Unit, then smoke. Three reviewers. The 3x Green gate. The website's agent asked.
+- [x] T014 `docs/`, `README.md`, `surfaces/`, the plugin's prose, `CLAUDE.md` State, `Directory.Build.props`, `tools/Parley.Screens`.
+- [ ] T015 Unit (done), then smoke. Three reviewers. The 3x Green gate. The website's agent asked.
