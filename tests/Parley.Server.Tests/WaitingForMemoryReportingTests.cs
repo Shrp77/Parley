@@ -102,6 +102,48 @@ public sealed class WaitingForMemoryReportingTests
         Assert.Contains("frozen", refused.Status.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("freeze")]
+    [InlineData("retire")]
+    [InlineData("purge")]
+    public async Task What_a_node_kept_while_it_was_away_is_taken_back_when_it_says_so(string act)
+    {
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        var person = broker.ConnectAsOperator();
+
+        // No node is joined, so none can be told now.
+        _ = act switch
+        {
+            "stop" => (object)await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct),
+            "freeze" => await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct),
+            _ => await person.RetireAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
+        };
+
+        if (act == "purge")
+        {
+            _ = await person.PurgeAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
+        }
+
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+        await SayAsync(node, 1, Waits());
+
+        var told = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, told.CommandCase);
+        Assert.False(told.ForgetWaiting.StartOnly);
+
+        if (act == "stop")
+        {
+            // Asked for again, it may wait again.
+            await SayAsync(node, 2, wait: null);
+            _ = person.StartAsync(new Wire.StartRequest { Agent = Agent, Because = "a person asked" }, cancellationToken: Ct);
+            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+            await SayAsync(node, 3, Waits());
+            await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(TimeSpan.FromMilliseconds(300)));
+        }
+    }
+
     [Fact]
     public async Task A_persons_start_that_waits_is_answered_with_the_wait_at_once()
     {

@@ -37,21 +37,102 @@ RUNNERS = frozenset({"npx", "pnpx", "bunx"})
 ALWAYS = frozenset(
     "msbuild jest vitest playwright cypress tsc webpack pytest tox nox mvn mvnw gradle gradlew sbt bazel make ninja".split()
 )
-JS = frozenset("test build ci install e2e typecheck lint".split())
+JS = frozenset("test build ci install i add e2e typecheck lint".split())
 CONTAINERS = frozenset("build run up start buildx".split())
 SUBCOMMANDS = {
     "dotnet": frozenset("build test run publish pack msbuild watch".split()),
     "npm": JS, "pnpm": JS, "yarn": JS, "bun": JS,
     "cargo": frozenset("build test run bench check clippy install".split()),
-    "go": frozenset("build test install".split()),
+    "go": frozenset("build test install run".split()),
     "docker": CONTAINERS, "podman": CONTAINERS, "docker-compose": CONTAINERS, "podman-compose": CONTAINERS,
 }
 # Skipped before the word that says what the program is asked to do.
 BETWEEN = frozenset({"run", "compose"})
 # A command longer than this is looked at only this far: the check must cost nothing beside the command.
 LOOKED_AT = 20_000
-# Words in quotes, and here-documents, are text and not commands: a commit message may well say "dotnet build".
-QUOTED = re.compile(r"<<-?\s*(['\"]?)([\w.-]+)\1.*?^\s*\2\s*$|'[^']*'|\"(?:\\.|[^\"\\])*\"", re.DOTALL | re.MULTILINE)
+# How a here-document names the line that ends it. `<<<` is not one.
+HERE = re.compile(r"<<-?[ \t]*(['\"]?)([\w.-]+)\1")
+IN_ONE_WORD = str.maketrans({c: "_" for c in "&|;(){}\n\r\t #"})
+
+
+def commands_only(text: str) -> str:
+    """The text with every quoted string made one word, and with comments, here-documents and `${names}` left out.
+
+    A commit message may well say "dotnet build", and a program may well be quoted. Goes over the text once, whatever is in it:
+    a mark that is never closed is an ordinary character, and is looked for once.
+    """
+    out: list[str] = []
+    ends: list[str] = []
+    unclosed: set[str] = set()
+    at, size = 0, len(text)
+
+    def close(mark: str, start: int) -> int:
+        if mark in unclosed:
+            return -1
+        found = text.find(mark, start)
+        while mark == '"' and found > 0:
+            back = found
+            while back > start and text[back - 1] == "\\":
+                back -= 1
+            if (found - back) % 2 == 0:
+                break
+            found = text.find(mark, found + 1)
+        if found < 0:
+            unclosed.add(mark)
+        return found
+
+    while at < size:
+        c = text[at]
+
+        # PowerShell's here-string: @' to a line that starts with '@.
+        if c == "@" and text[at + 1 : at + 2] in ("'", '"'):
+            mark = "\n" + text[at + 1] + "@"
+            found = close(mark, at + 2)
+            if found >= 0:
+                out.append("_")
+                at = found + 3
+                continue
+        elif c in "'\"":
+            found = close(c, at + 1)
+            if found >= 0:
+                out.append(text[at + 1 : found].translate(IN_ONE_WORD) or "_")
+                at = found + 1
+                continue
+        elif text.startswith("${", at):
+            found = close("}", at + 2)
+            if found >= 0:
+                out.append("_")
+                at = found + 1
+                continue
+        elif c == "#" and (at == 0 or text[at - 1].isspace() or text[at - 1] == ";"):
+            found = text.find("\n", at)
+            at = size if found < 0 else found
+            continue
+        elif text.startswith("<<<", at):
+            out.append(" ")
+            at += 3
+            continue
+        elif c == "<" and (here := HERE.match(text, at)):
+            ends.append(here.group(2))
+            at = here.end()
+            continue
+        elif c == "\n" and ends:
+            for end in ends:
+                while at < size:
+                    line = text.find("\n", at + 1)
+                    line = size if line < 0 else line
+                    was, at = text[at + 1 : line].strip(), line
+                    if was == end:
+                        break
+            ends.clear()
+            out.append("\n")
+            at += 0 if at >= size else 1
+            continue
+
+        out.append(c)
+        at += 1
+
+    return "".join(out)
 
 
 def program(word: str) -> str:
@@ -68,11 +149,17 @@ def starts_heavy(words: list[str]) -> bool:
     while at < len(words):
         word = program(words[at])
 
-        if ASSIGNED.match(words[at]) or word in LEAD:
+        if ASSIGNED.match(words[at]):
             at += 1
+        elif words[at].startswith("$") and words[at + 1 : at + 2] == ["="]:
+            at += 2
+        elif word in LEAD:
+            at += 1
+            while at < len(words) and words[at].startswith("-"):
+                at += 1
         elif word in LEAD_WITH_VALUE:
             at += 1
-            while at < len(words) and (words[at].startswith("-") or words[at][0].isdigit()):
+            while at < len(words) and (words[at].startswith("-") or words[at][0].isdigit() or words[at].isupper()):
                 at += 1
         else:
             break
@@ -81,10 +168,10 @@ def starts_heavy(words: list[str]) -> bool:
 
     name, rest = program(words[at]), [word.lower() for word in words[at + 1 :]]
 
-    if rest and rest[0] in ("--version", "--help", "-v", "-h"):
+    if "--version" in rest or "--help" in rest or rest[:1] in (["-v"], ["-h"]):
         return False
 
-    if name in ALWAYS or re.search(r"tests?\.exe$", words[at], re.IGNORECASE):
+    if name in ALWAYS or (name == "yarn" and not rest) or re.search(r"tests?\.(exe|ps1)$", words[at], re.IGNORECASE):
         return True
 
     if name in RUNNERS:
@@ -95,7 +182,7 @@ def starts_heavy(words: list[str]) -> bool:
         # Options before it may have values, which cannot be told from it: `docker compose -f a.yml up`.
         option = False
         for word in rest[:8]:
-            if word in asks:
+            if word.split(":")[0] in asks:
                 return True
             if not word.startswith("-") and not option and word not in BETWEEN:
                 return False
@@ -127,10 +214,7 @@ def is_heavy(tool: str, given: dict) -> bool:
     if not isinstance(command, str):
         return False
 
-    text = QUOTED.sub(" '' ", command[:LOOKED_AT].replace("\\\n", " "))
-
-    # What follows a # is a comment.
-    return any(starts_heavy(re.sub(r"(^|\s)#.*", "", part).split()) for part in SPLIT.split(text))
+    return any(starts_heavy(part.split()) for part in SPLIT.split(commands_only(command[:LOOKED_AT].replace("\\\n", " "))))
 
 
 def reason(woken: bool, free: int, needs: int, helper: bool) -> str:

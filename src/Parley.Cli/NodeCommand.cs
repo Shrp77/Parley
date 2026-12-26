@@ -418,9 +418,13 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.ForgetWaiting:
-                                if (MemoryGate.For(residents).Remove(command.ForgetWaiting.Agent, project, command.ForgetWaiting.StartOnly))
+                                var forget = command.ForgetWaiting;
+
+                                // What waits for one this node runs is a turn, and no second process.
+                                if (!(forget.StartOnly && Holds(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents))
+                                    && MemoryGate.For(residents).Remove(forget.Agent, project, forget.StartOnly))
                                 {
-                                    await output.WriteLineAsync($"  {Inert.Line(command.ForgetWaiting.Agent)}: no longer waits for memory, because its start is not wanted now.")
+                                    await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: no longer waits for memory, because its start is not wanted now.")
                                         .ConfigureAwait(false);
                                 }
 

@@ -110,6 +110,10 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
     private readonly ConcurrentDictionary<AgentName, HeldSetup> _setups = new();
     private readonly ConcurrentDictionary<AgentName, HeldWait> _memoryWaits = new();
+
+    // Whose waiting work a person's act took back, until something is asked of the agent again: a node that was away keeps its
+    // queue, and says when it is back that the work still waits.
+    private readonly ConcurrentDictionary<AgentName, bool> _unwanted = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<RoomReply>> _roomAsked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
@@ -1073,8 +1077,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 (_, existing) => existing.Add(attached));
 
             // A start that waits for memory would put a second process beside one somebody opened (SPEC.md §11.7). What it would
-            // have been started for, this session collects.
-            if (!attached.StartedByParley)
+            // have been started for, this session collects. Not beside one Parley runs, whose turn is what waits.
+            if (_attached.TryGetValue(registration.Name.Value, out var all) && all.All(session => !session.StartedByParley))
             {
                 ForgetWaiting(registration.Name, startOnly: true);
             }
@@ -2071,6 +2075,23 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
+        if (wait is not null && ReferenceEquals(held, said))
+        {
+            // Said by a node that was away, or that began to hold it as the act reached this broker. Retirement and a freeze are
+            // looked up, since they outlast this broker and the note does not.
+            if (_unwanted.ContainsKey(agent)
+                || _frozen.ContainsKey(agent.Value)
+                || await UseConnectionAsync(
+                    (connection, _, ct) => new AgentRepository(connection).IsRetiredAsync(agent, cancellationToken: ct), cancellationToken).ConfigureAwait(false))
+            {
+                ForgetWaiting(agent);
+            }
+            else if (OpenOutside(agent))
+            {
+                ForgetWaiting(agent, startOnly: true);
+            }
+        }
+
         // A person who just asked for this start is told that it waits, rather than kept waiting for its setup to be read.
         if (wait is not null && ReferenceEquals(held, said) && _setupHeard.TryRemove(agent, out var waiting))
         {
@@ -2095,6 +2116,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <returns>The node's answer, or that it may where no node answers in time.</returns>
     public async Task<RoomReply> AskRoomAsync(AgentName agent, CancellationToken cancellationToken)
     {
+        _ = _unwanted.TryRemove(agent, out _);
+
         var token = Guid.NewGuid().ToString("N");
         var answer = new TaskCompletionSource<RoomReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         _roomAsked[token] = answer;
@@ -2134,6 +2157,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     public void ForgetWaiting(AgentName agent, bool startOnly = false)
     {
+        if (!startOnly)
+        {
+            _unwanted[agent] = true;
+        }
+
         if ((_pending.ContainsKey(agent.Value) || MemoryWait(agent) is not null) && _nodes.TryGetValue(agent.Machine, out var node))
         {
             node.ForgetWaiting(agent, startOnly);
@@ -3577,6 +3605,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             claimed = Clock.GetUtcNow();
             _pending[agent.Value] = claimed;
+            _ = _unwanted.TryRemove(agent, out _);
 
             if (running)
             {
@@ -3614,6 +3643,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 }
 
                 _pending[agent.Value] = Clock.GetUtcNow();
+                _ = _unwanted.TryRemove(agent, out _);
             }
 
             return WakeOutcome.Started;
@@ -4049,6 +4079,12 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             }
 
             return;
+        }
+
+        // A command that a session somebody opened was held on goes with that session: nobody is left to run it.
+        if (!attached.StartedByParley && MemoryWait(attached.Name) is not null)
+        {
+            ForgetWaiting(attached.Name);
         }
 
         // **A process a person stopped takes its runner's reason with it**, once it has gone and not before: while it is still
