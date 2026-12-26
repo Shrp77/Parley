@@ -104,6 +104,7 @@
                             }
                         </span>
                     }
+                    <partial name="_InboxHeld" model="(row.HeldSteps, row.HeldUp, row.Agent)" />
                 </summary>
 
                 <div class="dgrid-detail">
@@ -113,7 +114,7 @@
                             {
                                 <span>@why.Chip: @why.Detail</span>
                             }
-                            @if (row.Ended is { By: { } by } && row.Ended.How is not (Ending.Closed or Ending.Accepted))
+                            @if (row.Ended is { By: { } by } && row.Ended.How is not (Ending.Closed or Ending.Accepted or Ending.Withdrawn))
                             {
                                 <span>@row.Ended.Words, by @by.Value.</span>
                             }

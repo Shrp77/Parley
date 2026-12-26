@@ -29,5 +29,12 @@ public enum ExchangeOutcome
     /// The requester's own Request to the person, closed by the requester because the person's reply on it finished it
     /// (SPEC.md §5.6). No Result was written for it; the requester's closing note was written at the instant it closed.
     /// </summary>
-    Accepted = 4
+    Accepted = 4,
+
+    /// <summary>
+    /// The requester's own Request to the person, taken back by the requester while it waited on them, because it
+    /// was done or no longer mattered (SPEC.md §5.6). No Result was written for it; the requester's reason was written at
+    /// the instant it closed.
+    /// </summary>
+    Withdrawn = 5
 }

@@ -223,6 +223,10 @@ message RequestOutcome {
   // What became of the receiver (section 5.4). None of these is a refusal: the Request is stored
   // before any of it is decided.
   WakeOutcome wake = 11;
+
+  // Only when the Request went to the person: the sender's other Requests still waiting on them in that conversation
+  // (section 5.6). Never this one. Absent when there are none.
+  StillWaiting still_waiting = 12;
 }
 
 message ClarifyRequest {
@@ -240,6 +244,13 @@ message ClarifyRequest {
   // anywhere else and with settles: the reply says why in cannot_accept, which names only these accept-specific
   // reasons. An exchange not open, or not the sender's turn, is refused as for any Clarify, with a transition error.
   bool accept_reply = 6;
+
+  // The requester takes back its own Request to the person while it waits on them (section 5.6): payload_json is the
+  // reason and holds "text" alone, one line of at most 300 characters with words in it, refused as INVALID_ARGUMENT
+  // otherwise and never cut. The exchange closes as WITHDRAWN in the same write. It hands the person nothing,
+  // votes nothing for them, and they are not told. Refused, with nothing stored, anywhere else, with settles and with accept_reply; cannot_accept
+  // says why, REPLIED while the person's reply is unanswered: once the requester has answered it, it may withdraw again.
+  bool withdraw = 7;
 }
 
 message ResultRequest {
@@ -259,6 +270,10 @@ message ResultRequest {
   // this exchange's conversation, in the same transaction as the Result. At most 10, each one line of at most 300
   // characters; anything else refuses the whole Result. Refused from the person, and on a Request from the facilitator.
   repeated string todos = 6;
+
+  // The todos are steps, each to be done after the one before it: only the first is opened, and the broker holds the rest
+  // under it (section 5.3). Refused with fewer than two todos.
+  bool todos_in_order = 7;
 }
 
 message SayReply {
@@ -280,11 +295,40 @@ message SayReply {
   // On a Result with todos: one entry for each distinct line, in the order given (section 5.3).
   repeated TodoOpened todos = 9;
 
-  // On CANNOT_ACCEPT, why the closing note could not close its exchange. Nothing was stored (section 5.6).
+  // On CANNOT_ACCEPT, why the closing note or the withdrawal could not close its exchange. Nothing was stored
+  // (section 5.6).
   AcceptProblem cannot_accept = 10;
 
   // On success, the message was a closing note and its exchange closed as ACCEPTED.
   bool accepted = 11;
+
+  // On success, the message was a withdrawal's reason and its exchange closed as WITHDRAWN.
+  bool withdrawn = 12;
+
+  // Only on a Result that opened a to-do: the sender's other Requests still waiting on the person in that conversation
+  // (section 5.6). Never one that todos names. Absent when there are none.
+  StillWaiting still_waiting = 13;
+
+  // On success, for each exchange this message ended that held steps an agent had put in order: the step opened next, or the
+  // steps that were not handed over (section 5.3). To the agent when it ended the exchange itself, and to the person when
+  // their Result did, as Mark done does.
+  repeated StepsAfter steps = 14;
+}
+
+// What became of the steps held under an exchange when it ended (section 5.3). They are the words of the agent that
+// ordered them.
+message StepsAfter {
+  int64 exchange_id = 1;         // the exchange that ended
+  int64 next_exchange = 2;       // the next step's own exchange, waiting on the person; 0 when none was opened
+  string next_line = 3;          // that step; empty when none was opened
+  repeated string not_handed_over = 4;  // in their order; not put to the person from there
+  int32 left_out = 5;            // how many more were not handed over: one reply carries about 40,000 characters of steps
+}
+
+// An agent's own Requests still waiting on the person in one conversation: the oldest, at most 20, and how many more.
+message StillWaiting {
+  repeated SettleableQuestion requests = 1;
+  int32 left_out = 2;
 }
 
 // One thing a Result handed the person to do.
@@ -293,9 +337,12 @@ message TodoOpened {
   string line = 2;               // the line, as stored
   bool already_open = 3;         // an identical request to the person was already open; this is that exchange
   // Empty when it is waiting on the person. Otherwise why it could not be opened, and exchange_id is 0: you_are_retired,
-  // conversation_closed, too_many_open (a cap on open exchanges between two, which no deployment sets today) or refused.
-  // The Result is kept either way (section 5.3).
+  // conversation_closed, too_many_open (a cap on open exchanges between two, which no deployment sets today), refused, or
+  // too_many_held for a step past the most one exchange holds. The Result is kept either way (section 5.3).
   string not_opened = 4;
+
+  // A step held for later, and exchange_id is the exchange it is held under. The person has not been asked for it.
+  bool held = 5;
 }
 
 message SettleRefusal {
@@ -348,6 +395,9 @@ message ReadExchangeReply {
   int64 next_after = 6;            // pass as `after` for the rest; 0 when there is none
   int32 messages_remaining = 7;
   int32 retry_after_seconds = 8;
+  // The steps held under it, or once it ended what became of them: the one opened next and those that were not handed over
+  // (section 5.3), in one envelope that says which and how many it leaves out. Only on the first page; empty when there are none.
+  string held_steps = 9;
 }
 
 message SearchHistoryRequest {
@@ -694,8 +744,10 @@ message DeliveredMessage {
   Message message = 1;
   string envelope = 2;
 
-  // Only beside a Request from the person: the receiving agent's own open questions to the person in that conversation,
-  // oldest first, at most 20, and how many more there are (section 5.6). The agent's own words, cut at 160 characters.
+  // The receiving agent's own open questions to the person in that conversation, oldest first, at most 20, and how many
+  // more there are (section 5.6). The agent's own words, cut at 160 characters. Once for each conversation in a
+  // collection. Beside a Request from the person: everything the agent could name in settles, which includes the person's
+  // own Requests it asked back about. Beside any other message: only the agent's own Requests, which it may withdraw.
   repeated SettleableQuestion settleable = 3;
   int32 settleable_left_out = 4;
 
@@ -706,12 +758,16 @@ message DeliveredMessage {
   // Only on a Result answering one member of a Request to a role, delivered to the agent that sent it: how many
   // agents the Request reached and how many have answered so far, counted when this Result is delivered (section 5.5).
   RoleRequestProgress role_request = 6;
+
+  // Only beside the message that ended an exchange which held steps the receiving agent had put in order: the step opened
+  // next, or the steps that were not handed over (section 5.3).
+  StepsAfter steps = 7;
 }
 
 message RoleRequestProgress {
   int32 asked = 1;
   int32 answered = 2;               // members closed by a Result, complete or blocked, or closed by their requester
-                                    // after the person's reply (accepted)
+                                    // after the person's reply (accepted); one it withdrew was never answered
 }
 
 message AnswerSince {
@@ -724,6 +780,10 @@ message SettleableQuestion {
   int64 exchange_id = 1;
   string opened_utc = 2;
   string asked = 3;
+
+  // The steps held under it, in their order, each cut as `asked` is, at most 9, and how many more (section 5.3).
+  repeated string held_steps = 4;
+  int32 held_left_out = 5;
 }
 
 message Message {
@@ -1670,6 +1730,7 @@ message ExchangeSnapshot {
   int64 settled_by = 6;               // 0 unless the outcome is SETTLED (section 5.6)
   string request_group = 7;           // set only for a member of a Request to a role (section 5.5)
   string requester = 8;               // who opened it with the Request; empty from a broker that does not say
+  repeated string held_steps = 9;     // the steps held under it, whole and in their order (section 5.3); none once it is closed
 }
 
 message ImplementsReply {
@@ -1876,15 +1937,17 @@ enum TransitionError {
   TRANSITION_ERROR_CLARIFY_DEPTH_EXCEEDED = 6;
   TRANSITION_ERROR_CLOSED_IS_THE_BROKERS = 7;
   TRANSITION_ERROR_CANNOT_SETTLE = 8;
-  TRANSITION_ERROR_CANNOT_ACCEPT = 9;       // a closing note where none may close the exchange (section 5.6)
+  TRANSITION_ERROR_CANNOT_ACCEPT = 9;       // a closing note or a withdrawal where neither may end it (section 5.6)
 }
 
-// Why a closing note could not close its exchange (section 5.6).
+// Why a closing note or a withdrawal could not close its exchange (section 5.6).
 enum AcceptProblem {
   ACCEPT_PROBLEM_UNSPECIFIED = 0;
   ACCEPT_PROBLEM_NOT_YOUR_REQUEST = 1;      // a Request this agent received: answer it with a Result
   ACCEPT_PROBLEM_NOT_TO_THE_PERSON = 2;     // only an agent's own Request to the person ends this way
   ACCEPT_PROBLEM_WITH_SETTLES = 3;          // not given with settles
+  ACCEPT_PROBLEM_REPLIED = 4;               // a withdrawal while the person's reply is unanswered: read it first
+  ACCEPT_PROBLEM_BOTH = 5;                  // accept_reply and withdraw together
 }
 
 // Why an exchange named in settles could not be settled (section 5.6).
@@ -1960,6 +2023,7 @@ enum ExchangeOutcome {
   EXCHANGE_OUTCOME_CLOSED = 3;
   EXCHANGE_OUTCOME_SETTLED = 4;       // an agent's question to the person, settled by the agent (section 5.6)
   EXCHANGE_OUTCOME_ACCEPTED = 5;      // an agent's own Request to the person, closed by its note after their reply (5.6)
+  EXCHANGE_OUTCOME_WITHDRAWN = 6;     // an agent's own Request to the person, taken back while it waited on them (5.6)
 }
 
 // What a Request came to (section 5.3).

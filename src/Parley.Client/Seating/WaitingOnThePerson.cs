@@ -63,7 +63,9 @@ public static class WaitingOnThePerson
     {
         ArgumentNullException.ThrowIfNull(broker);
 
-        var onMe = OnMe(await broker.WaitingAsync(cancellationToken).ConfigureAwait(false), me);
+        // Every edge, not only the person's: who waits on the agent that asked is said beside its question.
+        var waiting = await broker.WaitingAsync(cancellationToken).ConfigureAwait(false);
+        var onMe = OnMe(waiting, me);
 
         if (onMe.Count == 0)
         {
@@ -84,13 +86,19 @@ public static class WaitingOnThePerson
         return
         [
             .. exports
-                .SelectMany(export => WaitingOnYou.From(export, onMe, me)
+                .SelectMany(export => WaitingOnYou.From(export, waiting, me)
                     .SelectMany(on => on.Questions)
                     .Where(question => question.At is not null)
-                    .Select(question => (question.TodoFrom, question.ResultOwed, Message: export.Messages.FirstOrDefault(m => m.Id == question.At)))
+                    .Select(question => (Question: question, Message: export.Messages.FirstOrDefault(m => m.Id == question.At)))
                     .Where(pair => pair.Message is not null))
                 .OrderBy(pair => pair.Message!.CreatedUtc)
-                .Select(pair => new Delivered(pair.Message!) { TodoFrom = pair.TodoFrom, ResultOwedHere = pair.ResultOwed }),
+                .Select(pair => new Delivered(pair.Message!)
+                {
+                    TodoFrom = pair.Question.TodoFrom,
+                    ResultOwedHere = pair.Question.ResultOwed,
+                    HeldSteps = pair.Question.HeldSteps,
+                    HeldUp = pair.Question.HeldUp
+                }),
         ];
     }
 }

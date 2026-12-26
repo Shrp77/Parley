@@ -109,8 +109,8 @@ then lists steps in order. Each step is one act a broker understands:
 | `do` | What it is | Needs |
 |---|---|---|
 | `request` | A request, from an agent or `person` | `from`, `to`, `text`; `conversation`, `label`, `expect` optional |
-| `clarify` | A clarify on an exchange | `from`, `exchange` (a label or a number), `text`; `accept` optional (`true` sends it as the requester's closing note) |
-| `result` | A result that closes an exchange | `from`, `exchange`, `outcome`, `text`; `blocker` when blocked |
+| `clarify` | A clarify on an exchange | `from`, `exchange` (a label or a number), `text`; `accept` optional (`true` sends it as the requester's closing note); `withdraw` optional (`true` sends it as the requester's reason for taking its request to the person back, while it waits on them) |
+| `result` | A result that closes an exchange | `from`, `exchange`, `outcome`, `text`; `blocker` when blocked; `todos` optional (what it hands the person, one line each), with `inOrder` (`true` when they are steps in order, so only the first is opened) |
 | `place` | A placed file | `by`, `name`, and `file` (a path) or `render` (an HTML page, with `width` and `height`, captured as a PNG); `conversation` optional |
 | `propose` | A roadmap proposal | `by`, `title`, `items`, `label`; `conversation` optional |
 | `confirm` | The person confirms a proposal | `proposal` (its label) |

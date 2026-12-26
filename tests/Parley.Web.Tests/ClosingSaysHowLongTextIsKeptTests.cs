@@ -24,5 +24,8 @@ public sealed class ClosingSaysHowLongTextIsKeptTests
 
         Assert.Contains("quiet for the retention idle period", page, StringComparison.Ordinal);
         Assert.Contains("export it to keep a copy", page, StringComparison.Ordinal);
+
+        // Held-up work leads here, and a question an agent asked can hold steps (SPEC.md §5.3).
+        Assert.Contains(Parley.Client.Rendering.HeldStepWords.ConversationEnds, page, StringComparison.Ordinal);
     }
 }

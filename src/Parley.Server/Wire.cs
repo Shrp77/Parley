@@ -285,6 +285,7 @@ internal static class Conversions
         ExchangeOutcome.Closed => Wire.ExchangeOutcome.Closed,
         ExchangeOutcome.Settled => Wire.ExchangeOutcome.Settled,
         ExchangeOutcome.Accepted => Wire.ExchangeOutcome.Accepted,
+        ExchangeOutcome.Withdrawn => Wire.ExchangeOutcome.Withdrawn,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a defined outcome.")
     };
 
@@ -302,7 +303,7 @@ internal static class Conversions
         _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Not a defined problem.")
     };
 
-    /// <summary>Converts why a closing note could not close its exchange for the wire (SPEC.md §5.6).</summary>
+    /// <summary>Converts why a closing note or a withdrawal could not close its exchange for the wire (SPEC.md §5.6).</summary>
     /// <param name="problem">The problem, or <see langword="null"/> for none.</param>
     /// <returns>The wire value; <c>UNSPECIFIED</c> for none.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The problem is not a defined member.</exception>
@@ -312,6 +313,8 @@ internal static class Conversions
         AcceptProblem.NotYourRequest => Wire.AcceptProblem.NotYourRequest,
         AcceptProblem.NotToThePerson => Wire.AcceptProblem.NotToThePerson,
         AcceptProblem.WithSettles => Wire.AcceptProblem.WithSettles,
+        AcceptProblem.Replied => Wire.AcceptProblem.Replied,
+        AcceptProblem.Both => Wire.AcceptProblem.Both,
         _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "Not a defined problem.")
     };
 
@@ -539,7 +542,8 @@ internal static class Conversions
             Receiver = outcome.Exchange?.Receiver.Value ?? string.Empty,
             RequestGroup = outcome.RequestGroup ?? string.Empty,
             ConversationId = outcome.Request?.ConversationId ?? string.Empty,
-            ClosedBy = Out(outcome.Admission.ClosedBy)
+            ClosedBy = Out(outcome.Admission.ClosedBy),
+            StillWaiting = Out(outcome.Waiting)
         };
 
         reply.OpenExchanges.AddRange(outcome.Admission.Outstanding.Select(e => e.Id));
@@ -592,12 +596,7 @@ internal static class Conversions
             SettleableLeftOut = delivered.SettleableLeftOut
         };
 
-        wire.Settleable.AddRange((delivered.Settleable ?? []).Select(q => new Wire.SettleableQuestion
-        {
-            ExchangeId = q.ExchangeId,
-            OpenedUtc = Stamp(q.OpenedUtc),
-            Asked = q.Asked
-        }));
+        wire.Settleable.AddRange((delivered.Settleable ?? []).Select(Out));
 
         wire.Since.AddRange((delivered.Since ?? []).Select(a => new Wire.AnswerSince
         {
@@ -610,6 +609,66 @@ internal static class Conversions
         {
             wire.RoleRequest = new Wire.RoleRequestProgress { Asked = role.Asked, Answered = role.Answered };
         }
+
+        if (delivered.Steps is { } steps)
+        {
+            wire.Steps = Out(steps);
+        }
+
+        return wire;
+    }
+
+    /// <summary>Converts one of an agent's open questions to the person for the wire (SPEC.md §5.6).</summary>
+    /// <param name="question">The question.</param>
+    /// <returns>The wire question.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="question"/> is null.</exception>
+    public static Wire.SettleableQuestion Out(SettleableQuestion question)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+
+        return new Wire.SettleableQuestion
+        {
+            ExchangeId = question.ExchangeId,
+            OpenedUtc = Stamp(question.OpenedUtc),
+            Asked = question.Asked,
+            HeldSteps = { question.HeldSteps },
+            HeldLeftOut = question.HeldLeftOut
+        };
+    }
+
+    /// <summary>Converts what became of the steps held under an exchange that ended for the wire (SPEC.md §5.3).</summary>
+    /// <param name="steps">What became of them.</param>
+    /// <returns>The wire message.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="steps"/> is null.</exception>
+    public static Wire.StepsAfter Out(StepsAfter steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+
+        return new Wire.StepsAfter
+        {
+            ExchangeId = steps.ExchangeId,
+            NextExchange = steps.NextExchange ?? 0,
+            NextLine = steps.NextLine ?? string.Empty,
+            NotHandedOver = { steps.NotHandedOver },
+            LeftOut = steps.LeftOut
+        };
+    }
+
+    /// <summary>Converts an agent's Requests still waiting on the person for the wire (SPEC.md §5.6).</summary>
+    /// <param name="waiting">The Requests.</param>
+    /// <returns>The wire list, or <see langword="null"/> when there are none, so the field is absent.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="waiting"/> is null.</exception>
+    public static Wire.StillWaiting? Out(StillWaiting waiting)
+    {
+        ArgumentNullException.ThrowIfNull(waiting);
+
+        if (waiting.Requests.Count == 0)
+        {
+            return null;
+        }
+
+        var wire = new Wire.StillWaiting { LeftOut = waiting.LeftOut };
+        wire.Requests.AddRange(waiting.Requests.Select(Out));
 
         return wire;
     }

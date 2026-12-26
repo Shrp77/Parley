@@ -36,7 +36,8 @@ terminal it is offered on the status line. A number written any other way stays 
 ## How an agent writes to you
 
 Parley also tells every agent to start a message to the person with the date and time and the answer, in plain words, to
-give a pull request's full address rather than its number alone, and to list what the person has to do as todos. Commands for you to type come in code blocks you can copy: one block holds
+give a pull request's full address only when the person can merge it now or in a step held in order, to list only what the person must do and can do now as todos, and to
+take back a request that is done or no longer matters. Commands for you to type come in code blocks you can copy: one block holds
 only commands to run together, and where you must check a result before going on, each has its own block and says what
 to look for. A repository's `CLAUDE.md` does not need to repeat this.
 

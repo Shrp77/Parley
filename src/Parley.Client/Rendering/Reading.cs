@@ -178,6 +178,7 @@ public static class Reading
 
         // How a to-do ended shows on the to-do, so a message that says only that is not laid out (SPEC.md §5.3).
         var endings = TodoEndings.All(export);
+        var held = export.Exchanges.Where(e => e.HeldSteps.Count > 0).DistinctBy(e => e.ExchangeId).ToDictionary(e => e.ExchangeId, e => e.HeldSteps);
         var shown = export.Messages.Where(m => !TodoEndings.Folds(m, export)).ToList();
 
         foreach (var line in Lines(shown, clock))
@@ -222,6 +223,13 @@ public static class Reading
             if (RoleRequest(message, export) is { } role)
             {
                 lines.Add(new TranscriptLine(Pad(role), LineKind.Annotation, null, id));
+            }
+
+            // The steps that follow, all of them, beneath the Request they are held under (SPEC.md §5.3).
+            if (message.Type == MessageType.Request && held.TryGetValue(message.ExchangeId, out var steps))
+            {
+                lines.AddRange(HeldStepWords.Whole(steps)
+                    .Select(step => new TranscriptLine(Pad(step.Text), LineKind.Annotation, null, id)));
             }
 
             if (endings.TryGetValue(message.ExchangeId, out var ending) && TodoEndings.CarriesState(message, export))
@@ -488,6 +496,7 @@ public static class Reading
                 ExchangeOutcome.Closed => "closed before it finished",
                 ExchangeOutcome.Settled => $"settled by the agent that asked, in exchange {snapshot.SettledBy}",
                 ExchangeOutcome.Accepted => $"closed by {Asker(snapshot)} after your reply",
+                ExchangeOutcome.Withdrawn => $"withdrawn by {Asker(snapshot)}",
                 _ => "closed"
             };
     }
@@ -512,16 +521,26 @@ public static class Reading
     /// From the record, never the note's words: the broker writes the note and the close in one write at one instant,
     /// and storage refuses the outcome without the requester's Clarify at that instant, so the match is exact.
     /// </remarks>
-    public static bool IsClosingNote(Message message, ConversationExport export)
+    public static bool IsClosingNote(Message message, ConversationExport export) => Ended(message, export, ExchangeOutcome.Accepted);
+
+    /// <summary>Whether a message is the note its agent withdrew the exchange with, saying why (SPEC.md §5.6).</summary>
+    /// <param name="message">A message.</param>
+    /// <param name="export">The conversation it is in.</param>
+    /// <returns>
+    /// <see langword="true"/> for the requester's Clarify written at the instant its exchange closed <c>withdrawn</c>.
+    /// </returns>
+    /// <remarks>From the record, never the note's words, for the reason <see cref="IsClosingNote"/> gives.</remarks>
+    public static bool IsWithdrawal(Message message, ConversationExport export) => Ended(message, export, ExchangeOutcome.Withdrawn);
+
+    /// <summary>Whether a message is the requester's Clarify that ended its exchange with this outcome.</summary>
+    private static bool Ended(Message message, ConversationExport export, ExchangeOutcome outcome)
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(export);
 
         return message.Type == MessageType.Clarify
-            && export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is
-            {
-                Outcome: ExchangeOutcome.Accepted, ClosedUtc: { } closed
-            } snapshot
+            && export.Exchanges.FirstOrDefault(e => e.ExchangeId == message.ExchangeId) is { ClosedUtc: { } closed } snapshot
+            && snapshot.Outcome == outcome
             && closed == message.CreatedUtc
             && (snapshot.Requester is null || snapshot.Requester == message.From)
             && !PersonSeat.Is(message.From);

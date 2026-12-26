@@ -23,9 +23,11 @@ namespace Parley.Web.Pages.Conversations;
 /// <param name="seats">The seats this console is holding, for the composer's voice.</param>
 /// <param name="notices">What the console tells the person, which the bell lists.</param>
 /// <param name="starts">When the person last asked for each agent to start from here.</param>
+/// <param name="stillOpen">What the person last asked about in this console, which the Inbox shows too.</param>
 [RequestSizeLimit(Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit = Parley.Web.Pages.Projects.FilesModel.PlaceLimitBytes)]
-public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts) : PageModel
+public sealed class DetailModel(
+    BrokerDirectory directory, SeatBook seats, Parley.Web.Notifications.NotificationLog notices, StartsAsked starts, StillOpenAsks stillOpen) : PageModel
 {
     /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
     /// <param name="agent">The agent the notice names.</param>
@@ -92,7 +94,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         }
 
         // Sent back to the conversation and not drawn here, so a reload of the page does not press again.
-        return RedirectToPage(new { project = project.Name.Value, id = Id });
+        return RedirectToPage(new { project = project.Name.Value, id = Id, working = Working ? "true" : null });
     }
 
     /// <summary>The header a send's answer carries: <c>all</c>, <c>some</c> or <c>none</c> of the recipients took the words.</summary>
@@ -120,6 +122,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         if (_sending)
         {
             Response.Headers[SendHeader] = SendState;
+
+            // What was just sent has no strip yet, so the filter would hide it, and the person could think it did not go and send it
+            // again (feature 076).
+            Working &= SendState == "none";
         }
     }
 
@@ -135,6 +141,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         Says is null && SendProblem is null && Sent.Count > 0 ? "all"
         : Sent.Any(result => result.Outcome.StartsWith("Sent.", StringComparison.Ordinal)) ? "some"
         : "none";
+
+    /// <summary>Whether this page answers a send that somebody took.</summary>
+    /// <remarks>The page's filter is remembered by the browser, so its script is told: it must not hide what was just sent.</remarks>
+    public bool JustSent => _sending && SendState != "none";
 
     /// <summary>The composer's draft key, so the browser drops what it kept once a send went to everybody.</summary>
     /// <remarks>The composer keeps its draft until the server says the words went (<c>data-draft-until-sent</c>).</remarks>
@@ -178,7 +188,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// </remarks>
     public IReadOnlyList<AgentName> NotInIt { get; private set; } = [];
 
-    /// <summary>The agents typing <c>@</c> offers in the box: everyone the recipients tree offers, the person aside.</summary>
+    /// <summary>The agents typing <c>@</c> offers in the box: everyone Choose recipients offers, the person aside.</summary>
     public IReadOnlyList<string> Mentionable =>
         [.. Participants.Concat(NotInIt).Where(agent => !PersonSeat.Is(agent)).Select(agent => agent.Value).Distinct(StringComparer.Ordinal)];
 
@@ -202,6 +212,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// cannot disagree about who is waiting on the person or how many questions each has.
     /// </remarks>
     public IReadOnlyList<WaitingOn> WaitingOnYou { get; private set; } = [];
+
+    /// <summary>The same as one list in the conversation's order, with who was asked whether it is still open.</summary>
+    public WaitingHere Waiting { get; private set; } = WaitingHere.Nothing;
 
     /// <summary>This conversation's parent and children (SPEC.md §5.0).</summary>
     public ConversationLinks Links { get; private set; } = ConversationLinks.None;
@@ -277,11 +290,12 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// <summary>The start of something an agent said, short enough for one line of a list.</summary>
     /// <param name="asked">What it said.</param>
     /// <returns>Up to a hundred characters, on one line, with an ellipsis when cut.</returns>
+    /// <remarks>Another participant's words, so neutralised before they are drawn, as <see cref="InboxModel.Glimpse"/> does.</remarks>
     public static string Start(string asked)
     {
         ArgumentNullException.ThrowIfNull(asked);
 
-        var flat = string.Join(' ', asked.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var flat = string.Join(' ', PlacedText.Neutralised(asked).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
         return flat.Length <= 100
             ? flat
@@ -292,40 +306,76 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     public IReadOnlyDictionary<AgentName, Activity> ParticipantActivity { get; private set; } =
         new Dictionary<AgentName, Activity>();
 
-    /// <summary>Who owes an answer here and has a turn running, drawn at the end of the transcript until the answer comes.</summary>
-    public IReadOnlyList<WorkingHere> WorkingNow { get; private set; } = [];
+    /// <summary>Who is at work on the open Requests here, and who owes a word on one and is not working, each drawn at the foot of
+    /// its Request (feature 076).</summary>
+    public IReadOnlyList<WorkHere> Work { get; private set; } = [];
 
-    /// <summary>Who read the person's message here, owes the answer and is not working, drawn last until the answer comes
-    /// (feature 059).</summary>
+    /// <summary>Those of <see cref="Work"/> who are at work, which the bar above the message box names.</summary>
+    public IReadOnlyList<WorkHere> AtWork => [.. Work.Where(entry => entry.Busy is not null)];
+
+    /// <summary>Those of <see cref="Work"/> who owe a word and are not working, which the bar names on a line of their own.</summary>
+    public IReadOnlyList<WorkHere> AtRest => [.. Work.Where(entry => entry.Resting is not null)];
+
+    /// <summary>Who read the person's message here, owes the answer and is not working (feature 059).</summary>
     public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
 
-    /// <summary>When an agent's turn started and how long it has run, on the reader's clock.</summary>
-    /// <param name="working">The agent.</param>
-    /// <returns>For example <c>started 08:14:03, running 3m</c>.</returns>
+    /// <summary>Whether the page shows only the Requests with a strip, worked on or stopped, and the latest message about each.</summary>
     /// <remarks>
-    /// Whole minutes, so this region's digest moves once a minute rather than on every read, and a following page is not
-    /// rebuilt under its reader every few seconds.
+    /// In the address, so the bar's Show is a link that works with no script. With one, the page's filter does it in place and keeps
+    /// the address in step.
     /// </remarks>
-    public static string WorkingFor(WorkingHere working)
-    {
-        ArgumentNullException.ThrowIfNull(working);
+    [BindProperty(SupportsGet = true)]
+    public bool Working { get; set; }
 
-        return $"started {LocalTime.Moment(working.Since)}, running {Activities.For(working.Since, DateTimeOffset.UtcNow)}";
+    /// <summary>This page's address, showing everything or only the Requests with a strip.</summary>
+    /// <param name="working">Whether only those.</param>
+    /// <returns>The path, which keeps an embedded page embedded.</returns>
+    public string ShowPath(bool working) =>
+        $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}&id={Uri.EscapeDataString(Id ?? string.Empty)}"
+        + (working ? "&working=true" : string.Empty)
+        + (ConsoleHost.Embedded(HttpContext) ? "&embed=1" : string.Empty);
+
+    /// <summary>The agents an entry's strip says something of.</summary>
+    /// <param name="turn">The entry: one message, or a Request sent to several.</param>
+    /// <returns>One for each agent, in the order the Request names them; empty for an entry with no strip.</returns>
+    public IReadOnlyList<WorkHere> WorkOn(IReadOnlyList<Message> turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+
+        return Work.Count == 0 ? [] : [.. turn.SelectMany(message => Work.Where(entry => entry.On.Entry == message.Id))];
     }
 
-    /// <summary>What a participant is doing, in the words and mark both surfaces use, or null when there is nothing to say.</summary>
-    /// <param name="who">The participant.</param>
-    /// <returns>For example <c>■ stopped 2h48m — 1 permission refused</c>.</returns>
-    public string? Doing(AgentName who) =>
-        ParticipantActivity.TryGetValue(who, out var doing) && Activities.Says(doing, DateTimeOffset.UtcNow) is { Length: > 0 } says
-            ? $"{Activities.Mark(doing)} {says}"
-            : null;
+    /// <summary>Whether an entry is a Request with a strip, worked on or stopped, or the latest message about one.</summary>
+    /// <param name="turn">The entry: one message, or a Request sent to several.</param>
+    /// <returns>Whether <em>Being worked on</em> keeps it.</returns>
+    public bool WorkedOn(IReadOnlyList<Message> turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
 
-    /// <summary>Everyone the recipients tree offers, as the Choose recipients dialog draws them.</summary>
+        _workedOn ??= [.. Work.SelectMany(entry => new[] { entry.On.Entry, Threads[entry.On.Exchange][^1].Id })];
+
+        return turn.Any(message => _workedOn.Contains(message.Id));
+    }
+
+    private HashSet<long>? _workedOn;
+
+    /// <summary>The anchor of the entry a Request is drawn in, which for a send to several agents is its first message's.</summary>
+    /// <param name="request">The Request.</param>
+    /// <returns>For example <c>#m12</c>.</returns>
+    public string EntryOf(OpenRequest request)
+    {
+        _entries ??= Turns().SelectMany(turn => turn.Select(message => (message.Id, Entry: turn[0].Id))).ToDictionary(pair => pair.Id, pair => pair.Entry);
+
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#m{_entries.GetValueOrDefault(request.Entry, request.Entry)}");
+    }
+
+    private Dictionary<long, long>? _entries;
+
+    /// <summary>Everyone a message can go to: the message box's boxes, and the Choose recipients dialog's rows.</summary>
     /// <returns>The participants, the person first, then the project's agents not in it yet, each by role.</returns>
     /// <remarks>
-    /// The same people and the same state words as the tree (<see cref="Doing"/>, then the registry), so the dialog and
-    /// the tree cannot disagree about who is offered or what each is doing; the mark becomes the dot's colour.
+    /// What each is doing is in the words both surfaces use (<see cref="Activities"/>, then the registry); the mark becomes the
+    /// dot's colour.
     /// </remarks>
     public IReadOnlyList<RecipientRow> RecipientRows()
     {
@@ -406,6 +456,10 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     [BindProperty, FromForm]
     public long? ReplyTo { get; set; }
 
+    /// <summary>The agent whose question <see cref="ReplyTo"/> answers, or null when that question no longer waits here.</summary>
+    /// <remarks>Read only for a page that answers a refused send: the page's script names it for a reply being written.</remarks>
+    public AgentName? ReplyingTo => ReplyTo is { } exchange ? Waiting.Entry(exchange)?.From : null;
+
     /// <summary>Whether a message is an agent's question back to the person that is still waiting on them.</summary>
     /// <param name="message">The message.</param>
     /// <returns><see langword="true"/> for the latest thing said to the person on an exchange the person owes the next move on.</returns>
@@ -419,6 +473,32 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         && message.To.Role == "human-user"
         && WaitingOnYou.Any(on => on.Questions.Any(question => question.Exchange == message.ExchangeId))
         && Messages.Last(m => m.ExchangeId == message.ExchangeId).Id == message.Id;
+
+    /// <summary>What a reply that leaves an entry open, or closes it with an outcome, does to the steps held under it (SPEC.md §5.3).</summary>
+    /// <param name="exchange">The entry's exchange.</param>
+    /// <param name="outcome">The outcome, or empty for leaving it open.</param>
+    /// <returns>The sentence, or <see langword="null"/> when it holds none.</returns>
+    public string? OfSteps(long exchange, string outcome) =>
+        Waiting.Entry(exchange) is { Question.HeldSteps: { Count: > 0 } held } ? HeldStepWords.Chosen(outcome, held) : null;
+
+    /// <summary>The steps held under an entry while the agent owes the next word, for the Request that opened it.</summary>
+    /// <param name="message">The entry's message.</param>
+    /// <returns>
+    /// The steps in order; empty for any other message, once the exchange has ended, and while it waits on the person, when they
+    /// are drawn with the buttons on the entry that waits.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="message"/> is <see langword="null"/>.</exception>
+    public IReadOnlyList<string> HeldUnder(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        return message.Type == MessageType.Request
+            && Exchanges.TryGetValue(message.ExchangeId, out var snapshot)
+            && snapshot is { State: ExchangeState.Open, HeldSteps.Count: > 0 }
+            && !Messages.Any(said => said.ExchangeId == message.ExchangeId && AwaitsReply(said))
+                ? snapshot.HeldSteps
+                : [];
+    }
 
     /// <summary>Whether an exchange was opened by an agent's Request to the person, so the person's Result closes it.</summary>
     /// <param name="exchangeId">The exchange.</param>
@@ -551,6 +631,85 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return Page();
     }
 
+    /// <summary>
+    /// Asks each agent with something waiting on the person here whether it still does, to-dos included (SPEC.md §5.6,
+    /// exchange #394).
+    /// </summary>
+    /// <returns>The page, whose list then says who was asked and when.</returns>
+    /// <remarks>
+    /// <see cref="StillOpen.AskAsync"/>, the round the Inbox and the terminal run, for this one conversation. It closes
+    /// nothing. One round runs at a time in this console, whichever page asked: two at once would each ask an agent the other
+    /// had not finished asking.
+    /// </remarks>
+    public async Task<IActionResult> OnPostStillOpenAsync()
+    {
+        if (directory.Find(Project) is not { } project || string.IsNullOrWhiteSpace(Id))
+        {
+            return RedirectToPage("/Index");
+        }
+
+        if (!string.Equals(Pressed, "StillOpen", StringComparison.Ordinal))
+        {
+            return await NotPressedAsync("Nobody was asked").ConfigureAwait(false);
+        }
+
+        if (!stillOpen.TryBeginRound())
+        {
+            SendProblem = InboxModel.AlreadyAsking;
+        }
+        else
+        {
+            try
+            {
+                await AskWhichAreStillOpenAsync(project, Id).ConfigureAwait(false);
+            }
+            finally
+            {
+                stillOpen.EndRound();
+            }
+        }
+
+        await OnGetAsync().ConfigureAwait(false);
+
+        return Page();
+    }
+
+    private async Task AskWhichAreStillOpenAsync(ProjectSettings project, string id)
+    {
+        var token = HttpContext.RequestAborted;
+        var seated = await PersonSeats.EnsureAsync(seats, directory, project, token).ConfigureAwait(false);
+
+        if (seated.Hold is not { } hold)
+        {
+            SendProblem = $"Nobody was asked: {seated.Problem}";
+
+            return;
+        }
+
+        var voice = new SeatVoice(directory.AgentsFor(project), hold.Seat);
+        var read = await BrokerDirectory.ReadAsync(async () =>
+            await StillOpen.AskAsync(
+                new BrokerClient(directory.ClientFor(project)), voice, project.Name.Value, stillOpen.Latest(), id, token)
+                .ConfigureAwait(false)).ConfigureAwait(false);
+
+        if (read.Value is not { } round)
+        {
+            SendProblem = $"Nobody was asked: {read.Problem}";
+
+            return;
+        }
+
+        stillOpen.Replace(project.Name.Value, id, round.Asks);
+
+        var says = StillOpen.Says(round, here: true);
+
+        Sent = [("Still open?", says)];
+        notices.Add(project.Name.Value, id, "Still open?", says, round.Problems.Count == 0);
+
+        // The list itself says who was asked and when, so what went as asked is there to look up.
+        EndedOnItsEntry = round.Problems.Count == 0;
+    }
+
     /// <summary>Refuses a one-press post whose form is not the handler's own, and draws the page again.</summary>
     /// <param name="nothing">What did not happen, such as "Nothing was closed".</param>
     /// <returns>The page, saying so.</returns>
@@ -577,10 +736,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     public bool IsTodo(long exchangeId) =>
         Exchanges.TryGetValue(exchangeId, out var snapshot) && ResultTodos.IsTodo(snapshot.RequestGroup);
 
-    /// <summary>How a to-do ended, drawn on its entry, or <see langword="null"/> for one still open or any other exchange.</summary>
+    /// <summary>
+    /// How a to-do ended or a request was withdrawn, drawn on its entry; <see langword="null"/> for one still open or any
+    /// other exchange.
+    /// </summary>
     /// <param name="message">A message of the conversation.</param>
     /// <returns>
-    /// The ending, for the Request that opened a to-do, or what is left of it once retention has taken that; otherwise
+    /// The ending, for the Request that opened it, or what is left of it once retention has taken that; otherwise
     /// <see langword="null"/>.
     /// </returns>
     public TodoEnding? EndingOf(Message message)
@@ -646,7 +808,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
     /// <summary>The messages as the page draws them: a send to several agents is one turn, not one per agent.</summary>
     /// <returns>Each turn, in the order the broker recorded its first message.</returns>
-    public IReadOnlyList<IReadOnlyList<Message>> Turns() => MovePicking.Turns(Messages);
+    public IReadOnlyList<IReadOnlyList<Message>> Turns() => _turns ??= MovePicking.Turns(Messages);
+
+    private IReadOnlyList<IReadOnlyList<Message>>? _turns;
 
     /// <summary>The message that opened the exchange a message belongs to, as far as this conversation holds it.</summary>
     /// <param name="message">A message in the conversation.</param>
@@ -749,6 +913,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 TodoEndKind.ClosedWithConversation => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
                 TodoEndKind.Settled => Settled(id, ending.SettledBy),
                 TodoEndKind.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
+                TodoEndKind.Withdrawn => Withdrawn(id),
                 _ => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
             };
         }
@@ -762,8 +927,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             // The agent's own request, closed by its note after the person's reply (SPEC.md §5.6): it came to an end, so it
             // takes Done's colour and icon, and the person's word for it, Closed (exchange #379).
             ExchangeOutcome.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
+            ExchangeOutcome.Withdrawn => Withdrawn(id),
             _ => throw new ArgumentOutOfRangeException(nameof(message), snapshot.Outcome, "Not an outcome."),
         };
+
+        // Taken back by the agent that asked (SPEC.md §5.6): the neutral colour of settled, since nobody answered it, and the
+        // tick, since nothing is owed on it any more.
+        static ExchangeChip Withdrawn(long id) => new(id, ChipKind.Settled, "Withdrawn", TodoIcons.Done);
 
         static ExchangeChip Settled(long id, long? by) => new(
             id,
@@ -807,7 +977,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
     /// person and for Parley itself, and it names two agents when two participants of this conversation share it (one role
     /// on two machines). Either way the full address is the only true name.
     /// </remarks>
-    private string ShortName(AgentName agent) =>
+    public string ShortName(AgentName agent) =>
         string.Equals(agent.Role, "you", StringComparison.OrdinalIgnoreCase)
         || string.Equals(agent.Role, Facilitation.DisplayName, StringComparison.OrdinalIgnoreCase)
         || SharedRoles.Contains(agent.Role)
@@ -847,6 +1017,7 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return turn.Count > 1 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{kind}, sent to {turn.Count} agents")
             : message.Type == MessageType.Request && IsTodo(message.ExchangeId) ? kind + ", a to-do"
             : Reading.IsClosingNote(message, Whole) ? "Closing note"
+            : Reading.IsWithdrawal(message, Whole) ? "Reason for withdrawing"
             : kind;
     }
 
@@ -871,9 +1042,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
             + ": it took your reply as the answer. Nothing waits on you.");
     }
 
-    /// <summary>How a to-do ended, for the header's details and the title of its mark.</summary>
+    /// <summary>How a to-do ended or a request was withdrawn, for the header's details and the title of its mark.</summary>
     /// <param name="message">The message.</param>
-    /// <returns>The sentence, or empty for a message that is not an ended to-do's Request.</returns>
+    /// <returns>The sentence, or empty for a message that carries no such ending (<see cref="EndingOf"/>).</returns>
     /// <remarks>
     /// The ending in the words of its mark on the entry, with the day and time that mark leaves to its title. Where a
     /// to-do came from is not said here: <see cref="Reading.TodoLine"/> already says it beneath the Request.
@@ -885,14 +1056,17 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         return EndingOf(message) is { } ending
             ? TodoEndings.Label(ending) + " on " + LocalTime.Day(ending.AtUtc, PersonClock.Here) + " at "
                 + LocalTime.ShortClock(ending.AtUtc, PersonClock.Here) + "."
-                + (ending.Kind is TodoEndKind.Settled or TodoEndKind.Accepted ? string.Empty : " The agent was told.")
+                + ending.Kind switch
+                {
+                    TodoEndKind.Settled or TodoEndKind.Accepted => string.Empty,
+                    TodoEndKind.Withdrawn => " Nothing waits on you.",
+                    _ => " The agent was told.",
+                }
             : string.Empty;
     }
 
-    /// <summary>Where a following page asks for the conversation again.</summary>
-    public string FollowPath =>
-        $"/Conversations/Detail?project={Uri.EscapeDataString(Project ?? string.Empty)}"
-        + $"&id={Uri.EscapeDataString(Id ?? string.Empty)}&handler=Follow";
+    /// <summary>Where a following page asks for the conversation again, drawn as this page is.</summary>
+    public string FollowPath => ShowPath(Working) + "&handler=Follow";
 
     /// <summary>A digest of a rendered region, which a following page compares to decide whether anything changed.</summary>
     /// <param name="html">The region as rendered.</param>
@@ -1478,6 +1652,9 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
         // Drawn from what was just read: Close reads the conversation once to check and again to show what it did.
         _whole = null;
         _threads = null;
+        _turns = null;
+        _entries = null;
+        _workedOn = null;
         _endings = null;
         _sharedRoles = null;
         Problem = read.Problem;
@@ -1533,7 +1710,6 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 : null);
 
             ParticipantActivity = Activities.Of(read.Value, edges, rows);
-            WorkingNow = Activities.WorkingOn(read.Value, edges, ParticipantActivity);
             NotWorkingNow = everywhere is null
                 ? []
                 : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
@@ -1541,10 +1717,12 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                     // One that may be working says neither that its start is under way nor that it did not work.
                     var (starting, failed) = who.Reason == RestReason.Unsure ? (null, null) : starts.Of(who.Key, who.LastTurn);
 
-                    return new RestingHere(who, starting, failed);
+                    return new RestingHere(who, ShortName(who.Agent), starting, failed);
                 })];
+            Work = WorkHere.Of(read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)]);
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));
+            Waiting = WaitingHere.Of(read.Value, WaitingOnYou, project.Name.Value, id, PersonSeat.On(project.Name));
         }
         AsOf = DateTimeOffset.Now;
     }

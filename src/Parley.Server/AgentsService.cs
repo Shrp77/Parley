@@ -241,15 +241,21 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             from,
             (broker, now, ct) => broker.ClarifyAsync(
                 request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles],
-                request.AcceptReply),
+                request.AcceptReply, request.Withdraw),
             context).ConfigureAwait(false);
 
-        await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
-
-        // A closing note may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.6).
-        if (outcome is { Accepted: true, Message: { } note, Stored: true })
+        // A withdrawal hands the person nothing, so they are not told of it: it only leaves what they see (SPEC.md §5.6).
+        if (!outcome.Withdrawn)
         {
-            await WakeSilentVotersAsync(note.ConversationId, context).ConfigureAwait(false);
+            await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+        }
+
+        // Either ending may have closed the last work a poll was waiting behind, as a Result may (SPEC.md §5.0, §5.6). A
+        // withdrawal tells the person nothing, so it asks only the agents that have not voted.
+        if (outcome is { Message: { } note, Stored: true } && (outcome.Accepted || outcome.Withdrawn))
+        {
+            await _runtime.WakeSilentVotersAsync(note.ConversationId, context.CancellationToken, agentsOnly: outcome.Withdrawn)
+                .ConfigureAwait(false);
         }
 
         return Said(outcome, waited);
@@ -267,10 +273,17 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             from,
             (broker, now, ct) => broker.ResultAsync(
                 request.ExchangeId, from, request.ResponderModel, request.PayloadJson, now, ct, [.. request.Settles],
-                [.. request.Todos]),
+                [.. request.Todos], request.TodosInOrder),
             context).ConfigureAwait(false);
 
         await WakeRecipientAsync(outcome, context).ConfigureAwait(false);
+
+        // Done with one step, the person has the next one, so whatever else they have open is told. Only told: they have just
+        // spoken, so nobody is started or given a turn for it.
+        if (outcome is { Stored: true } && outcome.Steps.Any(step => step.NextExchange is not null))
+        {
+            await _runtime.NudgeAsync(from, context.CancellationToken).ConfigureAwait(false);
+        }
 
         // What it handed the person to do is a Request to them, and a surface they have open is told, as for any (§5.4). Once,
         // however many: one asking covers everything waiting.
@@ -383,6 +396,7 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             NextAfter = history.NextAfter,
             MessagesRemaining = history.MessagesRemaining,
             RetryAfterSeconds = history.RetryAfterSeconds,
+            HeldSteps = history.HeldStepsEnvelope,
         };
 
         reply.Messages.AddRange(history.Messages.Select(m => new Wire.HistoryMessage
@@ -842,7 +856,9 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             MessageId = outcome.Message?.Id ?? 0,
             Waited = waited,
             CannotAccept = Conversions.Out(outcome.CannotAccept),
-            Accepted = outcome.Accepted
+            Accepted = outcome.Accepted,
+            Withdrawn = outcome.Withdrawn,
+            StillWaiting = Conversions.Out(outcome.Waiting)
         };
 
         reply.CannotSettle.AddRange(outcome.CannotSettle.Select(c => new Wire.SettleRefusal
@@ -857,8 +873,10 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
             ExchangeId = t.ExchangeId,
             Line = t.Line,
             AlreadyOpen = t.AlreadyOpen,
-            NotOpened = t.NotOpened ?? string.Empty
+            NotOpened = t.NotOpened ?? string.Empty,
+            Held = t.Held
         }));
+        reply.Steps.AddRange(outcome.Steps.Select(Conversions.Out));
         return reply;
     }
 

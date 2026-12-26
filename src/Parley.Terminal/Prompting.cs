@@ -680,6 +680,8 @@ internal sealed class FormDialog : TableDialog<FormDialog>, IKeyTable<FormDialog
     /// </remarks>
     private void Lay()
     {
+        Measure();
+
         var wanted = _entries.Select(entry => entry.Rows).ToList();
         var deep = Trimmed(wanted);
         var y = 0;
@@ -722,18 +724,39 @@ internal sealed class FormDialog : TableDialog<FormDialog>, IKeyTable<FormDialog
         }
     }
 
+    /// <summary>Gives every label the rows its words need at the width it has, where that is more than was estimated.</summary>
+    /// <remarks>
+    /// The estimate is for a width of sixty. On a narrower screen a label needs more, and one row short loses its last words. A
+    /// form that has not been laid out has no width yet and keeps the estimate.
+    /// </remarks>
+    private void Measure()
+    {
+        // Each label starts one cell in and stops two short of the right edge.
+        var across = Viewport.Width - 3;
+
+        for (var at = 0; at < _tall.Count; at++)
+        {
+            var estimated = Prompting.Rows(_fields[at].Label);
+
+            _tall[at] = across > 0 ? Math.Max(estimated, Prompting.WrappedRows(_fields[at].Label, across)) : estimated;
+        }
+    }
+
     /// <summary>The screen height this form last laid itself out for.</summary>
     private int _room;
+
+    /// <summary>The width this form last laid itself out for.</summary>
+    private int _across;
 
     /// <inheritdoc/>
     /// <remarks>
     /// <para>
-    /// <b>The moment the screen's height becomes knowable.</b> <see cref="Trimmed"/> cannot trim in the
-    /// constructor because the form is not running in anything yet, so the form is laid out again here, for
-    /// the size it is given.
+    /// <b>The moment the screen's height becomes knowable, and the form's own width.</b> <see cref="Trimmed"/> cannot trim and
+    /// <see cref="Measure"/> cannot wrap in the constructor because the form is not running in anything yet, so the form is laid
+    /// out again here, for the size it is given.
     /// </para>
     /// <para>
-    /// Keyed on the height rather than on a "have I done this" flag, so a terminal resized under
+    /// Keyed on those two rather than on a "have I done this" flag, so a terminal resized under
     /// an open form is laid out for the size it has now.
     /// </para>
     /// </remarks>
@@ -741,9 +764,10 @@ internal sealed class FormDialog : TableDialog<FormDialog>, IKeyTable<FormDialog
     {
         base.OnFrameChanged(in frame);
 
-        if (App?.Screen.Height is { } room && room != _room)
+        if (App?.Screen.Height is { } room && (room != _room || frame.Width != _across))
         {
             _room = room;
+            _across = frame.Width;
 
             Lay();
         }

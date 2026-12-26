@@ -235,6 +235,46 @@ public sealed class FollowingTests
         Assert.Equal(12, shell.Transcript.Rows[list.Viewport.Y]);
     }
 
+    [Theory]
+    [InlineData("question number 12?", true)]
+    [InlineData(null, false)]
+    public async Task A_strip_that_comes_to_a_message_whose_foot_is_at_the_top_does_not_move_the_one_being_read(string? words, bool holdsTheNext)
+    {
+        // Who is at work is said at a message's foot, so the message below, which is the one being read, went down by the strip's
+        // height (feature 076). One that fills more than half of the view is itself being read, and stays.
+        using var driving = Driving.Open(width: 100, height: 30);
+        using var directory = Directory();
+        using var shell = new Shell(directory);
+        var all = Numbered(30);
+
+        all[11] = Question(12, words ?? string.Join('\n', Enumerable.Range(1, 40).Select(line => $"line {line}")));
+
+        await ReadingAsync(driving, shell, Holding(all));
+
+        var transcript = shell.Transcript;
+        var list = transcript.List;
+        var top = transcript.Rows.ToList().IndexOf(12) + 1;
+
+        list.Viewport = list.Viewport with { Y = top };
+        driving.App.LayoutAndDraw(true);
+
+        var next = transcript.Rows.ToList().IndexOf(13) - top;
+
+        transcript.SayAtWork(Conversation, "alpha", [(12, "orders is working on this"), (12, "It also holds exchange #3, above.")]);
+        driving.App.LayoutAndDraw(true);
+
+        Assert.Contains(transcript.Drawn, row => row.Contains("is working on this", StringComparison.Ordinal));
+
+        if (holdsTheNext)
+        {
+            Assert.Equal(next, transcript.Rows.ToList().IndexOf(13) - list.Viewport.Y);
+        }
+        else
+        {
+            Assert.Equal(top, list.Viewport.Y);
+        }
+    }
+
     [Fact]
     public async Task An_answer_that_arrives_is_drawn_without_reopening_the_transcript()
     {

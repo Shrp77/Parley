@@ -46,6 +46,26 @@ public sealed class RoundsReadCleanlyTests : IDisposable
         Assert.Contains("steps", problem.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""{ "do": "clarify", "from": "orders", "exchange": "merge", "text": "It is merged.", "withdraw": true, "accept": true }""")]
+    [InlineData("""{ "do": "result", "from": "orders", "exchange": "merge", "outcome": "done", "text": "It is merged.", "withdraw": true }""")]
+    public void Only_a_clarify_withdraws_and_not_one_that_accepts(string step)
+    {
+        static string Playing(string step) => $$"""
+            { "project": "shop", "machine": "devbox",
+              "agents": [ { "role": "orders", "owns": "Orders.", "started": "node" } ],
+              "steps": [
+                { "do": "request", "from": "orders", "to": "person", "text": "Merge it", "label": "merge" },
+                {{step}} ] }
+            """;
+
+        var problem = Assert.Throws<InvalidDataException>(() => LoadScenario(Playing(step)));
+
+        Assert.Contains("only a clarify withdraws", problem.Message, StringComparison.Ordinal);
+        Assert.True(LoadScenario(Playing(
+            """{ "do": "clarify", "from": "orders", "exchange": "merge", "text": "It is merged.", "withdraw": true }""")).Steps[1].Withdraw);
+    }
+
     [Fact]
     public void A_proposal_label_cannot_stand_for_an_exchange()
     {

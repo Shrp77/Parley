@@ -675,7 +675,7 @@
           "scroll": "top"
         },
         {
-          "click": ".strip-button[data-pop=\"about\"]"
+          "click": ".phone-dock [data-pop=\"about\"]"
         },
         {
           "pause": 300
@@ -697,7 +697,7 @@
           "scroll": "top"
         },
         {
-          "click": ".strip-button[data-pop=\"find\"]"
+          "click": ".top-find"
         },
         {
           "pause": 300
@@ -719,7 +719,10 @@
           "scroll": "top"
         },
         {
-          "click": ".strip-button[data-pop=\"filter\"]"
+          "click": ".top-find"
+        },
+        {
+          "click": "#find-filter"
         },
         {
           "pause": 300
@@ -732,16 +735,13 @@
       "height": 844,
       "theme": "light",
       "path": "/Conversations/Detail?project={project}&id=tax-inclusive-pricing",
-      "shows": "On a phone, the conversation tool: Who to write to.",
-      "storage": {
-        "parley-convo-composer": "closed"
-      },
+      "shows": "On a phone, choosing who to write to, from the To line.",
       "actions": [
         {
           "scroll": "top"
         },
         {
-          "click": ".strip-button[data-pop=\"to\"]"
+          "click": "#choose-to"
         },
         {
           "pause": 300

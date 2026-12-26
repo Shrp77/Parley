@@ -197,6 +197,48 @@ public static class PayloadShape
         }
     }
 
+    /// <summary>Reads a payload that may hold its words in <c>text</c> and nothing else (SPEC.md §5.6).</summary>
+    /// <param name="payloadJson">A Clarify payload, or <see langword="null"/>.</param>
+    /// <param name="text">The words as written, or <see langword="null"/> when there are none or the payload cannot be read.</param>
+    /// <returns><see langword="false"/> when an object holds any other member, or a <c>text</c> that is not a string.</returns>
+    /// <remarks>
+    /// Which copy of a repeated <c>text</c> is meant is not decided here: a payload that repeats a name is refused before it is
+    /// read (<see cref="HasAmbiguousName"/>).
+    /// </remarks>
+    public static bool TryReadTextAlone(string? payloadJson, out string? text)
+    {
+        text = null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson ?? string.Empty);
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return true;
+            }
+
+            foreach (var member in document.RootElement.EnumerateObject())
+            {
+                if (!member.NameEquals("text") || member.Value.ValueKind != JsonValueKind.String)
+                {
+                    text = null;
+                    return false;
+                }
+
+                text = member.Value.GetString();
+            }
+
+            return true;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
+        {
+            // Not a document, or text that cannot be decoded: there are no words to show.
+            text = null;
+            return true;
+        }
+    }
+
     /// <summary>Reads the outcome a Result gave each item.</summary>
     /// <param name="resultJson">The Result payload.</param>
     /// <param name="outcomes">The item identifiers and outcomes, when the payload is well formed.</param>

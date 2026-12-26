@@ -35,4 +35,29 @@ public sealed class TimelineStaysBesideTheTranscriptTests
         Assert.Matches(shape, page);
         Assert.Single(Regex.Matches(page, "id=\"kin\"", RegexOptions.None, TimeSpan.FromSeconds(5)));
     }
+
+    [Fact]
+    public void The_note_is_solid_over_the_messages_breaks_a_long_name_and_counts_the_entries_alone()
+    {
+        var css = ScriptSource.Page("src/Parley.Web/Brand/components.css");
+
+        // Above the conversation it lies over the messages, and with nothing behind it both were unreadable. Beside it, one
+        // long address widened the page.
+        Assert.Matches(@"\.minimap \.kin-note \{[^}]*background: var\(--md-sys-color-surface-container-low\);", css);
+        Assert.Matches(@"\n\.kin-note \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;", css);
+
+        // Marked as a jump begins too. A wider border broke the words of every marked message into other lines: 480 pixels with a
+        // hundred of them, and the jump ended that far from its message.
+        Assert.Matches(@"\nli\.turn\.kin \.bubble \{ background-image: linear-gradient\([^}]*\); background-size: 4px 100%; background-repeat: no-repeat; \}", css);
+        Assert.Single(Regex.Matches(css, @"li\.turn[^{},]*\.kin[^{},]*\{", RegexOptions.None, TimeSpan.FromSeconds(5)));
+
+        // Filled once a jump has begun, so in the page's flow it pushed the message off the place the jump was going to.
+        Assert.Matches(@"\.minimap \.kin-note \{ position: absolute; top: 100%;", css);
+
+        // A tick and a message's Reply to this name the agent too, so counting whatever names it counted buttons.
+        ScriptSource.Once(
+            ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "marked in the timeline"),
+            "var count = [].filter.call(kin, function (el) { return el.matches(\"li.turn\"); }).length;",
+            "the note counts something other than the agent's entries");
+    }
 }

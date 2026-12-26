@@ -26,6 +26,11 @@ header, main { margin: 0; max-width: none; }
    the browser's alone (localStorage, guarded) and the page is complete without it; expanded is the default so that
    nothing is hidden from somebody with no script. */
 :root { --rail-w: 16rem; }
+/* How tall one row of the menu is, folded and not: the same on every page (feature 075), so nothing moves when a
+   conversation opens, and low enough that a conversation's five buttons fit under the rest at 1280 by 800. A lower window
+   takes the difference from every row alike. */
+:root { --rail-row: 2.4rem; --rail-row-folded: 3.5rem; --rail-pad-folded: 0.25rem; }
+@media (max-height: 48rem) { :root { --rail-row: 2.2rem; --rail-row-folded: 3.2rem; --rail-pad-folded: 0.125rem; } }
 html[data-nav="collapsed"] { --rail-w: 5rem; }
 
 .rail {
@@ -50,6 +55,13 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
    strip of page showing between the box and the edge of the window. */
 .page:has(.convo-page) { padding-bottom: 0; }
 
+/* And the box is at the bottom of the window however short the conversation is (feature 076): the page is at least the window's
+   height, and what it has to spare goes to the transcript, so the box stands at the foot of it. In a long conversation there is
+   nothing to spare, and the box is pinned as before. Never fixed: the box is part of the page, and what is under it can be read. */
+.page:has(.convo-page) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.page:has(.convo-page) > main { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.page:has(.convo-page) > main > .convo-page { flex: 1 0 auto; }
+
 .rail .brand { min-height: 3.5rem; padding: 0 0.75rem 0.5rem 0.875rem; margin-bottom: 0.25rem; white-space: nowrap; font: var(--md-sys-typescale-title-medium); }
 .rail .brand img { flex: none; }
 .rail .brand .rail-label { color: var(--md-sys-color-on-surface); }
@@ -59,10 +71,12 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
 /* The rail's own items: its direct links. Lists opened from it (More, the project's places) style their own links. */
 .rail nav > a {
     position: relative;
+    /* Never pressed together, which cut the names: a menu too long for its window scrolls. */
+    flex: none;
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    min-height: 3.5rem;
+    min-height: var(--rail-row);
     padding: 0 1rem;
     border: 0;
     border-radius: var(--md-sys-shape-corner-full);
@@ -79,12 +93,12 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
 .rail a[aria-current] .icon { font-variation-settings: "FILL" 1; }
 .rail-label { overflow: hidden; text-overflow: ellipsis; }
 
-/* The foot, always at the bottom: Parley's settings. */
-.rail nav.rail-foot { margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+/* The foot, always at the bottom: Parley's settings, with a conversation's buttons just above it. */
+.rail nav.rail-foot { flex: none; margin-top: auto; padding-top: 0.25rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
 
 /* A section's name, the same height in both states so nothing below it moves when the bar collapses: collapsed, the
    name goes and a divider stays in its place. */
-.rail-heading { height: 3.5rem; line-height: 3.5rem; margin: 0.5rem 1rem 0; border-top: 1px solid var(--md-sys-color-outline-variant); font: var(--md-sys-typescale-title-small); line-height: 3.5rem; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-heading { box-sizing: border-box; height: 2rem; margin: 0.25rem 1rem 0; padding-top: 0.5rem; border-top: 1px solid var(--md-sys-color-outline-variant); font: var(--md-sys-typescale-title-small); line-height: 1.2; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail .seat-waiting { margin-left: auto; }
 
 /* Folded: a rail. Every item (a place, a page action, a conversation's command) is its icon in an indicator with its
@@ -93,29 +107,35 @@ html[data-nav="collapsed"] { --rail-w: 5rem; }
    folded by the person (data-nav="collapsed"); below 1200px the page keeps a rail's width whatever the toggle says, as
    Material 3 keeps a docked drawer for large windows, and the handle unfolds the whole menu over the page instead
    (data-rail-open, never remembered). Both stand down while it is unfolded. */
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: 3.5rem; margin: 0.125rem 0; padding: 0.25rem 0; background: none; box-shadow: none; }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: var(--rail-row-folded); margin: 0; padding: var(--rail-pad-folded) 0; background: none; box-shadow: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand span { position: absolute; left: -100rem; }
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
-html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
+html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
-html[data-nav="collapsed"]:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.5rem 0.5rem 0; height: 1rem; }
-html[data-nav="collapsed"]:not([data-rail-open]) .rail .seat-waiting { position: absolute; top: 0; right: 0.25rem; margin: 0; }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.25rem 0.5rem 0; height: 0.5rem; padding-top: 0; }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail :is(.seat-waiting, .convo-count) { position: absolute; top: 0; right: 0.25rem; margin: 0; }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail .convo-button .full { display: none; }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail .convo-button .short { display: inline; }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail .convo-button[aria-expanded="true"] { border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-secondary-container); }
 
 @media (min-width: 37.5rem) and (max-width: 74.99rem) {
     :root { --rail-w: 5rem; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: 3.5rem; margin: 0.125rem 0; padding: 0.25rem 0; background: none; box-shadow: none; }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) { flex-direction: column; justify-content: center; gap: 0.25rem; width: 100%; min-height: var(--rail-row-folded); margin: 0; padding: var(--rail-pad-folded) 0; background: none; box-shadow: none; }
     html:not([data-rail-open]) .rail .brand span { position: absolute; left: -100rem; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
-    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) .rail-label { position: static; max-width: 100%; font: var(--md-sys-typescale-label-small); letter-spacing: 0; white-space: nowrap; }
+    html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
     html:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
     html:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
     html:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
     html:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
-    html:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.5rem 0.5rem 0; height: 1rem; }
-    html:not([data-rail-open]) .rail .seat-waiting { position: absolute; top: 0; right: 0.25rem; margin: 0; }
+    html:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.25rem 0.5rem 0; height: 0.5rem; padding-top: 0; }
+    html:not([data-rail-open]) .rail :is(.seat-waiting, .convo-count) { position: absolute; top: 0; right: 0.25rem; margin: 0; }
+    html:not([data-rail-open]) .rail .convo-button .full { display: none; }
+    html:not([data-rail-open]) .rail .convo-button .short { display: inline; }
+    html:not([data-rail-open]) .rail .convo-button[aria-expanded="true"] { border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-secondary-container); }
     html[data-rail-open] .rail { width: 16rem; box-shadow: var(--md-sys-elevation-3); }
 }
 
@@ -276,7 +296,7 @@ nav { margin-left: auto; align-items: center; }
 .seat-waiting[hidden] { display: none; }
 
 /* Material 3's large badge: a count in label-small, on the error colour, 16px tall at the full corner. */
-.seat-waiting, .strip-count, .waiting-count {
+.seat-waiting {
     display: inline-grid;
     place-items: center;
     min-width: 1rem;
@@ -797,22 +817,101 @@ button.code-copy:focus-visible { outline: 3px solid var(--md-sys-color-secondary
 .said table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .said th, .said td { padding: 0.2rem 0.55rem; border: 1px solid var(--ink-faint); text-align: left; }
 
-/* An agent working on an answer: drawn as an entry, quieter than one, and replaced by the answer. */
-.turn.working .bubble { opacity: 0.75; border-style: dashed; }
-.turn.working .arrow { font-style: italic; }
+/* Who is at work on an open Request, at the foot of its bubble, and who read it and stopped (feature 076). It reaches the
+   bubble's edges, over the padding its words keep. */
+.work-strip {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0.65rem -1rem -0.75rem;
+    padding: 0.45rem 1rem 0.55rem;
+    border-top: 1px dashed var(--md-sys-color-outline-variant);
+    border-radius: 0 0 var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium);
+    background: var(--md-sys-color-surface-container);
+}
+.work-agent { min-width: 0; }
+.work-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.55rem; min-width: 0; }
+.work-row .who-mini { flex: none; display: grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; font-size: 0.58rem; font-weight: 700; color: var(--md-ext-on-slot); background: var(--agent); }
+.work-what { min-width: 0; font-size: 0.95rem; line-height: 1.4rem; color: var(--md-sys-color-on-surface); overflow-wrap: anywhere; }
+.work-what strong { font-weight: 650; }
+.work-row .stamp { margin-left: auto; color: var(--ink-faint); font-size: 0.78rem; white-space: nowrap; }
+.work-also { margin: 0 0 0 1.95rem; font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant); }
+summary.work-row { cursor: pointer; list-style: none; border-radius: var(--md-sys-shape-corner-small); }
+summary.work-row::-webkit-details-marker { display: none; }
 
-/* An agent that read the person's message and stopped (feature 059). Told from a message and from a working agent by its words and
-   shape: a hollow badge, a solid outline, no coloured edge. Nothing is lost, so nothing is red. */
-li.turn.notworking { align-items: flex-start; }
-.notworking .who { background: transparent; color: var(--md-sys-color-on-surface-variant); border: 2px solid var(--md-sys-color-outline); box-sizing: border-box; }
-.nw-tile { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.75rem 0.95rem; border: 1px solid var(--md-sys-color-outline); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-lowest); }
+/* Three dots that breathe, still for a reader who asked for no motion. The words beside them say it. */
+.busy-dots { display: inline-flex; flex: none; align-items: center; gap: 3px; height: 1.4rem; }
+.busy-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--agent, currentColor); opacity: 0.95; }
+.busy-dots i:nth-child(2) { opacity: 0.6; }
+.busy-dots i:nth-child(3) { opacity: 0.3; }
+@media (prefers-reduced-motion: no-preference) {
+    .busy-dots i { animation: busy-breathe 1.4s ease-in-out infinite; }
+    .busy-dots i:nth-child(2) { animation-delay: 0.2s; }
+    .busy-dots i:nth-child(3) { animation-delay: 0.4s; }
+}
+@keyframes busy-breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+.busy-chip { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.9rem; padding: 0 0.4rem 0 0.6rem; border-radius: var(--md-sys-shape-corner-small); font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+summary.work-row:hover .busy-chip { background-image: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-secondary-container) var(--md-sys-state-hover), transparent) 0 0); }
+.busy-chip svg { flex: none; width: 1.1rem; height: 1.1rem; }
+.work-agent > details[open] .busy-chip .chev { transform: rotate(180deg); }
+.busy-list { display: grid; gap: 0.15rem; margin: 0.35rem 0 0 1.95rem; padding: 0; list-style: none; }
+.busy-list li { display: flex; align-items: center; gap: 0.55rem; min-width: 0; margin: 0; padding: 0.28rem 0.5rem; border-radius: var(--md-sys-shape-corner-small); font-size: 0.9rem; line-height: 1.3rem; color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-highest); }
+.busy-list svg { flex: none; width: 1.05rem; height: 1.05rem; color: var(--md-sys-color-on-surface-variant); }
+.busy-list .label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.busy-list .kind { flex: none; font-size: 0.78rem; color: var(--ink-faint); }
+@media (hover: none), (max-width: 64rem) { summary.work-row { min-height: 3rem; } }
+
+/* The same, just above the message box, so work far up is never lost, nor an agent that stopped. It is the box's own first row, and stays when the box is
+   folded away. */
+.work-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0.35rem 0.4rem 0.35rem 0.8rem; border-radius: var(--md-sys-shape-corner-medium); font-size: 0.95rem; color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+.work-bar[hidden] { display: none; }
+.work-lines { flex: 1 1 10rem; min-width: 0; display: grid; gap: 0.2rem; }
+.work-lines p { position: relative; display: flex; gap: 0.6rem; min-width: 0; margin: 0; }
+/* Two lines of words at most, whatever the width: two for one kind of agent, one each for the two kinds. The names come last, so
+   they are what is cut. */
+.work-lines p > span:last-child { flex: 1 1 auto; min-width: 0; line-height: 1.4rem; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.work-lines p:not(:only-child) > span:last-child { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.work-lines .nw-icon { width: 1.4rem; height: 1.4rem; color: inherit; }
+.work-bar b { font-weight: 650; }
+.work-bar .button { flex: none; min-height: 2.25rem; margin: 0; }
+@media (hover: none), (max-width: 64rem) { .work-bar .button { min-height: 3rem; } }
+/* Where a bar is narrow for its text (a phone, large text), the count and what they do keep their place and leave room for a name:
+   "agents are" goes out of sight, still read out, and then the dots and the icon, which only repeat the words. */
+.followed-work { container: work / inline-size; }
+@container work (max-width: 30rem) {
+    .work-lines p:not(:only-child) .work-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container work (max-width: 16rem) {
+    .work-lines .work-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .work-lines .busy-dots, .work-lines .nw-icon { display: none; }
+    .work-bar { padding-inline: 0.4rem; }
+    .work-lines { flex-basis: 100%; font-size: 0.8rem; }
+    .work-lines p > span:last-child { line-height: 1.2rem; }
+    .work-bar .button { max-width: 100%; min-height: 1.75rem; padding-inline: 0.5rem; }
+}
+/* A window under 600px high, such as a phone held sideways, has no row to spare for the bar: the messages went under the top bar.
+   It is not drawn there, since each request says who works on it. While only those requests are shown, the way back stays, as one
+   low row whose height the text box gives up, so the messages lose none and the button never lies over anything. */
+@media (max-height: 37.49rem) {
+    .work-bar[data-work-bar="all"] { display: none; }
+    .work-bar[data-work-bar="working"] { flex-wrap: nowrap; margin-bottom: 0.4rem; padding: 0 0 0 0.6rem; }
+    .work-bar[data-work-bar="working"] .work-lines { flex: 1 1 0; }
+    .work-bar[data-work-bar="working"] .work-lines p > span:last-child { display: block; white-space: nowrap; text-overflow: ellipsis; }
+    .work-bar[data-work-bar="working"] .button { min-height: 2.25rem; }
+    .composer:has([data-work-bar="working"]:not([hidden])) textarea { min-height: 0; max-height: 3.25rem; }
+}
+
+/* An agent that read the person's message and stopped (feature 059). Told from one at work by its words, its icon and its button,
+   with no colour of its own. Nothing is lost, so nothing is red. */
+.work-rest { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; padding: 0.3rem 0; }
+.work-agent + .work-rest { border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 0.55rem; }
 .nw-icon { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; color: var(--md-sys-color-on-surface); }
 .nw-text { flex: 1 1 16rem; min-width: 0; display: flex; gap: 0.7rem; }
 .nw-text p { margin: 0; }
 .nw-head { font-size: 1rem; line-height: 1.5rem; color: var(--md-sys-color-on-surface); font-weight: 650; overflow-wrap: anywhere; }
 .nw-text .nw-why { margin-top: 0.1rem; font-size: 0.9rem; line-height: 1.35rem; color: var(--md-sys-color-on-surface-variant); }
-.nw-tile button, .pg-outside button { flex: 0 0 auto; min-height: 2.5rem; margin: 0; }
-.nw-tile button[aria-disabled="true"] { cursor: default; background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
+.work-rest button, .pg-outside button { flex: 0 0 auto; min-height: 2.5rem; margin: 0; }
+.work-rest button[aria-disabled="true"] { cursor: default; background: transparent; color: var(--md-sys-color-on-surface-variant); box-shadow: none; }
 
 .because, .field {
     margin: 0.45rem 0 0;
@@ -937,7 +1036,10 @@ pre {
     align-items: start;
 }
 
-.convo-main { min-width: 0; }
+/* As tall as the page, with the transcript taking what is to spare, so the message box is at its foot. */
+.convo-main { align-self: stretch; display: flex; flex-direction: column; min-width: 0; }
+.convo-main > * { min-width: 0; }
+.convo-main > #followed { flex: 1 0 auto; }
 
 .convo-panel {
     position: sticky;
@@ -969,21 +1071,97 @@ pre {
 .history-searches h2 { margin: 0 0 0.3rem; font-size: 0.85rem; }
 .history-searches ul { margin: 0; padding-left: 1.1rem; }
 .history-read { color: var(--ink-faint); }
-.waiting-on-you, .waiting-elsewhere { background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.7rem 0.8rem; font-size: 0.85rem; overflow-wrap: anywhere; }
-.waiting-on-you { border-left: 3px solid var(--accent); }
-.waiting-elsewhere:not(:has(details)) { display: none; }
-.waiting-on-you h2, .waiting-elsewhere h2 { margin: 0; font-size: 0.85rem; }
-.waiting-elsewhere summary { cursor: pointer; }
-.waiting-elsewhere summary h2 { display: inline; }
-.waiting-count { display: inline-block; min-width: 1.4rem; padding: 0 0.4rem; border-radius: 999px; text-align: center; font-size: 0.75rem; color: var(--on-accent); background: var(--accent); }
-/* Stays in reach while the list scrolls inside the panel. */
-.waiting-step { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0; padding: 0.4rem 0; background: var(--card); }
-.waiting-step button { min-height: 2rem; padding: 0 1rem; }
-.waiting-where { font-size: 0.78rem; color: var(--ink-faint); }
-.waiting-on-you ul, .waiting-elsewhere ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-.waiting-elsewhere ul { margin-top: 0.5rem; max-height: 16rem; overflow-y: auto; }
-.waiting-on-you ol, .waiting-elsewhere ol { margin: 0.2rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
-.waiting-on-you a[aria-current] { font-weight: 700; }
+/* What waits on the person here, as one list (feature 075): its name, count and order at the top, Ask which are still open at
+   the foot, and between them the entries, which are what scrolls. --list-bg is what is behind it, for the fade that says the
+   list goes on. The same in the box the side menu's button brings out, in a phone's sheet and in a panel kept open. */
+.waiting-on-you, .waiting-elsewhere { --list-bg: var(--md-ext-color-card); margin: 0; background: var(--card); border: 1px solid var(--rule); overflow-wrap: anywhere; }
+.waiting-on-you { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.waiting-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem 0.45rem 1.1rem; min-height: 3.25rem; box-sizing: border-box; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.waiting-head h2, .waiting-elsewhere h2 { display: flex; align-items: center; gap: 0.6rem; margin: 0; font: var(--md-sys-typescale-title-medium); color: var(--md-sys-color-on-surface); }
+.waiting-head h2 { margin-right: auto; }
+.waiting-count { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 1.5rem; height: 1.5rem; padding: 0 0.5rem; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-medium); white-space: nowrap; color: var(--md-sys-color-on-error); background: var(--md-sys-color-error); }
+.waiting-elsewhere .waiting-count { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+.waiting-step { display: none; }
+.waiting-sort { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; padding: 0 0.7rem; border: 0; border-radius: var(--md-sys-shape-corner-full); background: none; box-shadow: none; color: var(--md-sys-color-primary); font: var(--md-sys-typescale-label-large); white-space: nowrap; }
+.waiting-sort:hover { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), transparent); }
+html:not([data-waiting-order="newest"]) .waiting-sort .newest, html[data-waiting-order="newest"] .waiting-sort .oldest { display: none; }
+html:not([data-waiting-order]) :is(.waiting-sort, .waiting-step) { display: none !important; }
+
+/* No smaller than two entries, so a short window scrolls the whole box rather than hiding the list. */
+.waiting-rows { position: relative; flex: 1 1 auto; min-height: 7rem; margin: 0; padding: 0 0 0.75rem; list-style: none; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.waiting-rows:not(:has(> li + li)) { min-height: 0; }
+.waiting-rows > li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.waiting-go { display: flex; align-items: center; gap: 0.7rem; min-height: 3.25rem; box-sizing: border-box; padding: 0.5rem 0.8rem 0.5rem 0.9rem; border: 0; color: var(--md-sys-color-on-surface); text-decoration: none; }
+a.waiting-go:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+a.waiting-go:focus-visible { outline-offset: -3px; }
+.waiting-go[aria-current] { background: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent); box-shadow: inset 3px 0 0 var(--md-sys-color-primary); }
+.waiting-go > .who { flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; font: var(--md-sys-typescale-label-small); color: var(--md-ext-on-slot); background: var(--agent); }
+.waiting-go > .icon { flex: none; font-size: 1.4rem; color: var(--ink-soft); }
+.waiting-words { flex: 1 1 auto; min-width: 0; }
+.waiting-start { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font: var(--md-sys-typescale-body-medium); }
+.waiting-of, .waiting-held-up { display: block; margin-top: 0.1rem; font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
+.waiting-of b { font-weight: 600; color: var(--md-sys-color-on-surface); }
+.waiting-held-up { color: var(--md-sys-color-primary); }
+.waiting-todo { display: inline-block; margin-right: 0.3rem; padding: 0 0.4rem; border: 1px solid var(--md-sys-color-outline); border-radius: 0.4rem; font-weight: 600; color: var(--md-sys-color-on-surface); }
+.waiting-asked { margin: 0 1rem 0.6rem 3.5rem; font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
+.waiting-asked a { color: var(--md-sys-color-primary); text-decoration: underline; }
+.waiting-none { margin: 0; padding: 0.9rem 1.1rem; font: var(--md-sys-typescale-body-medium); color: var(--ink-soft); }
+.waiting-none a { color: var(--md-sys-color-primary); text-decoration: underline; }
+
+/* What comes after a to-do, in its own order whichever way the list is sorted: words down a line, nothing to press. */
+.held-steps { list-style: none; margin: 0; padding: 0 0 0 0.8rem; border-left: 2px solid var(--md-sys-color-outline-variant); font: var(--md-sys-typescale-body-small); color: var(--ink-soft); overflow-wrap: anywhere; }
+.held-steps li { padding: 0.2rem 0; }
+.held-steps b { margin-right: 0.45rem; font-weight: 600; }
+.waiting-rows .held-steps { margin: 0 0.9rem 0.7rem 3.5rem; }
+.after-this { margin: 0.6rem 0 0.2rem; }
+.after-this > p { margin: 0 0 0.2rem; font: var(--md-sys-typescale-label-large); color: var(--ink-soft); }
+.after-this .held-steps { font: var(--md-sys-typescale-body-medium); }
+/* Another conversation's entry has no badge to stand clear of. */
+.waiting-elsewhere .held-steps { margin-left: 0.9rem; }
+/* Under an Inbox row, in whichever grid it is. The open row shows every step with its message, so these would say it twice. */
+.dgrid-line > .ig-held { grid-column: 1 / -1; flex: 1 1 100%; }
+.inbox-grid .dgrid-line > .ig-held { grid-column: 2 / -1; }
+details.dgrid-row[open] > .dgrid-line > .ig-held > .held-steps { display: none; }
+
+/* The foot. The fade above it is over the list's last lines, which the list's own padding lets scroll clear of it. */
+.waiting-foot { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; padding: 0.7rem 1.1rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+.waiting-rows + .waiting-foot::before { content: ""; position: absolute; left: 0; right: 0.75rem; bottom: 100%; height: 1.5rem; margin-bottom: 1px; pointer-events: none; background: linear-gradient(transparent, var(--list-bg)); }
+.waiting-ask { min-height: 2.5rem; padding: 0 1rem; }
+.waiting-sent { flex: 1 1 7.75rem; min-width: 0; font: var(--md-sys-typescale-body-small); }
+.waiting-sent[open] { flex-basis: 100%; }
+.waiting-sent > summary { display: inline-flex; align-items: center; min-height: 2.25rem; color: var(--md-sys-color-primary); cursor: pointer; list-style: none; }
+.waiting-sent > summary::-webkit-details-marker { display: none; }
+.waiting-sent > summary::after { content: "expand_more"; content: "expand_more" / ""; margin-left: 0.2rem; font-family: "Material Symbols Outlined"; font-size: 1.2rem; line-height: 1; }
+.waiting-sent[open] > summary::after { transform: rotate(180deg); }
+.waiting-sent blockquote { margin: 0 0 0.4rem; padding: 0.1rem 0 0.1rem 0.8rem; border-left: 2px solid var(--md-sys-color-outline-variant); color: var(--md-sys-color-on-surface); }
+.waiting-sent p { margin: 0; color: var(--ink-soft); }
+.waiting-says { flex: 1 1 100%; margin: 0; font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
+
+/* Its place among what waits, on the message itself, with the way to the one above and the one below. */
+.waiting-place { margin-left: auto; display: inline-flex; align-items: center; gap: 0.1rem; font: var(--md-sys-typescale-label-large); color: var(--ink-soft); white-space: nowrap; }
+.waiting-place .icon-btn { width: 2.5rem; height: 2.5rem; display: inline-grid; place-items: center; border: 0; border-radius: 50%; color: var(--md-sys-color-primary); text-decoration: none; }
+.waiting-place .icon-btn[href]:hover { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), transparent); }
+.waiting-place .icon { font-size: 1.5rem; }
+.waiting-place .up .icon { transform: rotate(180deg); }
+.waiting-place [aria-disabled="true"] { opacity: 0.38; }
+
+/* The project's other conversations. */
+.waiting-elsewhere summary { display: flex; align-items: center; min-height: 3rem; padding: 0 1.1rem; cursor: pointer; list-style: none; }
+.waiting-elsewhere summary::-webkit-details-marker { display: none; }
+.waiting-elsewhere summary::after { content: "expand_more"; content: "expand_more" / ""; margin-left: auto; font-family: "Material Symbols Outlined"; font-size: 1.5rem; line-height: 1; color: var(--ink-soft); }
+.waiting-elsewhere details[open] > summary::after { transform: rotate(180deg); }
+.waiting-elsewhere details[open] > summary { border-bottom: 1px solid var(--md-sys-color-outline-variant); }
+.waiting-elsewhere .waiting-rows { padding: 0; min-height: 0; }
+
+/* Brought out, the box is the list: no second frame inside it, and only the entries scroll. */
+.convo-page.panel-closed:is([data-pop="waiting"], [data-pop="elsewhere"]) .panel-body { padding: 0; }
+.convo-page.panel-closed[data-pop="waiting"] .panel-body { overflow: hidden auto; }
+.panel-closed[data-pop] .panel-body :is(.waiting-on-you, .waiting-elsewhere) { --list-bg: var(--md-sys-color-surface-container-high); background: none; border: 0; border-radius: 0; box-shadow: none; }
+.panel-closed[data-pop="elsewhere"] .panel-body .waiting-elsewhere summary { pointer-events: none; }
+.panel-closed[data-pop="elsewhere"] .panel-body .waiting-elsewhere summary::after { content: none; }
+/* In a panel kept open the list is one part among others, and the panel scrolls as one. */
+.convo-page:not(.panel-closed) .waiting-rows { max-height: none; overflow: visible; }
+.convo-page:not(.panel-closed) .waiting-on-you { min-height: auto; overflow: visible; }
 
 .convo-links { font-size: 0.85rem; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); padding: 0.5rem 0.8rem; overflow-wrap: anywhere; }
 .convo-links p { margin: 0.1rem 0; }
@@ -1008,62 +1186,81 @@ pre {
 .move-list { padding-left: 1.2rem; display: grid; gap: 0.5rem; overflow-wrap: anywhere; }
 .move-actions { display: flex; align-items: center; gap: 1rem; }
 
-/* A closed panel: a narrow strip of icons, with the name running down it, at every width. A narrow window starts
-   with it closed (the page's script). The panel's boxes stay where they are in the page, because forms and the
-   followed region find them there, and their wrapper, laid out as if absent while the panel is open, becomes the
-   box an icon brings out, beside the strip and over the conversation, holding only that icon's part. */
-.panel-strip { display: none; }
+/* A closed panel. Its parts stay where they are in the page, because the followed region finds them there, and their wrapper,
+   laid out as if absent while the panel is open, becomes the box a button brings out: beside the side menu and over the
+   conversation, its foot level with its button (--pop-bottom, measured by the page's script), holding only that part. */
 .panel-body { display: contents; }
-
-.convo-page.panel-closed { grid-template-columns: 3rem minmax(0, 1fr); }
-.panel-closed .panel-strip { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 0.5rem 0; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius); overflow: hidden; }
+.convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
+.panel-closed .convo-panel { display: contents; }
 .panel-closed .panel-body { display: none; }
 .strip-glyph { width: 1.25rem; height: 1.25rem; }
-.strip-count:empty { display: none; }
-.panel-closed .strip-button[aria-expanded="true"] { --md-btn-container: var(--md-sys-color-secondary-container); --md-btn-content: var(--md-sys-color-on-secondary-container); }
 
 .panel-closed[data-pop] .panel-body,
 .panel-closed .panel-body:has(.move-bar:not([hidden])) {
-    position: absolute;
-    top: 0;
-    left: 3.6rem;
-    z-index: 6;
+    position: fixed;
+    top: calc(var(--frame) + 0.5rem);
+    left: calc(var(--rail-drawn) + 0.5rem);
+    z-index: 34;
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    width: min(24rem, calc(100vw - 7rem));
-    max-height: calc(100vh - var(--frame) - 5.5rem);
+    box-sizing: border-box;
+    width: min(27rem, calc(100vw - var(--rail-drawn) - 1.5rem));
+    max-height: calc(100vh - var(--frame) - 1.25rem);
+    max-height: calc(100dvh - var(--frame) - 1.25rem);
     overflow-y: auto;
-    padding: 0.6rem;
-    background: var(--md-sys-color-surface-container, var(--page));
+    padding: 0.75rem;
+    background: var(--md-sys-color-surface-container-high);
     border: 1px solid var(--md-sys-color-outline-variant);
-    border-radius: var(--md-sys-shape-corner-medium);
+    border-radius: var(--md-sys-shape-corner-large);
     box-shadow: var(--md-sys-elevation-3);
 }
+.panel-closed[data-pop] .panel-body { top: auto; bottom: var(--pop-bottom, 0.75rem); }
 
 /* Its parts flow in the box, which scrolls as one. */
 .panel-closed .panel-body > .panel-tools, .panel-closed .panel-body > .side { display: contents; }
 
-/* Only the icon's part, and the bar that says what is picked to move, which stays out while picking. */
+/* Only the button's part, and the bar that says what is picked to move, which stays out while picking. */
 .panel-closed:not([data-pop]) .panel-body :is(.panel-tools, .side) > :not(.move-bar),
-.panel-closed[data-pop="about"] .panel-body :is(.panel-tools, .side) > :not(.convo-head, .convo-links, .move-bar),
-.panel-closed[data-pop="linked"] .panel-body :is(.panel-tools, .side) > :not(.convo-links, .move-bar),
+.panel-closed[data-pop="about"] .panel-body :is(.panel-tools, .side) > :not(.convo-head, .convo-links, .history-searches, .move-bar),
 .panel-closed[data-pop="find"] .panel-body :is(.panel-tools, .side) > :not(.find, .move-bar),
 .panel-closed[data-pop="filter"] .panel-body :is(.panel-tools, .side) > :not(.filter, .move-bar),
-.panel-closed[data-pop="waiting"] .panel-body :is(.panel-tools, .side) > :not(.waiting-on-you, #elsewhere, .move-bar),
-.panel-closed[data-pop="to"] .panel-body :is(.panel-tools, .side) > :not(.recipients, .roster-legend, .move-bar) {
+.panel-closed[data-pop="waiting"] .panel-body :is(.panel-tools, .side) > :not(.waiting-on-you, .move-bar),
+.panel-closed[data-pop="elsewhere"] .panel-body :is(.panel-tools, .side) > :not(#elsewhere, .move-bar) {
     display: none;
 }
 
-/* The box is the panel now, so the close button that would close it again has nothing to do. */
+/* The box is not the panel kept open, so the button that closes that has nothing to do. */
 .panel-closed #panel-close { display: none; }
+.convo-page:not(.panel-closed) #panel-open { display: none; }
 .panel-closed .panel-tools .filter-title { display: inline; }
 
-.strip-button { --md-btn-container: transparent; --md-btn-content: var(--md-sys-color-on-surface-variant); --md-btn-outline: var(--md-sys-color-outline); position: relative; display: inline-grid; place-items: center; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; padding: 0; }
-.strip-button[hidden], .strip-note[hidden] { display: none; }
-.strip-count { position: absolute; top: -0.35rem; right: -0.35rem; min-width: 1.1rem; padding: 0 0.2rem; border-radius: 999px; font-size: 0.68rem; line-height: 1.1rem; color: var(--on-accent); background: var(--accent); }
-.strip-note { writing-mode: vertical-rl; white-space: nowrap; }
-.strip-note { font-size: 0.72rem; color: var(--ink-faint); }
+/* A conversation's five buttons (feature 075): the last thing in the side menu above Settings, the same five on every
+   conversation, in the menu's own rows. The menu's places scroll by themselves in a window too low for both, so these
+   never move. */
+.convo-buttons { display: flex; flex-direction: column; }
+.convo-button { position: relative; display: flex; align-items: center; gap: 0.75rem; box-sizing: border-box; min-height: var(--rail-row); padding: 0 1rem; border: 0; border-radius: var(--md-sys-shape-corner-full); color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); white-space: nowrap; text-decoration: none; cursor: pointer; }
+.convo-button > :is(.icon, .strip-glyph) { flex: none; width: 1.5rem; height: 1.5rem; font-size: 1.5rem; }
+.convo-button:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); color: var(--md-sys-color-on-surface); }
+.convo-button:focus-visible { outline-offset: -3px; }
+.convo-button[aria-expanded="true"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.convo-button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.convo-button[aria-disabled="true"]:hover { background: none; }
+.convo-button .short { display: none; }
+/* Find and Show only some work in the page, so without a script they are not offered. */
+html:not([data-commands]) .convo-button:is([data-pop="find"], [data-pop="filter"]) { display: none; }
+.convo-count { margin-left: auto; display: inline-grid; place-items: center; box-sizing: border-box; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-small); color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+.convo-button[data-pop="waiting"] .convo-count { color: var(--md-sys-color-on-error); background: var(--md-sys-color-error); }
+.convo-button[aria-expanded="true"]:not([data-pop="waiting"]) .convo-count { color: var(--md-sys-color-secondary-container); background: var(--md-sys-color-on-secondary-container); }
+.convo-count:empty, .convo-count[hidden] { display: none; }
+
+@media (min-width: 37.5rem) {
+    .rail:has(.rail-conversation) > nav:not(.rail-foot) { flex: 0 1 auto; min-height: 9rem; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+    .rail:has(.rail-conversation) > .rail-foot { margin-top: 0; }
+    .rail > .rail-conversation { flex: none; gap: 0; margin-top: auto; }
+}
+/* A conversation with nothing to press, such as one that could not be read, has no section. */
+.rail-conversation:not(:has(.convo-button)) { display: none; }
 
 /* The messages and the minimap of them. */
 .conversation {
@@ -1092,7 +1289,8 @@ li.day {
    words "closed by a person" -- the colour is how you find it while scrolling, never how
    you know what it means. */
 li.turn.ghosted .bubble {
-    border-color: var(--alarm);
+    --edge: var(--alarm);
+    border-color: var(--edge);
     background: var(--alarm-wash);
 }
 
@@ -1295,8 +1493,8 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-outside .pg-outside-mark { flex: 0 0 auto; width: 1.1rem; height: 1.1rem; color: var(--md-sys-color-primary); }
 .pg-outside .nw-head { font-size: 0.95rem; line-height: 1.35rem; }
 .pg-outside .nw-why { font-size: 0.85rem; line-height: 1.2rem; }
-@media (hover: none), (max-width: 64rem) { .nw-tile button, .pg-outside button { min-height: 3rem; } }
-@media (max-width: 37.5rem) { .nw-tile button { width: 100%; } .pg-outside .nw-text { flex-basis: 11rem; } }
+@media (hover: none), (max-width: 64rem) { .work-rest button, .pg-outside button { min-height: 3rem; } }
+@media (max-width: 37.5rem) { .work-rest button { width: 100%; } .pg-outside .nw-text { flex-basis: 11rem; } }
 .pg-filter > summary { list-style: none; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
 .pg-filter > summary::-webkit-details-marker { display: none; }
 .pg-filter-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 0.6rem 1rem; margin-top: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); }
@@ -1490,9 +1688,32 @@ details[open] > summary .chev { transform: rotate(90deg); }
 .grid .num { text-align: right; font-variant-numeric: tabular-nums; }
 .grid .when { font-size: 0.82rem; color: var(--ink-soft); }
 /* A page shown inside another (a roadmap item's conversation) drops the console's frame and keeps its content. */
-html:has(body.embed) { --frame: 0px; }
+/* It has no bar of pages at its foot either, on a phone. */
+html:has(body.embed) { --frame: 0px; --bar-h: 0px; }
 body.embed .rail, body.embed header, body.embed .as-of, body.embed .skip { display: none !important; }
 body.embed .page { margin-left: 0; padding: 0 0.75rem 0.75rem; }
+body.embed .page:has(.convo-page) { padding-bottom: 0; }
+/* It has no side menu, so a framed conversation draws its buttons itself, as a folded menu does: down its side, or on a
+   phone in a row above it, with what they bring out beside or under them. */
+body.embed .convo-page.panel-closed { grid-template-columns: 4.75rem minmax(0, 1fr); }
+body.embed .panel-closed .convo-panel { display: flex; }
+body.embed .convo-page:not(.panel-closed) .convo-buttons { display: none; }
+body.embed .convo-buttons { background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large); padding: 0.25rem 0; }
+body.embed .convo-button { flex-direction: column; justify-content: center; gap: 0.25rem; min-height: 3.5rem; padding: 0.25rem 0; border-radius: var(--md-sys-shape-corner-large); font: var(--md-sys-typescale-label-small); }
+body.embed .convo-button .full { display: none; }
+body.embed .convo-button .short { display: inline; }
+body.embed .convo-button .convo-count { position: absolute; top: 0.1rem; right: 0.5rem; margin: 0; }
+/* The box is inside the buttons' own column here, so that column is what has to come over the messages and the timeline. */
+body.embed .panel-closed[data-pop] .convo-panel,
+body.embed .panel-closed .convo-panel:has(.move-bar:not([hidden])) { z-index: 6; }
+body.embed .panel-closed[data-pop] .panel-body,
+body.embed .panel-closed .panel-body:has(.move-bar:not([hidden])) { position: absolute; top: 0; bottom: auto; left: 5.25rem; z-index: 6; width: min(27rem, calc(100vw - 7rem)); max-height: calc(100vh - var(--composer-h, 9rem) - 2rem); }
+@media (max-width: 37.49rem) {
+    body.embed .convo-buttons { flex-direction: row; }
+    body.embed .convo-button { flex: 1 1 0; min-width: 0; }
+    body.embed .panel-closed[data-pop] .panel-body,
+    body.embed .panel-closed .panel-body:has(.move-bar:not([hidden])) { top: calc(100% + 0.5rem); left: 0; width: 100%; }
+}
 .item-bar { flex: 1 1 100%; display: flex; align-items: center; gap: 0.8rem; }
 .item-bar .between { flex: 1; }
 .item-bar .button { flex: none; white-space: nowrap; }
@@ -1542,7 +1763,11 @@ table th[scope="row"] {
 }
 
 /* Anchored jumps land with a little air above them rather than flush to the edge. */
-li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem); }
+li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + var(--timeline-h, 0px) + 1rem); }
+li.turn > .also-at { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + var(--timeline-h, 0px) + 1rem); }
+/* A second address of an entry, at its top and taking no room: a withdrawal's reason, which has no entry of its own. */
+li.turn:has(> .also-at) { position: relative; }
+li.turn > .also-at { position: absolute; top: 0; left: 0; }
 
 @media (prefers-reduced-motion: no-preference) {
     html { scroll-behavior: smooth; }
@@ -1641,11 +1866,15 @@ li.turn { scroll-margin-top: calc(var(--frame) + var(--cmd-h, 0px) + 1rem); }
     outline-offset: 1px;
 }
 
-li.turn.kin .bubble { border-left-width: 7px; }
+/* Painted beside the border, never a wider border: that narrowed the words of every marked message, so they broke into other
+   lines and a jump just begun ended hundreds of pixels from its message. */
+li.turn.kin .bubble { background-image: linear-gradient(var(--edge, var(--agent)) 0 0); background-size: 4px 100%; background-repeat: no-repeat; }
 
 /* The message actually chosen, told apart from its kin. */
-li.turn:target .bubble {
-    border-color: var(--ink-soft);
+li.turn:target .bubble,
+li.turn:has(> .also-at:target) .bubble {
+    --edge: var(--ink-soft);
+    border-color: var(--edge);
     box-shadow: 0 0 0 3px var(--quiet-wash);
 }
 
@@ -1655,6 +1884,8 @@ li.turn:target .bubble {
     line-height: 1.35;
     color: var(--ink-soft);
     text-align: center;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .kin-note:empty { display: none; }
@@ -1690,7 +1921,8 @@ header .build { margin-left: 0.8rem; font-size: 0.8rem; color: var(--ink-faint);
 /* A message that matched, and the words in it. Outlined rather than only tinted, for
    the same reason the rest of this page is: a mark nobody can see is not a mark. */
 li.turn.hit .bubble {
-    border-color: var(--ink-soft);
+    --edge: var(--ink-soft);
+    border-color: var(--edge);
     box-shadow: 0 0 0 2px var(--quiet-wash);
 }
 
@@ -1734,7 +1966,8 @@ mark[data-found][data-joined~="prev"] { padding-left: 0; border-top-left-radius:
 .composer-bar .composer-to { flex: 1 1 auto; min-width: 0; margin: 0; }
 .composer-closed { padding-block: 0.4rem; }
 .composer-closed > .composer-bar { margin: 0; }
-.composer-closed > :not(.composer-bar) { display: none; }
+.composer-closed > :not(.composer-bar, .followed-work) { display: none; }
+.composer-closed .work-bar { margin: 0.2rem 0 0.4rem; }
 
 /* What is attached: a thumbnail, or a tile saying the kind of file, each with its name and a way to take it off. */
 .attachments { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.6rem; padding: 0; list-style: none; }
@@ -1770,93 +2003,7 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
     color: var(--ink-soft);
 }
 
-.composer-to {
-    margin: 0 0 0.6rem;
-    font-size: 0.8rem;
-    color: var(--ink-soft);
-    overflow-wrap: anywhere;
-}
-
-/* Who to talk to: one group per machine, the person's first. A name is the role alone, so a row
-   is a box, a badge, a name and a state and does not wrap. */
-.recipients {
-    background: var(--card);
-    border: 1px solid var(--rule);
-    border-radius: var(--radius);
-    padding: 0.9rem 1rem;
-}
-
-.recipients h2 {
-    margin: 0 0 0.6rem;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--ink-faint);
-}
-
-.recipients ul { list-style: none; margin: 0; padding: 0; }
-
-.recipients summary {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    cursor: pointer;
-    font-size: 0.82rem;
-    font-weight: 600;
-    padding: 0.2rem 0;
-}
-
-.recipients .count { margin-left: auto; font-weight: 400; font-size: 0.72rem; color: var(--ink-faint); }
-
-/* A summary laid out as a row loses the browser's own marker, so nothing would say a heading folds. */
-.recipients summary .chev, .settings-tree summary .chev { flex: none; font-size: 1.05rem; vertical-align: baseline; }
-
-.recipients details > ul {
-    margin: 0.2rem 0 0.5rem 0.55rem;
-    padding-left: 0.6rem;
-    border-left: 1px solid var(--rule);
-    display: grid;
-    gap: 0.5rem;
-}
-
-.recipients li.divider {
-    font-size: 0.66rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: var(--ink-faint);
-}
-
-.recipients li[class*="slot-"] {
-    display: grid;
-    grid-template-columns: auto auto 1.5rem minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
-    column-gap: 0.4rem;
-    align-items: center;
-}
-
-.recipients li.not-in-it { grid-template-columns: auto 1.5rem minmax(0, 1fr) auto; }
-
-.recipients li .to-box { grid-row: 1 / span 2; }
-
-.recipients .who {
-    grid-row: 1 / span 2;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    font-size: 0.55rem;
-    font-weight: 700;
-    color: var(--md-ext-on-slot);
-    background: var(--agent);
-}
-
-.recipients .mark { grid-row: 1 / span 2; font-size: 0.7rem; color: var(--agent); }
-.recipients .name { font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
-.recipients .state { font-size: 0.72rem; color: var(--ink-faint); }
-.recipients li.subgroup > details > summary { font-weight: 500; font-size: 0.78rem; color: var(--ink-soft); }
-.recipients li.subgroup > details > ul { margin-left: 0.3rem; padding-left: 0.5rem; gap: 0.35rem; }
-.recipients .msgs { grid-column: -1; grid-row: 1 / span 2; font-size: 0.72rem; font-weight: 600; color: var(--ink-soft); background: var(--page); border: 1px solid var(--rule); border-radius: 999px; padding: 0 0.5rem; min-width: 1.4rem; text-align: center; }
+.settings-tree summary .chev { flex: none; font-size: 1.05rem; vertical-align: baseline; }
 .reply-line { margin: 0.5rem 0 0; }
 .reply-line .todo-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin: 0; }
 .reply-line .todo-acts > strong { margin-right: 0.3rem; }
@@ -1869,6 +2016,8 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .todo-open button.close-todo { --md-btn-content: var(--md-sys-color-on-surface-variant); --md-btn-outline: var(--md-sys-color-outline-variant); }
 .todo-open .composer-note { margin: 0.5rem 0 0; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); max-width: 46rem; }
 .todo-open .composer-note b { font-weight: 600; color: var(--md-sys-color-on-surface); }
+
+.todo-next { margin: 0.35rem 0 0; font: var(--md-sys-typescale-body-medium); }
 
 /* How a to-do ended, on its own entry where its buttons were: done in the to-do's tertiary family, any other end neutral. */
 .todo-state {
@@ -1884,12 +2033,15 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 }
 .todo-state .when { font-weight: 400; }
 .todo-state.done { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
-/* Feature 073: on a phone the closing note's pill wraps between its parts, never inside "Closed by orders" or its time. */
-.todo-state.closed-by { flex-wrap: wrap; column-gap: 0.4rem; row-gap: 0; }
-.todo-state.closed-by > span { white-space: nowrap; }
+.todo-state .ended { display: inline-flex; gap: 0.4rem; }
+/* Features 073 and 074: on a phone the pill wraps between its parts, never inside "Closed by orders" or its time. Each part
+   starts a dot's room to the left of where it is read, which the row cuts off, so a time that starts a line has no dot. */
+.todo-state.closed-by .ended { flex-wrap: wrap; gap: 0 0.9rem; overflow: hidden; }
+.todo-state.closed-by .ended > span { position: relative; white-space: nowrap; margin-left: -0.9rem; padding-left: 0.9rem; }
+.todo-state.closed-by .dot { position: absolute; left: 0.3rem; }
+/* Feature 074: the agent's reason, in its own words, beneath "Withdrawn by orders". */
+.withdrawn-why { margin: 0.5rem 0 0; color: var(--md-sys-color-on-surface-variant); }
 .reply-to { cursor: pointer; border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--accent); }
-.composer-replying { display: flex; align-items: center; gap: 0.8rem; margin: 0.4rem 0; padding: 0.4rem 0.8rem; border-left: 3px solid var(--accent); background: var(--quiet-wash); }
-.composer-replying[hidden] { display: none; }
 .bell { position: relative; }
 .bell > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.2rem 0.4rem; border-radius: 999px; color: var(--ink-soft); }
 .bell > summary::-webkit-details-marker { display: none; }
@@ -1935,6 +2087,9 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 /* Filtering the transcript. Hidden rather than removed, so following can replace the transcript and the
    choice is simply applied again. */
 .filtered-out { display: none !important; }
+/* Being worked on, as the server draws it for a page with no script. The message a link asks for is shown all the same. */
+.only-worked > .transcript > li:not(.worked-on, :target, :has(:target)), .only-worked .tick:not(.worked-on) { display: none; }
+.nothing-shown { margin: 1.5rem 0; color: var(--md-sys-color-on-surface-variant); }
 
 .filter {
     display: flex;
@@ -2049,14 +2204,13 @@ ul.sent > li {
    form named in specs/035-material-3-web-ui/audit.md. Labels are in sentence case and on the type scale. */
 
 /* Labels and headers: sentence case, label-medium or title-small, never letter-spaced capitals. */
-th, .dgrid-head, .grid-head, .dgrid-detail .facts dt, .filter-title, .recipients h2, .recipients li.divider,
+th, .dgrid-head, .grid-head, .dgrid-detail .facts dt, .filter-title,
 .because span, .field span, ol.points .label, ol.points .verdict, li.day, .tag, .rail-day {
     text-transform: none;
     letter-spacing: normal;
 }
 th, .dgrid-head, .grid-head { font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface-variant); background: var(--md-sys-color-surface-container); }
-.dgrid-detail .facts dt, .filter-title, .recipients h2, .because span, .field span { font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
-.recipients h2 { font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
+.dgrid-detail .facts dt, .filter-title, .because span, .field span { font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); }
 
 /* Tables and lists: rows on the surface, a hover state layer on a row that opens. */
 table { border-radius: var(--md-sys-shape-corner-medium); border-color: var(--md-sys-color-outline-variant); background: var(--md-ext-color-card); }
@@ -2068,8 +2222,8 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .dgrid { border-radius: var(--md-sys-shape-corner-large); }
 
 /* Cards: outlined, at the medium corner, on the card surface. */
-.letter, .find, .filter, .recipients, .convo-head, .convo-links, .waiting-on-you, .waiting-elsewhere, .timeline,
-.settings-section fieldset, .default-expander, .act-cards li, .move-to, .grid, .panel-closed .panel-strip {
+.letter, .find, .filter, .convo-head, .convo-links, .waiting-on-you, .waiting-elsewhere, .timeline,
+.settings-section fieldset, .default-expander, .act-cards li, .move-to, .grid {
     border-radius: var(--md-sys-shape-corner-medium);
     border-color: var(--md-sys-color-outline-variant);
 }
@@ -2080,7 +2234,7 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .bubble { border-radius: var(--md-sys-shape-corner-extra-small) var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium) var(--md-sys-shape-corner-medium); border-color: var(--md-sys-color-outline-variant); padding: 0.75rem 1rem; }
 .attribution { font: var(--md-sys-typescale-title-small); }
 .attribution strong { font-weight: 500; letter-spacing: normal; }
-.attribution .stamp, .as-of, .waiting-where, .found, .kin-note { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.attribution .stamp, .as-of, .found, .kin-note { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
 .said { font: var(--md-sys-typescale-body-large); }
 .who { font: var(--md-sys-typescale-label-medium); }
 
@@ -2089,19 +2243,58 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .chip-x { min-height: 0; width: 1.5rem; height: 1.5rem; padding: 0; border-radius: 50%; color: var(--md-sys-color-on-surface-variant); background: transparent; }
 .chip-x:hover, .chip-x:focus-visible { color: var(--md-sys-color-on-surface); background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
 
-/* Who a message goes to, one input chip each, on the composer's To line. **One line, however long the names**: a
-   long name wrapped a piece at a time, and on a phone the line grew until it hid the conversation being answered
-   (the person's report, exchange #64). A name is cut with an ellipsis and given whole in the chip's title, and chips
-   that do not fit scroll sideways rather than wrap. */
-.composer-bar .composer-to { display: flex; align-items: center; flex-wrap: nowrap; gap: 0.25rem; overflow-x: auto; overflow-y: hidden; white-space: nowrap; overflow-wrap: normal; scrollbar-width: thin; }
-.composer-to .to-chip { flex: 0 1 auto; min-width: 7rem; max-width: 16rem; margin: 0.1rem 0; min-height: 1.75rem; }
-/* On a phone the button is its icon alone, so the names have the width; its title and words still name it. */
-@media (max-width: 600px) {
-    .composer-bar .choose-to-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .composer-bar .choose-to { flex: none; padding-inline: 0.6rem; }
+/* Who the words go to, on one line above them (feature 075): a chip for each chosen agent, then the one button that opens
+   Choose recipients. The names wrap to a second row under the first name, never under the label, and past two rows the
+   page's script leaves some out and says how many. A long name is cut with an ellipsis and given whole in the chip's title. */
+.composer-to { display: flex; align-items: flex-start; gap: 0.5rem; }
+.composer-to[hidden] { display: none; }
+.composer-to .to-label { flex: none; font: var(--md-sys-typescale-body-medium); line-height: 2.25rem; color: var(--md-sys-color-on-surface-variant); }
+.composer-to.cut .to-label { font-weight: 600; color: var(--md-sys-color-on-surface); }
+.to-chips { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.to-chip { max-width: 100%; min-width: 0; min-height: 2.25rem; margin: 0; padding: 0 0.2rem 0 0.8rem; gap: 0.2rem; box-shadow: none; }
+.to-chip[hidden] { display: none; }
+.to-chip .to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-sys-color-on-surface); }
+.to-chip .chip-x, .reply-pill .chip-x { flex: none; width: 1.85rem; height: 1.85rem; }
+.choose-to { flex: none; min-height: 2.25rem; padding: 0 0.85rem 0 0.6rem; }
+.choose-to[hidden] { display: none; }
+.choose-to > span { display: none; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.choose-to[data-face="choose"] > .face-choose, .choose-to[data-face="add"] > .face-add, .choose-to[data-face="more"] > .face-more { display: inline-flex; }
+.choose-to .icon { font-size: 1.15rem; }
+/* Nobody chosen: the words go nowhere until somebody is, so it stands out. */
+.choose-to[data-face="choose"] { --md-btn-content: var(--md-sys-color-error); --md-btn-outline: var(--md-sys-color-error); }
+.choose-to[data-face="add"] { border: 1px dashed var(--md-sys-color-outline); }
+.choose-to[data-face="more"] { --md-btn-container: var(--md-sys-color-secondary-container); --md-btn-content: var(--md-sys-color-on-secondary-container); padding: 0 0.9rem; border-color: transparent; }
+
+/* A question being answered takes the place of the names, and the outcome to close it with stands beside it. */
+.composer-replying { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; flex: 1 1 auto; min-width: 0; }
+.composer-replying[hidden] { display: none; }
+.reply-pill { display: inline-flex; align-items: center; gap: 0.2rem; max-width: 100%; min-width: 0; min-height: 2.25rem; padding: 0 0.2rem 0 0.9rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font: var(--md-sys-typescale-label-large); }
+.reply-pill #replying-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-pill .chip-x { color: inherit; }
+.composer-replying #reply-outcome { width: auto; max-width: 100%; min-height: 2.25rem; padding-block: 0; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-large); }
+.composer-replying #reply-outcome[hidden] { display: none; }
+.composer-replying .composer-note { flex: 1 1 100%; margin: 0; }
+.composer-replying .composer-note[hidden] { display: none; }
+
+/* The boxes behind the line, which are what the form sends (_ToBoxes): in view only where the line cannot be used, with no
+   script or in a browser that opens no dialog. */
+.to-boxes { margin: 0 0 0.6rem; }
+.to-boxes > summary { cursor: pointer; font: var(--md-sys-typescale-label-large); }
+.to-boxes > ul { list-style: none; margin: 0.3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; max-height: 9rem; overflow-y: auto; }
+.to-boxes li { min-width: 0; }
+.to-boxes label { display: flex; align-items: center; gap: 0.4rem; min-height: 2rem; overflow-wrap: anywhere; }
+.to-boxes small { margin-left: 0.25rem; color: var(--md-sys-color-on-surface-variant); }
+html[data-commands]:not([data-no-dialog]) .to-boxes { display: none; }
+
+@media (max-width: 37.49rem) {
+    .composer-to .to-label { line-height: 2.5rem; }
+    .to-chips { gap: 0.3rem; }
+    .to-chip, .choose-to, .reply-pill, .composer-replying #reply-outcome { min-height: 2.5rem; }
+    .to-chip { padding: 0 0.1rem 0 0.65rem; }
+    .to-chip .chip-x, .reply-pill .chip-x { width: 1.7rem; height: 1.7rem; }
+    .choose-to[data-face="add"] { width: 2.5rem; padding: 0; justify-content: center; }
+    .choose-to .add-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.composer-to .to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-to .chip-x { flex: none; }
 
 /* A placed file, in the transcript where it was placed and in Media (SPEC.md 9.5). The browser scales the
    original; nothing here makes a smaller copy. */
@@ -2132,7 +2325,7 @@ details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
 .viewer-foot .button, .viewer-foot button { min-height: 2.5rem; display: inline-flex; align-items: center; gap: 0.5rem; }
 @media (pointer: coarse) { .viewer-foot .button, .viewer-foot button { min-height: 3rem; } }
 .viewer-foot [hidden] { display: none; }
-ol.points .verdict, .tag, .msgs, .moved-note, .moved-notes li, li.day {
+ol.points .verdict, .tag, .moved-note, .moved-notes li, li.day {
     display: inline-flex;
     align-items: center;
     min-height: 1.5rem;
@@ -2221,7 +2414,7 @@ ul.sent > li { border-radius: var(--md-sys-shape-corner-small); background: var(
 
 /* The composer is a raised surface pinned to the bottom. */
 .composer { background: var(--md-sys-color-surface-container-low); border-color: var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) 0 0; }
-.composer-replying { border-left-color: var(--md-sys-color-primary); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-radius: var(--md-sys-shape-corner-small); }
+
 
 /* The minimap's ticks take focus like anything else. */
 .timeline .tick { border-radius: 2px; }
@@ -2268,18 +2461,31 @@ header .build { font: var(--md-sys-typescale-body-small); }
 
 @media (max-width: 60rem) {
     .convo-page, .conversation { grid-template-columns: minmax(0, 1fr); }
-    .convo-page.panel-closed { grid-template-columns: 3rem minmax(0, 1fr); }
 
-    /* Open, the panel sits above the conversation. Closed, its strip stays beside it, in reach as the page scrolls. */
-    .convo-page:not(.panel-closed) .convo-panel { position: static; max-height: none; }
-    .convo-page:not(.panel-closed) .side { overflow-y: visible; }
+    /* Open, the panel sits above the conversation and scrolls in itself, so the message box has its room below. */
+    .convo-page:not(.panel-closed) .convo-panel { position: static; max-height: 45vh; max-height: 45dvh; }
+    /* One above the other, and the conversation takes the room the panel leaves. */
+    .convo-page:not(.panel-closed) { display: flex; flex-direction: column; align-items: stretch; }
+    .convo-page:not(.panel-closed) > .convo-main { flex: 1 0 auto; }
+
+    /* With no script the panel can't be closed, so it comes after the conversation, which fills the window: above it, a long
+       panel would push the message box off the bottom of the screen. */
+    body:not(.embed) .convo-page:not(.sheets) .convo-panel { order: 1; max-height: none; }
+    body:not(.embed) .convo-page:not(.sheets) .side { overflow-y: visible; }
+    body:not(.embed) .convo-page:not(.sheets) > .convo-main { min-height: calc(100dvh - var(--frame) - var(--bar-h, 0px)); }
 
     /* Horizontal above the conversation, where a vertical rail beside it
        would have nowhere to be. */
     /* Pinned under the top bar while the transcript scrolls, so where the reader is in the conversation stays in sight
        (the person's feedback on feature 042). Solid, as it lies over the messages. */
     .minimap { top: calc(var(--frame) + var(--cmd-h, 0px) + 0.5rem); z-index: 2; order: -1; }
+
+    /* What it covers, its note's two lines on a narrow phone included, so a jump lands its message under it and not behind. */
+    :root { --timeline-h: 5rem; }
     .minimap .timeline { background: var(--md-sys-color-surface-container-low); box-shadow: var(--md-sys-elevation-1); }
+    /* Its note lies over the messages too, so it is as solid, and no wider than its words. It hangs under the timeline and takes
+       no room of its own: it is filled once a jump has begun, and a note that pushed the page down left the message off its place. */
+    .minimap .kin-note { position: absolute; top: 100%; left: 0; right: 0; width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0.25rem auto 0; padding: 0.15rem 0.75rem; background: var(--md-sys-color-surface-container-low); border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); box-shadow: var(--md-sys-elevation-1); }
 
     /* One line, however long, scrolled sideways by touch and by the page as the reader moves through the conversation.
        It wrapped once, and a long conversation's rows, pinned to the top, filled a phone's screen (the person's
@@ -2320,6 +2526,7 @@ header .build { font: var(--md-sys-typescale-body-small); }
 
     li.turn { gap: 0.5rem; }
     .bubble { padding: 0.6rem 0.75rem; }
+    .work-strip { margin: 0.65rem -0.75rem -0.6rem; padding-inline: 0.75rem; }
     li.turn > .who { width: 1.8rem; height: 1.8rem; font-size: 0.62rem; }
     form { padding: 0.7rem 0.8rem; }
     input { flex: 1 1 8rem; min-width: 0; }
@@ -2461,9 +2668,9 @@ html[data-rail-open] { --rail-drawn: 16rem; }
 /* The rail is a stacking context, so its open panel is drawn at the rail's level: raised while one is open, so the graph's
    tab and the menu's handle do not draw over it. */
 .rail:has(.rail-actions details[open]) { z-index: 45; }
-/* Every command in the rail is one kind of item, whatever it is made of: a panel that opens (a summary), one of a
-   conversation's tools (a button), or a link or a single press. One look, in the primary color that marks a command. */
-:is(.rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link) {
+/* Every command in the rail is one kind of item, whatever it is made of: a panel that opens (a summary), or a link or a
+   single press. One look, in the primary color that marks a command. */
+:is(.rail-act > summary, .rail-actions .rail-link) {
     --md-btn-container: transparent;
     position: relative;
     display: flex;
@@ -2473,7 +2680,7 @@ html[data-rail-open] { --rail-drawn: 16rem; }
     width: 100%;
     min-width: 0;
     height: auto;
-    min-height: 3rem;
+    min-height: var(--rail-row);
     margin: 0;
     padding: 0 1rem;
     border: 0;
@@ -2489,8 +2696,8 @@ html[data-rail-open] { --rail-drawn: 16rem; }
     cursor: pointer;
 }
 .rail-act > summary::-webkit-details-marker { display: none; }
-:is(.rail-act > summary, .rail-actions .strip-button, .rail-actions .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; }
-:is(.rail-act > summary:hover, .rail-act[open] > summary, .rail-actions .strip-button:hover, .rail-actions .strip-button[aria-expanded="true"], .rail-actions .rail-link:hover) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); border: 0; }
+:is(.rail-act > summary, .rail-actions .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; }
+:is(.rail-act > summary:hover, .rail-act[open] > summary, .rail-actions .rail-link:hover) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); border: 0; }
 .rail-actions .rail-act-main > summary {
     min-height: 3.5rem;
     border-radius: var(--md-sys-shape-corner-large);
@@ -2564,7 +2771,7 @@ html[data-rail-open] { --rail-drawn: 16rem; }
     justify-content: center;
     width: 3.5rem;
     min-height: 3rem;
-    margin: 0.25rem auto;
+    margin: 0 auto;
     list-style: none;
     cursor: pointer;
     border-radius: var(--md-sys-shape-corner-full);
@@ -2590,34 +2797,6 @@ html[data-rail-open] { --rail-drawn: 16rem; }
 .rail-project-list a[aria-current] { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); font-weight: 700; }
 .rail-project-list .icon { font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
 .rail:has(.rail-project[open]) { z-index: 45; }
-
-/* ---- A conversation's commands in the rail (feature 042) --------------------------------------------------------------
-   The closed panel's strip is drawn in the rail's page commands, like every page's commands: an item per box, its icon
-   and, in the unfolded menu, its name. What an item brings out lies beside the rail, over the page. While the panel is
-   kept open as a column it holds the same boxes, so the rail's items give way. The strip in a framed page, which has no
-   rail, keeps its own look above. */
-.rail-actions .panel-strip { display: flex; flex-direction: column; gap: 0.25rem; }
-.rail-actions .strip-button[hidden] { display: none; }
-.rail-actions .strip-count { top: 0.25rem; right: auto; left: 2rem; }
-.rail-actions .strip-note { writing-mode: horizontal-tb; padding: 0 1rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
-.panel-strip .rail-label { white-space: nowrap; }
-.convo-page .panel-strip .rail-label { position: absolute; left: -100rem; }
-body:has(.convo-page:not(.panel-closed)) .rail-actions { display: none; }
-
-
-/* With its commands in the rail, a closed panel leaves the conversation the whole width, and the box an item brings out
-   lies beside the rail. */
-body:has(:is(.rail-actions, .page-commands) .panel-strip) .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
-body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed .convo-panel { display: contents; }
-body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed[data-pop] .panel-body,
-body:has(:is(.rail-actions, .page-commands) .panel-strip) .panel-closed .panel-body:has(.move-bar:not([hidden])) {
-    position: fixed;
-    top: calc(var(--frame) + var(--cmd-h, 0px) + 0.5rem);
-    left: calc(var(--rail-drawn) + 1.75rem);
-    z-index: 34;
-    width: min(26rem, calc(100vw - var(--rail-drawn) - 2.5rem));
-    max-height: calc(100vh - var(--frame) - 1.5rem);
-}
 
 /* ---- Commands that are a link or a single press (feature 042) -----------------------------------------------------------
    Some of a page's commands open nothing: a link to another page, or a form that is one button. They sit with the
@@ -2841,9 +3020,9 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 
 
 
-/* ---- The message box's handle and its recipients (feature 042) --------------------------------------------------------
+/* ---- The message box's handle (feature 042) ----------------------------------------------------------------------------
    The box shows and hides by a narrow bar centered on its top edge, as the menu folds by its handle; it takes the accent
-   while the box is hidden with a draft kept. Choosing recipients sits beside who it goes to. */
+   while the box is hidden with a draft kept. */
 .composer .composer-toggle { position: absolute; top: -0.5rem; left: 50%; transform: translateX(-50%); width: 3.75rem; min-height: 0; height: 0.875rem; margin: 0; padding: 0; border: 0; border-radius: var(--md-sys-shape-corner-full); background: color-mix(in srgb, var(--md-sys-color-outline) 75%, transparent); box-shadow: var(--md-sys-elevation-1); cursor: pointer; }
 .composer .composer-toggle::before { content: ""; position: absolute; inset: -1rem -0.5rem; }
 .composer .composer-toggle:hover, .composer .composer-toggle:focus-visible { background: var(--md-sys-color-on-surface-variant); }
@@ -2852,9 +3031,6 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 .composer .composer-toggle.kept::after { content: ""; position: absolute; right: -0.9rem; top: 50%; width: 0.5rem; height: 0.5rem; border-radius: 50%; transform: translateY(-50%); background: var(--md-sys-color-primary); }
 .composer .composer-toggle .icon { display: none; }
 .composer .composer-toggle[hidden] { display: none; }
-.choose-to { flex: none; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.25rem; padding: 0 0.85rem; }
-.choose-to[hidden] { display: none; }
-.choose-to .icon { font-size: 1.15rem; }
 
 /* ---- Size classes (feature 042, pass 4) ------------------------------------------------------------------------------
    Material 3's window size classes: compact under 600px (a phone), medium to 839px (a tablet upright), expanded to
@@ -3008,9 +3184,10 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     /* In the Side menu layout (feature 050), a page's commands are a bar pinned under the top bar, on every page that has
        any, swiped sideways when they do not fit (feature 042); each opens its panel just under the bar. What is pinned below the top bar sits below this bar too
        (--cmd-h), and the page starts under it. */
-    /* Only while the bar is drawn: not in a framed page, which has no rail, nor while a conversation's panel is kept open,
-       which holds the same commands. */
-    body:not(.embed):has(.rail-actions):not(:has(.convo-page:not(.panel-closed))) { --cmd-h: 3.75rem; }
+    /* Only while the bar is drawn: not in a framed page, which has no rail, nor on a conversation, whose buttons a phone has
+       above the message box (feature 070). */
+    body:not(.embed):has(.rail-actions:not(.rail-conversation)) { --cmd-h: 3.75rem; }
+    .rail > .rail-conversation { display: none; }
     body:has(.rail-actions) main { padding-top: var(--cmd-h, 0px); }
     /* More commands than fit: the bar's far edge fades, so it reads as going on. A strip of the bar's own color laid over
        its end, never a mask: a mask hides everything the bar holds that is drawn outside it, and each command's panel is,
@@ -3043,28 +3220,9 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     /* The graph is under More; its tab would sit over the page's text. */
     .pg-tab { display: none; }
 
-    /* A framed conversation's tools are a row under its name, above it, so its messages have the whole width, and what an
-       icon brings out ends above the message box. An unframed page with script has sheets instead (feature 070, below),
-       which place what is brought out and the bar of entries being moved; the strip rules here draw only until the script
-       marks the page. */
-    .convo-page.panel-closed { grid-template-columns: minmax(0, 1fr); }
+    .convo-page.panel-closed { display: flex; flex-direction: column; align-items: stretch; }
+    .convo-page.panel-closed > .convo-main { flex: 1 0 auto; }
     .convo-panel { z-index: 3; }
-    /* Solid, and close under the top bar, so the messages scrolling beneath it do not show through or past it. */
-    .convo-panel { top: var(--frame); }
-    .panel-closed .panel-strip { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.25rem; background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-2); }
-    .panel-closed .strip-note { writing-mode: horizontal-tb; }
-    .strip-button { width: 3rem; min-width: 3rem; height: 3rem; }
-    .rail-actions .panel-strip { flex-direction: row; align-items: center; gap: 0.5rem; }
-    .rail-actions .strip-button { width: 2.75rem; min-width: 2.75rem; min-height: 2.75rem; padding: 0; justify-content: center; }
-    .rail-actions .strip-button .rail-label { position: absolute; left: -100rem; }
-    .rail-actions .strip-count { left: auto; right: -0.25rem; top: -0.25rem; }
-    .panel-closed[data-pop] .panel-body,
-    .panel-closed .panel-body:has(.move-bar:not([hidden])) {
-        top: calc(100% + 0.5rem);
-        left: 0;
-        width: 100%;
-        max-height: calc(100dvh - var(--frame) - var(--bar-h) - var(--composer-h, 4rem) - 9rem);
-    }
 }
 
 /* Lists on a phone. A tablet keeps the tables (the person's feedback on feature 042). */
@@ -3874,21 +4032,17 @@ dialog.fv::backdrop { background: var(--md-ext-scrim); }
 /* ---- Where a page puts its commands (feature 050) ------------------------------------------------------------------------
    The server draws a page's commands once, in the side menu. Unless the person chose Side menu on Settings, the layout's
    script moves that one section into the page, as .page-commands, and these place it: Main + More (the default), Toolbar,
-   Pinned bar or With the filters. Until it is moved the side menu's copy is not drawn, so nothing jumps; with no script
+   Pinned bar or With the filters. A conversation's buttons are not among them: they stay in the side menu. Until it is moved the side menu's copy is not drawn, so nothing jumps; with no script
    there is no data-commands and the side menu keeps it. Nothing here is frosted or transformed: a fixed panel inside a
    box that is would be placed against that box and cut off by a strip that scrolls sideways. The doubled class outranks
    the side menu's own rules for the same items, which are written for a rail. */
-html[data-commands]:not([data-commands="rail"]) .rail-actions { display: none; }
-/* While a conversation's panel is kept open as a column it holds the same tools, so the strip gives way, as the side
-   menu's copy does, and nothing below makes room for it: the script's measure, set on the body, is overruled. */
-html[data-commands] body:has(.convo-page:not(.panel-closed)) .page-commands.page-commands { display: none; }
-body:has(.convo-page:not(.panel-closed)) { --cmd-h: 0px !important; }
-/* An open command, or More, is drawn above what else is pinned: a box a pointer brings out from a conversation's tool,
+html[data-commands]:not([data-commands="rail"]) .rail-actions:not(.rail-conversation) { display: none; }
+/* An open command, or More, is drawn above what else is pinned:
    the graph's tab, which would otherwise sit over a panel's edge, and the side menu, which a pinned title's panel can
    reach when it is moved left of a pinned graph. */
-html[data-commands] :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 36; }
+html[data-commands] .view-title.pc-pinned-title:has(details[open]) { z-index: 36; }
 /* Except below the notifications list, which is opened last and drawn from the header. */
-html[data-commands] body:has(.bell[open]) :is(.page-commands.pc-pinned-strip, .view-title.pc-pinned-title):has(details[open]) { z-index: 6; }
+html[data-commands] body:has(.bell[open]) .view-title.pc-pinned-title:has(details[open]) { z-index: 6; }
 body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 
 /* A moved section loses the side menu's class that cancelled a section's bottom margin, so it is cancelled here; only the
@@ -3897,10 +4051,10 @@ body:has(.page-commands details[open]) .pg-tab { visibility: hidden; }
 html[data-commands] .page-commands.page-commands { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0; margin-bottom: 0; min-width: 0; }
 html[data-commands] .page-commands.page-commands :is(.rail-act, .rail-form) { display: contents; }
 html[data-commands] .page-commands.page-commands > .rail-act, html[data-commands] .page-commands.page-commands .pc-more { position: relative; flex: none; display: block; }
-/* A command the page's script hides (Waiting on you with nothing waiting, find in an empty conversation) stays hidden:
+/* A command the page's script hides stays hidden:
    the button rules below and More's list name the same elements with more weight, so this one must win outright. */
 html[data-commands] .page-commands.page-commands [hidden] { display: none !important; }
-html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary) {
+html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .rail-link, .pc-more > summary) {
     position: relative;
     display: inline-flex;
     flex-direction: row;
@@ -3924,53 +4078,25 @@ html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip
     list-style: none;
     cursor: pointer;
 }
-html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: border-box; width: 1.125rem; height: 1.125rem; padding: 0; font-size: 1.125rem; background: none; }
-html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary):hover,
-html[data-commands] .page-commands.page-commands :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"], .pc-more[open] > summary) { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), var(--md-sys-color-surface-container-low)); }
+html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .rail-link, .pc-more > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: border-box; width: 1.125rem; height: 1.125rem; padding: 0; font-size: 1.125rem; background: none; }
+html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .rail-link, .pc-more > summary):hover,
+html[data-commands] .page-commands.page-commands :is(.rail-act[open] > summary, .pc-more[open] > summary) { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), var(--md-sys-color-surface-container-low)); }
 html[data-commands] .page-commands.page-commands .rail-act > summary::-webkit-details-marker, .pc-more > summary::-webkit-details-marker { display: none; }
 html[data-commands] .page-commands.page-commands .rail-label { position: static; max-width: none; font: inherit; white-space: nowrap; }
 /* A destructive command keeps its red. The button rules above and More's list colour the same elements with more weight,
    so this one wins outright, as [hidden] does. */
 html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error) !important; }
-/* The page's main command is filled. In a conversation that is Waiting on you, shown while something waits: filled in
-   Toolbar, Pinned bar and With the filters, tonal beside More (the approved mockup, artifacts/mockups/189/directions),
-   weighted over the button rules so its colour and its hover and open states hold. */
+/* The page's main command is filled, weighted over the button rules so its colour and its hover and open states hold. */
 html[data-commands] .page-commands.page-commands .rail-act-main > summary { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
 html[data-commands] .page-commands.page-commands .rail-act-main > summary:hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
-html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop="waiting"] { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
-html[data-commands] .page-commands.page-commands .panel-strip > .strip-button[data-pop="waiting"]:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
-html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip > .strip-button[data-pop="waiting"] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); box-shadow: none; }
-html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip > .strip-button[data-pop="waiting"]:is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) var(--md-sys-state-hover), var(--md-sys-color-secondary-container)); }
-html[data-commands] .page-commands.page-commands .strip-count { position: static; display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem; border-radius: var(--md-sys-shape-corner-full); font: var(--md-sys-typescale-label-small); color: var(--md-sys-color-on-error); background: var(--md-sys-color-error); }
-html[data-commands] .page-commands.page-commands .strip-count:empty { display: none; }
-html[data-commands] .page-commands.page-commands .strip-note { writing-mode: horizontal-tb; padding: 0 0.5rem; font: var(--md-sys-typescale-label-small); color: var(--ink-faint); }
-
-/* A conversation's tools, in one strip, most pressing first. */
-/* Moved into the conversation column, the strip sits inside .convo-page, whose closed-panel rule frames and clips a
-   strip of its own: undone here, or the tools get a second frame and a focused one loses its ring. */
-html[data-commands] .page-commands.page-commands .panel-strip { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: auto; padding: 0; border: 0; border-radius: 0; overflow: visible; background: none; box-shadow: none; }
-html[data-commands] .page-commands .panel-strip [data-pop="waiting"] { order: 1; }
-html[data-commands] .page-commands .panel-strip [data-pop="about"] { order: 2; }
-html[data-commands] .page-commands .panel-strip [data-pop="to"] { order: 3; }
-html[data-commands] .page-commands .panel-strip [data-pop="find"] { order: 4; }
-html[data-commands] .page-commands .panel-strip [data-pop="filter"] { order: 5; }
-html[data-commands] .page-commands .panel-strip #panel-open { order: 6; }
-html[data-commands] .page-commands .panel-strip .strip-note { order: 7; }
-html[data-commands] .page-commands .panel-strip .pc-more { order: 8; }
-
-/* Pinned at the top of a conversation, in every layout but Side menu: it opens at its newest message, so commands left at its start
-   would be out of reach. The dates beside it and where a jump lands sit below (--cmd-h, set by the script). */
-html[data-commands] .page-commands.pc-pinned-strip { position: sticky; top: var(--frame); z-index: 6; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-1); }
-html[data-commands] .page-commands.pc-pinned-strip .panel-strip { flex: 1 1 auto; }
-html[data-commands] .page-commands.pc-main-more.pc-pinned-strip .panel-strip { justify-content: flex-end; }
 
 /* Main + More: the main command, then the menu; on a title line, at its end. */
 .pc-more-list { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40; display: grid; min-width: 16rem; max-width: calc(100vw - 1.5rem); padding: 0.5rem 0; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-large); box-shadow: var(--md-sys-elevation-3); }
 html[data-commands] .page-commands.page-commands .pc-more-list { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; padding: 0.5rem 0; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
-html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link) { display: flex; justify-content: flex-start; gap: 0.9rem; width: 100%; min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--md-sys-color-on-surface); text-align: start; }
-html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link):hover,
-html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act[open] > summary, .strip-button[aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
-html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .strip-button, .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .rail-link) { display: flex; justify-content: flex-start; gap: 0.9rem; width: 100%; min-height: 3rem; padding: 0 1.25rem; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--md-sys-color-on-surface); text-align: start; }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .rail-link):hover,
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act[open] > summary) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
+html[data-commands] .page-commands.page-commands .pc-more-list :is(.rail-act > summary, .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; color: var(--md-sys-color-on-surface-variant); }
 html[data-commands] .page-commands.page-commands .pc-more-list > .rail-act { display: block; }
 .view-title:has(> .page-commands) { flex-wrap: wrap; align-items: center; }
 /* The commands end the title's line. A wide window keeps a line of description (as-of) between, pushed to the right
@@ -3985,7 +4111,7 @@ html[data-commands] .page-commands.page-commands .pc-more-list > .rail-act { dis
 }
 
 /* Toolbar: a row under the title; it wraps on a tablet, and on a phone is one line swiped sideways. */
-html[data-commands] .page-commands.pc-toolbar:not(.pc-pinned-strip) { margin: 0.75rem 0 1.25rem; }
+html[data-commands] .page-commands.pc-toolbar { margin: 0.75rem 0 1.25rem; }
 
 /* Pinned bar: the title and its commands share one bar that stays at the top. */
 .view-title.pc-pinned-title { position: sticky; top: var(--frame); z-index: 6; gap: 0.25rem 1rem; margin: 0.75rem 0 1rem; padding: 0.5rem 0.5rem 0.5rem 1.25rem; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-high); box-shadow: var(--md-sys-elevation-2); }
@@ -3998,52 +4124,34 @@ html[data-commands] .page-commands.pc-toolbar:not(.pc-pinned-strip) { margin: 0.
 /* With the filters: on the right of the Filter row; a page with no Filter row has a row of its own there. */
 .filter-bar > .page-commands { margin-left: auto; }
 .filter-bar > .page-commands ~ .tally { margin-left: 0.5rem; }
-html[data-commands] .page-commands.pc-filters:not(.pc-pinned-strip):not(.filter-bar > *) { justify-content: flex-end; margin: 0.75rem 0 1.25rem; }
-html[data-commands] .page-commands.pc-filters .panel-strip { justify-content: flex-end; }
-html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"] { order: -2; }
-html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="filter"] { order: -1; margin-right: auto; }
-html[data-commands] .page-commands.pc-filters .panel-strip [data-pop="find"]:not([hidden]):has(+ [data-pop="filter"][hidden]) { margin-right: auto; }
-/* In a conversation, Find and Show only some are its filters, soft filled; keeping the panel open as a column is the
-   least used, an icon named by its tooltip (the approved mockup, c-filters.js). */
-html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop="find"], [data-pop="filter"]) { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > .strip-button:is([data-pop="find"], [data-pop="filter"]):is(:hover, [aria-expanded="true"]) { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) var(--md-sys-state-hover), var(--md-sys-color-secondary-container)); }
-html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open { width: 2.5rem; padding: 0; justify-content: center; border-color: transparent; background: none; }
-html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open:hover { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), transparent); }
-html[data-commands] .page-commands.page-commands.pc-filters .panel-strip > #panel-open .rail-label { position: absolute; left: -100rem; }
-/* Pinned bar: the main command (and Waiting on you) filled, the others plain text buttons (the approved mockup,
+html[data-commands] .page-commands.pc-filters:not(.filter-bar > *) { justify-content: flex-end; margin: 0.75rem 0 1.25rem; }
+/* Pinned bar: the main command filled, the others plain text buttons (the approved mockup,
    b-pinned.js). */
-html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop="waiting"])) { border-color: transparent; background: none; box-shadow: none; }
-html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link, .panel-strip > .strip-button:not([data-pop="waiting"])):is(:hover, [aria-expanded="true"]),
+html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link) { border-color: transparent; background: none; box-shadow: none; }
+html[data-commands] .page-commands.page-commands.pc-pinned :is(.rail-act:not(.rail-act-main) > summary, .rail-link):is(:hover, [aria-expanded="true"]),
 html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-act-main)[open] > summary { background: color-mix(in srgb, var(--md-sys-color-primary) var(--md-sys-state-hover), transparent); }
 
 /* A phone: rows that do not fit are one line swiped sideways (the filter row's commands on a line of their own); the far end fades under a strip of the row's own color,
    never a mask, which would hide each command's panel. More is the three dots alone. */
 @media (max-width: 37.49rem) {
     html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *),
-    html[data-commands] .page-commands.page-commands .panel-strip,
     html[data-commands] .view-title.pc-pinned-title > .page-commands { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
     html[data-commands] .page-commands.page-commands .pc-more-list { overflow: visible; }
     /* A row that scrolls sideways clips above and below it, so a focused command's ring is drawn inside its edge. */
-    html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link, .pc-more > summary):focus-visible { outline-offset: -3px; }
-    html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .strip-button, .rail-link) { flex: none; }
-    html[data-commands] .page-commands.page-commands.pc-pinned-strip { padding: 0.375rem 0.5rem; }
+    html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .rail-link, .pc-more > summary):focus-visible { outline-offset: -3px; }
+    html[data-commands] .page-commands.page-commands :is(.rail-act > summary, .rail-link) { flex: none; }
     .pc-more > summary .pc-more-label { position: absolute; left: -100rem; }
     html[data-commands] .page-commands.page-commands .pc-more > summary { width: 2.5rem; padding: 0; }
     /* Two commands or more take a line of their own under the filters; one stays beside Filter (the mockup). */
     html[data-commands] .filter-bar > .page-commands.page-commands:has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form)) { flex-basis: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; }
 }
-/* Main + More never scrolls sideways: it is two buttons, and a row that scrolled would cut its menu off. */
-html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { flex-wrap: wrap; overflow: visible; }
 @media (max-width: 37.49rem) {
     /* A row that scrolls starts at its start: lined up to its end, what did not fit would be off its start, out of reach. */
-    html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip,
     html[data-commands] .page-commands.page-commands.pc-filters:not(.filter-bar > *) { justify-content: flex-start; }
     /* The far end fades, so a row that goes on reads as going on: a strip of the row's own color laid over its end. A row of one command does not go on, so it has none (the mockup). */
-    html[data-commands] .page-commands.page-commands:not(.pc-main-more) .panel-strip::after,
-    html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *):not(.pc-pinned-strip):has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after,
+    html[data-commands] .page-commands.page-commands:is(.pc-toolbar, .pc-filters):not(.filter-bar > *):has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after,
     html[data-commands] .filter-bar > .page-commands.page-commands:has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after,
     html[data-commands] .view-title.pc-pinned-title > .page-commands:has(> :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form) ~ :is(.rail-act, .rail-form, .rail-link, .pc-more, a, form))::after { content: ""; order: 99; position: sticky; right: 0; flex: none; align-self: stretch; width: 1.5rem; margin-left: -1rem; pointer-events: none; background: linear-gradient(to right, transparent, var(--pc-fade, var(--md-sys-color-surface))); }
-    html[data-commands] .page-commands.pc-pinned-strip { --pc-fade: var(--md-sys-color-surface-container); }
     html[data-commands] .view-title.pc-pinned-title { --pc-fade: var(--md-sys-color-surface-container-high); }
 }
 
@@ -4199,23 +4307,13 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
    The panel is never open on a phone. Three buttons above the message box, the dock, each bring up their part of it as a
    sheet from the bottom of the screen, over the dimmed page, and the top bar's magnifier turns the bar into Find. They are
    the panel's own pops (`data-pop`), worked by the page's one script, which marks the page `.sheets` when it has them: a
-   framed page and a page with no script keep what they had. Nothing here applies above a phone's width, except the
-   exchange line under each thing waiting, which every width draws. */
-.phone-dock, .sheet-scrim, .sheet-head, .sheet-foot, .waiting-none, .top-find, .find-close, .find-filter, .find-step, .sheet-sub, .sheet-glyph { display: none; }
-.waiting-of { display: block; font: var(--md-sys-typescale-label-small); color: var(--ink-soft); }
+   framed page and a page with no script keep what they had. Nothing here applies above a phone's width. */
+.phone-dock, .sheet-scrim, .sheet-head, .sheet-foot, .top-find, .find-close, .find-filter, .find-step, .sheet-sub, .sheet-glyph { display: none; }
 
 @media (max-width: 37.49rem) {
-    /* No bar of commands above the transcript: each has a home here. Waiting on you and the conversation's details are in
-       the dock, Find and Show only some in the top bar, Who to write to on the message box, and Open the panel nowhere. */
-    html[data-commands] body:has(.convo-page.sheets) .page-commands.page-commands { display: none; }
-    /* Whatever the layout: in the Side menu layout too the strip would be a bar under the top bar. */
-    body:has(.convo-page.sheets) .rail-actions:has(.panel-strip) { display: none; }
-    body:has(.convo-page.sheets) { --cmd-h: 0px !important; }
-    body:has(.convo-page.sheets) #panel-open { display: none; }
-
-    /* With no script the panel is open, as it always was there: its sections are plain content under the transcript,
-       so the conversation still comes first and nothing is lost (FR-019). A script closes it on a phone. */
-    body:not(.embed) .convo-page:not(.panel-closed) .convo-panel { order: 1; }
+    /* No row of buttons above the transcript: each has a home here. Waiting on you and Details are in the dock, Other
+       conversations is the last part of Details, and Find and Show only some are in the top bar. */
+    .convo-page.sheets #panel-body #panel-open { display: none; }
 
     /* The dock: one row just above the message box, stuck to it as the transcript scrolls. */
     .convo-page.sheets .phone-dock:not([hidden]) {
@@ -4307,47 +4405,44 @@ html[data-commands] .page-commands.pc-main-more.page-commands .panel-strip { fle
     .sheet-title { display: flex; align-items: center; gap: 0.6rem; min-width: 0; margin: 0; font: var(--md-sys-typescale-title-large); color: var(--md-sys-color-on-surface); }
     .sheet-close { width: 3rem; height: 3rem; }
 
-    /* What each sheet holds. Linked has the conversation's links alone. Details has its name, its item and its commands,
-       what the agents searched the history for, and at its foot the build; its links are in Linked. Waiting on you says so
-       when nothing waits. */
-    .convo-page.sheets[data-pop="about"] #panel-body .side > .convo-links { display: none; }
-    .convo-page.sheets[data-pop="about"] #panel-body .side > .history-searches { display: block; }
+    /* What each sheet holds. Details has its name, its item and its commands,
+       its links, what the agents searched the history for, what waits in the project's other conversations, folded under its
+       count, and at its foot the build. */
+    .convo-page.sheets[data-pop="about"] #panel-body .side > :is(.history-searches, .convo-links, #elsewhere) { display: block; }
     .convo-page.sheets[data-pop="about"] #panel-body > .sheet-foot { display: block; }
-    .convo-page.sheets.panel-closed[data-pop="waiting"] #panel-body .side > .waiting-none { display: block; }
 
     /* Inside a sheet its parts lose their cards: the sheet is the surface, and rows are separated by a rule. */
     .convo-page.sheets[data-pop] #panel-body :is(.convo-head, .convo-links, .waiting-on-you, .waiting-elsewhere, .history-searches) { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; font-size: 1rem; }
-    .convo-page.sheets[data-pop] #panel-body .waiting-on-you > h2 { display: none; }
-    .sheet-foot, .waiting-none { margin: 0.75rem 0 0; padding: 1rem 0.5rem 0; border-top: 1px solid var(--md-sys-color-outline-variant); font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
-    .waiting-none { margin: 0; padding: 0.75rem 0.5rem; border: 0; font: var(--md-sys-typescale-body-medium); }
+    .sheet-foot { margin: 0.75rem 0 0; padding: 1rem 0.5rem 0; border-top: 1px solid var(--md-sys-color-outline-variant); font: var(--md-sys-typescale-body-small); color: var(--ink-soft); }
 
-    /* Waiting on you: Previous and Next and where they are, then each agent with its count and each line a row. */
-    .sheets #panel-body .waiting-step { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0.75rem; }
-    .sheets #panel-body .waiting-step button { min-height: 3rem; padding: 0 1.25rem; }
-    .sheets #panel-body .waiting-step .waiting-where { margin-left: auto; font: var(--md-sys-typescale-label-large); color: var(--ink-soft); }
-    .sheets #panel-body .waiting-on-you > ul > li > strong, .sheets #panel-body .waiting-elsewhere > details > ul > li > strong { display: inline-block; margin: 0.5rem 0 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-primary); }
-    .sheets #panel-body :is(.waiting-on-you, .waiting-elsewhere) ol { display: block; margin: 0; padding: 0; list-style: none; }
-    .sheets #panel-body :is(.waiting-on-you, .waiting-elsewhere) ol > li { display: flex; align-items: center; gap: 0.75rem; min-height: 3rem; border-bottom: 1px solid var(--md-sys-color-outline-variant); }
-    .sheets #panel-body :is(.waiting-on-you, .waiting-elsewhere) ol > li:last-child { border-bottom: 0; }
-    .sheets #panel-body :is(.waiting-on-you, .waiting-elsewhere) ol > li > :is(a, .waiting-line) { flex: 1 1 auto; display: block; min-width: 0; min-height: 3rem; padding: 0.6rem 2rem 0.6rem 0.25rem; color: var(--md-sys-color-on-surface); text-decoration: none; }
-    .sheets #panel-body .waiting-start { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font: var(--md-sys-typescale-body-large); }
-    .sheets #panel-body .waiting-on-you a[aria-current] .waiting-start { font-weight: 700; }
-    .sheets #panel-body .waiting-on-you .tag { flex: none; }
-    .sheets #panel-body .waiting-elsewhere { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
-    .sheets #panel-body .waiting-elsewhere summary { display: flex; align-items: center; min-height: 3rem; }
-    .sheets #panel-body .waiting-elsewhere summary h2 { font: var(--md-sys-typescale-title-small); color: var(--ink-soft); }
-    .sheets #panel-body .waiting-elsewhere ul { max-height: none; overflow: visible; }
+    /* Waiting on you: the sheet's own head has the name and the count, so the list's has Previous, Next and the order. As tall as
+       it may be, with the entries scrolling between its head and its foot. */
+    .convo-page.sheets.panel-closed[data-pop="waiting"] #panel-body { overflow: hidden; padding: 0; }
+    .convo-page.sheets.panel-closed[data-pop="waiting"] #panel-body .sheet-head { margin: 0; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-on-you { --list-bg: var(--md-sys-color-surface-container-low); flex: 0 1 auto; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-head { flex-wrap: nowrap; padding: 0.2rem 1rem 0.7rem; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-head:not(:has(button)) { display: none; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-head h2 { position: absolute; left: -100rem; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-step { display: flex; gap: 0.5rem; margin-right: auto; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-step button { min-height: 3rem; padding: 0 1.1rem; }
+    .sheets[data-pop="waiting"] #panel-body .waiting-sort { min-height: 3rem; border: 1px solid var(--md-sys-color-outline); }
+    .sheets #panel-body .waiting-go { min-height: 3.5rem; }
+    .sheets #panel-body .waiting-start { font: var(--md-sys-typescale-body-large); }
+    .sheets #panel-body .waiting-foot { column-gap: 0.75rem; padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom, 0px)); }
+    .sheets #panel-body .waiting-foot :is(.waiting-ask, summary) { min-height: 3rem; }
+    .sheets[data-pop="about"] #panel-body #elsewhere { margin-top: 0.75rem; border-top: 1px solid var(--md-sys-color-outline-variant); }
+    .sheets[data-pop="about"] #panel-body .waiting-elsewhere :is(summary, .waiting-none) { padding-inline: 0.25rem; }
+    .sheets[data-pop="about"] #panel-body .waiting-elsewhere h2 { font: var(--md-sys-typescale-title-small); }
+    .sheets[data-pop="about"] #panel-body .waiting-elsewhere .waiting-go { padding-inline: 0.25rem; }
 
     /* A row that goes somewhere ends in a chevron. */
-    .sheets #panel-body :is(.waiting-on-you ol > li > a, .waiting-elsewhere ol > li > a, .convo-links a, .convo-actions > a.file-button) { position: relative; padding-right: 2rem; }
-    .sheets #panel-body :is(.waiting-on-you ol > li > a, .waiting-elsewhere ol > li > a, .convo-links a, .convo-actions > a.file-button)::after { content: "chevron_right"; content: "chevron_right" / ""; position: absolute; top: 50%; right: 0.25rem; margin-top: -0.75rem; font-family: "Material Symbols Outlined"; font-size: 1.5rem; line-height: 1; color: var(--md-sys-color-on-surface-variant); }
+    .sheets #panel-body :is(.convo-links a, .convo-actions > a.file-button) { position: relative; padding-right: 2rem; }
+    .sheets #panel-body :is(.convo-links a, .convo-actions > a.file-button)::after { content: "chevron_right"; content: "chevron_right" / ""; position: absolute; top: 50%; right: 0.25rem; margin-top: -0.75rem; font-family: "Material Symbols Outlined"; font-size: 1.5rem; line-height: 1; color: var(--md-sys-color-on-surface-variant); }
 
-    /* The lists' own cards and the panel's sticky step are a panel's: in a sheet they are rows on the sheet. */
+    /* A list's own cards are a panel's: in a sheet they are rows on the sheet. */
     .sheets #panel-body section > ul > li { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
-    .sheets #panel-body .waiting-step { position: static; background: none; }
 
-    /* Linked: what this one came from and what was started from it, each a row (they are a <nav>, which the site's own `nav` rule lays out in a line). */
-    .sheets[data-pop="linked"] #panel-body .convo-links { display: block; }
+    /* The links: what this one came from and what was started from it, each a row (they are a <nav>, which the site's own `nav` rule lays out in a line). */
     .sheets #panel-body .convo-links p { margin: 0.75rem 0 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-primary); }
     .sheets #panel-body .convo-links p > a { display: flex; align-items: center; min-height: 3rem; font: var(--md-sys-typescale-body-large); }
     .sheets #panel-body .convo-links ul { margin: 0; padding: 0; list-style: none; }
@@ -4612,4 +4707,10 @@ details.msg-info[open] .ib { background: var(--md-sys-color-secondary-container)
         .msg-info dl { grid-template-columns: 5.75rem minmax(0, 1fr); row-gap: 0.375rem; }
         .msg-info dd { margin-bottom: 0; }
     }
+}
+
+/* A phone's bubble has less room beside its words, so its strip starts at its edge (feature 076). */
+@media (max-width: 37.49rem) {
+    .work-also, .busy-list { margin-left: 0; }
+    .busy-list .kind { display: none; }
 }

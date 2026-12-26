@@ -135,13 +135,18 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <summary>Asks again, once a poll, each participant a conversation now waits on for nothing but a vote (§5.0).</summary>
     /// <param name="conversationId">The conversation that just moved, or <see langword="null"/> for none.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
+    /// <param name="agentsOnly">
+    /// Whether to leave the person out: after a withdrawal, which tells them nothing (SPEC.md §5.6). Their one ask in the
+    /// poll is left unspent, for whatever moves the conversation next.
+    /// </param>
     /// <returns>A task that completes when each has been woken.</returns>
     /// <remarks>
-    /// Shared by every operation that can close the last work a poll waited behind: an agent's Result, a vote, and the
-    /// person's Close on their last to-do, which is their yes as Mark done is (exchange #251). The bound and its reasons
-    /// are <see cref="TryAskAgain"/>'s.
+    /// Shared by every operation that can close the last work a poll waited behind: an agent's Result, its closing note or
+    /// withdrawal, a vote, and the person's Close on their last to-do, which is their yes as Mark done is (exchange #251).
+    /// The bound and its reasons are <see cref="TryAskAgain"/>'s.
     /// </remarks>
-    public async Task WakeSilentVotersAsync(string? conversationId, CancellationToken cancellationToken = default)
+    public async Task WakeSilentVotersAsync(
+        string? conversationId, CancellationToken cancellationToken = default, bool agentsOnly = false)
     {
         if (string.IsNullOrEmpty(conversationId))
         {
@@ -155,6 +160,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         foreach (var (voter, polled) in silent)
         {
+            if (agentsOnly && PersonSeat.Is(voter))
+            {
+                continue;
+            }
+
             if (TryAskAgain(conversationId, voter, polled))
             {
                 await NudgeAsync(voter, cancellationToken).ConfigureAwait(false);

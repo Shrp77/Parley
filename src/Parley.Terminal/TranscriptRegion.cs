@@ -68,6 +68,10 @@ internal sealed class TranscriptRegion : FrameView
     // This surface's own words under the last message: which agents cannot answer, and why. Apart from the conversation,
     // so a copy of it holds only what was said in it.
     private IReadOnlyList<(string Text, Color? Colour)> _under = [];
+
+    // This surface's own words under a Request: who is at work on it. By the Request's message, and apart from the
+    // conversation for the same reason.
+    private IReadOnlyList<(long Request, string Text)> _atWork = [];
     private List<Color?> _tints = [];
 
     // Which message each drawn row belongs to, in step with the rows themselves. Swapped with them under the
@@ -159,6 +163,7 @@ internal sealed class TranscriptRegion : FrameView
         if (arriving || problem is not null)
         {
             _under = [];
+            _atWork = [];
         }
 
         Open = problem is null ? conversationId : null;
@@ -298,6 +303,26 @@ internal sealed class TranscriptRegion : FrameView
         }
 
         _under = under;
+        Redraw();
+    }
+
+    /// <summary>Says under each open Request who is at work on it, or takes it back (SPEC.md §11.6).</summary>
+    /// <param name="conversationId">The conversation it was read for.</param>
+    /// <param name="project">The project that conversation is in.</param>
+    /// <param name="work">Each line, with the message of the Request it goes under, in the order they are drawn.</param>
+    /// <remarks>Nothing is drawn when the reader has opened something else since: message numbers repeat between projects.</remarks>
+    internal void SayAtWork(string conversationId, string project, IReadOnlyList<(long Request, string Text)> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        if (!string.Equals(Open, conversationId, StringComparison.Ordinal)
+            || !string.Equals(OpenIn, project, StringComparison.Ordinal)
+            || work.SequenceEqual(_atWork))
+        {
+            return;
+        }
+
+        _atWork = work;
         Redraw();
     }
 
@@ -721,6 +746,7 @@ internal sealed class TranscriptRegion : FrameView
         OpenIn = null;
         Item = null;
         _under = [];
+        _atWork = [];
         Retitle();
         Say(Nothing, LineKind.Annotation);
     }
@@ -833,8 +859,17 @@ internal sealed class TranscriptRegion : FrameView
         var owners = new List<long?>();
         var room = width > 0 ? Math.Max(1, width - Reading.Indent) : width;
 
+        var atWork = _atWork.ToLookup(work => work.Request, work => work.Text);
+        long? message = null;
+
         foreach (var line in _marked.Where(Shown))
         {
+            if (line.Message != message)
+            {
+                SayWork();
+                message = line.Message;
+            }
+
             var tint = Tint(line);
 
             foreach (var safe in Safe.Lines(line.Text).ReplaceLineEndings("\n").Split('\n'))
@@ -852,6 +887,8 @@ internal sealed class TranscriptRegion : FrameView
                 }
             }
         }
+
+        SayWork();
 
         foreach (var (text, colour) in _under)
         {
@@ -888,7 +925,7 @@ internal sealed class TranscriptRegion : FrameView
 
         if (!_tailing && wrapped.Count > 0)
         {
-            _top = SameMessage(_top, before, owners);
+            _top = SameReading(_top, _lines.Viewport.Height, before, owners);
         }
 
         _moving = true;
@@ -912,6 +949,51 @@ internal sealed class TranscriptRegion : FrameView
         // reader who wheeled up past a cursor left on the last row was sent back down by the redraw itself. The view is
         // put back where they had it, held inside the rows that now exist; a reader following the end is shown it.
         Place();
+
+        // Under the message just laid out, folded or not, and as rows of it: the cursor on one is on that Request.
+        void SayWork()
+        {
+            if (message is not { } request)
+            {
+                return;
+            }
+
+            foreach (var text in atWork[request])
+            {
+                foreach (var piece in Wrap(Safe.Text(text), room))
+                {
+                    wrapped.Add(new string(' ', Reading.Indent) + piece);
+                    tints.Add(Colours.Transcript);
+                    owners.Add(request);
+                }
+            }
+        }
+    }
+
+    /// <summary>The row to show at the top so that what is being read stays where it is on screen.</summary>
+    /// <param name="top">The top row before.</param>
+    /// <param name="height">How many rows are on screen.</param>
+    /// <param name="before">Which message each row belonged to before.</param>
+    /// <param name="after">Which message each row belongs to now. Not empty.</param>
+    /// <returns>A row that exists.</returns>
+    /// <remarks>
+    /// The web page's rule (feature 076): what is being read is the first message that starts on screen, unless the one before it
+    /// takes up more than half of the room. Who is at work is said at a message's foot, so holding the message whose foot is all that
+    /// shows would move the one below it.
+    /// </remarks>
+    private static int SameReading(int top, int height, List<long?> before, List<long?> after)
+    {
+        if (top > 0 && top < before.Count && before[top] is { } own && before[top - 1] == own)
+        {
+            var next = before.FindIndex(top, id => id is not null && id != own);
+
+            if (next >= 0 && next - top <= height / 2 && after.IndexOf(before[next]) is >= 0 and var now)
+            {
+                return Math.Clamp(now - (next - top), 0, after.Count - 1);
+            }
+        }
+
+        return SameMessage(top, before, after);
     }
 
     /// <summary>Where a row's message is now that the rows have been laid out again.</summary>

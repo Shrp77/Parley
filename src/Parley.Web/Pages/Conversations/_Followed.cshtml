@@ -17,7 +17,17 @@
     rendered.WriteTo(written, HtmlEncoder.Default);
 
     // The panel's half counts too: what is waiting and who is doing what change with no new message.
+    // So does the bar above the message box, which names who is at work, and so does who can be written to. Who is ticked
+    // does not: a page ticks somebody to start with and a followed read ticks nobody, so counting it would redraw every
+    // conversation at the first read.
     (await Html.PartialAsync("_Side", Model)).WriteTo(written, HtmlEncoder.Default);
+    (await Html.PartialAsync("_WorkBar", Model)).WriteTo(written, HtmlEncoder.Default);
+
+    if (Model.Destroyed is null)
+    {
+        (await Html.PartialAsync("_RecipientRows", Model)).WriteTo(written, HtmlEncoder.Default);
+    }
+
     var seen = Parley.Web.Pages.Conversations.DetailModel.Digest(written.ToString());
 }
 <div id="followed"

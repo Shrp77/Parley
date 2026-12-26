@@ -313,6 +313,7 @@
                             }
                         </span>
                         <span role="cell" class="ig-says">@InboxModel.Glimpse(item.Message)</span>
+                        <partial name="_InboxHeld" model="(item.HeldSteps, item.HeldUp, item.Message.From)" />
                     </summary>
 
                     <div class="dgrid-detail">
@@ -335,6 +336,15 @@
 
                             <partial name="_MessageBody" model="payload" />
 
+                            @if (item.HeldSteps.Count > 0)
+                            {
+                                @* All of them, now the message is open; its line showed three (SPEC.md §5.3). *@
+                                <div class="after-this">
+                                    <p>After this one</p>
+                                    <partial name="~/Pages/Conversations/_HeldSteps.cshtml" model="HeldStepWords.Whole(item.HeldSteps)" />
+                                </div>
+                            }
+
                             @if (item.TodoFrom is { } raisedBy)
                             {
                                 @* **One press for the common case** (spec 045): the person did the thing, and says so. It is a Result
@@ -355,7 +365,14 @@
                                         <button type="submit"><span class="icon" aria-hidden="true">check</span> Mark done</button>
                                         <button type="submit" class="quiet close-todo" asp-page-handler="CloseTodo" asp-all-route-data="Model.FilterRoute"><svg class="svgi" viewBox="0 -960 960 960" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.TodoIcons.Closed" /></svg> Close</button>
                                     </div>
-                                    <p class="composer-note"><b>Mark done</b> sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. <b>Close</b> closes it without an answer, and @item.Message.From.Role is told it was closed. @ResultTodos.AgreesToClose</p>
+                                    @if (item.HeldSteps.Count > 0)
+                                    {
+                                        <p class="composer-note"><b>Mark done</b> sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, closes it and @HeldStepWords.DoneOpens. <b>Close</b> closes it without an answer and @HeldStepWords.CloseEnds(item.HeldSteps): you are not asked for what is left, and @item.Message.From.Role is told what that was. @ResultTodos.AgreesToClose</p>
+                                    }
+                                    else
+                                    {
+                                        <p class="composer-note"><b>Mark done</b> sends “@ResultTodos.DoneWords” to @item.Message.From.Role under your name, and closes it. <b>Close</b> closes it without an answer, and @item.Message.From.Role is told it was closed. @ResultTodos.AgreesToClose</p>
+                                    }
                                 </form>
                                 <p class="todo-or">Or answer in words</p>
                             }
@@ -446,7 +463,7 @@
                                         else
                                         {
                                             <li><partial name="_SendMark" /><span><strong>Ask back</strong> keeps this open and waits for @who.<span class="keys-send"> Enter does this.</span><span class="keys-newline"> Shift+Enter or Ctrl+Enter does this.</span></span></li>
-                                            <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.</span></li>
+                                            <li><span class="icon" aria-hidden="true">check</span><span><strong>Answer and close</strong> sends your words as your result and closes this @what. You pick how it ended; Done needs no words.@(item.HeldSteps.Count > 0 ? $" {HeldStepWords.ByOutcome(item.HeldSteps)}" : null)</span></li>
                                         }
                                     </ul>
                                     @* While the words are on the way, in place of the two lines above. *@
@@ -626,12 +643,15 @@
                         unlock(said || "the console did not say why.");
                     })
                     .catch(function (failure) {
+                        // Refused is the only answer that says it did not go. With none at all the console may have taken it first.
+                        var refused = failure.status < 500;
+
                         unlock(!failure.status
-                            ? "this page could not reach the console."
-                            : failure.status < 500
+                            ? "this page heard nothing back from the console, so it may have gone. Reload the page to see before you send again."
+                            : refused
                                 ? "the console refused this page (" + failure.status + "). Copy your words, reload the page and send them again."
                                 : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.",
-                            failure.status >= 500);
+                            !refused);
                     });
             });
 

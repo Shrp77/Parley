@@ -1,4 +1,5 @@
 using Delivered = Parley.Client.Seating.Delivered;
+using Parley.Client.Rendering;
 using Parley.Client.Views;
 using Parley.Core;
 using Terminal.Gui.Input;
@@ -57,6 +58,7 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
 
         Assert.Contains(ResultTodos.DoneWords, list.Described, StringComparison.Ordinal);
         Assert.Contains(ResultTodos.AgreesToClose, list.Described, StringComparison.Ordinal);
+        Assert.DoesNotContain(HeldStepWords.DoneInAList, list.Described, StringComparison.Ordinal);
         var only = Assert.Single(offered);
         Assert.Contains("Merge orders PR #9", only, StringComparison.Ordinal);
 
@@ -67,6 +69,27 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         await AssertMarkedDoneAsync(seated, todo);
         Assert.Empty(seated.Shell.TodosWaiting);
         Assert.DoesNotContain(seated.Shell.Actions(), a => a.Label == Shell.MarkDoneTitle);
+    }
+
+    /// <summary>Done opens the next step at the end and Close ends them all, so each list says so before the pick (SPEC.md §5.3).</summary>
+    [Theory]
+    [InlineData(Shell.MarkDoneKey, Shell.MarkDoneTitle, HeldStepWords.DoneInAList)]
+    [InlineData(Shell.CloseTodoKey, Shell.CloseTodoTitle, HeldStepWords.CloseInAList)]
+    public async Task Each_list_says_what_it_does_to_the_steps_that_follow(char key, string title, string says)
+    {
+        await using var seated = await Seated.OpenAsync(Ct, width: 140);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", Seated.Conversation, Ct);
+        await seated.ResultsWithTodosAsync(Seated.Orders, asked, ["Merge orders PR #9", "Merge orders PR #10"], Ct, inOrder: true);
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(key).WithAlt, () => seated.Shell.Settled);
+
+        var list = (ChoiceDialog)seated.Session.Find(title);
+
+        Assert.Contains(says, list.Described, StringComparison.Ordinal);
+        Assert.Contains("then 1 more step", Assert.Single(list.Choices.Source!.ToList().Cast<object?>())?.ToString(), StringComparison.Ordinal);
     }
 
     private static async Task AssertClosedAsync(Seated seated, long todo)
@@ -107,6 +130,36 @@ public sealed class MarkingATodoDoneOnTheTerminalTests
         var written = seated.Shell.Transcript.Written;
         Assert.Contains("Closed · ", written, StringComparison.Ordinal);
         Assert.DoesNotContain(Parley.Core.ClosedWords.Request, written, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_todo_its_agent_withdrew_says_so_with_the_reason_and_waits_no_more()
+    {
+        // SPEC.md §5.6: the ending and the reason on the to-do itself, on one line, and nothing left to mark done.
+        var (seated, todo) = await HandedATodoAsync();
+        await using var _ = seated;
+
+        Assert.Single(seated.Shell.TodosWaiting);
+
+        await seated.WithdrawsAsync(Seated.Orders, todo, "It is merged.", Ct);
+        await seated.Shell.RefreshAsync(Ct);
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+
+        var said = Assert.Single(
+            seated.Shell.Transcript.Written.Split('\n'), line => line.Contains("It is merged.", StringComparison.Ordinal));
+
+        Assert.StartsWith("Withdrawn by orders · ", said.Trim(), StringComparison.Ordinal);
+        Assert.EndsWith(": It is merged.", said.Trim(), StringComparison.Ordinal);
+        Assert.Empty(seated.Shell.TodosWaiting);
+
+        seated.Focus<RoomRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.InboxKey).WithAlt, () => seated.Shell.Settled);
+
+        var row = Assert.Single(
+            Assert.IsType<InboxWindow>(seated.Shell.InboxShown).Shown, line => line.Contains("It is merged.", StringComparison.Ordinal));
+
+        Assert.Contains("Withdrawn by orders", row, StringComparison.Ordinal);
     }
 
     [Fact]

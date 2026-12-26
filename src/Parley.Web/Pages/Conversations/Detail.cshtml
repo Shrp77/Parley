@@ -6,37 +6,56 @@
     ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
     ViewData["Project"] = Model.Project;
     ViewData["Conversation"] = Model.Id;
-    // The rail heads its commands with this; the conversation's name is in the top bar.
+    // The side menu heads the conversation's buttons with this; its name is in the top bar.
     ViewData["CommandsTitle"] = "This conversation";
-    // Framed, the page has no rail, so it draws its own commands; otherwise the rail does. The strip carries fixed ids, so
-    // it is drawn in exactly one of the two places.
+    // They stay in the side menu whatever the person chose for a page's commands (feature 075).
+    ViewData["ConversationCommands"] = true;
+    // Framed, the page has no side menu, so it draws its buttons itself. They carry fixed ids, so they are drawn in exactly
+    // one of the two places.
     var framed = Parley.Web.ConsoleHost.Embedded(ViewContext.HttpContext);
     // On a phone Find is a magnifier in the top bar, which turns into the search field (feature 070).
     ViewData["TopBarFind"] = true;
 }
 
 @{
-    // The conversation's commands, drawn once: in the side menu, or in the page when it is framed (feature 042). Unless the
-    // person chose Side menu, the frame's placer moves them to the top of the conversation (feature 050). Each says its name
-    // beside its icon, which the side menu shows when it is unfolded and the page's strip always shows.
-    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> strip = @<div class="panel-strip">
-        <button type="button" id="panel-open" class="strip-button" title="Open the panel" aria-label="Open the panel"><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label" aria-hidden="true">Open the panel</span></button>
-        <button type="button" class="strip-button" data-pop="about" aria-controls="panel-body" aria-expanded="false" title="This conversation: its name, files, export, spin off and move" aria-label="This conversation"><span class="icon" aria-hidden="true">info</span><span class="rail-label" aria-hidden="true">This conversation</span></button>
-        <button type="button" class="strip-button" data-pop="find" aria-controls="panel-body" aria-expanded="false" title="Find in this conversation" aria-label="Find in this conversation" hidden>@* Drawn, the same as the top bar's magnifier and the recipients filter's (the icon font's `search` would do as well). *@<svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="rail-label" aria-hidden="true">Find</span></button>
-        <button type="button" class="strip-button" data-pop="filter" aria-controls="panel-body" aria-expanded="false" title="Show only some of the conversation" aria-label="Show only some of the conversation" hidden><span class="icon" aria-hidden="true">tune</span><span class="rail-label" aria-hidden="true">Show only some</span></button>
-        <button type="button" class="strip-button" id="strip-waiting" data-pop="waiting" data-waiting-step="1" aria-controls="panel-body" aria-expanded="false" title="Go to the next message waiting on you" aria-label="Go to the next message waiting on you" hidden>
-            <span class="icon" aria-hidden="true">inbox</span>
-            <span class="strip-count" id="strip-count"></span>
-            <span class="rail-label" aria-hidden="true">Waiting on you</span>
-        </button>
-        <button type="button" class="strip-button" data-pop="to" aria-controls="panel-body" aria-expanded="false" title="Who to write to" aria-label="Who to write to" hidden><span class="icon" aria-hidden="true">group</span><span class="rail-label" aria-hidden="true">Who to write to</span></button>
-        <span class="strip-note" id="strip-filtered" hidden>Filtered</span>
+    // The conversation's five buttons, drawn once: at the foot of the side menu, or in the page when it is framed (feature
+    // 075). The same five on every conversation, so nothing moves and nothing is looked for. Each is a link to its part, which
+    // is what it is with no script; the page's script makes it a button that brings the part out beside it. A folded menu says
+    // the short name.
+    var unread = Model.Problem is { Length: > 0 };
+    var gone = Model.Destroyed is not null;
+    var waitingHere = gone ? 0 : Model.WaitingOnYou.Sum(on => on.Questions.Count);
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> waitingIcon = @<span class="icon" aria-hidden="true">inbox</span>;
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> elsewhereIcon = @<svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M15 4v7H5.17L4 12.17V4h11m1-2H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1V3c0-.55-.45-1-1-1zm5 4h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1z"/></svg>;
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> aboutIcon = @<span class="icon" aria-hidden="true">info</span>;
+    @* Drawn, the same as the top bar's magnifier and the recipients filter's. *@
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> findIcon = @<svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>;
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> filterIcon = @<span class="icon" aria-hidden="true">tune</span>;
+    var parts = new List<ConvoButton>
+    {
+        new("waiting", "#part-waiting", waitingIcon(null), "Waiting on you", "Waiting", "strip-count", waitingHere > 0 ? waitingHere.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", Off: gone),
+        new("elsewhere", Url.Page("/Inbox", new { project = Model.Project })!, elsewhereIcon(null), "Other conversations", "Elsewhere", "elsewhere-count"),
+        new("about", "#part-about", aboutIcon(null), "Details", "Details"),
+        new("find", "#find", findIcon(null), "Find", "Find", Off: gone),
+        new("filter", "#filter", filterIcon(null), "Show only some", "Filter", "strip-filtered", Off: gone),
+    };
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> buttons = @<div class="convo-buttons">
+        @foreach (var one in parts.Where(one => !(framed && one.Pop == "elsewhere")))
+        {
+            <a class="convo-button" data-pop="@one.Pop" href="@(one.Off ? null : one.Href)" target="@(one.Pop == "elsewhere" ? "_top" : "_self")" aria-controls="panel-body" aria-disabled="@(one.Off ? "true" : null)" title="@(one.Off ? "This conversation was destroyed, so there is nothing here" : one.Name)">@one.Icon<span class="rail-label"><span class="full">@one.Name</span><span class="short">@one.Short</span></span>@if (one.CountId is { } countId) {<span class="convo-count" id="@countId">@one.Count</span>}</a>
+        }
     </div>;
+}
+
+@functions {
+    // One of the five: the part it brings out, where it goes with no script, its icon and names, and the badge it carries.
+    private sealed record ConvoButton(
+        string Pop, string Href, Microsoft.AspNetCore.Html.IHtmlContent Icon, string Name, string Short, string? CountId = null, string Count = "", bool Off = false);
 }
 
 @* The page is two columns: a panel that stays on screen, and the conversation. The panel holds what a reader reaches for
    from anywhere in a long transcript, so none of it scrolls away: the name, find and the filter stay at its top, and what
-   is waiting and who to write to scroll inside the rest of it. *@
+   is waiting scrolls inside the rest of it. *@
 <div class="convo-page" id="convo-page">
 <aside class="convo-panel" id="convo-panel" aria-label="This conversation">
     @* Closed or open is remembered in this browser, once for a wide window and once for a narrow one, and set before the
@@ -63,18 +82,14 @@
         } catch (e) { }
     </script>
 
-    @* What a closed panel leaves: the way to open it, an icon for each of its boxes, which brings out just that box while
-       the pointer is on it (or until a click puts it away again), and the way through what is waiting. They are this page's
-       commands, so they are drawn where every page's commands are, in the side menu under its navigation (feature 042),
-       whence the frame's placer may move them into the page (feature 050), and in the page itself when it is framed,
-       where there is no side menu. *@
-    @if (framed)
+    @* The conversation's buttons are in the side menu, and here only when the page is framed, where there is none. *@
+    @if (framed && !unread)
     {
-        @strip(null)
+        @buttons(null)
     }
 
-    @* Laid out as if it were not there while the panel is open. With the panel closed it is the box an icon brings out,
-       holding only that icon's part of the panel. On a phone that box is a sheet from the bottom of the screen, over the
+    @* Laid out as if it were not there while the panel is open. With the panel closed it is the box a button brings out,
+       holding only that button's part of the panel. On a phone that box is a sheet from the bottom of the screen, over the
        dimmed page, headed by a handle to swipe it down, its name and a close button (feature 070). *@
     <div class="sheet-scrim" id="sheet-scrim" aria-hidden="true"></div>
     <div class="panel-body" id="panel-body">
@@ -87,7 +102,7 @@
         @* Opening it shows what the conversation is. Ordering is said once, plainly: it is the broker's record and not a
            wall clock, because the agents run on different machines and a timeline sorted on their clocks would misorder
            itself. *@
-        <div class="convo-head">
+        <div class="convo-head" id="part-about">
             <details class="convo-frame">
                 <summary>
                     <h1>@Model.Id</h1>
@@ -162,7 +177,8 @@
                 <a class="file-button" target="_top" href="@Url.Page("/Conversations/SpinOff", new { project = Model.Project, id = Model.Id })" title="Start a new conversation linked to this one"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"/></svg><span>Spin off</span><small class="sheet-sub">A new conversation linked to this one</small></a>
                 @* With a script this picks entries in place. Without one, the page it leads to lists them. *@
                 <a class="file-button" id="move-start" target="_top" href="@Url.Page("/Conversations/Move", new { project = Model.Project, id = Model.Id })" title="Move entries to another conversation"><svg class="sheet-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="@Parley.Web.Pages.Conversations.ChipIcons.Move24"/></svg><span>Move entries</span><small class="sheet-sub">Tick messages and move them to another conversation</small></a>
-                @* Only with a script, which is what can close it and remember that. *@
+                @* Only with a script, which is what can open and close it and remember that. *@
+                <button type="button" id="panel-open" class="file-button" title="Keep the panel open beside the conversation" aria-label="Keep the panel open beside the conversation" hidden><span class="icon" aria-hidden="true">chevron_right</span></button>
                 <button type="button" id="panel-close" class="file-button" title="Close the panel" aria-label="Close the panel" hidden><span class="icon" aria-hidden="true">chevron_left</span></button>
             </div>
         </div>
@@ -174,7 +190,7 @@
             <button type="button" id="move-cancel" class="quiet">Cancel</button>
         </div>
 
-        @if (Model.Problem is not { Length: > 0 } && Model.Destroyed is null && Model.Messages.Count > 0)
+        @if (Model.Problem is not { Length: > 0 } && Model.Destroyed is null)
         {
             @* Searching happens here rather than at the broker: the whole conversation is already on
                the page, so a round trip would be slower and would page results that are all in front of
@@ -200,9 +216,12 @@
                whole conversation is on the page. Hidden until the script has built it, so with no script the page is
                the whole transcript and no control that does nothing. *@
             <div class="filter" id="filter" role="group" aria-label="Show only some of the conversation" hidden
+                 data-working="@(Model.Working ? "true" : "false")"
+                 data-just-sent="@(Model.JustSent ? "true" : "false")"
                  data-human="@(Model.Participants.Where(p => p.Role == "human-user").Select(p => p.Value).FirstOrDefault() ?? Model.Seat?.Name.Value)">
                 <span class="filter-title">Show</span>
                 <label class="only-me"><input type="checkbox" id="only-me" /> Only between me and an agent</label>
+                <label class="only-me"><input type="checkbox" id="being-worked-on" /> Being worked on</label>
                 <details class="pick" id="pick">
                     <summary id="pick-summary">Any agent</summary>
                     <div class="menu" id="pick-menu"></div>
@@ -241,12 +260,8 @@ else
     <partial name="_Followed" model="Model" />
 }
 
-@{
-    var waitingHere = Model.Destroyed is null ? Model.WaitingOnYou.Sum(on => on.Questions.Count) : 0;
-    var linkedHere = (Model.Links.Parent is null ? 0 : 1) + Model.Links.Children.Count;
-}
-@* A phone's way into the panel (feature 070): three buttons just above the message box, by the thumb, each bringing up its
-   part of the panel as a sheet. They are the panel's pops, worked by the one script that works the strip's. Shown by that
+@* A phone's way into the panel (feature 070): two buttons just above the message box, by the thumb, each bringing up its
+   part of the panel as a sheet. They are the panel's pops, worked by the one script that works the side menu's. Shown by that
    script, and by the stylesheet only on a phone: with no script a phone has the panel's sections under the transcript.
    Their counts are drawn here and kept by the script as the page follows the conversation. A destroyed conversation has
    nothing left to wait on the person. *@
@@ -255,7 +270,6 @@ else
     {
         <button type="button" class="dock-button" data-pop="waiting" data-sheet-title="Waiting on you" aria-controls="panel-body" aria-expanded="false"><span class="icon" aria-hidden="true">inbox</span><span class="dock-label">Waiting<span class="dock-more"> on you</span></span><span class="dock-count" id="dock-waiting-count">@(waitingHere > 0 ? waitingHere.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")</span></button>
     }
-    <button type="button" class="dock-button" data-pop="linked" data-sheet-title="Linked conversations" aria-controls="panel-body" aria-expanded="false" hidden="@(linkedHere == 0)"><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"/></svg><span class="dock-label">Linked</span><span class="dock-count" id="dock-linked-count">@linkedHere</span></button>
     <button type="button" class="dock-button" data-pop="about" data-sheet-title="Details" aria-controls="panel-body" aria-expanded="false"><span class="icon" aria-hidden="true">info</span><span class="dock-label">Details</span></button>
 </div>
 
@@ -265,6 +279,7 @@ else
    rule 7 refusal any other participant faces. When the broker cannot be reached as you, the first
    sentence in the panel says so. *@
 <form method="post" id="composer" class="composer" enctype="multipart/form-data" data-draft-until-sent
+      action="@(Model.Working ? Model.ShowPath(working: false) : null)" asp-antiforgery="true"
       data-keep-open="@(Model.SendProblem is { Length: > 0 } || (Model.Sent.Count > 0 && !Model.SentAsAsked) || Model.ReplyTo is not null || !string.IsNullOrEmpty(Model.Says) ? "true" : "false")"
       aria-label="Send to agents in this conversation">
     @* Hidden or not is remembered in this browser, and set before the form is drawn so a hidden one does not flash open.
@@ -278,9 +293,12 @@ else
         } catch (e) { }
     </script>
 
-    @* Who it goes to is chosen in the tree beside the transcript, whose boxes belong to this form. Said here as
-       well, because the boxes can be a long way from the button. The button needs the page's script, so it starts
-       hidden, and without the script the box simply stays open. *@
+    @* First in the box and never folded away with it, so it stays on screen however far the transcript is scrolled. *@
+    @if (Model.Problem is null)
+    {
+        <partial name="_FollowedWork" model="Model" />
+    }
+
     @{
         Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> outcomes = @<ul class="sent" role="status">
             @foreach (var (agent, outcome) in Model.Sent)
@@ -290,11 +308,33 @@ else
         </ul>;
     }
     <div class="composer-bar">
-        <p class="composer-to" id="to-summary" aria-live="polite"></p>
-        @* Choosing who it goes to from the box itself (the person's feedback on feature 042). With script it opens the
-           Choose recipients dialog where the person is, so the conversation never scrolls (exchange 128); without, it is a
-           link to the list beside the transcript, whose boxes are the ones the form sends. *@
-        <a class="button quiet choose-to" id="choose-to" href="#to-list" target="_self" title="Choose recipients" aria-haspopup="dialog"><span class="icon" aria-hidden="true">group</span> <span class="choose-to-label">Choose recipients</span></a>
+        @* The one line that says who the words go to (feature 075), drawn by the page's script from the boxes above, which are
+           what the form sends. The one button opens Choose recipients where the person is, so the conversation never scrolls
+           (exchange 128). It says so with nobody chosen, Add beside the names, and how many more there are when the names
+           take more than two rows. With no script the line stays hidden and the boxes themselves are in view. *@
+        <div class="composer-to" id="to-line" role="group" aria-label="Who your message goes to" hidden>
+            <span class="to-label" id="to-label">To</span>
+            <span class="to-chips" id="to-chips">
+                <button type="button" class="quiet choose-to" id="choose-to" data-face="choose" aria-haspopup="dialog" title="Choose recipients"><span class="face-choose"><span class="icon" aria-hidden="true">group</span> Choose recipients</span><span class="face-add"><svg class="svgi" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg> <span class="add-word">Add</span></span><span class="face-more" id="to-more"></span></button>
+            </span>
+        </div>
+        <span id="to-said" class="visually-hidden" role="status"></span>
+        @* Set by "Reply to this" on an agent's question, and cleared by its x or a send. It takes the place of the names, because
+           the words then go to that agent alone. *@
+        <input type="hidden" name="ReplyTo" id="reply-to" value="@Model.ReplyTo" />
+        <div class="composer-replying" id="replying" role="status" hidden="@(Model.ReplyTo is null)">
+            <span class="reply-pill"><span id="replying-text" title="@Model.ReplyingTo?.Value">@(Model.ReplyTo is not { } replying ? null : Model.ReplyingTo is { } answered ? $"Reply to {Model.ShortName(answered)}, #{replying}" : $"Reply on exchange #{replying}")</span><button type="button" id="reply-cancel" class="chip-x" aria-label="Cancel the reply" title="Cancel the reply"><span class="icon" aria-hidden="true">close</span></button></span>
+            @* Only on an agent's Request: a reply can close it with an outcome, or leave it open. *@
+            <select name="Outcome" id="reply-outcome" aria-label="Close it with an outcome, or leave it open" hidden="@(string.IsNullOrEmpty(Model.Outcome))">
+                <option value="" data-steps="@Parley.Client.Rendering.HeldStepWords.EffectOf(string.Empty)">Leave it open</option>
+                @foreach (var (value, says) in Parley.Client.Seating.SeatVoice.Outcomes)
+                {
+                    <option value="@value" data-steps="@Parley.Client.Rendering.HeldStepWords.EffectOf(value)" selected="@(Model.Outcome == value)">Close it: @says</option>
+                }
+            </select>
+            @* What the choice selected does to the steps held under it, before it is sent (SPEC.md §5.3). *@
+            <p class="composer-note" id="reply-steps" hidden></p>
+        </div>
         @* A send that went as asked needs no reading, so what became of it waits behind the icon. *@
         @if (Model.SentAsAsked)
         {
@@ -326,20 +366,12 @@ else
         @outcomes(null)
     }
 
-    @* Set by "Reply to this" on an agent's question, and cleared by Cancel or a send. *@
-    <input type="hidden" name="ReplyTo" id="reply-to" value="@Model.ReplyTo" />
-    <p class="composer-replying" id="replying" role="status" hidden="@(Model.ReplyTo is null)">
-        <span id="replying-text">@(Model.ReplyTo is { } replying ? $"Replying on exchange {replying}." : null)</span>
-        @* Only on an agent's Request: a reply can close it with an outcome, or leave it open. *@
-        <select name="Outcome" id="reply-outcome" aria-label="Close it with an outcome, or leave it open" hidden="@(string.IsNullOrEmpty(Model.Outcome))">
-            <option value="">Reply, and leave it open</option>
-            @foreach (var (value, says) in Parley.Client.Seating.SeatVoice.Outcomes)
-            {
-                <option value="@value" selected="@(Model.Outcome == value)">Close it: @says</option>
-            }
-        </select>
-        <button type="button" id="reply-cancel" class="quiet">Cancel</button>
-    </p>
+    @if (Model.Working)
+    {
+        @* A send that goes shows everything again, its address too, so it is posted to that one. This is the choice it was sent
+           under, which a refused send keeps. *@
+        <input type="hidden" name="@nameof(Model.Working)" id="sent-while-working" value="true" />
+    }
 
     <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
         "Says",
@@ -353,7 +385,8 @@ else
 
     <div class="composer-send">
         <partial name="_ComposerKeys" />
-        <button type="submit"><partial name="_SendMark" /> Send</button>
+        @* It says to how many only while the line cannot show them all. *@
+        <button type="submit"><partial name="_SendMark" /> <span>Send<span id="send-to"></span></span></button>
     </div>
 </form>
 
@@ -409,14 +442,19 @@ else
     <input type="hidden" name="Pressed" value="CloseTodo" />
 </form>
 
+@* Submitted by Ask which are still open, at the foot of what waits on the person, which sits in the followed region. *@
+<form method="post" id="still-open" asp-page-handler="StillOpen" asp-route-project="@Model.Project" asp-route-id="@Model.Id" asp-route-working="@(Model.Working ? "true" : null)" hidden>
+    <input type="hidden" name="Pressed" value="StillOpen" />
+</form>
+
 @* Submitted by "Start it" on an agent that stopped, which sits in the followed region. *@
-<form method="post" id="start-agent" asp-page-handler="Start" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden></form>
+<form method="post" id="start-agent" asp-page-handler="Start" asp-route-project="@Model.Project" asp-route-id="@Model.Id" asp-route-working="@(Model.Working ? "true" : null)" hidden></form>
 <p id="not-working-said" class="visually-hidden" role="status"></p>
 </div>
 </div>
 
-@* Choose recipients (exchange 128), opened by the composer's button. A view of the recipients tree: its boxes belong to no
-   form and tick the tree's, so drafts, remembered picks, @-mentions and the chips keep the one list they always read. Outside
+@* Choose recipients (exchange 128), opened from the To line. A view of the message box's own boxes (_ToBoxes): these belong to
+   no form and tick those, so drafts, remembered picks, @-mentions and the line keep the one list they always read. Outside
    the followed region, which is replaced every few seconds; its rows are taken fresh from the region's template instead. *@
 @if (Model.Destroyed is null && Model.Problem is not { Length: > 0 })
 {
@@ -452,15 +490,19 @@ else
     <style>
     </style>
     <script>
-        // The recipients tree. Its boxes belong to the composer's form, so this only keeps the
-        // page honest about them: a group's box shows all, some or none of its members, ticking it
-        // ticks them, and the composer says in a sentence who the message will go to.
+        // Who the words go to. The boxes (_ToBoxes) are what the form sends, and this only draws them: the To line names
+        // every ticked agent, or while a question is being answered makes way for the reply, which goes to one agent.
         //
-        // The tree is in `#followed-side` and is replaced every few seconds so its states stay
-        // current. A replaced box knows only what the server was told, so what the reader ticked and
-        // which groups they closed is taken before the swap and put back after it.
+        // The boxes are in the followed region, which is replaced when something changes. A replaced box knows only what the
+        // server was told, so what the reader ticked is taken before the swap and put back after it.
         window.parleyTree = (function () {
-            var summary = document.getElementById("to-summary");
+            var line = document.getElementById("to-line");
+            var summary = document.getElementById("to-chips");
+            var choose = document.getElementById("choose-to");
+            var spoken = null;
+            var width = -1;
+            // The chosen names, the last one added first, so a line cut short always shows what was just done.
+            var order = [];
             var params = new URLSearchParams(location.search);
             var memory = "parley-to:" + params.get("project") + "/" + params.get("id");
 
@@ -471,22 +513,24 @@ else
             function key(box) { return box.name + "=" + box.value; }
 
             function refresh() {
-                document.querySelectorAll("details[data-group]").forEach(function (group) {
-                    var members = [].slice.call(group.querySelectorAll('input[name="Targets"]'));
-                    var box = group.querySelector(".group-box");
-                    var on = members.filter(function (m) { return m.checked; }).length;
+                if (!line) { return; }
 
-                    if (!box) { return; }
+                var ticked = boxes().filter(function (b) { return b.checked; });
+                var chosen = ticked.map(function (b) { return b.value; });
 
-                    box.checked = members.length > 0 && on === members.length;
-                    box.indeterminate = on > 0 && on < members.length;
+                order = chosen.filter(function (name) { return order.indexOf(name) < 0; })
+                    .concat(order.filter(function (name) { return chosen.indexOf(name) >= 0; }));
+
+                var says = {};
+                var times = {};
+
+                ticked.forEach(function (b) {
+                    says[b.value] = b.getAttribute("data-name") || b.value;
+                    times[says[b.value]] = (times[says[b.value]] || 0) + 1;
                 });
 
-                if (!summary) { return; }
-
-                var named = boxes().filter(function (b) {
-                    return b.name === "Targets" && b.checked;
-                }).map(function (b) { return b.value; });
+                // A role two of the chosen share would name neither, so both are then given whole.
+                ticked.forEach(function (b) { if (times[says[b.value]] > 1) { says[b.value] = b.value; } });
 
                 // Each chosen agent is an input chip whose x takes it off the list in one click, and its tick with it:
                 // the boxes are what the form sends, so the chips only ever change a box and redraw from them.
@@ -494,16 +538,10 @@ else
                     ? document.activeElement.getAttribute("data-remove")
                     : null;
 
-                summary.textContent = "";
+                chips().forEach(function (chip) { chip.remove(); });
 
-                if (!named.length) {
-                    summary.textContent = "To: nobody chosen yet.";
-                    return;
-                }
-
-                summary.appendChild(document.createTextNode("To: "));
-
-                named.forEach(function (name) {
+                // The person's own tick has no chip: the send leaves it out, and the chips and "+N more" add up to who is sent it.
+                sentTo().forEach(function (name) {
                     var chip = document.createElement("span");
                     chip.className = "chip to-chip";
                     chip.title = name;
@@ -511,7 +549,7 @@ else
                     // In a span of its own so a long name is cut with an ellipsis rather than wrapped (components.css).
                     var label = document.createElement("span");
                     label.className = "to-name";
-                    label.textContent = name;
+                    label.textContent = says[name];
                     chip.appendChild(label);
 
                     var x = document.createElement("button");
@@ -522,20 +560,92 @@ else
                     x.title = "Remove " + name;
                     x.innerHTML = '<span class="icon" aria-hidden="true">close</span>';
                     chip.appendChild(x);
-                    summary.appendChild(chip);
+                    summary.insertBefore(chip, choose);
                 });
 
-                if (focused) {
-                    var again = summary.querySelector('[data-remove="' + CSS.escape(focused) + '"]');
-                    if (again) { again.focus(); }
+                line.hidden = replying();
+                fit();
+                say(sentTo().map(function (name) { return says[name]; }));
+
+                if (focused) { focusChip(focused); }
+            }
+
+            // Who the words go to: everybody chosen but the person, whose own box the send leaves out.
+            function sentTo() {
+                var own = boxes().filter(function (b) { return b.getAttribute("data-you") === "you"; }).map(function (b) { return b.value; });
+
+                return order.filter(function (name) { return own.indexOf(name) < 0; });
+            }
+
+            function chips() { return [].slice.call(summary.querySelectorAll(".to-chip")); }
+
+            // An answer goes to the agent that asked and nobody else, whoever is ticked, so the line of names stands aside.
+            function replying() {
+                var reply = document.getElementById("reply-to");
+                return !!(reply && reply.value);
+            }
+
+            // Every name when they take two rows or fewer. Past that, as many as fit beside "+N more", which opens the whole
+            // list, and the count in "To 20 agents" and on Send. What fits is measured, because names and widths differ.
+            function fit() {
+                var drawn = chips();
+                var label = document.getElementById("to-label");
+                var send = document.getElementById("send-to");
+                var more = document.getElementById("to-more");
+                var shown = drawn.length;
+
+                function rowOf(node) {
+                    var tops = [];
+                    drawn.concat(choose).forEach(function (c) {
+                        if (!c.hidden && tops.indexOf(c.offsetTop) < 0) { tops.push(c.offsetTop); }
+                    });
+                    return tops.sort(function (a, b) { return a - b; }).indexOf(node.offsetTop) + 1;
                 }
+
+                drawn.forEach(function (chip) { chip.hidden = false; });
+                choose.setAttribute("data-face", shown ? "add" : "choose");
+                label.textContent = "To";
+                line.classList.remove("cut");
+                if (send) { send.textContent = ""; }
+                width = line.clientWidth;
+
+                // Put away, or a reply in its place: nothing to measure, and it is measured when it is back.
+                if (!shown || !width || rowOf(choose) <= 2) { return; }
+
+                line.classList.add("cut");
+                choose.setAttribute("data-face", "more");
+                label.textContent = "To " + drawn.length + " agents";
+                if (send) { send.textContent = " to " + drawn.length; }
+
+                do {
+                    shown--;
+                    drawn[shown].hidden = true;
+                    more.textContent = "+" + (drawn.length - shown) + " more";
+                } while (shown > 1 && rowOf(choose) > 2);
+            }
+
+            // Said once for each change in who is chosen, and never for a redraw that changed nobody.
+            function say(names) {
+                var words = !names.length ? "Nobody is chosen."
+                    : "Your message goes to " + (names.length > 5 ? names.length + " agents." : names.join(", ") + ".");
+
+                if (spoken !== null && spoken !== words) { document.getElementById("to-said").textContent = words; }
+                spoken = words;
+            }
+
+            // The chip's x, or the way to the whole list when that chip is one of those not drawn.
+            function focusChip(name) {
+                var x = summary.querySelector('[data-remove="' + CSS.escape(name) + '"]');
+
+                if (x) { (x.closest(".to-chip").hidden ? choose : x).focus(); }
+                return !!x;
             }
 
             // One listener for every chip, since the chips are redrawn with each change.
             function untick(name) {
-                var chips = [].slice.call(summary.querySelectorAll("[data-remove]"));
-                var at = chips.findIndex(function (c) { return c.getAttribute("data-remove") === name; });
-                var next = chips[at + 1] || chips[at - 1];
+                var drawn = [].slice.call(summary.querySelectorAll("[data-remove]"));
+                var at = drawn.findIndex(function (c) { return c.getAttribute("data-remove") === name; });
+                var next = drawn[at + 1] || drawn[at - 1];
                 var nextName = next ? next.getAttribute("data-remove") : null;
 
                 boxes().forEach(function (b) {
@@ -547,12 +657,16 @@ else
 
                 refresh();
 
-                var target = nextName ? summary.querySelector('[data-remove="' + CSS.escape(nextName) + '"]') : null;
-                var box = document.querySelector("#composer textarea[name=Says]");
-                (target || box || document.body).focus();
+                if (!nextName || !focusChip(nextName)) {
+                    (document.querySelector("#composer textarea[name=Says]") || document.body).focus();
+                }
             }
 
-            if (summary) {
+            if (line) {
+                if (window.ResizeObserver) {
+                    new ResizeObserver(function () { if (line.clientWidth !== width) { fit(); } }).observe(line);
+                }
+
                 summary.addEventListener("click", function (e) {
                     var x = e.target.closest ? e.target.closest("[data-remove]") : null;
                     if (x) { e.preventDefault(); untick(x.getAttribute("data-remove")); }
@@ -567,14 +681,10 @@ else
 
             function snapshot() {
                 var checked = {};
-                var open = {};
 
                 boxes().forEach(function (b) { checked[key(b)] = b.checked; });
-                document.querySelectorAll("details[data-group]").forEach(function (d) {
-                    open[d.getAttribute("data-group")] = d.open;
-                });
 
-                return { checked: checked, open: open };
+                return { checked: checked, order: order.slice() };
             }
 
             // Kept with the conversation, in this browser, so who the reader was writing to is still ticked
@@ -590,11 +700,7 @@ else
                         b.checked = kept.checked[key(b)];
                     }
                 });
-                document.querySelectorAll("details[data-group]").forEach(function (d) {
-                    var was = kept.open[d.getAttribute("data-group")];
-
-                    if (was !== undefined) { d.open = was; }
-                });
+                if (Array.isArray(kept.order)) { order = kept.order.slice(); }
                 refresh();
                 remember();
             }
@@ -602,13 +708,7 @@ else
             document.addEventListener("change", function (e) {
                 var t = e.target;
 
-                if (!(t instanceof HTMLInputElement)) { return; }
-
-                if (t.classList.contains("group-box")) {
-                    t.closest("details").querySelectorAll('input[name="Targets"]').forEach(function (m) {
-                        m.checked = t.checked;
-                    });
-                }
+                if (!(t instanceof HTMLInputElement) || t.name !== "Targets") { return; }
 
                 refresh();
                 remember();
@@ -617,9 +717,9 @@ else
             try {
                 var saved = JSON.parse(window.localStorage.getItem(memory) || "null");
 
-                if (saved && saved.checked && saved.open) {
+                if (saved && saved.checked) {
                     restore(saved);
-                } else if (document.querySelector('.recipients[data-new="true"]')
+                } else if (document.querySelector('#to-list[data-new="true"]')
                     && !boxes().some(function (b) { return b.checked; })) {
                     // A conversation with no messages and nothing chosen yet: the project's default agent, from its
                     // settings page, is ticked first. Only a start; the person can untick it before sending.
@@ -643,7 +743,7 @@ else
 
             refresh();
 
-            return { snapshot: snapshot, restore: restore };
+            return { snapshot: snapshot, restore: restore, refresh: refresh };
         })();
     </script>
 
@@ -663,25 +763,28 @@ else
             // Why the last press from this page did not reach the console, by agent: the conversation read next cannot know it.
             var trouble = {};
 
-            function agentOf(button) { return button.closest("li").getAttribute("data-agent"); }
+            function rowOf(agent) { return document.getElementById("work-" + agent); }
+
+            function agentOf(button) { return button.closest("[data-work]").getAttribute("data-work"); }
 
             function startOf(target) { return target && target.closest ? target.closest("button[data-start]") : null; }
 
-            // The tile itself counts: the focus goes to it when the turn begins, and is kept there through the next redraw.
+            // The row itself counts: the focus goes to it when the turn begins, and is kept there through the next redraw.
             document.addEventListener("focusin", function (e) {
                 var b = startOf(e.target);
-                var tile = !b && e.target.matches && e.target.matches("li.turn.working, li.turn.notworking");
+                var row = !b && e.target.matches && e.target.matches("[data-work]");
 
-                on = b ? agentOf(b) : tile ? e.target.getAttribute("data-agent") : null;
+                on = b ? agentOf(b) : row ? e.target.getAttribute("data-work") : null;
             });
             document.addEventListener("pointerdown", function (e) { if (!startOf(e.target)) { on = null; } });
 
             function now() {
                 var states = {};
 
-                region.querySelectorAll("li.turn.working").forEach(function (li) { states[li.getAttribute("data-agent")] = ""; });
-                region.querySelectorAll("li.turn.notworking").forEach(function (li) {
-                    states[li.getAttribute("data-agent")] = li.querySelector(".nw-head").textContent + " " + li.querySelector(".nw-why").textContent;
+                region.querySelectorAll("[data-work]").forEach(function (row) {
+                    var head = row.querySelector(".nw-head");
+
+                    states[row.getAttribute("data-work")] = head ? head.textContent + " " + row.querySelector(".nw-why").textContent : "";
                 });
 
                 return states;
@@ -691,10 +794,10 @@ else
 
             document.addEventListener("parley:followed", function () {
                 Object.keys(trouble).forEach(function (agent) {
-                    var li = document.getElementById("notworking-" + agent);
+                    var row = rowOf(agent);
 
                     // Until it works, or is starting after all: the console took the press before it failed.
-                    if (li && li.querySelector("button[type=submit]")) { li.querySelector(".nw-why").textContent = trouble[agent]; }
+                    if (row && row.querySelector("button[type=submit]")) { row.querySelector(".nw-why").textContent = trouble[agent]; }
                     else { delete trouble[agent]; }
                 });
 
@@ -702,17 +805,17 @@ else
 
                 // Once for each change, and never for one that was there when the page opened.
                 var news = Object.keys(after).filter(function (a) { return after[a] !== before[a] && (after[a] || before[a]); })
-                    .map(function (a) { return after[a] || a + " is working."; });
+                    .map(function (a) { return after[a] || rowOf(a).getAttribute("data-name") + " is working."; });
 
                 before = after;
 
                 if (news.length) { said.textContent = news.join(" "); }
 
                 if (on && (!document.activeElement || document.activeElement === document.body)) {
-                    var li = document.getElementById("notworking-" + on) || document.getElementById("working-" + on);
-                    var to = li && (li.querySelector("button[data-start]") || li);
+                    var row = rowOf(on);
+                    var to = row && (row.querySelector("button[data-start]") || row);
 
-                    if (to === li && li) { li.tabIndex = -1; }
+                    if (row && to === row) { row.tabIndex = -1; }
                     if (to) { to.focus({ preventScroll: true }); }
                 }
             });
@@ -739,13 +842,13 @@ else
 
                 window.parleyPost(form.action, data)
                     .catch(function (failure) {
-                        var li = document.getElementById("notworking-" + agent);
+                        var row = rowOf(agent);
                         var why = !failure.status ? "This page could not reach the console, so the start may not have been asked."
                             : failure.status < 500 ? "The console refused this page (" + failure.status + "), so nothing was started. Reload the page and try again."
                             : "The console failed (" + failure.status + "), so the start may not have been asked.";
 
                         trouble[agent] = why;
-                        if (li) { li.querySelector(".nw-why").textContent = why; }
+                        if (row && row.querySelector(".nw-why")) { row.querySelector(".nw-why").textContent = why; }
                         before = now();
                         said.textContent = why;
                     })
@@ -771,6 +874,94 @@ else
             return url;
         };
 
+        // Where the reader is, for whatever changes the page under them: following it, and choosing what of it to show.
+        window.parleyReading = (function () {
+            // Where the conversation stops being seen, at the foot of the window.
+            function edge() {
+                var composer = document.getElementById("composer");
+
+                return composer ? Math.min(window.innerHeight, composer.getBoundingClientRect().top) : window.innerHeight;
+            }
+
+            // The entries in view and where each is, what is being read first.
+            //
+            // **What is being read is the first entry that starts on screen.** A strip grows at an entry's foot (feature 076), so
+            // holding the entry whose foot is all that shows would move the one below it, which is the one being read. An entry
+            // that takes up more than half of the room is itself what is being read, though the next one starts below it. On
+            // screen is below what is pinned over the top, which a jump clears by one rem (scroll-margin-top).
+            function entries() {
+                var turns = document.querySelectorAll("#followed li.turn[id]:not(.filtered-out)");
+                var through = null;
+                var starts = [];
+
+                if (!turns.length) { return starts; }
+
+                var clear = parseFloat(getComputedStyle(turns[0]).scrollMarginTop) - parseFloat(getComputedStyle(document.documentElement).fontSize);
+                var foot = edge();
+
+                for (var i = 0; i < turns.length; i++) {
+                    var box = turns[i].getBoundingClientRect();
+                    var entry = { id: turns[i].id, top: box.top };
+
+                    if (box.bottom <= clear) { continue; }
+                    if (box.top < clear) { through = entry; continue; }
+                    // With nothing else in view, the next one below is the nearest there is.
+                    if (box.top >= foot && (through || starts.length)) { break; }
+
+                    starts.push(entry);
+                }
+
+                if (!through) { return starts; }
+
+                return starts.length && starts[0].top <= (clear + foot) / 2 ? starts.concat(through) : [through].concat(starts);
+            }
+
+            // Puts an entry back where it was on screen. One a filter has hidden has no place on the page.
+            function put(entry) {
+                var again = document.getElementById(entry.id);
+
+                if (!again || !again.offsetParent) { return false; }
+
+                window.scrollTo({ top: window.scrollY + again.getBoundingClientRect().top - entry.top, left: 0, behavior: "instant" });
+
+                return true;
+            }
+
+            // Whatever changed the page, what the reader was looking at stays where it was: the first of `held` that is still
+            // shown. With none of them shown, the page goes to the next one after them that is, or to the end.
+            function back(held) {
+                if (held.some(put)) { return; }
+
+                var was = held.map(function (entry) { return document.getElementById(entry.id); }).filter(Boolean)[0];
+                var next = was && [].find.call(document.querySelectorAll("#followed li.turn[id]:not(.filtered-out)"), function (turn) {
+                    return was.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING;
+                });
+
+                if (next) {
+                    next.scrollIntoView({ block: "start", behavior: "instant" });
+                } else {
+                    window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: "instant" });
+                }
+            }
+
+            return { edge: edge, entries: entries, back: back };
+        })();
+
+        // Where the keyboard's place goes when what had it is gone: the bar's link, or with no bar the message box around it. The
+        // form, never its text box, which would open a phone's keyboard.
+        window.parleyFocus = (function () {
+            function takes(el) { el.tabIndex = -1; return el; }
+
+            function besideTheBox() {
+                var link = document.querySelector("#followed-work .work-bar:not([hidden]) a");
+
+                // A low window draws no bar (components.css), and what is not drawn takes no focus.
+                return link && link.offsetParent ? link : takes(document.getElementById("composer"));
+            }
+
+            return { takes: takes, besideTheBox: besideTheBox };
+        })();
+
         // Following the conversation, the way the terminal's open transcript does. Progressive
         // enhancement: with no script the page is the conversation as it was when it was read, and
         // says when that was.
@@ -787,6 +978,7 @@ else
         (function () {
             var region = document.getElementById("followed");
             var side = document.getElementById("followed-side");
+            var work = document.getElementById("followed-work");
             var uncertain = document.getElementById("uncertain");
             var between = document.getElementById("between");
 
@@ -809,10 +1001,8 @@ else
 
             function atBottom() {
                 var last = newest();
-                var composer = document.getElementById("composer");
-                var edge = composer ? Math.min(window.innerHeight, composer.getBoundingClientRect().top) : window.innerHeight;
 
-                return !last || last.getBoundingClientRect().bottom <= edge + 8;
+                return !last || last.getBoundingClientRect().bottom <= window.parleyReading.edge() + 8;
             }
 
             // **Instant, never animated.** The stylesheet smooths scrolling for the reader's own jumps, and a smoothed
@@ -825,18 +1015,6 @@ else
                 // All the way down, not to the end of the newest message: the composer is pinned over the bottom of the
                 // window, so stopping at the message leaves the entry box out of view.
                 jump(document.documentElement.scrollHeight);
-            }
-
-            function anchor() {
-                var turns = region.querySelectorAll("li.turn");
-
-                for (var i = 0; i < turns.length; i++) {
-                    var box = turns[i].getBoundingClientRect();
-
-                    if (box.bottom > 0 && turns[i].id) { return { id: turns[i].id, top: box.top }; }
-                }
-
-                return null;
             }
 
             // **Following has a limit.** A reader at the end of the page is always followed. A reader whose newest message
@@ -887,32 +1065,76 @@ else
                 });
             }
 
-            // **A message's details stay open across a read** (specs/071-exchange-chip). The region is replaced whole, so a
-            // <details> the reader opened would close at every change; which were open is kept by the turn they belong to, and
-            // the open attribute is no part of the digest, which the server computes over what it rendered.
-            function openInfo() {
-                return [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); });
+            // **What the reader opened stays open across a read**: a message's details (specs/071-exchange-chip) and an agent's
+            // list of helpers (feature 076). The region is replaced whole, so a <details> the reader opened would close at
+            // every change; which were open is kept by the turn or the agent they belong to, and the open attribute is no part
+            // of the digest, which the server computes over what it rendered.
+            function opened() {
+                return {
+                    turns: [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); }),
+                    agents: [].map.call(region.querySelectorAll("[data-work] > details[open]"), function (d) { return d.parentNode.getAttribute("data-work"); })
+                };
             }
 
-            function reopenInfo(turns) {
-                turns.forEach(function (turn) {
-                    var again = turn ? region.querySelector("details.msg-info[data-turn=\"" + turn + "\"]") : null;
-
-                    if (again) { again.open = true; }
+            function reopen(were) {
+                region.querySelectorAll("details.msg-info").forEach(function (d) {
+                    if (were.turns.indexOf(d.getAttribute("data-turn")) >= 0) { d.open = true; }
+                });
+                region.querySelectorAll("[data-work] > details").forEach(function (d) {
+                    if (were.agents.indexOf(d.parentNode.getAttribute("data-work")) >= 0) { d.open = true; }
                 });
             }
 
-            function apply(fresh, freshSide) {
+            var takesFocus = window.parleyFocus.takes;
+            var besideTheBox = window.parleyFocus.besideTheBox;
+
+            // The keyboard's place in an agent's row, or in the bar above the message box, which are both drawn again under it.
+            // What had it may be gone. Then the row takes it (an agent that stops lists no helpers), or the entry the row was
+            // in, or, where that is not shown, the bar. A link is the same one only if it goes to the same place.
+            function focusHeld() {
+                var at = document.activeElement;
+                var row = at && at.closest ? at.closest("[data-work]") : null;
+                var entry = at && at.closest ? at.closest("li.turn[id]") : null;
+
+                if (work && work.contains(at)) { return besideTheBox; }
+
+                // The entry itself, when it took the focus at an earlier read.
+                if (!entry || !region.contains(entry) || (!row && at !== entry)) { return null; }
+
+                return function () {
+                    var again = row && document.getElementById(row.id);
+
+                    if (again && again.offsetParent) {
+                        // Start it keeps its own.
+                        if (at.hasAttribute("data-start")) { return null; }
+
+                        return [].find.call(again.querySelectorAll("summary, a"), function (el) {
+                            return el.tagName === at.tagName && el.getAttribute("href") === at.getAttribute("href");
+                        }) || takesFocus(again);
+                    }
+
+                    var turn = document.getElementById(entry.id);
+
+                    return turn && turn.offsetParent ? takesFocus(turn) : work ? besideTheBox() : null;
+                };
+            }
+
+            function apply(fresh, freshSide, freshWork) {
                 var bottom = atBottom();
                 var end = pageEnd();
-                var held = anchor();
+                var held = window.parleyReading.entries();
                 var kept = window.parleyTree ? window.parleyTree.snapshot() : null;
-                var opened = openInfo();
+                var were = opened();
+                var focused = focusHeld();
+
+                // What has something in the panel to put back after it is replaced takes note of it now.
+                document.dispatchEvent(new CustomEvent("parley:following"));
 
                 replaceRegion(fresh);
-                reopenInfo(opened);
+                reopen(were);
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
+                if (work && freshWork) { work.replaceChildren.apply(work, moved(freshWork)); }
 
                 region.setAttribute("data-seen", fresh.getAttribute("data-seen") || "");
 
@@ -925,19 +1147,89 @@ else
                 // unsent message was pushed out of view at every read (exchange 223).
                 document.dispatchEvent(new CustomEvent("parley:followed"));
 
+                var refocus = focused && focused();
+
+                if (refocus) { refocus.focus({ preventScroll: true }); }
+
                 if (bottom && (end || !farther())) {
                     arrived.hidden = true;
                     tail();
-                } else if (held && held.id) {
+                } else if (held.length) {
                     if (bottom) { arrived.hidden = false; }
 
-                    var again = document.getElementById(held.id);
-
-                    if (again) { jump(window.scrollY + again.getBoundingClientRect().top - held.top); }
+                    // The filter may have hidden what was being read: a Request that finished has no strip any more.
+                    window.parleyReading.back(held);
                 }
             }
 
             function next() { window.setTimeout(function () { read(true); }, every); }
+
+            // **A refresh waits for a jump to land.** A link to a message, a Find step and Back glide there, and putting the
+            // reader back ends a glide wherever it has got to, so a refresh in the middle of one left them short of the message.
+            // Whatever can start a glide has the page watched, frame by frame, until it has stood still: a glide moves the page in
+            // every frame drawn, however far apart a slow device draws them, where a time without a scroll would run out between
+            // two. The time is for a fast screen, whose first frames may come before the glide does. No position is kept, so a
+            // jump that is broken off, or that has nowhere to go, leaves nothing behind; and a page still moving `most`
+            // after a refresh was first held is being moved by the person, so the refresh waits no longer, however often they press.
+            var stillFrames = 5;
+            var stillFor = 200;
+            var most = 5000;
+            var moving = null;
+            // The read to make once the page is still: null for none, or whether it is the loop's own.
+            var owed = null;
+            // When a refresh held is made all the same: from the first time it was held until it is drawn, so a press while it is read
+            // again gives it no more time. 0 while none is.
+            var limit = 0;
+
+            function watch() {
+                var now = performance.now();
+
+                if (window.scrollY !== moving.y) {
+                    moving.y = window.scrollY;
+                    moving.since = now;
+                    moving.frames = 0;
+                } else {
+                    moving.frames++;
+                }
+
+                if (opening || moving.frames < stillFrames || now - moving.since < stillFor) {
+                    window.requestAnimationFrame(watch);
+                } else {
+                    moving = null;
+                }
+
+                if (owed === null || holding()) { return; }
+
+                var chained = owed;
+
+                owed = null;
+                read(chained);
+            }
+
+            function holding() { return moving !== null && (limit === 0 || performance.now() < limit); }
+
+            function hold(chained) {
+                owed = owed === true || chained;
+                limit = limit || performance.now() + most;
+            }
+
+            function begin() {
+                var now = performance.now();
+
+                if (!moving) { window.requestAnimationFrame(watch); }
+                moving = { y: window.scrollY, since: now, frames: 0 };
+            }
+
+            ["click", "hashchange", "popstate"].forEach(function (starts) { window.addEventListener(starts, begin, true); });
+
+            // A page opened at a message glides there too, some frames after it has loaded. Until then it stands still, which is
+            // no sign that it has landed. A refresh held while it loaded gets its `most` again for the glide.
+            var opening = location.hash.length > 1 && region.contains(document.getElementById(location.hash.slice(1)));
+
+            if (opening) {
+                begin();
+                window.addEventListener("load", function () { opening = false; limit = limit && performance.now() + most; begin(); });
+            }
 
             var reading = false;
 
@@ -946,6 +1238,7 @@ else
             function read(chained) {
                 // A tab nobody is looking at asks nobody anything; it reads again when it is shown.
                 if (document.hidden || reading) { if (chained) { next(); } return; }
+                if (holding()) { hold(chained); return; }
 
                 reading = true;
 
@@ -963,7 +1256,10 @@ else
                         if (uncertain) { uncertain.hidden = true; }
 
                         if (fresh.getAttribute("data-seen") !== region.getAttribute("data-seen")) {
-                            apply(fresh, parsed.getElementById("followed-side"));
+                            // Pressed while this was on its way: read again once the page is still, not kept, so it is not old by then.
+                            if (holding()) { hold(chained); return; }
+
+                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
                         }
                     })
                     .catch(function () {
@@ -973,7 +1269,12 @@ else
                     })
                     .then(function () {
                         reading = false;
-                        if (chained) { next(); }
+
+                        // Drawn, or nothing was new. One held back again keeps the time it had left.
+                        if (owed === null) { limit = 0; }
+
+                        // The loop goes on from the read owed, when that is its own.
+                        if (chained && owed !== true) { next(); }
                     });
             }
 
@@ -981,7 +1282,7 @@ else
             window.parleyFollowNow = function () { read(false); };
 
             // Opened at the newest message, unless the address names one to go to. Again once everything has loaded,
-            // because fonts and the recipients tree change the height after the first look, and a message just sent
+            // because fonts and the message box change the height after the first look, and a message just sent
             // (this page is the answer to that post) must be the one on screen.
             // Except after Mark done, Mark as done or Close (exchange 257): the person asked for the page not to move, even when
             // the Result adds an entry at the end, so the page that answers the press puts the entry pressed back where it was
@@ -1024,11 +1325,8 @@ else
 
             var kept = take();
 
-            function stay() {
-                var again = document.getElementById(kept.id);
-
-                if (again) { jump(window.scrollY + again.getBoundingClientRect().top - kept.top); }
-            }
+            // The filter may hide the entry pressed, which is then no place to stay at.
+            function stay() { window.parleyReading.back([kept]); }
 
             if (kept) {
                 stay();
@@ -1062,7 +1360,11 @@ else
                 });
             }
 
+            // The hash that was marked for: a note filled again with the same words would be read out again.
+            var marked = null;
+
             function mark() {
+                marked = location.hash;
                 clear();
 
                 var rail = document.querySelector(".timeline");
@@ -1078,7 +1380,9 @@ else
 
                 if (!chosen) { return; }
 
-                var agent = chosen.getAttribute("data-agent");
+                // The entry, or the entry the target is inside: a withdrawn request answers for its reason too.
+                var turn = chosen.closest("li.turn") || chosen;
+                var agent = turn.getAttribute("data-agent");
 
                 if (!agent) { return; }
 
@@ -1089,7 +1393,8 @@ else
                 kin.forEach(function (el) { el.classList.add("kin"); });
                 rail.classList.add("focused");
 
-                var count = Math.round(kin.length / 2);
+                // The entries alone: a tick, and a button that names the agent, match too.
+                var count = [].filter.call(kin, function (el) { return el.matches("li.turn"); }).length;
 
                 note.textContent = count === 1
                     ? "1 message from " + agent + " in this conversation."
@@ -1098,6 +1403,8 @@ else
 
             window.addEventListener("hashchange", mark);
             document.addEventListener("parley:followed", mark);
+            // The address names another message, or none, and no hashchange said so.
+            document.addEventListener("parley:named", function () { if (marked !== location.hash) { mark(); } });
             document.addEventListener("keydown", function (e) {
                 if (e.key === "Escape") { clear(); }
             });
@@ -1225,7 +1532,9 @@ else
         // Showing only some of the conversation. A message is kept when it involves who was asked for:
         // "only between me and an agent" keeps the messages the person sent or was sent, and the agents
         // list keeps those sent by or to any agent ticked. Both together keep what satisfies both, which
-        // is the person's exchanges with those agents.
+        // is the person's exchanges with those agents. "Being worked on" keeps the Requests an agent is at work on or stopped
+        // over, each with the latest message about it, which the server marks (worked-on), and the bar above the
+        // message box turns it on and off.
         //
         // Done by hiding, never by removing: following replaces the transcript every few seconds, so the
         // choice is held here and put back on each replacement, and clearing it shows everything again with
@@ -1238,6 +1547,7 @@ else
 
             var human = bar.getAttribute("data-human") || "";
             var only = document.getElementById("only-me");
+            var working = document.getElementById("being-worked-on");
             var menu = document.getElementById("pick-menu");
             var label = document.getElementById("pick-summary");
             var clear = document.getElementById("filter-clear");
@@ -1248,7 +1558,7 @@ else
             var thread = [];
 
             // Sending is a full page load, which would otherwise throw the choice away at exactly the moment
-            // somebody is watching for the answer. Kept for this conversation and this tab only; where storage
+            // somebody is watching for the answer. Kept for this conversation in this browser; where storage
             // is refused the filter simply starts clear, as it did.
             var params = new URLSearchParams(window.location.search);
             var memory = "parley-filter:" + params.get("project") + "/" + params.get("id");
@@ -1267,6 +1577,11 @@ else
                     chosen = saved.chosen && typeof saved.chosen === "object" ? saved.chosen : {};
                 }
             } catch (e) { }
+
+            // Being worked on is kept by the address alone, through a reload and what the page posts: remembered for a later
+            // visit, it would hide a new question to the person.
+            // The server reads the address, and the page takes its word, so the two cannot read it differently.
+            working.checked = bar.getAttribute("data-working") === "true";
 
             bar.hidden = false;
 
@@ -1314,6 +1629,8 @@ else
                     return (turn.getAttribute("data-exchanges") || "").split(" ").some(function (x) { return thread.indexOf(x) >= 0; });
                 }
 
+                if (working.checked && !turn.classList.contains("worked-on")) { return false; }
+
                 if (only.checked && from !== human && to.indexOf(human) < 0) { return false; }
 
                 return picked.length === 0 || picked.indexOf(from) >= 0
@@ -1328,13 +1645,23 @@ else
                 var rail = document.querySelector(".timeline");
                 var shown = 0;
                 var total = 0;
-                var lastTurn = true;
+                // Whether Being worked on is in force: a thread is shown whole, whatever is ticked. Notes and files say nothing
+                // of who works on a Request, so while it is, none is shown.
+                var onlyWork = working.checked && thread.length === 0;
+                var lastTurn = !onlyWork;
                 var day = null;
                 var dayHasOne = false;
 
                 function closeDay() { if (day) { day.classList.toggle("filtered-out", !dayHasOne); } }
 
+                var conversation = document.querySelector("#followed .conversation");
+
+                if (conversation) { conversation.classList.remove("only-worked"); }
+
                 items.forEach(function (li) {
+                    // The person's message on its way, or not sent, is shown whatever is chosen, and is not yet one of the messages.
+                    if (li.hasAttribute("data-pending")) { return; }
+
                     if (li.classList.contains("day")) {
                         closeDay();
                         day = li;
@@ -1344,14 +1671,17 @@ else
 
                     if (li.classList.contains("turn")) {
                         total++;
-                        lastTurn = keeps(li, picked);
-                        li.classList.toggle("filtered-out", !lastTurn);
 
-                        if (lastTurn) { shown++; dayHasOne = true; }
+                        var kept = keeps(li, picked);
+
+                        lastTurn = kept && !onlyWork;
+                        li.classList.toggle("filtered-out", !kept);
+
+                        if (kept) { shown++; dayHasOne = true; }
 
                         var tick = rail && rail.querySelector('a[href="#' + li.id + '"]');
 
-                        if (tick) { tick.classList.toggle("filtered-out", !lastTurn); }
+                        if (tick) { tick.classList.toggle("filtered-out", !kept); }
 
                         return;
                     }
@@ -1366,7 +1696,15 @@ else
 
                 closeDay();
 
-                var active = only.checked || picked.length > 0 || thread.length > 0;
+                var active = only.checked || working.checked || picked.length > 0 || thread.length > 0;
+                var nothing = document.getElementById("nothing-shown");
+
+                if (nothing) { nothing.hidden = !active || shown > 0; }
+
+                // While a thread is shown the filter is not in force, so the bar names who is at work.
+                document.querySelectorAll("[data-work-bar]").forEach(function (b) {
+                    b.hidden = (b.getAttribute("data-work-bar") === "working") !== onlyWork;
+                });
 
                 // The way out is on the message being read, since the panel holding the filter may be closed.
                 document.querySelectorAll(".thread-focus").forEach(function (b) {
@@ -1379,20 +1717,123 @@ else
                 clear.hidden = !active;
                 note.textContent = active ? "Showing " + shown + " of " + total + " messages." : "";
 
-                var strip = document.getElementById("strip-filtered");
+                // The side menu's button says the filter is in force, since the part holding it may be put away.
+                var badge = document.getElementById("strip-filtered");
 
-                if (strip) { strip.hidden = !active; }
+                if (badge) { badge.textContent = active ? "On" : ""; }
 
                 remember();
 
                 document.dispatchEvent(new CustomEvent("parley:filtered"));
             }
 
-            only.addEventListener("change", run);
+            only.addEventListener("change", function () { choose(function () { }); });
+
+            // The address says it too, so a reload, or the address given to somebody, shows the same. The rest is kept as it is:
+            // the message it names, and what the page behind Back is.
+            function addressed() {
+                var url = new URL(location.href);
+                var carried = document.getElementById("sent-while-working");
+
+                // What a send posts beside an address without it (the composer's form).
+                if (carried) { carried.value = working.checked ? "true" : "false"; }
+
+                // In any case, since the server reads the key that way.
+                Array.from(url.searchParams.keys())
+                    .filter(function (key) { return key.toLowerCase() === "working"; })
+                    .forEach(function (key) { url.searchParams.delete(key); });
+
+                if (working.checked) { url.searchParams.set("working", "true"); }
+
+                if (url.href !== location.href) { history.replaceState(history.state, "", url); }
+            }
+
+            // A message a choice has just hidden, or a refresh under it, is no longer what the address names. Left there, a link to it
+            // would do nothing, since the address would not change, and a reload would show everything to reach it.
+            function unname() {
+                var named = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
+
+                if (!named || !named.closest(".filtered-out")) { return; }
+
+                history.replaceState(history.state, "", location.pathname + location.search);
+                document.dispatchEvent(new CustomEvent("parley:named"));
+            }
+
+            // Whatever is chosen, what the reader is looking at stays where it is on screen, `first` before the rest when they
+            // pressed something on it.
+            function choose(set, first) {
+                var held = window.parleyReading.entries();
+
+                if (first) { held.unshift({ id: first.id, top: first.getBoundingClientRect().top }); }
+
+                set();
+                run();
+                unname();
+                addressed();
+                window.parleyReading.back(held);
+            }
+
+            // **The filter, the address and the history agree after every move**, which the sheets' listener tells, since only it
+            // knows whose entry was left. Back and Forward show what the entry they land on says, so Back from a link that showed
+            // everything returns to only the work. A sheet closing is a move too, but not one back to an earlier choice: what is
+            // shown stands, and the entry is put right, the message it names included, before hashchange would show everything to
+            // reach that one. Every address here was written by addressed(), so this is not a second reading of what the server reads.
+            window.parleyMoved = function (sheet) {
+                var asked = new URLSearchParams(location.search).get("working") === "true";
+
+                if (sheet) {
+                    unname();
+                } else if (asked !== working.checked) {
+                    thread = [];
+                    working.checked = asked;
+                    run();
+                    // Laid out now: the browser is about to glide back to where the reader was, and over a page still to be laid out
+                    // Edge ended somewhere else.
+                    void document.documentElement.offsetHeight;
+                }
+
+                addressed();
+            };
+
+            working.addEventListener("change", function () { choose(function () { }); });
+
+            function everything() {
+                choose(function () {
+                    thread = [];
+                    only.checked = false;
+                    working.checked = false;
+                    chosen = {};
+                    menu.querySelectorAll("input").forEach(function (i) { i.checked = false; });
+                });
+            }
+
+            // What the person has just sent is never hidden, or it would look unsent: Being worked on goes off, since it has no strip
+            // yet, and any other choice that would hide it. A choice that shows it stays. `detail` stands for the message, which the
+            // page does not hold yet. The one who sent it scrolls to it.
+            document.addEventListener("parley:sent", function (e) {
+                if (working.checked || !keeps(e.detail, wanted())) { everything(); }
+            });
+
+            // The bar's links, delegated because the bar is replaced as the conversation is followed. One opened in a new tab is
+            // left to the browser. The keyboard's place goes to the link that takes the pressed one's.
+            document.addEventListener("click", function (e) {
+                var link = e.target.closest ? e.target.closest("a[data-work-show]") : null;
+
+                if (!link || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
+
+                e.preventDefault();
+
+                if (link.getAttribute("data-work-show") === "true") {
+                    choose(function () { thread = []; working.checked = true; });
+                } else {
+                    everything();
+                }
+
+                window.parleyFocus.besideTheBox().focus({ preventScroll: true });
+            });
 
             menu.addEventListener("change", function (e) {
-                chosen[e.target.value] = e.target.checked;
-                run();
+                choose(function () { chosen[e.target.value] = e.target.checked; });
             });
 
             // Delegated, because the transcript is replaced as it is followed. The reader stays on the message they pressed.
@@ -1401,21 +1842,12 @@ else
 
                 if (!button) { return; }
 
-                var turn = button.closest("li.turn");
-
-                thread = thread.length > 0 ? [] : (button.getAttribute("data-exchanges") || "").split(" ");
-                run();
-
-                if (turn) { turn.scrollIntoView({ block: "center", behavior: "instant" }); }
+                choose(function () {
+                    thread = thread.length > 0 ? [] : (button.getAttribute("data-exchanges") || "").split(" ");
+                }, button.closest("li.turn[id]"));
             });
 
-            clear.addEventListener("click", function () {
-                thread = [];
-                only.checked = false;
-                chosen = {};
-                menu.querySelectorAll("input").forEach(function (i) { i.checked = false; });
-                run();
-            });
+            clear.addEventListener("click", everything);
 
             // A dropdown that stays open over the transcript is in the way.
             document.addEventListener("click", function (e) {
@@ -1424,8 +1856,17 @@ else
                 if (pick && pick.open && !pick.contains(e.target)) { pick.open = false; }
             });
 
-            document.addEventListener("parley:followed", run);
+            document.addEventListener("parley:followed", function () { run(); unname(); });
             run();
+            addressed();
+
+            // The page that answers a send (one with files, which goes as a plain post) starts with the choice remembered here,
+            // which may hide what was sent.
+            if (bar.getAttribute("data-just-sent") === "true") {
+                var mine = [].filter.call(document.querySelectorAll("#followed li.turn[id]"), function (t) { return t.getAttribute("data-agent") === human; }).pop();
+
+                if (mine && mine.classList.contains("filtered-out")) { everything(); }
+            }
         })();
 
         // Find within the conversation. It marks whole messages and their ticks, and marks the
@@ -1450,6 +1891,7 @@ else
 
             // Only what a message shows with its details closed is searched: the words in its header's details and its move
             // box are not, even while a panel is open, so a hit is always something the reader can see (specs/071-exchange-chip).
+            // What its strip says of who is at work is Parley's word, not the message's.
             // Nor is a header's text that this width does not draw: "to 2 agents" on a wide page, or the names it stands for
             // on a phone. Which those are changes at the phone's width, so a search that is open runs again when it is crossed.
             //
@@ -1477,7 +1919,7 @@ else
             function paint(el, needle, hidden) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
-                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick") || hidden.has(node)
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick, .work-strip") || hidden.has(node)
                             ? NodeFilter.FILTER_REJECT
                             : NodeFilter.FILTER_ACCEPT;
                     }
@@ -1693,8 +2135,24 @@ else
             if (!field || !bar || !form) { return; }
 
             var outcome = document.getElementById("reply-outcome");
+            var steps = document.getElementById("reply-steps");
 
-            function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; }
+            // What the choice now selected does, in the words of the entry's own button, so a reply put back after a failed send
+            // says it too.
+            window.parleyReplySteps = function () {
+                var button = field.value && document.querySelector('button.reply-to[data-exchange="' + CSS.escape(field.value) + '"]');
+
+                steps.textContent = (button && button.getAttribute("data-steps-" + outcome.options[outcome.selectedIndex].getAttribute("data-steps"))) || "";
+                steps.hidden = !steps.textContent;
+            };
+
+            window.parleyReplySteps();
+            outcome.addEventListener("change", window.parleyReplySteps);
+            // The entry it reads was replaced, and may hold other steps now, or be gone.
+            document.addEventListener("parley:followed", window.parleyReplySteps);
+
+            // Back to the agents that were chosen, which the reply only stood in front of.
+            function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; window.parleyTree.refresh(); }
 
             // This page's address with its handler set, never added: a handler already in the address (a link can carry one,
             // in any case, since the server reads the key that way) would otherwise come first and run instead, so Close could
@@ -1739,15 +2197,30 @@ else
                 closer.submit();
             });
 
+            // As the two above, on its own form's submit: back to the address this page was opened at, and once.
+            var asker = document.getElementById("still-open");
+
+            if (asker) {
+                asker.addEventListener("submit", function () {
+                    var ask = document.getElementById("waiting-ask");
+
+                    asker.action = postTo("StillOpen");
+                    if (ask) { window.setTimeout(function () { ask.disabled = true; }, 0); }
+                });
+            }
+
             document.addEventListener("click", function (e) {
                 var button = e.target.closest ? e.target.closest("button.reply-to") : null;
 
                 if (!button) { return; }
 
                 field.value = button.getAttribute("data-exchange");
-                said.textContent = "Replying to " + button.getAttribute("data-agent") + "'s question (exchange " + field.value + "). Your words answer it.";
+                said.textContent = "Reply to " + button.getAttribute("data-name") + ", #" + field.value;
+                said.title = button.getAttribute("data-agent");
                 bar.hidden = false;
+                window.parleyTree.refresh();
                 outcome.value = "";
+                window.parleyReplySteps();
                 // Only on an agent's Request. On the person's own, where an agent asked back, only that agent can send the Result.
                 outcome.hidden = button.getAttribute("data-request") !== "1";
 
@@ -1845,9 +2318,12 @@ else
 
                     reply.value = snap.replyTo;
                     said.textContent = snap.replyText;
+                    said.title = snap.to;
                     bar.hidden = false;
                     outcome.value = snap.outcome;
+                    window.parleyReplySteps();
                     outcome.hidden = !snap.outcomeShown;
+                    window.parleyTree.refresh();
                 }
 
                 document.dispatchEvent(new CustomEvent("parley:compose"));
@@ -1898,6 +2374,18 @@ else
                 return said.join(" ");
             }
 
+            // Somebody has it, or may have, so the page must show it: no filter hides it, and the end of the page is in view. The
+            // filter judges it as the entry it will be.
+            function showSent(p) {
+                var entry = document.createElement("li");
+
+                entry.setAttribute("data-agent", person);
+                entry.setAttribute("data-to", p.snap.replyTo ? p.snap.to : p.snap.targets.join(" "));
+                entry.setAttribute("data-exchanges", p.snap.replyTo);
+                document.dispatchEvent(new CustomEvent("parley:sent", { detail: entry }));
+                end();
+            }
+
             function send(p) {
                 p.state = "sending";
                 p.before = ids();
@@ -1912,6 +2400,7 @@ else
                         if (went === "all") {
                             if (draft && window.parleyDraftSent) { window.parleyDraftSent(draft); }
                             p.state = "landed";
+                            showSent(p);
                             if (window.parleyFollowNow) { window.parleyFollowNow(); }
                             return null;
                         }
@@ -1923,19 +2412,25 @@ else
                                 ? "Some of them have it; the console did not say why the others do not."
                                 : "The console did not say why. Nothing was delivered.");
                             draw(p);
+                            if (went === "some") { showSent(p); }
                             end();
                             if (went === "some" && window.parleyFollowNow) { window.parleyFollowNow(); }
                         });
                     })
                     .catch(function (failure) {
                         p.state = "failed";
-                        p.label = failure.status >= 500 ? "May not have been sent" : "Not sent";
+                        // Refused is the only answer that says it did not go. With none at all the console may have taken it first.
+                        var refused = failure.status < 500;
+
+                        p.label = refused ? "Not sent" : "May not have been sent";
                         p.why = !failure.status
-                            ? "This page could not reach the console. Nothing was delivered."
-                            : failure.status < 500
+                            ? "This page heard nothing back from the console. Look for your message above before you press Retry: it may have gone."
+                            : refused
                                 ? "The console refused this page (" + failure.status + "). Nothing was delivered. Press Edit, copy your words, then reload the page and send them again."
                                 : "The console failed while it took this (" + failure.status + "). Look for your message above before you press Retry: it may have gone.";
                         draw(p);
+                        // They are told to look for it, so nothing may hide it.
+                        if (!refused) { showSent(p); }
                         end();
                     });
             }
@@ -1996,26 +2491,22 @@ else
         })();
 
         // Choosing recipients from the box (exchange 128): a dialog opened where the person is, so the conversation never
-        // scrolls. It is a view of the recipients tree beside the transcript: each of its boxes ticks the tree's box for the
-        // same agent, and the tree's boxes are what the form sends, remembers and draws as chips, so nothing else changes.
-        // Offered only while there is such a list. Without script, or a browser that cannot open a dialog, the button stays a
-        // link to the list.
+        // scrolls. It is a view of the message box's own boxes: each of its rows ticks the box for the same agent, and those
+        // boxes are what the form sends, remembers and draws as chips, so nothing else changes. In a browser that cannot open
+        // a dialog those boxes stay in view instead (components.css), and there is no button.
         (function () {
             var choose = document.getElementById("choose-to");
-            var body = document.getElementById("panel-body");
 
             if (!choose) { return; }
-
-            function list() { return body ? body.querySelector(".recipients") : null; }
-            function offer() { choose.hidden = !list(); }
-
-            offer();
-            if (body && window.MutationObserver) { new MutationObserver(offer).observe(body, { childList: true, subtree: true }); }
 
             var dialog = document.getElementById("recipients-dialog");
             var form = document.getElementById("composer");
 
-            if (!dialog || typeof dialog.showModal !== "function" || !form) { return; }
+            if (!dialog || typeof dialog.showModal !== "function" || !form) {
+                choose.hidden = true;
+                document.documentElement.setAttribute("data-no-dialog", "");
+                return;
+            }
 
             var rows = document.getElementById("recipients-rows");
             var filter = document.getElementById("recipients-filter");
@@ -2024,7 +2515,7 @@ else
             var none = document.getElementById("recipients-none");
             var chosen = document.getElementById("recipients-chosen");
 
-            // The boxes the form sends: the tree's, wherever they are drawn.
+            // The boxes the form sends.
             function targets() {
                 return [].slice.call(form.elements).filter(function (el) {
                     return el instanceof HTMLInputElement && el.name === "Targets";
@@ -2039,14 +2530,14 @@ else
 
             function shown() { return mirrors().filter(function (m) { return !m.closest("li").hidden; }); }
 
-            // A tick goes to the tree's box, with the change event its own script and the chips listen for.
+            // A tick goes to the form's box, with the change event its own script and the chips listen for.
             function tick(box, on) {
                 if (!box || box.checked === on) { return; }
                 box.checked = on;
                 box.dispatchEvent(new Event("change", { bubbles: true }));
             }
 
-            // Each row shows its agent's tick in the tree; a row whose agent the tree no longer offers cannot be ticked.
+            // Each row shows its agent's tick in the form; a row whose agent the form no longer offers cannot be ticked.
             function sync() {
                 mirrors().forEach(function (m) {
                     var to = sent(m.getAttribute("data-for"));
@@ -2142,7 +2633,7 @@ else
             choose.addEventListener("click", function (e) {
                 e.preventDefault();
 
-                if (dialog.open || !list()) { return; }
+                if (dialog.open) { return; }
 
                 filter.value = "";
                 fresh();
@@ -2256,8 +2747,19 @@ else
             });
 
             // What else on the page keeps clear of it reads this: the minimap, and the new message button.
+            var tall = form.offsetHeight;
+
             function measure() {
-                document.documentElement.style.setProperty("--composer-h", form.offsetHeight + "px");
+                var grew = form.offsetHeight - tall;
+
+                tall = form.offsetHeight;
+                document.documentElement.style.setProperty("--composer-h", tall + "px");
+
+                // A second row of names, or words on more lines, would cover the newest message for a reader at the very end:
+                // what the box grew by is then exactly how far from the end they are.
+                if (grew > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= grew + 24) {
+                    window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: "instant" });
+                }
             }
 
             if (window.ResizeObserver) { new ResizeObserver(measure).observe(form); }
@@ -2277,6 +2779,7 @@ else
             if (!page || !closer || !opener) { return; }
 
             closer.hidden = false;
+            opener.hidden = false;
 
             // A wide window and a narrow one each remember their own choice: a person who opens the panel on a small
             // window has not asked for it open on a large one. Both start closed. The width is the inline script's.
@@ -2317,30 +2820,29 @@ else
                 putAway();
             }
 
-            // The button pressed goes away with what it opened or closed, so focus moves to the one that undoes it.
-            closer.addEventListener("click", function () { setClosed(true); opener.focus({ preventScroll: true }); });
+            // The button pressed goes away with what it closed, so focus moves to the button of the part it was in.
+            closer.addEventListener("click", function () { setClosed(true); if (from || strip[0]) { (from || strip[0]).focus({ preventScroll: true }); } });
             opener.addEventListener("click", function () { setClosed(false); closer.focus({ preventScroll: true }); });
             if (narrow.addEventListener) { narrow.addEventListener("change", apply); }
             if (phone.addEventListener) { phone.addEventListener("change", function () { putAway(); apply(); }); }
 
-            // A closed panel's icons each bring out one part of it. The pointer on an icon brings its part out, and moving
-            // off both the icon and the part puts it away after a moment, unless something in it has the focus (a word
-            // half typed into find). A click keeps it out until another click, Escape, or a click elsewhere: the way in
-            // for a keyboard and for a touch screen, which has no pointer to rest.
+            // The side menu's buttons each bring out one part of a closed panel, beside the button. A press brings it out, and
+            // the same press again, Escape or a press elsewhere puts it away. With the panel kept open its parts are already
+            // there, so a press goes to the part.
             //
             // A phone's buttons above the message box and its top bar's Find are the same pops (feature 070). What it
             // brings out has an entry in the history, so the phone's Back closes it and leaves the page where it is; a
             // button's is a sheet, a dialog over the dimmed page, while Find's is its bar and dims nothing. Focus goes into
             // it, and back to the button that opened it.
             var body = document.getElementById("panel-body");
-            var strip = [].slice.call(document.querySelectorAll(".panel-strip [data-pop]"));
+            var strip = [].slice.call(document.querySelectorAll(".convo-buttons [data-pop]"));
             var pops = strip.concat([].slice.call(document.querySelectorAll(".phone-dock [data-pop], [data-pop-topbar]")));
             var dock = document.getElementById("phone-dock");
             var title = document.getElementById("sheet-title");
-            var kept = false;
-            var leaving = 0;
             var from = null;
             var entry = false;
+            // Whether the history stands on a sheet's entry, which it still does for a moment after the sheet has closed.
+            var over = false;
             var landed = null;
             var jumping = false;
 
@@ -2348,13 +2850,13 @@ else
 
             function popped() { return page.getAttribute("data-pop"); }
 
-            // The strip's buttons on a wider window or a framed page, the dock's and the top bar's on a phone.
+            // The side menu's buttons on a wider window, or a framed page's own; the dock's and the top bar's on a phone.
             function mine(button) { return (strip.indexOf(button) < 0) === sheetMode(); }
 
             // The sheet's name is its button's, and Waiting on you says how many, as the button does.
             function named(name) {
                 var button = document.querySelector('.phone-dock [data-pop="' + name + '"]');
-                var count = name === "waiting" ? document.getElementById("dock-waiting-count") : null;
+                var count = name === "waiting" ? document.getElementById("waiting-where") : null;
 
                 if (!title) { return; }
 
@@ -2391,10 +2893,65 @@ else
                 }
             }
 
+            // Links with no script, buttons with one: they are named as what they now do, and take the space bar as a button does.
+            strip.forEach(function (button) {
+                button.setAttribute("role", "button");
+                button.setAttribute("aria-expanded", "false");
+                button.tabIndex = 0;
+                button.addEventListener("keydown", function (e) {
+                    if (e.key === " " || (e.key === "Enter" && !button.hasAttribute("href"))) { e.preventDefault(); button.click(); }
+                });
+            });
+
+            // Level with the button's foot, and moved up only as far as it takes to stay whole on the screen: under the top bar
+            // and clear of the window's foot. A framed page's box has its own place.
+            function settle() {
+                if (!popped() || !body || !from || sheetMode() || !sheets || strip.indexOf(from) < 0) { return; }
+
+                var header = document.querySelector("header");
+                var under = header ? header.getBoundingClientRect().bottom : 0;
+                var foot = Math.max(12, window.innerHeight - from.getBoundingClientRect().bottom);
+
+                foot = Math.max(12, Math.min(foot, window.innerHeight - body.offsetHeight - under - 8));
+                page.style.setProperty("--pop-bottom", foot + "px");
+            }
+
+            window.addEventListener("resize", settle);
+            if (body && window.ResizeObserver) { new ResizeObserver(settle).observe(body); }
+
+            // The part a button is for, in a panel kept open or brought out by a key: the entry the page is at, or the first thing in
+            // it that can be used.
+            var parts = { waiting: "part-waiting", elsewhere: "elsewhere", about: "part-about", find: "find", filter: "filter" };
+
+            function goToPart(name) {
+                var part = document.getElementById(parts[name]);
+                var folded = name === "elsewhere" && part && part.querySelector("details");
+
+                // Its list is folded in a panel kept open, and what is folded away takes no focus.
+                if (folded) { folded.open = true; }
+
+                var usable = !part ? [] : part.matches("input") ? [part]
+                    : [].filter.call(part.querySelectorAll("a[href], button, input, summary"), function (el) { return el.offsetParent && !el.disabled; });
+                var into = (name === "waiting" && current()) || usable.filter(function (el) { return el.matches("a[href]"); })[0] || usable[0];
+
+                if (part) { part.scrollIntoView({ block: "nearest" }); }
+                if (into) { into.scrollIntoView({ block: "nearest" }); into.focus({ preventScroll: true }); }
+            }
+
             function bringOut(name) {
-                window.clearTimeout(leaving);
                 page.setAttribute("data-pop", name);
+                if (name === "waiting") { showCurrent(); }
+                if (name === "elsewhere" && window.parleyPlaceElsewhere) { window.parleyPlaceElsewhere(); }
                 pops.forEach(function (b) { b.setAttribute("aria-expanded", b.getAttribute("data-pop") === name ? "true" : "false"); });
+
+                // Details shows what the conversation is, which the panel keeps folded under its name.
+                if (name === "about" && body) {
+                    var frame = body.querySelector(".convo-frame");
+
+                    if (frame) { frame.open = true; }
+                }
+
+                settle();
 
                 if (!sheetMode() || !body) { return; }
 
@@ -2411,13 +2968,6 @@ else
                     still(true);
                 }
 
-                // Details shows what the conversation is, which the panel keeps folded under its name.
-                if (name === "about") {
-                    var frame = body.querySelector(".convo-frame");
-
-                    if (frame) { frame.open = true; }
-                }
-
                 try {
                     if (entry) {
                         mark(name);
@@ -2426,6 +2976,7 @@ else
                         holdScroll();
                         window.history.pushState({ parleySheet: name }, "");
                         entry = true;
+                        over = true;
                         landed = null;
                     }
                 } catch (e) { }
@@ -2487,6 +3038,7 @@ else
             function mark(name) { try { window.history.replaceState({ parleySheet: name }, ""); } catch (e) { } }
 
             function unmark() {
+                over = false;
                 try { window.history.replaceState(null, ""); } catch (e) { }
                 restoreScroll();
             }
@@ -2520,6 +3072,8 @@ else
                 });
             }
 
+            function moved(sheet) { if (window.parleyMoved) { window.parleyMoved(sheet); } }
+
             function settleSheet() {
                 var to = landed;
 
@@ -2529,6 +3083,14 @@ else
                     if (to) { landOn(to); }
                 }, 0);
             }
+
+            // A message jumped to inside the sheet and then hidden by a choice made there is not landed on: going to it would
+            // show everything again.
+            document.addEventListener("parley:filtered", function () {
+                var at = landed ? document.getElementById(landed.slice(1)) : null;
+
+                if (at && at.closest(".filtered-out")) { landed = null; }
+            });
 
             // A load of this entry (a reload, or coming back to it from another page) keeps the history's state but opens
             // no sheet, so a mark on it comes off.
@@ -2588,8 +3150,6 @@ else
 
             function putAway(jump) {
                 if (sheetMode() && popped()) { quietUntil = performance.now() + quietMs; }
-                window.clearTimeout(leaving);
-                kept = false;
                 still(false);
                 page.removeAttribute("data-pop");
                 pops.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
@@ -2652,57 +3212,65 @@ else
             // back on its entry, and a browser may fire it inside the jump, which `jumping` covers. A close's
             // history.back() still on its way when another sheet opens lands before both entries and closes that one too;
             // it takes two inputs a few milliseconds apart, and the quiet window drops a tap that quick.
+            // The filter is told of every move but a jump's own: onto or off a sheet's entry, what is shown stands.
             window.addEventListener("popstate", function () {
                 if (jumping) { return; }
 
                 if (marked()) {
-                    if (!entry) { unmark(); }
+                    if (!entry) {
+                        unmark();
+                        moved(true);
+                    }
 
                     return;
                 }
+
+                var sheet = over;
+
+                over = false;
 
                 if (entry && popped()) {
                     entry = false;
                     close();
                 }
 
+                moved(sheet);
+                // No hashchange follows between two entries that name the same message, which a filter may be hiding, nor between two
+                // that differ in more than the message.
+                if (!sheet) {
+                    window.setTimeout(function () {
+                        reveal();
+                        document.dispatchEvent(new CustomEvent("parley:named"));
+                    }, 0);
+                }
                 settleSheet();
             });
-            function leave() {
-                if (kept) { return; }
-                window.clearTimeout(leaving);
-                leaving = window.setTimeout(function () {
-                    if (!kept && !(body && body.contains(document.activeElement))) { putAway(); }
-                }, 350);
-            }
-
             pops.forEach(function (button) {
                 var name = button.getAttribute("data-pop");
 
-                // Only the strip's, on a window with a pointer to rest; a phone's buttons answer a tap.
-                if (strip.indexOf(button) >= 0) {
-                    button.addEventListener("mouseenter", function () {
-                        if (page.classList.contains("panel-closed") && (!kept || popped() === name)) { from = button; bringOut(name); }
-                    });
-                    button.addEventListener("mouseleave", leave);
-                }
+                button.addEventListener("click", function (e) {
+                    // A link opened in a new tab, or another window, is left to the browser.
+                    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
 
-                // The inbox's click still goes to the next message waiting; it brings its list out as well.
-                button.addEventListener("click", function () {
-                    if (kept && popped() === name && !button.hasAttribute("data-waiting-step")) {
-                        putAway();
-                        return;
-                    }
+                    e.preventDefault();
+
+                    if (button.getAttribute("aria-disabled") === "true") { return; }
+
+                    if (!page.classList.contains("panel-closed")) { from = button; goToPart(name); return; }
+
+                    if (popped() === name) { putAway(); return; }
 
                     from = button;
                     bringOut(name);
-                    kept = true;
 
-                    if (sheetMode()) {
-                        var into = document.getElementById(name === "find" ? "find" : "sheet-close");
+                    // A phone's part is a dialog over the page, and Find's is a field to type in wherever it is.
+                    var into = document.getElementById(name === "find" ? "find" : "sheet-close");
 
-                        if (into) { into.focus({ preventScroll: true }); }
-                    }
+                    if (into && (sheetMode() || name === "find")) { into.focus({ preventScroll: true }); return; }
+
+                    // Pressed with a key: what it brought out is drawn far from the button in the page's order, so the keyboard
+                    // is taken into it. Escape brings it back to the button.
+                    if (e.detail === 0) { goToPart(name); }
                 });
             });
 
@@ -2722,12 +3290,12 @@ else
                 });
             }
 
-            // A line of what is waiting closes its sheet, then goes to the message, with the message box back (FR-013).
+            // A line of what is waiting puts the list away, then goes to the message. So does an agent's answer about one.
             if (body) {
                 body.addEventListener("click", function (e) {
-                    var line = e.target.closest ? e.target.closest("a[data-waiting]") : null;
+                    var line = e.target.closest ? e.target.closest("a[data-waiting], a[data-waiting-answer]") : null;
 
-                    if (!line || !sheetMode() || !popped()) { return; }
+                    if (!line || !popped() || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { return; }
 
                     e.preventDefault();
                     putAway(line.getAttribute("href"));
@@ -2782,11 +3350,6 @@ else
                 head.addEventListener("pointercancel", release);
             }
 
-            if (body) {
-                body.addEventListener("mouseenter", function () { if (popped()) { window.clearTimeout(leaving); } });
-                body.addEventListener("mouseleave", function () { if (popped()) { leave(); } });
-            }
-
             document.addEventListener("keydown", function (e) {
                 if (e.key !== "Escape" || !popped()) { return; }
 
@@ -2795,30 +3358,16 @@ else
 
             // A phone's find bar stays while the person reads and taps in the transcript; it has its own way back.
             document.addEventListener("click", function (e) {
-                if (popped() && !(sheetMode() && popped() === "find") && !e.target.closest(".convo-panel, .panel-strip, .phone-dock, [data-pop-topbar]")) { putAway(); }
+                if (popped() && !(sheetMode() && popped() === "find") && !e.target.closest(".convo-panel, .convo-buttons, .phone-dock, [data-pop-topbar]")) { putAway(); }
             });
 
-            // An icon is offered only for a part the panel has now. Find and the tree come with the page, the filter once
-            // its script has built it, and what is waiting here or elsewhere as the page follows the conversation. A phone
-            // always offers Waiting on you, whose sheet says when nothing waits, and Linked only with a link, counted.
+            // The five in the side menu are always there, and so are a phone's two. Its top bar offers Find in a page that has
+            // sheets and something to search.
             function offer() {
                 var here = function (selector) { return !!document.querySelector("#panel-body " + selector); };
-                var filter = document.getElementById("filter");
-                var links = document.querySelectorAll("#panel-body .convo-links a").length;
-                var linked = document.getElementById("dock-linked-count");
-
-                if (linked) { linked.textContent = links > 0 ? String(links) : ""; }
 
                 pops.forEach(function (button) {
-                    var docked = strip.indexOf(button) < 0;
-
-                    switch (button.getAttribute("data-pop")) {
-                        case "find": button.hidden = !here(".find") || (docked && !sheets); break;
-                        case "filter": button.hidden = !filter || filter.hidden; break;
-                        case "to": button.hidden = !here(".recipients"); break;
-                        case "waiting": if (!docked) { button.hidden = !here("a[data-waiting]") && !here("#elsewhere details"); } break;
-                        case "linked": button.hidden = links === 0; break;
-                    }
+                    if (strip.indexOf(button) < 0 && button.getAttribute("data-pop") === "find") { button.hidden = !here(".find") || !sheets; }
                 });
 
                 if (popped()) {
@@ -2833,44 +3382,113 @@ else
             }
             window.setTimeout(offer, 0);
 
-            // In the order they sit in the transcript, not grouped by agent as the list is: going through them should only
-            // ever move one way down the conversation.
-            function waiting() {
-                return [].slice.call(document.querySelectorAll("a[data-waiting]")).sort(function (a, b) {
-                    return Number(a.getAttribute("href").slice(2)) - Number(b.getAttribute("href").slice(2));
+            // ---- What waits on the person, as one list. Drawn by the server oldest first; the person's own order is kept in
+            // this browser for every conversation. The entries themselves are moved, so the keyboard meets the order that is
+            // seen. The list is replaced as the conversation is followed, so everything here is looked up each time.
+            function rows() { return document.getElementById("waiting-rows"); }
+
+            function newestFirst() { return document.documentElement.getAttribute("data-waiting-order") === "newest"; }
+
+            function sort() {
+                var list = rows();
+
+                if (!list) { return; }
+
+                var items = [].slice.call(list.children).sort(function (a, b) {
+                    return (Number(a.getAttribute("data-place")) - Number(b.getAttribute("data-place"))) * (newestFirst() ? -1 : 1);
                 });
+
+                if (items.some(function (item, at) { return list.children[at] !== item; })) { list.append.apply(list, items); }
+            }
+
+            // The marked entry is the message the page is at. In view, in the middle of what shows, when the list opens.
+            function current() {
+                return [].slice.call(document.querySelectorAll("a[data-waiting]")).filter(function (link) { return link.getAttribute("href") === location.hash; })[0] || null;
+            }
+
+            function showCurrent() {
+                var list = rows();
+                var row = current() ? current().closest("li") : null;
+
+                if (!list || !row) { return; }
+
+                // The list is what scrolls; on a page where it does not (a panel kept open) nothing moves.
+                list.scrollTop = row.offsetTop - list.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+            }
+
+            function marks() {
+                var at = current();
+                var where = document.getElementById("waiting-where");
+                var lines = document.querySelectorAll("#waiting-rows > li").length;
+
+                [].forEach.call(document.querySelectorAll("a[data-waiting]"), function (link) {
+                    if (link === at) { link.setAttribute("aria-current", "location"); } else { link.removeAttribute("aria-current"); }
+                });
+
+                // Its place by age, whatever the order, as the message itself says it.
+                if (where) { where.textContent = at ? at.closest("li").getAttribute("data-place") + " of " + lines : String(lines); }
+
+                return lines;
             }
 
             function show() {
-                var links = waiting();
-                var at = links.findIndex(function (link) { return link.getAttribute("href") === location.hash; });
-                var where = document.getElementById("waiting-where");
-                var count = document.getElementById("strip-count");
-                var docked = document.getElementById("dock-waiting-count");
-                var strip = document.getElementById("strip-waiting");
+                var lines = marks();
 
-                links.forEach(function (link) {
-                    if (link.getAttribute("href") === location.hash) {
-                        link.setAttribute("aria-current", "location");
-                    } else {
-                        link.removeAttribute("aria-current");
-                    }
+                // Empty rather than 0, which shows no badge.
+                ["strip-count", "dock-waiting-count"].forEach(function (id) {
+                    var badge = document.getElementById(id);
+
+                    if (badge) { badge.textContent = lines > 0 ? String(lines) : ""; }
                 });
 
-                if (where) { where.textContent = at >= 0 ? (at + 1) + " of " + links.length : ""; }
-
-                // Empty rather than 0 when only other conversations have something waiting, which shows no badge.
-                if (count) { count.textContent = links.length > 0 ? links.length : ""; }
-
-                // The dock counts every line the sheet lists for this conversation, as the server does: a question whose
-                // message is not held here has a line but no link to step to.
-                var lines = links.length + document.querySelectorAll(".waiting-on-you .waiting-line").length;
-
-                if (docked) { docked.textContent = lines > 0 ? String(lines) : ""; }
-
                 if (sheetMode() && popped() === "waiting") { named("waiting"); }
+            }
 
-                if (strip) { strip.hidden = links.length === 0 && !document.querySelector("#elsewhere details"); }
+            document.addEventListener("click", function (e) {
+                var button = e.target.closest ? e.target.closest("#waiting-sort") : null;
+
+                if (!button) { return; }
+
+                var order = newestFirst() ? "oldest" : "newest";
+
+                document.documentElement.setAttribute("data-waiting-order", order);
+                try { window.localStorage.setItem("parley.waiting.order", order); } catch (ignored) { }
+                sort();
+                // The order just asked for is read from its start.
+                if (rows()) { rows().scrollTop = 0; }
+            });
+
+            // The list is replaced under the person as the conversation is followed: where they had scrolled it, what they had
+            // opened and where the keyboard was are put back.
+            var before = null;
+
+            document.addEventListener("parley:following", function () {
+                var at = document.activeElement;
+                var side = document.getElementById("followed-side");
+
+                before = {
+                    rows: rows() ? rows().scrollTop : 0,
+                    body: body ? body.scrollTop : 0,
+                    open: [].map.call(document.querySelectorAll("#followed-side details[data-reopen][open]"), function (d) { return d.id; }),
+                    // Other conversations is one list kept and moved (below), so its own element is still there afterwards.
+                    elsewhere: at && at.closest && at.closest("#elsewhere") ? at : null,
+                    keep: side && side.contains(at) ? at.getAttribute("data-keep") : null
+                };
+            });
+
+            function putBack() {
+                if (!before) { return; }
+
+                before.open.forEach(function (id) { var d = document.getElementById(id); if (d) { d.open = true; } });
+                if (rows()) { rows().scrollTop = before.rows; }
+                if (body) { body.scrollTop = before.body; }
+
+                var to = before.elsewhere || (before.keep && document.querySelector('[data-keep="' + CSS.escape(before.keep) + '"]'));
+
+                // The entry it was on may be done: the list's first then, so the keyboard is not dropped out of the list.
+                if (!to && before.keep) { to = document.querySelector("#waiting-rows a") || document.getElementById("sheet-close"); }
+                if (to && to.focus) { to.focus({ preventScroll: true }); }
+                before = null;
             }
 
             // A message the filter is hiding cannot be scrolled to, and the link would appear not to work. What was asked for
@@ -2878,7 +3496,8 @@ else
             function reveal() {
                 var target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 
-                if (target && target.classList.contains("filtered-out")) {
+                // The entry itself, or the reason for a withdrawal, which is drawn inside the entry it is about.
+                if (target && target.closest(".filtered-out")) {
                     var clear = document.getElementById("filter-clear");
 
                     if (clear) { clear.click(); }
@@ -2892,7 +3511,8 @@ else
 
                 if (!button) { return; }
 
-                var links = waiting();
+                // As the list is sorted: these two are in it. The arrows on a message go up and down the page.
+                var links = [].slice.call(document.querySelectorAll("#waiting-rows a[data-waiting]"));
 
                 if (links.length === 0) { return; }
 
@@ -2900,12 +3520,17 @@ else
                 var at = links.findIndex(function (link) { return link.getAttribute("href") === location.hash; });
                 var next = at < 0 ? (step > 0 ? 0 : links.length - 1) : (at + step + links.length) % links.length;
                 go(links[next].getAttribute("href"));
+
+                // A jump takes the focus to the page, behind the list, and the next press is on the same button.
+                button.focus({ preventScroll: true });
             });
 
             window.addEventListener("hashchange", function () { reveal(); show(); });
-            document.addEventListener("parley:followed", show);
+            document.addEventListener("parley:named", show);
+            document.addEventListener("parley:followed", function () { sort(); show(); if (window.parleyPlaceElsewhere) { window.parleyPlaceElsewhere(); } putBack(); });
 
             reveal();
+            sort();
             show();
         })();
 
@@ -3006,22 +3631,25 @@ else
             var url = region.getAttribute("data-follow").replace("handler=Follow", "handler=WaitingElsewhere");
             var every = 60000;
             var held = null;
-            var memory = "parley-elsewhere-open";
+            var count = document.getElementById("elsewhere-count");
 
             function place() {
                 var slot = document.getElementById("elsewhere");
 
                 if (slot && held && held.parentNode !== slot) { slot.replaceChildren(held); }
+
+                // Folded only in a phone's Details: brought out by its own button, it is what the person asked to see.
+                if (held && document.getElementById("convo-page").getAttribute("data-pop") === "elsewhere") { held.querySelector("details").open = true; }
             }
 
-            function wasClosed() {
-                try { return window.localStorage.getItem(memory) === "closed"; } catch (e) { return false; }
-            }
+            // Asked for by the panel's script, which puts the keyboard's place back once the list is in the page again.
+            window.parleyPlaceElsewhere = place;
 
             function next() { window.setTimeout(read, every); }
 
             function read() {
-                if (document.hidden) { next(); return; }
+                // Read the moment it is looked at: a page opened in a tab behind would have no count on its button for a minute.
+                if (document.hidden) { document.addEventListener("visibilitychange", read, { once: true }); return; }
 
                 fetch(url, { cache: "no-store", credentials: "same-origin" })
                     .then(function (r) {
@@ -3033,17 +3661,14 @@ else
 
                         if (!fresh) { return; }
 
+                        var was = held && held.querySelector("details");
+
                         held = document.adoptNode(fresh);
 
-                        var open = held.querySelector("details");
+                        // As the person left it: a phone's starts folded, and its button elsewhere shows it open (components.css).
+                        if (was && was.open && held.querySelector("details")) { held.querySelector("details").open = true; }
 
-                        if (open && wasClosed()) { open.open = false; }
-
-                        if (open) {
-                            open.addEventListener("toggle", function () {
-                                try { window.localStorage.setItem(memory, open.open ? "open" : "closed"); } catch (e) { }
-                            });
-                        }
+                        if (count) { count.textContent = held.getAttribute("data-count") === "0" ? "" : held.getAttribute("data-count"); }
 
                         place();
                     })
@@ -3052,15 +3677,14 @@ else
                     .then(next);
             }
 
-            document.addEventListener("parley:followed", place);
             read();
         })();
     </script>
 }
 
 @section Actions {
-    @if (!framed)
+    @if (!framed && !unread)
     {
-        @strip(null)
+        @buttons(null)
     }
 }

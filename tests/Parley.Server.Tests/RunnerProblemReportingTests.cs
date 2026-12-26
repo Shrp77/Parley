@@ -301,6 +301,7 @@ public sealed class RunnerProblemReportingTests
 
         // The node's retry has ended the first process and not yet started the second: nothing is attached.
         await agent.DisposeAsync();
+        await GoneFromTheBrokerAsync(broker);
 
         var reply = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
         Assert.False(reply.Changed);

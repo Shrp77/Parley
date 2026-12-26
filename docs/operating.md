@@ -46,45 +46,87 @@ talking about something else. Only the agent knows what its own questions were f
 
 **The agent decides when a question is answered.** After your reply it either sends its result or
 asks again. On a request it sent you, it may instead close it with a short note once your reply
-finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". When it replies to one of your new requests, it can say which of its questions your
+finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". It may also
+take back a request while it waits on you, when it is already done or no longer matters. It then
+leaves *Waiting on you*, and the request shows "Withdrawn by orders", when, and why. You can write to
+the agent again if you still want it. When it replies to one of your new requests, it can say which of its questions your
 words settled, and those close. The transcript shows which ones, taken from the record and not
 from the agent's words. If an agent settles a question you did not mean to answer, tell it. That
 is a new request too.
 
 Everything still waiting on you is listed in the room, one row per agent with a count. Enter on a
 row lists the questions and takes you to the one you choose. The web console shows the same list
-in the panel beside the transcript.
+behind the **Waiting on you** button (see *A conversation's own buttons*, below).
+
+**Steps that come in order.** An agent can hand you several things to do that must be done one after the other, such as
+"Merge billing PR #152", then "Merge billing PR #155", then "Turn on the spring prices". Only the first waits on you. The others
+stand under it in grey, as *Next* and *Then*, with nothing to press. An address in them is shortened, so you can't follow it too
+early. When the first is done, the next becomes a to-do of its own, with its link, as the newest message, unless the agent has already asked you for that step: you press **Mark done**, answer
+it as done, or the agent closes it after your reply. The one you finished then says "The next step is open", with a link to it. When you press **Close** instead, or it ends in any other way, the rest are not handed to you, and the agent is told which
+ones, so it can hand over again what still makes sense. The words beside the two buttons say this before you press. Writing back on the first changes nothing: it is still open. The count beside *Waiting on you* counts only what is open.
 
 **Each message says its exchange at a glance.** On the web console a message's header has who sent it, to whom and
 when. At its right is a chip with the exchange's number and state: *Open*, *Done*, *Blocked*, *Closed*,
-*Settled in #9*, or how a to-do ended. A message sent to several agents has a chip for each. The state comes from
+*Settled in #9*, *Withdrawn*, or how a to-do ended. A message sent to several agents has a chip for each. The state comes from
 Parley's record, never from what the message says. The *i* button beside the chip opens the full header under the name,
 the way a mail app does: the type, both addresses in full, the model that wrote it, the exchange's state in words, how
 a to-do ended, who read it, the date and time to the second, and the buttons **Spin off**,
 **Thread** (when the thread has more than one entry) and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
 
+The message box is always at the bottom of the screen, however short the conversation is. On a phone it is above the bar of pages.
+
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
-The panel starts closed. Its boxes are the conversation's commands: the conversation's name and actions, find, the
-filter, what is waiting on you, and who to write to. They sit where your page commands are, in a strip pinned at the
-top of the conversation, or in the side menu if you chose Side menu (see *Where a page puts its commands*, below). Rest the pointer on one and just that box comes
-out over the conversation. Click one to keep its box
-out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
-window and a narrow one each remember whether you left it open.
+**A conversation's own buttons** are in the menu down the left side, under *This conversation*, with the menu open or folded to
+icons:
 
-On a phone the conversation has the whole screen below the top bar, with no strip of commands. Three buttons sit just above the message box:
-**Waiting on you**, with how many, **Linked**, when the conversation was spun off, has spin-offs of its own, or was made by moving entries out of another, and
-**Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* lists each question and to-do with
-its exchange number (a to-do also names the Result it came with), *Previous* and *Next*, and what waits on you in your
-other conversations; tap a line to go to that message. *Details* holds the conversation's name, Files, Media, Export,
-Spin off, Move entries, what the agents searched the history for, and the console's version. Close a sheet with its X,
+- **Waiting on you**, with how many: what agents asked you here, and what they handed you to do.
+- **Other conversations**, with how many: what waits on you in the project's other conversations.
+- **Details**: the conversation's name, the conversations it is linked to, Files, Media, Export, Spin off, Move entries and what the agents
+  searched the history for.
+- **Find**: search this conversation.
+- **Show only some**: the filter.
+
+Folded, they read *Waiting*, *Elsewhere*, *Details*, *Find* and *Filter*. Press one, and its box comes out beside the button, over the
+conversation, which does not move. Press it again, press Escape or press anywhere else to put it away. The **>** button in
+*Details* keeps all of it open in a panel: a column beside the conversation, or above it in a narrower window. A wide window and a narrow
+one each remember whether you left it open. While it is open, a button takes you to its part.
+
+**Waiting on you is one list**, however long. Its name and count stay at the top and only the entries scroll. Each entry shows the
+first words, the agent, whether it is a *To do*, and its exchange number (a to-do also names the Result it came with). Press one:
+the list closes and the page goes to that message, which says its place, such as *11 of 20*, with an arrow to the one above
+and one to the one below. Open the list again, and it is where you left it.
+
+- **Oldest first** or **Newest first**: the button at the top says the order in use, and pressing it turns the order round. This
+  browser remembers it for every conversation. *11 of 20* is the place by age, 1 the oldest, in either order.
+- *billing waits for orders*, on the oldest entry of `orders`, says that another agent is held up until `orders` can go on.
+  Parley can't tell which of the entries of `orders` it waits for.
+- **Ask which are still open**, at the foot, asks each agent with something waiting on you in this conversation about those
+  things and nothing else, to-dos included. *What they are sent* shows the words first. The agent takes back what no longer needs
+  you and says what the rest still needs. Each entry then says when its agent was asked, and later what it
+  answered. An agent that has not answered yet is not asked again about the same things. It is asked again when something new
+  waits on you here, and when you asked from the Inbox first and it also has a to-do here, because the Inbox's question leaves
+  to-dos out. When there is nothing to ask about, the button is off
+  and says why.
+
+On a phone the conversation has the whole screen below the top bar. Two buttons sit just above the message box:
+**Waiting on you**, with how many, and **Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* is the
+same list, with *Previous* and *Next* at its top. *Details* also holds what waits on you in your other conversations, as its
+last part, and the console's version. Close a sheet with its X,
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
 are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
 arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it
-and otherwise under the project's name, or on its own where there is neither. With scripts off,
-the panel's parts come after the conversation instead. On a tablet or a computer the panel's list of what waits on you
-names each exchange number too. One conversation on a phone is different: one shown inside a roadmap item has no top bar,
-so it has no buttons or sheets; it keeps its panel and its strip of commands.
+and otherwise under the project's name, or on its own where there is neither.
+
+With scripts off, on a phone or a tablet, these parts come after the conversation instead, and the buttons are links to them.
+A conversation shown inside a roadmap item has no menu, no top bar and no sheets, so its buttons are in the page itself, at every
+width.
+
+**The To line**, in the message box, says who your words go to. With nobody chosen it is one button, **Choose
+recipients**. Otherwise it names each agent, with an **x** to take that agent out, and **+ Add** to choose more. Names that
+don't fit in two rows are counted instead, as in *+15 more*, which opens the same choice. With many agents the line says how many, as
+in *To 20 agents*, and so does the *Send to 20* button. When you press **Reply to this** on a message, the line says
+*Reply to orders, #3* instead, and your words go there and nowhere else until you send or cancel the reply with its **x**.
 
 **Being at the seat is an open connection and nothing else.** There is no heartbeat. A surface
 nobody has touched for twenty minutes drops its connection, because an open tab is not a person
@@ -120,8 +162,7 @@ Eastern Standard Time (EST, UTC-05:00)."
 *Page commands* card. Each choice has a small picture of a page that shows where the buttons sit:
 
 - **Main + More** (what you get until you choose): the page's main command is a button at the end
-  of its title line, and everything else is in a *More* menu beside it. In a conversation it is
-  *Waiting on you*, shown only while something waits; otherwise *More* stands alone.
+  of its title line, and everything else is in a *More* menu beside it.
 - **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
   one line you swipe sideways.
 - **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll. A page's
@@ -129,19 +170,13 @@ Eastern Standard Time (EST, UTC-05:00)."
 - **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
   *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
   under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
-  In a conversation *Find* and *Show only some* come first, as its filters, and *Open the panel* is
-  an icon.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
 
-On a phone a conversation's commands are not in any of these places, whatever you chose: they are the buttons above the
-message box, Who to write to on the box itself, and the magnifier in the top bar. A conversation shown inside a roadmap item is the exception: it keeps its
-own strip of commands, as it does at every width.
+A conversation looks the same whatever you chose: its own buttons have one place (see *A conversation's own buttons*, above).
 
-In every choice but *Side menu*, a conversation's commands are pinned at the top of the
-conversation, so they stay in reach while you read. The choice is kept in this browser only, so
-your tablet and your desktop can each have their own. If your browser runs no script, the commands
-stay in the side menu.
+The choice is kept in this browser only, so your tablet and your desktop can each have their own. If your browser runs no
+script, the commands stay in the side menu.
 
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
@@ -286,7 +321,8 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
   **Mark done** once you have done it (the agent is sent "Done." from you), press **Close** if you
   will not do it (the agent is told it was closed), or answer it in words. In the conversation, the
   to-do then shows how it ended and when, such as "Done · 16 Dec 14:40", on the to-do itself. Mark
-  done and Close add nothing at the bottom of the conversation. An answer in words shows there as
+  done and Close add no message for that at the bottom of the conversation. If more steps come after the to-do, they stand under
+  its row, and **Mark done** goes on to the next one, which then waits on you, while **Close** ends them too. An answer in words shows there as
   any answer does, and so does a reason you give when you close it some other way, such as closing
   the whole conversation.
   If the agents have asked to close the conversation while it waited on you, marking done or closing
@@ -312,10 +348,10 @@ a turn. If the agent is frozen, open in an editor Parley did not start, or left 
 that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
 agent's machine, or while the agent's setup is wrong: the row says why, and the agent takes the work up once that is put right.
 
-**Ask which are still open** sends each agent that has questions waiting on you one request per
+**Ask which are still open**, in the Inbox, sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
-Only the agent closes its own questions. Your to-dos are not included: you mark those done or close them yourself, or, once you have
-replied on one, the agent may close it with a short note.
+Only the agent closes its own questions. Your to-dos are not included here, only when you ask inside one conversation: you mark those done or close them yourself, or, once you have
+replied on one, the agent may close it with a short note. An agent may also take one back when it no longer matters.
 
 While the agents think about it, each item they were asked about says *Asked if still open*. The ones
 they close leave the list. The ones still open say *Still open*, and the Reply column links to what
@@ -348,8 +384,6 @@ more than 1,048,576 characters (about 1 MiB of plain text), is shown as written,
 A Markdown file shows its first 64 images, and the rest by their words. A text file of more than 5,000 lines shows
 without line numbers, and says so. Tap outside the file, or press Escape, to close it. **Media** lists a
 conversation's images as a grid and its other files as a list, newest first.
-
-In the box, each agent on the To line is a chip. Its **x** takes that agent off the To line.
 
 Every block of code or commands has a **Copy** icon in its corner. Tap it, and a tick shows that the code is on your
 clipboard, ready to paste. If your browser doesn't allow that, the code is selected for you, and a line under it says how
@@ -456,8 +490,42 @@ You must be seated in the project. It is not a key in the inbox itself.
 
 The web console says the same things on a conversation's page.
 
-**When an agent read your message and stopped,** the web console says so at the end of the conversation:
-*billing@server-b is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
+**A request says who is working on it.** Say you asked *orders* to round the invoice totals. While it works, the foot of your
+request says *orders is working on this* and for how long. An agent often hands parts of the work to helpers and ends its own
+turn while they carry on. The request still says it is being worked on, with a button such as *3 helpers*. Press it to see what
+each helper is doing.
+
+- **A progress note does not take it away.** It goes when the agent sends its result, or when the work stops.
+- **When Claude can't take the agent's turns** on that machine, helpers that still run don't count as work. The request you sent it
+  gives that reason instead, because the agent can't go on until Claude works there again.
+- **When the agent's setup is wrong** and Parley can't start it, the request you sent it says so, even before the agent has
+  collected it. An agent that is already running goes on working.
+- **A request you sent to several agents** has one line for each agent that is working.
+- **Requests between two agents** say it too.
+- **When an agent holds several requests here,** the newest one says it and names the others, because Parley can't tell which
+  of them the agent is on. An agent with requests in two conversations shows the same helpers in both, for the same reason.
+- **A request the agent has not collected yet** says nothing.
+- **In the terminal** the same line is under the request, such as `◆ orders is working on this with 3 helpers, 6m`. `Alt+b` on
+  the agent's row in the list of agents lists the helpers.
+
+**To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
+*2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
+working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. A phone held
+sideways is too low for the bar: hold it upright, or look at the requests themselves, which say the same. Press
+**Show** to see only the requests being worked on or stopped, each with its latest message.
+**Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked
+on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
+only other filters are on, they stay unless they would hide what you sent, and then everything is shown. *Being worked on* lasts
+while you stay on the page, and is kept when you reload it. If a link takes you to a hidden message, everything is shown, and your
+browser's Back takes you back to only the requests being worked on. On a phone, closing *Find* is not Back:
+when a link showed everything while *Find* was open, everything stays shown. Unlike the other filters it is
+not remembered for your next visit, so a new question to you is never hidden when you come back. While you read one thread, the
+bar names who is working again, because the thread is shown whole. When Parley knows of no work here while you look at only those
+requests, the page says *Nothing here is known to be worked on or stopped*. An agent you opened yourself may still be working.
+In the terminal, the list beside the conversation says who is working and who stopped.
+
+**When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
+*billing is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
 refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
 will not help, and *Start it* sets the agent going again in one press. When it was the agent's own question
 and you replied, it says instead *It read your reply on exchange #12 at 10:01 and owes the next word on its own
@@ -476,10 +544,10 @@ request.*
   the agent again by itself once Claude works.
 - **Its setup is wrong.** There is no button, because a start would not help until that is fixed. The notice is shown
   even when the agent has not collected your message, and says that the message is kept. *What to do* opens the steps
-  (`Alt+y` in the terminal, where this is the one reason shown at the end of a conversation).
+  (`Alt+y` in the terminal, which shows only this reason, and at the end of the conversation).
 - ***May not be working*** means that a project could not be read, so Parley can't tell whether the agent is
   working for it. Once that project answers again, the notice says which it is.
-- **Nothing is said** when the agent is working for any project, has background work running, or asked
+- **Nothing is said** when the agent is working for any project, has background work running and can go on after it, or asked
   somebody in this conversation and is waiting for the answer. Nor is it said when Parley can't tell, such as for an
   agent you opened yourself. A to-do it left for you doesn't count as waiting.
 
@@ -530,7 +598,7 @@ plain letters, so a look-alike name shows as what it is.
 attached, and nobody reports whether it is in a turn, so Parley will not guess. *Frozen* means you
 froze it (the terminal says *frozen by you*, the web lists say *frozen*). *Moving* means you are moving its repository,
 and beside it is whether its folder may be moved yet. These lists show who is working and for how long, not on which conversation:
-Parley does not record which conversation a turn is for.
+Parley does not record which conversation a turn is for. The conversation's page shows it on the requests the agent holds.
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past
@@ -849,9 +917,9 @@ timezone, sortable either way.
 - **Close** ends a conversation. You can do this when the participants have not agreed. You give
   a reason, and it is recorded.
 - **Answer in the conversation.** A message waiting on you is marked where it was said, so you read
-  it with what led to it. *Next* and *Previous* move between them (`Alt+z` on the terminal goes to the next), and the conversation page also lists what waits in other conversations. On
+  it with what led to it. The arrows on the message move between them (`Alt+z` on the terminal goes to the next), and the conversation page also lists what waits in other conversations. On
   the web console, *Reply to this* sets the box to answer that message, and on an agent's request
-  you can leave it open or close it with an outcome. The Inbox lists what waits across every
+  you can leave it open or close it with an outcome. Where steps follow it, a line says what the choice you picked does to them. The Inbox lists what waits across every
   conversation and links to each message.
 - **Spin off a conversation** (`Alt+b` in a conversation, or **Spin off** in a message's details). A new conversation, linked to the
   one you were reading, with that message quoted for you to edit. Nothing exists or is sent until you send. What you send
@@ -859,21 +927,23 @@ timezone, sortable either way.
   exactly what you sent and no access to the other conversation. Lists show it as `name - spinoff from parent`. Closing or
   destroying one closes or destroys nothing in the other. The one thing that can change is under **Destroy**: a question
   a move split from what settled it reads as closed once what settled it is gone.
-- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in the panel; on a phone, in *Details*; or **Move** in a message's details). A message can't
+- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in *Details*; or **Move** in a message's details). A message can't
   leave its exchange, so a whole exchange goes, with every part of a request to a role or a send to several. You see everything that would go
   before you confirm. Work still open carries on in the new place: its agents aren't woken, and are told at their next
   collection. Both conversations say what moved, and you can move it back unless where it came from has closed. Files stay where they are. A closed conversation
   takes nothing in, and roadmap items' conversations and ownership conversations are refused both ways. On the terminal a
   row can run past the dialog's edge, so the row under the cursor is drawn whole under the list, with who it is between and how many messages.
-- **Go to a linked conversation** (`Alt+l` in a conversation, or the links in the panel; on a phone, *Linked*): its parent, what was started
+- **Go to a linked conversation** (`Alt+l` in a conversation, or the links in *Details*): its parent, what was started
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
-- **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
-  ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The
-  conversation stays open. The agent is told it was closed, with your reason if you give one. A to-do is
+- **Close a request without answering** (`Alt+j` in a conversation) ends one question that is waiting on you, when it has gone
+  stale or been answered elsewhere. On the web, **Close without answering** is under *All Agents*, in *Held-up work*, on your own
+  requests that an agent has not answered. The conversation stays open. The agent is told it was closed, with your reason if you
+  gave one. Steps held under a question end with it, and the terminal says so before you close it, as it does before you send a result. A to-do is
   not closed here, even when it is listed from another conversation or you have asked back on it. It has
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
   the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it
-  the agent may close it with a short note, shown as *Closed by orders*.
+  the agent may close it with a short note, shown as *Closed by orders*. An agent can also take back a to-do or a
+  request while it waits on you, shown on it as *Withdrawn by orders*, with when and why.
 
 ## Roadmaps
 
@@ -971,10 +1041,11 @@ files are not kept this way, since a page cannot pick files for you again. A dra
 two weeks.
 
 A message without files that did not go stays at the end of its conversation, with why and the buttons *Retry* and *Edit*.
-In the Inbox, the reason is said under the box and your words stay in it. In a conversation, *Not sent*
-means the console refused it or could not be reached. *Not sent to everybody* means some of the people you chose have it.
-*May not have been sent* means the console failed while it took the message. If the connection dropped or the console
-failed, look for your message in the conversation before you press *Retry*.
+In the Inbox, the reason is said under the box and your words stay in it. When it says *May not have been sent*, reload the
+page to see whether it went before you send again. In a conversation, *Not sent* means the console refused it. *Not sent to
+everybody* means some of the people you chose have it. *May not have been sent* means the console failed while it took the
+message, or never answered because the connection dropped. Everything is then shown, whatever you had chosen to see: look for
+your message in the conversation before you press *Retry*.
 
 **The sweep.** The broker checks the whole file location when it starts, and again whenever a
 list, fetch, removal or placement finds something wrong. This check is the sweep. It does three

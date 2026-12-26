@@ -963,7 +963,7 @@ public sealed class InboxModel(
 
             var voice = new SeatVoice(directory.AgentsFor(project), hold.Seat);
             var read = await BrokerDirectory.ReadAsync(async () =>
-                await StillOpen.AskAsync(new BrokerClient(directory.ClientFor(project)), voice, hold.Project, earlier, token)
+                await StillOpen.AskAsync(new BrokerClient(directory.ClientFor(project)), voice, hold.Project, earlier, cancellationToken: token)
                     .ConfigureAwait(false)).ConfigureAwait(false);
 
             if (read.Value is not { } round)

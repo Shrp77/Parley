@@ -150,6 +150,7 @@ internal sealed class Seeder : IAsyncDisposable
                         ExchangeId = ExchangeOf(step.Exchange!),
                         PayloadJson = new JsonObject { ["text"] = step.Text }.ToJsonString(),
                         AcceptReply = step.Accept,
+                        Withdraw = step.Withdraw,
                     },
                     cancellationToken: cancellationToken).ConfigureAwait(false));
                 break;
@@ -176,6 +177,7 @@ internal sealed class Seeder : IAsyncDisposable
                 };
 
                 resulting.Todos.AddRange(step.Todos ?? []);
+                resulting.TodosInOrder = step.InOrder;
 
                 Said(await _agents.ResultAsync(resulting, cancellationToken: cancellationToken).ConfigureAwait(false));
                 break;

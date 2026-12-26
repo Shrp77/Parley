@@ -4,12 +4,11 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// That Choose recipients opens as a dialog where the person is (exchange 128), as a view of the recipients tree, and is
-/// still a link to the tree without script.
+/// That Choose recipients opens as a dialog where the person is (exchange 128), as a view of the message box's own boxes.
 /// </summary>
 /// <remarks>
 /// The dialog's behaviour is script and is looked at in a browser (the 128-built screens); what is pinned here is the
-/// markup the script reads and the no-script path it falls back to.
+/// markup the script reads. What there is without a script is <see cref="TheToLineTests"/>'s.
 /// </remarks>
 [Integration]
 public sealed class ChooseRecipientsDialogTests
@@ -60,7 +59,7 @@ public sealed class ChooseRecipientsDialogTests
     }
 
     [Fact]
-    public async Task The_dialog_carries_a_box_for_every_agent_the_tree_offers_and_none_the_form_sends()
+    public async Task The_dialog_carries_a_box_for_every_agent_the_form_offers_and_none_the_form_sends()
     {
         using var console = Project();
         var dialog = Dialog(await PageAsync(console));
@@ -70,7 +69,7 @@ public sealed class ChooseRecipientsDialogTests
             Assert.Contains($"<input type=\"checkbox\" data-for=\"{agent}\" />", dialog, StringComparison.Ordinal);
         }
 
-        // Its boxes tick the tree's: a name or a form here would send each agent twice, or send one the tree had unticked.
+        // Its boxes tick the form's: a name or a form here would send each agent twice, or send one the line does not name.
         Assert.DoesNotContain("name=\"Targets\"", dialog, StringComparison.Ordinal);
         Assert.DoesNotContain("form=\"composer\"", dialog, StringComparison.Ordinal);
     }
@@ -117,23 +116,6 @@ public sealed class ChooseRecipientsDialogTests
     }
 
     [Fact]
-    public async Task Without_script_the_button_is_a_link_to_the_list_the_form_sends()
-    {
-        using var console = Project();
-        var page = await PageAsync(console);
-
-        Assert.Contains(
-            "<a class=\"button quiet choose-to\" id=\"choose-to\" href=\"#to-list\" target=\"_self\"",
-            page,
-            StringComparison.Ordinal);
-        Assert.Matches("""<aside class="recipients" aria-label="Who to talk to" data-new="(true|false)">\s*<h2 id="to-list">To</h2>""", page);
-
-        // And the list is still where the boxes the form sends are.
-        var list = page[page.IndexOf("id=\"to-list\"", StringComparison.Ordinal)..];
-        Assert.Contains("name=\"Targets\" value=\"ledger@gamma\"", list, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task The_region_a_following_page_replaces_carries_the_dialogs_rows_fresh()
     {
         using var console = Project();
@@ -169,7 +151,7 @@ public sealed class ChooseRecipientsDialogTests
             "(box && box.offsetParent !== null ? box : choose).focus({ preventScroll: true });",
             "closing no longer hands focus back to the message box where it is");
 
-        // A tick goes to the tree's box, with the event its script, the draft memory and the chips listen for.
+        // A tick goes to the form's box, with the event its script, the draft memory and the chips listen for.
         ScriptSource.Once(
             code,
             "box.checked = on; box.dispatchEvent(new Event(\"change\", { bubbles: true }));",

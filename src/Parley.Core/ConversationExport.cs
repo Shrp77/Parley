@@ -39,7 +39,12 @@ public sealed record ExchangeSnapshot(
     ExchangeOutcome? Outcome = null,
     long? SettledBy = null,
     string? RequestGroup = null,
-    AgentName? Requester = null);
+    AgentName? Requester = null)
+{
+    /// <summary>Gets the steps held under it, in order and whole (SPEC.md §5.3).</summary>
+    /// <value>Empty for an exchange that holds none, and for every closed one. None of them is an exchange, or is counted.</value>
+    public IReadOnlyList<string> HeldSteps { get; init; } = [];
+}
 
 /// <summary>
 /// Everything one conversation holds: its messages, and where each exchange stands.

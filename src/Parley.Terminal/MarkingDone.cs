@@ -1,5 +1,6 @@
 using System.Globalization;
 using Parley.Client;
+using Parley.Client.Rendering;
 using Parley.Client.Seating;
 using Parley.Core;
 using Terminal.Gui.App;
@@ -25,6 +26,14 @@ internal sealed partial class Shell
     /// <summary>The command's name.</summary>
     internal const string MarkDoneTitle = "Mark a to-do done";
 
+    /// <summary>What a list of to-dos says, with what the act does to the steps after one where any has them.</summary>
+    /// <param name="says">What it always says.</param>
+    /// <param name="ofSteps">What it says of steps.</param>
+    /// <param name="todos">The to-dos listed.</param>
+    /// <returns>The words.</returns>
+    private static string SayingOfSteps(string says, string ofSteps, IReadOnlyList<(AgentName Peer, WaitingQuestion Todo)> todos) =>
+        todos.Any(todo => todo.Todo.HeldSteps.Count > 0) ? $"{ofSteps} {says}" : says;
+
     /// <summary>What the list of to-dos says before the person picks one.</summary>
     private static readonly string MarkDoneSays =
         $"Which one did you do? It sends “{ResultTodos.DoneWords}” to its agent under your name, and closes it. {ResultTodos.AgreesToClose}";
@@ -34,6 +43,40 @@ internal sealed partial class Shell
     /// <returns>The words in the brackets.</returns>
     private static string Waiting(WaitingQuestion question) =>
         question.TodoFrom is null ? "waiting" : $"waiting, {ResultTodos.Tag}";
+
+    /// <summary>What a picker, with one line for each entry, says of the steps held under a question.</summary>
+    /// <param name="question">What waits.</param>
+    /// <returns><c>, then 2 more steps</c>, or nothing.</returns>
+    private static string Followed(WaitingQuestion question) =>
+        HeldStepWords.Counted(question.HeldSteps) is { } more ? $", {more}" : string.Empty;
+
+    /// <summary>What closing a question does to the steps held under it.</summary>
+    /// <param name="question">What waits, holding at least one.</param>
+    /// <returns><c>It ends the 2 steps after it too, and its agent is told which.</c></returns>
+    private static string EndingSteps(WaitingQuestion question) =>
+        $"It {HeldStepWords.CloseEnds(question.HeldSteps)}, and its agent is told which.";
+
+    /// <summary>Puts beside each line of a picker what the act does to steps held under its question.</summary>
+    /// <param name="lines">The lines.</param>
+    /// <param name="waiting">The room's list, which says what each question in it holds.</param>
+    /// <param name="says">What the act does to the steps of a question that holds some.</param>
+    /// <param name="unknown">What is said of a question the list does not have: mail from another conversation says nothing of steps.</param>
+    /// <returns>The lines, with how many steps follow, and what to say before the act; nothing where none are held.</returns>
+    /// <remarks>
+    /// A question may hold steps as a to-do does, where its agent put more behind one the person was already asked (SPEC.md §5.3).
+    /// </remarks>
+    private static List<(string Label, long Exchange, string Shown, string OfSteps)> WithSteps(
+        IEnumerable<(string Label, long Exchange, string Shown)> lines, WaitingList waiting, Func<WaitingQuestion, string> says, string unknown)
+    {
+        var here = waiting.Items.SelectMany(item => item.Questions).DistinctBy(q => q.Exchange).ToDictionary(q => q.Exchange);
+
+        return
+        [
+            .. lines.Select(one => here.TryGetValue(one.Exchange, out var question)
+                ? (one.Label + Followed(question), one.Exchange, one.Shown, question.HeldSteps.Count == 0 ? string.Empty : says(question))
+                : (one.Label, one.Exchange, one.Shown, unknown))
+        ];
+    }
 
     /// <summary>What an act from the room's list says when that list was not read for what is open now.</summary>
     /// <remarks>
@@ -129,7 +172,7 @@ internal sealed partial class Shell
             .Select((todo, at) => (
                 Label: Safe.Text(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}")),
+                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}{Followed(todo.Todo)}")),
                 todo.Todo.Exchange))
             .ToList();
 
@@ -142,7 +185,7 @@ internal sealed partial class Shell
 
         var conversation = Transcript.Open;
 
-        var choosing = Prompting.Choose(MarkDoneTitle, MarkDoneSays, [.. todos.Select(t => t.Label)]);
+        var choosing = Prompting.Choose(MarkDoneTitle, SayingOfSteps(MarkDoneSays, HeldStepWords.DoneInAList, TodosIn(waiting)), [.. todos.Select(t => t.Label)]);
         var token = Prompting.Open(app, choosing);
 
         choosing.Done += (_, picked) =>
@@ -244,7 +287,7 @@ internal sealed partial class Shell
             .Select((todo, at) => (
                 Label: Safe.Text(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}")),
+                    $"{at + 1}. {todo.Peer.Role}, exchange #{todo.Todo.Exchange}: {Cut(todo.Todo.Asked)}{Followed(todo.Todo)}")),
                 todo.Todo.Exchange))
             .ToList();
 
@@ -257,7 +300,7 @@ internal sealed partial class Shell
 
         var conversation = Transcript.Open;
 
-        var choosing = Prompting.Choose(CloseTodoTitle, CloseTodoSays, [.. todos.Select(t => t.Label)]);
+        var choosing = Prompting.Choose(CloseTodoTitle, SayingOfSteps(CloseTodoSays, HeldStepWords.CloseInAList, TodosIn(waiting)), [.. todos.Select(t => t.Label)]);
         var token = Prompting.Open(app, choosing);
 
         choosing.Done += (_, picked) =>

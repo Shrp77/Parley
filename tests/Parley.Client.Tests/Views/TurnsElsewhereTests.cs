@@ -21,7 +21,10 @@ public sealed class TurnsElsewhereTests
     private static readonly TurnStanding Busy = new(true, Noon, null, false, 0);
 
     private static readonly ConversationExport Open =
-        new([], [new ExchangeSnapshot(1, ExchangeState.Open, Noon, null)], null);
+        new(
+            [new Message(1, 1, MessageType.Request, Person, Billing, "", """{"ask":"Pay refunds."}""", "refunds", Noon, Noon)],
+            [new ExchangeSnapshot(1, ExchangeState.Open, Noon, null)],
+            null);
 
     private static readonly IReadOnlyList<WaitingEdge> PersonWaitsOnBilling = [new WaitingEdge(Person, Billing, 1)];
 
@@ -37,9 +40,9 @@ public sealed class TurnsElsewhereTests
         var rows = TurnsElsewhere.Merge(
             [Row("billing@here", Idle, Identity)], [Row("billing@here", Busy, Identity)]);
 
-        var working = Assert.Single(Activities.WorkingOn(Open, PersonWaitsOnBilling, Activities.Of(Open, PersonWaitsOnBilling, rows)));
+        var working = Assert.Single(WorkHere.Of(Open, PersonWaitsOnBilling, Activities.Of(Open, PersonWaitsOnBilling, rows), []));
 
-        Assert.Equal(new WorkingHere(Billing, Noon), working);
+        Assert.Equal((Billing, Noon), (working.Agent, working.Busy?.Since));
     }
 
     [Fact]

@@ -74,12 +74,12 @@ The broker provides two participants in every project, neither with a machine:
 ## The store
 
 - Schema 1 is fixed and every change is a new migration; the files and their names are in `src/Parley.Store`.
-- A migration that rebuilds a table other tables reference by key (016 rebuilds `exchanges`) starts with the line
+- A migration that rebuilds a table other tables reference by key (016 and 017 rebuild `exchanges`) starts with the line
   `-- parley: rebuilds a referenced table`. The migrator then runs it with foreign keys off and checks every key before it
   commits. The migrator touches no trigger: the migration itself drops and recreates every trigger of another table that
   reads the rebuilt one, listed from `sqlite_schema` when it is written.
 - Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
-  migration 017.
+  migration 019.
 
 ## What a person may do to an agent, and what an agent may read
 
@@ -97,10 +97,17 @@ The broker provides two participants in every project, neither with a machine:
 - **A Result's to-dos** (`todos` on `parley_result`) each open as an exchange from the agent to the person in group
   `todo-<N>`, and are ended by the person with one press: *Mark done* (their own done Result, Alt+d in the terminal) or
   *Close* (`close_request`, Alt+t); after the person's reply its agent may also end it with a closing note
-  (`accept_reply`, SPEC.md §5.6). Ending the last thing the person owes or is owed in a conversation any of these ways is
+  (`accept_reply`, SPEC.md §5.6), and while it waits on them take the to-do back with a reason (`withdraw`). Ending the last thing the person owes or is owed in a conversation any of these ways but a withdrawal is
   their yes to a closure poll there waiting on them, in the same write (SPEC.md §5.0). How a to-do ended is drawn on the to-do's
   entry, and the messages that only said so are not drawn (`TodoEndings`, SPEC.md §5.3). A to-do the broker refuses never
   costs the Result: the reply names it with why.
+- **To-dos in order** (`todos_in_order`, SPEC.md §5.3): only the first is an exchange. The rest are rows of `held_steps` under
+  it, counted by nothing. Whatever closes an exchange takes its steps in the same write, before it saves, or storage
+  refuses (`tr_a_closed_exchange_holds_no_steps`); a new way for an exchange to end decides whether it opens the next, and the
+  agent is told of every step that was not (`StepsAfter`, in the reply when it ended the exchange itself, and always
+  kept with the message in `step_notes`, which `read_exchange` gives back). Whatever puts a step in a reply to an agent sizes and
+  cuts it with `StepLines`, never with `Length`: `SayOutcome.WithinOneReply`, `RequestOutcome.With`, `CollectInboxAsync` and
+  `HistoryRepository.ReadExchangeAsync`. What is cut is counted. A collection leaves mail for the next one before it cuts a step that ended.
 - **The coordinator gains no operation.** The person names one agent per project. A roadmap check sent with the merge on is
   recorded by the broker, which sends the coordinator the person's words and every answer quoted once nothing the check asked
   is waited on, at most once, attributed `parley:merge` (SPEC.md §5.7). Quoting the answers unseen is a recorded reduction the

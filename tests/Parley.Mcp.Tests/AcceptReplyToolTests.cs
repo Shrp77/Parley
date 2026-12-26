@@ -59,7 +59,8 @@ public sealed class AcceptReplyToolTests
         var again = await orders.ClarifyAsync(asked, "Thanks, that's what I needed.", accept_reply: true, cancellationToken: Ct);
 
         Assert.False((bool)again["ok"]!);
-        Assert.Equal($"Exchange #{asked} is already closed. Nothing more is owed on it.", (string?)again["why"]);
+        Assert.Equal($"Exchange #{asked} is already closed. Nothing more is owed on it. "
+            + "If you ended it and had put steps in order, parley_read_exchange says what became of them.", (string?)again["why"]);
     }
 
     [Fact]
@@ -74,6 +75,9 @@ public sealed class AcceptReplyToolTests
 
         Assert.False((bool)said["ok"]!);
         Assert.Contains($"Exchange #{asked} is waiting on the person, not you.", (string?)said["why"], StringComparison.Ordinal);
+
+        // Each ending's refusal names the other, because an exchange that refuses one for the turn allows the other.
+        Assert.Contains("take it back with withdraw", (string?)said["why"], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,9 +103,9 @@ public sealed class AcceptReplyToolTests
         var (_, orders) = await fixture.LaunchAsync("orders@test", Ct);
 
         var asked = await AsksThePersonAsync(orders, "Merge PR 141");
-        const string Words = "You sent that request, so its receiver sends the Result. If you sent it to the person and their "
-            + "reply finished it, close it with parley_clarify and accept_reply; otherwise use parley_clarify to answer what "
-            + "they asked.";
+        const string Words = "You sent that request, so its receiver sends the Result. If you sent it to the person, close it "
+            + "with parley_clarify: accept_reply if their reply finished it, or withdraw while it waits on them and is done, "
+            + "no longer matters or will not be done. Otherwise use parley_clarify to answer what they asked.";
 
         // The same words before and after their reply: true in every case, without reading the exchange.
         var early = await orders.ResultAsync(asked, "done", "Merged.", cancellationToken: Ct);

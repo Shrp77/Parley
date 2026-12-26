@@ -31,6 +31,7 @@ public sealed class Broker
     private readonly ExchangeRepository _exchanges;
     private readonly MessageRepository _messages;
     private readonly ConversationRepository _conversations;
+    private readonly HeldStepRepository _heldSteps;
     private readonly Pruner _pruner;
     private readonly HistoryRate _historyRate;
     private readonly BrokerOptions _options;
@@ -61,6 +62,7 @@ public sealed class Broker
         _exchanges = new ExchangeRepository(connection);
         _messages = new MessageRepository(connection);
         _conversations = new ConversationRepository(connection);
+        _heldSteps = new HeldStepRepository(connection);
         _pruner = new Pruner(connection);
         _historyRate = HistoryRate.For(connection);
     }
@@ -256,6 +258,9 @@ public sealed class Broker
             from, to, responderModel, payloadJson, nowUtc, assignment.ConversationId!, requestGroup: null,
             scope.Transaction, cancellationToken).ConfigureAwait(false);
 
+        outcome = await WithStillWaitingAsync(outcome, assignment.ConversationId!, scope.Transaction, cancellationToken)
+            .ConfigureAwait(false);
+
         scope.Complete();
         return outcome;
     }
@@ -335,9 +340,13 @@ public sealed class Broker
         {
             using var scope = WriteScope.Begin(_connection, ambient: null);
 
-            outcomes.Add(await OpenAsync(
+            var outcome = await OpenAsync(
                 from, member, responderModel, payloadJson, nowUtc, assignment.ConversationId!, group,
-                scope.Transaction, cancellationToken).ConfigureAwait(false));
+                scope.Transaction, cancellationToken).ConfigureAwait(false);
+
+            // The person is usually asked by role, human-user, so this is the way most Requests to them come.
+            outcomes.Add(await WithStillWaitingAsync(outcome, assignment.ConversationId!, scope.Transaction, cancellationToken)
+                .ConfigureAwait(false));
 
             scope.Complete();
         }
@@ -367,11 +376,12 @@ public sealed class Broker
         string conversationId,
         string? requestGroup,
         SqliteTransaction transaction,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool voidsPoll = true)
     {
         var admission = await _exchanges.TryOpenAsync(
             from, to, nowUtc, MessageIdentity.ComputeRequest(from, to, payloadJson), conversationId,
-            _options.ExchangePolicy, requestGroup, transaction, cancellationToken).ConfigureAwait(false);
+            _options.ExchangePolicy, requestGroup, transaction, cancellationToken, voidsPoll).ConfigureAwait(false);
 
         if (!admission.Succeeded)
         {
@@ -399,16 +409,24 @@ public sealed class Broker
     /// Whether this is the requester's closing note on its own Request to the person, after their reply: it closes the
     /// exchange as <see cref="ExchangeOutcome.Accepted"/> and hands nothing back (SPEC.md §5.6).
     /// </param>
+    /// <param name="withdraw">
+    /// Whether the requester takes back its own Request to the person while it waits on them, with the words saying why: it
+    /// closes the exchange as <see cref="ExchangeOutcome.Withdrawn"/> (SPEC.md §5.6). Not with <paramref name="acceptReply"/>.
+    /// </param>
     /// <returns>The message as stored, or why the exchange refused it.</returns>
+    /// <exception cref="ArgumentException">
+    /// The reason for a withdrawal is missing, or is not one line within <see cref="WithdrawalReason.Longest"/>.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// One operation for both directions, because which it is depends only on who is speaking. A
     /// clarification from the receiver counts against any cap set; the requester's reply does not.
     /// </para>
     /// <para>
-    /// <b>A closing note is a Clarify that closes.</b> The note is stored as the requester's Clarify and the exchange closes
-    /// in the same write, at the note's instant, so storage can check the one against the other. The broker never reads
-    /// the note's words (§13). Anywhere it may not close, it is refused whole and nothing is stored.
+    /// <b>A closing note is a Clarify that closes, and so is the reason for a withdrawal.</b> The words are stored as the
+    /// requester's Clarify and the exchange closes in the same write, at their instant, so storage can check the one
+    /// against the other. The broker never reads what the words mean (§13). Anywhere it may not close, it is refused whole and
+    /// nothing is stored.
     /// </para>
     /// </remarks>
     public Task<SayOutcome> ClarifyAsync(
@@ -419,9 +437,16 @@ public sealed class Broker
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default,
         IReadOnlyList<long>? settles = null,
-        bool acceptReply = false)
+        bool acceptReply = false,
+        bool withdraw = false)
     {
-        if (!acceptReply)
+        if (acceptReply && withdraw)
+        {
+            // An exchange allows one or the other, by whose move it is, so which was meant is the agent's to say.
+            return Task.FromResult(SayOutcome.RefusedToAccept(AcceptProblem.Both));
+        }
+
+        if (!acceptReply && !withdraw)
         {
             return SayAsync(
                 exchangeId, from, MessageType.Clarify, responderModel, payloadJson, nowUtc,
@@ -429,12 +454,28 @@ public sealed class Broker
                 settles ?? [], cancellationToken);
         }
 
-        // settles given with it is refused only after the closing note's own rules: settles belongs to a reply on the person's
+        // Held here for every caller, as a to-do's line is: the person reads the reason where they read the request. The size and
+        // the names come first, so a payload past the message limit or with two texts is refused before a reason is read from it.
+        if (withdraw)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(payloadJson);
+            RequireUnambiguousNames(payloadJson);
+
+            if (!WithdrawalReason.IsValidPayload(payloadJson, out var problem))
+            {
+                throw new ArgumentException($"{problem} Nothing was sent. See SPEC.md §5.6.", nameof(payloadJson));
+            }
+        }
+
+        // settles given with either is refused only after the ending's own rules: settles belongs to a reply on the person's
         // Request, so a note on one of those is told it is not the agent's request, not to drop settles and send it again.
         return SayAsync(
             exchangeId, from, MessageType.Clarify, responderModel, payloadJson, nowUtc,
-            (exchange, speaker) => exchange.Accept(speaker, nowUtc),
-            settles ?? [], cancellationToken, accepting: true);
+            withdraw
+                ? (exchange, speaker) => exchange.Withdraw(speaker, nowUtc)
+                : (exchange, speaker) => exchange.Accept(speaker, nowUtc),
+            settles ?? [], cancellationToken,
+            ending: withdraw ? ExchangeOutcome.Withdrawn : ExchangeOutcome.Accepted);
     }
 
     /// <summary>Sends the Result of a Request, closing its exchange (§5.3).</summary>
@@ -446,9 +487,13 @@ public sealed class Broker
     /// <param name="cancellationToken">Cancels the Result.</param>
     /// <param name="settles">Exchanges the person's Request settled, on a reply to one (SPEC.md §5.6); empty otherwise.</param>
     /// <param name="todos">Things the person must do, one line each (SPEC.md §5.3); null or empty for none.</param>
+    /// <param name="todosInOrder">
+    /// Whether each to-do waits for the one before it: the first is opened, and the rest are held under it (SPEC.md §5.3).
+    /// </param>
     /// <returns>The Result as stored, or why the exchange refused it.</returns>
     /// <exception cref="ArgumentException">
-    /// The payload has no readable outcomes, or the to-dos break a bound, or the person is the one handing them over.
+    /// The payload has no readable outcomes, or the to-dos break a bound, or fewer than two of them are said to come in order,
+    /// or the person is the one handing them over.
     /// </exception>
     /// <remarks>
     /// <para>
@@ -473,14 +518,20 @@ public sealed class Broker
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default,
         IReadOnlyList<long>? settles = null,
-        IReadOnlyList<string>? todos = null)
+        IReadOnlyList<string>? todos = null,
+        bool todosInOrder = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(payloadJson);
         RequireUnambiguousNames(payloadJson);
 
-        if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem))
+        if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem, todosInOrder))
         {
             throw new ArgumentException($"{todoProblem} Nothing was sent. See SPEC.md §5.3.", nameof(todos));
+        }
+
+        if (todosInOrder && lines.Count < 2)
+        {
+            throw new ArgumentException($"{ResultTodos.OrderNeedsTwo} Nothing was sent. See SPEC.md §5.3.", nameof(todosInOrder));
         }
 
         if (lines.Count > 0 && PersonSeat.Is(from))
@@ -513,7 +564,8 @@ public sealed class Broker
             settles ?? [],
             cancellationToken,
             lines,
-            marksDone: outcomes.All(o => o.Outcome == Outcome.Done)).ConfigureAwait(false);
+            marksDone: outcomes.All(o => o.Outcome == Outcome.Done),
+            todosInOrder: todosInOrder).ConfigureAwait(false);
     }
 
     /// <summary>Refuses a payload the store and the broker could read two ways (SPEC.md §13).</summary>
@@ -564,7 +616,11 @@ public sealed class Broker
     /// <param name="cancellationToken">Cancels the move.</param>
     /// <param name="todos">What a Result hands the person to do, already checked (SPEC.md §5.3); null for none.</param>
     /// <param name="marksDone">Whether this is a Result whose every outcome is <c>done</c>, which on a to-do marks it done.</param>
-    /// <param name="accepting">Whether this is a closing note, which closes the exchange as accepted (SPEC.md §5.6).</param>
+    /// <param name="ending">
+    /// <see cref="ExchangeOutcome.Accepted"/> for a closing note, <see cref="ExchangeOutcome.Withdrawn"/> for a withdrawal's
+    /// reason (SPEC.md §5.6); null for a message that is neither.
+    /// </param>
+    /// <param name="todosInOrder">Whether each of <paramref name="todos"/> waits for the one before it (SPEC.md §5.3).</param>
     /// <returns>The message as stored, or why the move was refused.</returns>
     /// <remarks>
     /// <para>
@@ -595,7 +651,8 @@ public sealed class Broker
         CancellationToken cancellationToken,
         IReadOnlyList<string>? todos = null,
         bool marksDone = false,
-        bool accepting = false)
+        ExchangeOutcome? ending = null,
+        bool todosInOrder = false)
     {
         RequireStarted(type == MessageType.Result ? "sending a result" : "clarifying");
         RequireAdapterResponder(responderModel);
@@ -617,15 +674,17 @@ public sealed class Broker
 
         if (!moved.Succeeded)
         {
-            return moved.Error == TransitionError.CannotAccept && exchange.WhyNotAccepted(from) is { } problem
+            var why = ending == ExchangeOutcome.Withdrawn ? exchange.WhyNotWithdrawn(from) : exchange.WhyNotTheirsToEnd(from);
+
+            return moved.Error == TransitionError.CannotAccept && why is { } problem
                 ? SayOutcome.RefusedToAccept(problem)
                 : SayOutcome.Refused(moved.Error);
         }
 
-        if (accepting && settles.Count > 0)
+        if (ending is not null && settles.Count > 0)
         {
-            // A closing note settles nothing: settles works only on a reply to a request the person sent. Nothing is written,
-            // and the scope is left uncompleted.
+            // Neither ending settles anything: settles works only on a reply to a request the person sent. Nothing is
+            // written, and the scope is left uncompleted.
             return SayOutcome.RefusedToAccept(AcceptProblem.WithSettles);
         }
 
@@ -652,6 +711,11 @@ public sealed class Broker
             return SayOutcome.Said(appended.Message, stored: false);
         }
 
+        // Taken before the exchange is saved closed, which storage refuses while it holds a step (SPEC.md §5.3).
+        var held = exchange.State == ExchangeState.Closed
+            ? await _heldSteps.TakeAsync(exchange.Id, scope.Transaction, cancellationToken).ConfigureAwait(false)
+            : [];
+
         if (!await _exchanges.SaveAsync(exchange, scope.Transaction, cancellationToken).ConfigureAwait(false))
         {
             // Unreachable: the read happened inside this transaction, which holds the write lock.
@@ -662,9 +726,9 @@ public sealed class Broker
 
         var said = SayOutcome.Said(appended.Message, appended.Stored);
 
-        if (accepting)
+        if (ending is { } ended)
         {
-            said = said.AsAccepted();
+            said = said.Ending(ended);
         }
 
         if (settles.Count > 0)
@@ -678,13 +742,37 @@ public sealed class Broker
                 return SayOutcome.RefusedToSettle(settled.Problems);
             }
 
-            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack);
+            said = SayOutcome.Said(appended.Message, settled.Settled, settled.HandedBack).WithSteps(settled.Steps);
+
+            if (settled.Steps.Count > 0)
+            {
+                // As one list on the reply that ended them all. Which exchange each stood under is in the reply alone.
+                await _heldSteps.NoteAsync(
+                    appended.Message.Id,
+                    NotHandedOver(exchange.Id, [.. settled.Steps.SelectMany(step => step.NotHandedOver)]),
+                    scope.Transaction,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         if (todos is { Count: > 0 })
         {
-            said = said.WithTodos(await OpenTodosAsync(
-                exchange, from, responderModel, todos, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false));
+            var (opened, waiting) = await OpenTodosAsync(
+                exchange, from, responderModel, todos, todosInOrder, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
+
+            said = said.WithTodos(opened, waiting);
+        }
+
+        // Before the vote below, so a poll sees the next step waiting on the person and takes no yes from them.
+        if (held.Count > 0)
+        {
+            var after = await GoOnAsync(exchange, held, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
+
+            said = said.WithSteps([after]);
+
+            // The agent that ordered the steps is told beside this message; when it ended the exchange itself, in the reply. That
+            // reply can be lost with the connection and the act cannot be repeated, so the note is kept then too, for read_exchange.
+            await _heldSteps.NoteAsync(appended.Message.Id, after, scope.Transaction, cancellationToken).ConfigureAwait(false);
         }
 
         if (marksDone)
@@ -692,11 +780,12 @@ public sealed class Broker
             await _conversations.AgreeOnTheLastTodoAsync(exchange.Id, from, nowUtc, scope.Transaction, cancellationToken)
                 .ConfigureAwait(false);
         }
-        else if (accepting)
+        else if (ending == ExchangeOutcome.Accepted)
         {
             // A to-do its agent closed with a closing note after the person's reply is their yes when it was the last thing
             // they owed or were owed there, as Mark done is (owner, exchange #383). The receiver is the person: only a
-            // Request to them is accepted. Anything not a to-do finds no conversation and votes nothing.
+            // Request to them is accepted. Anything not a to-do finds no conversation and votes nothing. A withdrawal is
+            // left out: the person said nothing on it, so it is no yes of theirs (SPEC.md §5.0).
             await _conversations.AgreeOnTheLastTodoAsync(
                 exchange.Id, exchange.Receiver, nowUtc, scope.Transaction, cancellationToken).ConfigureAwait(false);
         }
@@ -710,7 +799,7 @@ public sealed class Broker
         }
 
         scope.Complete();
-        return said;
+        return said.WithinOneReply();
     }
 
     /// <summary>Opens what a Result handed the person to do, inside the Result's own transaction (SPEC.md §5.3).</summary>
@@ -718,10 +807,14 @@ public sealed class Broker
     /// <param name="from">The agent that sent it.</param>
     /// <param name="responderModel">What produced it.</param>
     /// <param name="lines">The lines, already checked.</param>
+    /// <param name="inOrder">Whether each waits for the one before it, so that only the first is opened and the rest are held.</param>
     /// <param name="nowUtc">The Result's instant.</param>
     /// <param name="transaction">The Result's transaction.</param>
     /// <param name="cancellationToken">Cancels the writes.</param>
-    /// <returns>One entry for each line, each opened, already open, or named as not opened with why.</returns>
+    /// <returns>
+    /// One entry for each line, each opened, already open, or named as not opened with why; and, when at least one was
+    /// opened, the agent's other Requests still waiting on the person there (SPEC.md §5.6).
+    /// </returns>
     /// <exception cref="InvalidOperationException">The project has no person seat, which the broker creates in every project.</exception>
     /// <remarks>
     /// <para>
@@ -739,11 +832,12 @@ public sealed class Broker
     /// the agent's answer is worse than losing a to-do, and a retry could never help a retired sender.
     /// </para>
     /// </remarks>
-    private async Task<IReadOnlyList<TodoOpened>> OpenTodosAsync(
+    private async Task<(IReadOnlyList<TodoOpened> Todos, StillWaiting Waiting)> OpenTodosAsync(
         Exchange closed,
         AgentName from,
         string responderModel,
         IReadOnlyList<string> lines,
+        bool inOrder,
         DateTimeOffset nowUtc,
         SqliteTransaction transaction,
         CancellationToken cancellationToken)
@@ -758,28 +852,209 @@ public sealed class Broker
         var group = ResultTodos.GroupFor(closed.Id);
         var opened = new List<TodoOpened>(lines.Count);
 
-        foreach (var line in lines)
+        foreach (var line in inOrder ? lines.Take(1) : lines)
         {
-            var ask = new System.Text.Json.Nodes.JsonObject { ["ask"] = line }.ToJsonString();
-            var outcome = await OpenAsync(
-                from, person, responderModel, ask, nowUtc, conversation, group, transaction, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (outcome.Exchange is { } exchange)
-            {
-                opened.Add(new TodoOpened(exchange.Id, line, AlreadyOpen: false));
-            }
-            else if (outcome.Rejection == RequestRejection.Duplicate && outcome.Admission.Outstanding is [var existing])
-            {
-                opened.Add(new TodoOpened(existing.Id, line, AlreadyOpen: true));
-            }
-            else
-            {
-                opened.Add(new TodoOpened(0, line, AlreadyOpen: false, NotOpened(outcome.Rejection)));
-            }
+            opened.Add(await OpenTodoAsync(
+                from, person, responderModel, line, nowUtc, conversation, group, voidsPoll: true, transaction, cancellationToken)
+                .ConfigureAwait(false));
         }
 
-        return opened;
+        if (inOrder)
+        {
+            opened.AddRange(await HoldBehindAsync(opened[0], [.. lines.Skip(1)], closed.Id, transaction, cancellationToken)
+                .ConfigureAwait(false));
+        }
+
+        // Nothing new waits on the person when no line was opened, so there is nothing to set beside the rest.
+        var waiting = opened.Any(todo => todo is { AlreadyOpen: false, NotOpened: null, Held: false })
+            ? await StillWaitingAsync(
+                from, person, conversation, [.. opened.Select(todo => todo.ExchangeId)], transaction, cancellationToken)
+                .ConfigureAwait(false)
+            : StillWaiting.None;
+
+        return (opened, waiting);
+    }
+
+    /// <summary>Opens one to-do, or names the identical Request already open, or says why it cannot be opened (SPEC.md §5.3).</summary>
+    /// <param name="from">The agent whose to-do it is.</param>
+    /// <param name="person">The person.</param>
+    /// <param name="responderModel">What wrote the line.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="nowUtc">The instant.</param>
+    /// <param name="conversationId">The conversation it goes to.</param>
+    /// <param name="group">The group that marks it a to-do and names the Result it came from.</param>
+    /// <param name="voidsPoll">Whether it discards a poll in progress: false for a step that was held.</param>
+    /// <param name="transaction">The write it belongs to.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What became of it.</returns>
+    private async Task<TodoOpened> OpenTodoAsync(
+        AgentName from,
+        AgentName person,
+        string responderModel,
+        string line,
+        DateTimeOffset nowUtc,
+        string conversationId,
+        string group,
+        bool voidsPoll,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        var ask = new System.Text.Json.Nodes.JsonObject { ["ask"] = line }.ToJsonString();
+        var outcome = await OpenAsync(
+            from, person, responderModel, ask, nowUtc, conversationId, group, transaction, cancellationToken, voidsPoll)
+            .ConfigureAwait(false);
+
+        return outcome switch
+        {
+            { Exchange: { } exchange } => new TodoOpened(exchange.Id, line, AlreadyOpen: false),
+            { Rejection: RequestRejection.Duplicate, Admission.Outstanding: [var existing] } =>
+                new TodoOpened(existing.Id, line, AlreadyOpen: true),
+            _ => new TodoOpened(0, line, AlreadyOpen: false, NotOpened(outcome.Rejection))
+        };
+    }
+
+    /// <summary>Holds the steps that come after a to-do a Result has just handed over (SPEC.md §5.3).</summary>
+    /// <param name="first">What became of the first.</param>
+    /// <param name="lines">The steps after it, in order.</param>
+    /// <param name="resultExchange">The exchange the Result closed.</param>
+    /// <param name="transaction">The Result's transaction.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>One entry for each step: held under the first, or not handed over and why.</returns>
+    /// <remarks>Behind a first step that could not be opened nothing is held: nothing would ever hand it over.</remarks>
+    private async Task<IReadOnlyList<TodoOpened>> HoldBehindAsync(
+        TodoOpened first,
+        IReadOnlyList<string> lines,
+        long resultExchange,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        if (first.NotOpened is { } why)
+        {
+            return [.. lines.Select(line => new TodoOpened(0, line, AlreadyOpen: false, why))];
+        }
+
+        var over = (await _heldSteps.HoldAsync(
+                first.ExchangeId,
+                [.. lines.Select(line => new HeldStep(line, resultExchange))],
+                transaction,
+                cancellationToken).ConfigureAwait(false))
+            .Select(step => step.Line)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. lines.Select(line => over.Contains(line)
+                ? new TodoOpened(0, line, AlreadyOpen: false, ResultTodos.TooManyHeld)
+                : new TodoOpened(first.ExchangeId, line, AlreadyOpen: false, Held: true))
+        ];
+    }
+
+    /// <summary>
+    /// Opens the next of the steps an exchange held, when it ended with the step before done, or hands none over (SPEC.md §5.3).
+    /// </summary>
+    /// <param name="ended">The exchange, closed and saved in this transaction.</param>
+    /// <param name="held">The steps taken from it, in order; at least one.</param>
+    /// <param name="nowUtc">The instant it ended.</param>
+    /// <param name="transaction">The write that ended it.</param>
+    /// <param name="cancellationToken">Cancels the writes.</param>
+    /// <returns>What became of them.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Two endings mean the step is done:</b> the person's Result that says so, and the agent's closing note after their
+    /// reply. After any other, the steps behind it may make no sense any more, and only the agent can tell.
+    /// </para>
+    /// <para>
+    /// A next step the person is already asked for is not asked for twice: the steps after it wait behind that Request. One
+    /// that cannot be opened never undoes the ending: Mark done counts, and the agent is told what was not handed over.
+    /// </para>
+    /// </remarks>
+    private async Task<StepsAfter> GoOnAsync(
+        Exchange ended,
+        IReadOnlyList<HeldStep> held,
+        DateTimeOffset nowUtc,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        if (ended.Outcome is not (ExchangeOutcome.Complete or ExchangeOutcome.Accepted))
+        {
+            return NotHandedOver(ended.Id, [.. held.Select(step => step.Line)]);
+        }
+
+        var request = await _messages.GetRequestAsync(ended.Id, transaction, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Exchange {ended.Id} has no Request, so its conversation is unknown.");
+
+        // Its own agent wrote the step beside the Request it followed, so what wrote the one wrote the other.
+        var next = await OpenTodoAsync(
+            ended.Requester, ended.Receiver, request.ResponderModel, held[0].Line, nowUtc, request.ConversationId,
+            ResultTodos.GroupFor(held[0].ResultExchange), voidsPoll: false, transaction, cancellationToken).ConfigureAwait(false);
+
+        if (next.NotOpened is not null)
+        {
+            return NotHandedOver(ended.Id, [.. held.Select(step => step.Line)]);
+        }
+
+        var over = await _heldSteps.HoldAsync(next.ExchangeId, [.. held.Skip(1)], transaction, cancellationToken)
+            .ConfigureAwait(false);
+
+        return new StepsAfter(ended.Id, next.ExchangeId, next.Line, [.. over.Select(step => step.Line)]);
+    }
+
+    private static StepsAfter NotHandedOver(long exchange, IReadOnlyList<string> lines) => new(exchange, null, null, lines);
+
+    /// <summary>An agent's own Requests that wait on the person in one conversation (SPEC.md §5.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="person">The person.</param>
+    /// <param name="conversationId">The conversation.</param>
+    /// <param name="except">Exchanges to leave out: the ones the agent is being told about anyway.</param>
+    /// <param name="transaction">The transaction to read within, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The oldest <see cref="Settling.MostListed"/>, each cut, and how many more there are.</returns>
+    /// <remarks>
+    /// Nothing for the person, who has no Request to themselves, nor for Parley, whose questions are not an agent's to
+    /// take back. The broker never judges whether one still matters: the words are the agent's own, handed back to it.
+    /// </remarks>
+    private async Task<StillWaiting> StillWaitingAsync(
+        AgentName agent,
+        AgentName person,
+        string conversationId,
+        IReadOnlyCollection<long> except,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        if (PersonSeat.Is(agent) || Facilitation.Is(agent))
+        {
+            return StillWaiting.None;
+        }
+
+        var (requests, total) = await _exchanges.GetOwnWaitingAsync(
+            agent, person, conversationId, Settling.MostListed, except, transaction, cancellationToken).ConfigureAwait(false);
+
+        return new StillWaiting([.. requests.Select(CutShort)], total - requests.Count);
+    }
+
+    private static SettleableQuestion CutShort(SettleableQuestion question) =>
+        question with
+        {
+            Asked = Settling.Cut(question.Asked),
+            HeldSteps = question.HeldSteps.Count == 0 ? question.HeldSteps : [.. question.HeldSteps.Select(Settling.Cut)]
+        };
+
+    /// <summary>Adds to a Request that went to the person what else its sender has waiting on them (SPEC.md §5.6).</summary>
+    /// <param name="outcome">What became of the Request.</param>
+    /// <param name="conversationId">The conversation it went to.</param>
+    /// <param name="transaction">The transaction that opened it.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The outcome, unchanged when the Request was refused or went to an agent.</returns>
+    private async Task<RequestOutcome> WithStillWaitingAsync(
+        RequestOutcome outcome, string conversationId, SqliteTransaction transaction, CancellationToken cancellationToken)
+    {
+        if (outcome.Exchange is not { } opened || !PersonSeat.Is(opened.Receiver))
+        {
+            return outcome;
+        }
+
+        return outcome.With(await StillWaitingAsync(
+            opened.Requester, opened.Receiver, conversationId, [opened.Id], transaction, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Why a to-do could not be opened, in the plain word the agent is told (SPEC.md §5.3).</summary>
@@ -801,7 +1076,10 @@ public sealed class Broker
     /// <param name="nowUtc">The reply's instant, which every settle carries so a surface can show them beside it.</param>
     /// <param name="transaction">The reply's own transaction.</param>
     /// <param name="cancellationToken">Cancels the reads and writes.</param>
-    /// <returns>What was settled and handed back, or every problem found; when there are problems nothing is kept.</returns>
+    /// <returns>
+    /// What was settled and handed back, with the steps held under what was settled, which end with it; or every problem
+    /// found, and then nothing is kept.
+    /// </returns>
     /// <remarks>
     /// <para>
     /// <b>Every name is checked before any is refused</b>, so the refusal lists them all and the agent can send again
@@ -814,7 +1092,7 @@ public sealed class Broker
     /// </para>
     /// </remarks>
     private async Task<(IReadOnlyList<long> Settled, IReadOnlyList<long> HandedBack,
-        IReadOnlyList<(long Exchange, SettleProblem Problem)> Problems)> SettleAsync(
+        IReadOnlyList<(long Exchange, SettleProblem Problem)> Problems, IReadOnlyList<StepsAfter> Steps)> SettleAsync(
         Exchange reply,
         AgentName from,
         IReadOnlyList<long> settles,
@@ -837,7 +1115,7 @@ public sealed class Broker
         // Only a reply on a Request the person opened with this agent can settle anything.
         if (!PersonSeat.Is(person) || reply.Receiver != from)
         {
-            return ([], [], [.. named.Select(id => (id, SettleProblem.NotFromThePerson))]);
+            return ([], [], [.. named.Select(id => (id, SettleProblem.NotFromThePerson))], []);
         }
 
         var conversation = (await _messages.GetRequestAsync(reply.Id, transaction, cancellationToken)
@@ -845,6 +1123,7 @@ public sealed class Broker
 
         var settled = new List<long>();
         var handedBack = new List<long>();
+        var steps = new List<StepsAfter>();
 
         foreach (var id in named)
         {
@@ -892,6 +1171,12 @@ public sealed class Broker
                     continue;
                 }
 
+                if (target.State == ExchangeState.Closed
+                    && await _heldSteps.TakeAsync(id, transaction, cancellationToken).ConfigureAwait(false) is { Count: > 0 } held)
+                {
+                    steps.Add(NotHandedOver(id, [.. held.Select(step => step.Line)]));
+                }
+
                 if (!await _exchanges.SaveAsync(target, transaction, cancellationToken).ConfigureAwait(false))
                 {
                     throw new InvalidOperationException(
@@ -902,7 +1187,7 @@ public sealed class Broker
             }
         }
 
-        return problems.Count > 0 ? ([], [], problems) : (settled, handedBack, []);
+        return problems.Count > 0 ? ([], [], problems, []) : (settled, handedBack, [], steps);
     }
 
     /// <summary>Lists the participants this one may address (§10.1's <c>agents()</c>).</summary>
@@ -975,7 +1260,20 @@ public sealed class Broker
                     m.From, m.To, m.ResponderModel, m.PayloadJson, TrustEnvelope.NewToken(), m.ConversationId, m.ExchangeId, m.CreatedUtc)))
             .ToList();
 
-        _historyRate.Took(reader, nowUtc, messages.Sum(m => m.Envelope.Length));
+        // One envelope for them all: they are the words of whoever ordered them, and the reader may be anybody (§13). An exchange
+        // never has both, since it takes its held steps with it when it closes and the person's own holds none.
+        var steps = slice.StepsAfter is null && slice.HeldSteps.Count == 0
+            ? string.Empty
+            : TrustEnvelope.WrapHeldSteps(
+                slice.OrderedBy,
+                exchangeId,
+                Steps(slice).ToJsonString(),
+                TrustEnvelope.NewToken(),
+                slice.StepsAfter is not null,
+                slice.StepsAfter?.NextExchange,
+                slice.StepsLeftOut);
+
+        _historyRate.Took(reader, nowUtc, messages.Sum(m => m.Envelope.Length) + steps.Length);
 
         return new ExchangeHistory(
             true,
@@ -983,8 +1281,34 @@ public sealed class Broker
             slice.ConversationId,
             slice.State,
             messages,
-            slice.Remaining > 0 && messages.Count > 0 ? messages[^1].Id : 0,
-            slice.Remaining);
+            slice.NextAfter,
+            slice.Remaining)
+        {
+            HeldStepsEnvelope = steps
+        };
+    }
+
+    /// <summary>The steps of an exchange, or what became of them, as the document an envelope carries.</summary>
+    private static System.Text.Json.Nodes.JsonObject Steps(ExchangeSlice slice)
+    {
+        static System.Text.Json.Nodes.JsonArray Listed(IReadOnlyList<string> lines) =>
+            new([.. lines.Select(line => (System.Text.Json.Nodes.JsonNode)line)]);
+
+        if (slice.StepsAfter is not { } after)
+        {
+            return new() { ["held_steps"] = Listed(slice.HeldSteps) };
+        }
+
+        var document = new System.Text.Json.Nodes.JsonObject();
+
+        if (after.NextExchange is { } next)
+        {
+            document["next_opened"] = new System.Text.Json.Nodes.JsonObject { ["exchange_id"] = next, ["todo"] = after.NextLine };
+        }
+
+        document["not_handed_over"] = Listed(after.NotHandedOver);
+
+        return document;
     }
 
     /// <summary>Finds messages of the project by words, returning snippets (§10.1).</summary>
@@ -1479,6 +1803,24 @@ public sealed class Broker
         (DeliveredMessage One, int Size)? kept = riding is null ? null : await BuildAsync(riding, agent, cancellationToken).ConfigureAwait(false);
         var full = false;
 
+        // Room is kept for the list that may come beside the message riding along, as for the message itself.
+        var lists = new WaitingLists(this, agent);
+        var ridingList = riding is null ? 0 : WaitingLists.SizeOf(await lists.BesideAsync(riding, cancellationToken).ConfigureAwait(false));
+
+        // **Steps that ended are never cut to make room for other mail.** The first message and the one riding along both come
+        // whatever they carry, so where steps would take the two past the bound, the one that tells of them comes alone and the
+        // rest wait for the next collection.
+        if (kept is { One.Steps: not null } telling && !ReferenceEquals(pending[0], riding))
+        {
+            var (_, first) = await BuildAsync(pending[0], agent, cancellationToken).ConfigureAwait(false);
+            var firstList = WaitingLists.SizeOf(await lists.BesideAsync(pending[0], cancellationToken).ConfigureAwait(false));
+
+            if (first + firstList + telling.Size + ridingList > MessageCharactersPerCollection)
+            {
+                pending = [riding!];
+            }
+        }
+
         foreach (var message in pending)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1492,9 +1834,12 @@ public sealed class Broker
 
             var (one, size) = rides ? kept!.Value : await BuildAsync(message, agent, cancellationToken).ConfigureAwait(false);
 
+            var list = await lists.BesideAsync(message, cancellationToken).ConfigureAwait(false);
+
             // **Built and measured before it is held**, so a message that would make the collection too large to arrive
             // is left waiting for the next one rather than carried by a reply that cannot be delivered.
-            var room = rides || delivered.Count == 0 || handed + size + (kept is { Size: var reserved } ? reserved : 0)
+            var room = rides || delivered.Count == 0
+                       || handed + size + WaitingLists.SizeOf(list) + (kept is { Size: var reserved } ? reserved + ridingList : 0)
                        <= MessageCharactersPerCollection;
 
             if (!room)
@@ -1502,6 +1847,18 @@ public sealed class Broker
                 // Past the bound: nothing more but the message riding along, which the bound kept room for.
                 full = true;
                 continue;
+            }
+
+            // Only one that comes alone can still be too large, by its own length with the list of the agent's own Requests beside
+            // it. Its steps give way then, and are counted:
+            // `read_exchange` gives them whole, on a page of their own where they need it.
+            if (one.Steps is { } ended && size + WaitingLists.SizeOf(list) is var whole && whole > MessageCharactersPerCollection)
+            {
+                var left = MessageCharactersPerCollection - (whole - ended.NotHandedOver.Sum(StepLines.SizeOf));
+                var listed = StepLines.Fit(ended.NotHandedOver, ref left);
+
+                one = one with { Steps = ended with { NotHandedOver = listed, LeftOut = ended.NotHandedOver.Count - listed.Count } };
+                size += StepLines.SizeOf(one.Steps) - StepLines.SizeOf(ended);
             }
 
             if (message.Type == MessageType.Request)
@@ -1514,9 +1871,20 @@ public sealed class Broker
                 kept = null;
             }
 
-            handed += size;
-            delivered.Add(one);
+            handed += size + lists.Place(delivered, one, list);
             handedIds.Add(message.Id);
+        }
+
+        // The steps under what still waits on the person come last, in the room the mail left: they are only so that none is
+        // handed over twice, and `read_exchange` gives them for each question. What does not fit is counted.
+        var forSteps = Math.Min(StepLines.Characters, MessageCharactersPerCollection - handed);
+
+        for (var at = 0; at < delivered.Count; at++)
+        {
+            if (delivered[at].Settleable is { } questions)
+            {
+                delivered[at] = delivered[at] with { Settleable = StepLines.Fit(questions, ref forSteps) };
+            }
         }
 
         var waiting = await _messages.CountPendingAsync(agent, [.. heldMessages, .. handedIds], cancellationToken)
@@ -1614,22 +1982,7 @@ public sealed class Broker
             ? asked.PayloadJson
             : null;
 
-        // **Beside a Request from the person, the agent's own open questions to them** (SPEC.md §5.6), so it can say
-        // what the person's words settled without searching. Its own words, returned to it, and bounded (§13).
-        IReadOnlyList<SettleableQuestion>? settleable = null;
-        var leftOut = 0;
-
-        if (message.Type == MessageType.Request && PersonSeat.Is(message.From))
-        {
-            var (questions, total) = await _exchanges.GetSettleableAsync(
-                agent, message.From, message.ConversationId, Settling.MostListed, cancellationToken)
-                .ConfigureAwait(false);
-
-            settleable = [.. questions.Select(q => q with { Asked = Settling.Cut(q.Asked) })];
-            leftOut = total - questions.Count;
-        }
-
-        // **And what the person has said since the agent asked back** (SPEC.md §5.6). A Request handed back to the
+        // **What the person has said since the agent asked back** (SPEC.md §5.6). A Request handed back to the
         // agent is only the person's first words; the answer to its question went in another exchange, which a model
         // whose context has moved on no longer sees. Each is wrapped like any participant's words (§13).
         IReadOnlyList<AnswerSince>? since = null;
@@ -1645,6 +1998,12 @@ public sealed class Broker
             ? await _exchanges.GetRoleProgressAsync(message.ExchangeId, cancellationToken).ConfigureAwait(false)
             : null;
 
+        // What became of the steps the agent ordered behind this exchange (SPEC.md §5.3): only to the agent, whose words they
+        // are. A reply that settles its own to-dos answers the person's Request, and its note is not for them.
+        var steps = request is not null && !PersonSeat.Is(agent)
+            ? await _heldSteps.NotedAsync(message, cancellationToken).ConfigureAwait(false)
+            : null;
+
         var one = new DeliveredMessage(
             message,
             TrustEnvelope.Wrap(
@@ -1654,14 +2013,118 @@ public sealed class Broker
                 TrustEnvelope.NewToken(),
                 message.ConversationId,
                 request),
-            settleable,
-            leftOut,
-            since,
-            roleRequest);
+            Since: since,
+            RoleRequest: roleRequest)
+        {
+            Steps = steps
+        };
 
         return (one, one.Envelope.Length
-                     + (one.Settleable?.Sum(q => q.Asked.Length) ?? 0)
-                     + (one.Since?.Sum(a => a.Envelope.Length) ?? 0));
+                     + (one.Since?.Sum(a => a.Envelope.Length) ?? 0)
+                     + StepLines.SizeOf(steps));
+    }
+
+    /// <summary>
+    /// What an agent collecting its messages still has waiting on the person, once for each conversation (SPEC.md §5.6).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>On the first message of the conversation, unless a Request from the person comes with it.</b> There one list
+    /// serves both moves, since it holds everything the reply could name in <c>settles</c> as well as what the agent may
+    /// withdraw, so it moves to that Request and the earlier message loses its own.
+    /// </para>
+    /// <para>
+    /// Its own words, returned to it, and bounded (§13). Read once for each conversation and kind of message, however many
+    /// messages the collection holds.
+    /// </para>
+    /// </remarks>
+    private sealed class WaitingLists(Broker broker, AgentName agent)
+    {
+        private readonly Dictionary<(string Conversation, bool FromPerson), StillWaiting> _read = [];
+        private readonly Dictionary<string, (int Index, bool FromPerson)> _placed = new(StringComparer.Ordinal);
+        private readonly bool _hasNone = PersonSeat.Is(agent) || Facilitation.Is(agent);
+        private AgentName? _person;
+
+        /// <summary>How many characters a list adds to a collection, before the steps under it, which take what room is left.</summary>
+        /// <param name="list">The list, or <see langword="null"/>.</param>
+        /// <returns>The characters.</returns>
+        public static int SizeOf(StillWaiting? list) => StepLines.SizeOfQuestions(list?.Requests);
+
+        /// <summary>The list that goes beside a message, if it were handed over next.</summary>
+        /// <param name="message">The message.</param>
+        /// <param name="cancellationToken">Cancels the read.</param>
+        /// <returns>The list, or <see langword="null"/> when its conversation has had one, or there is nothing to list.</returns>
+        public async Task<StillWaiting?> BesideAsync(Message message, CancellationToken cancellationToken)
+        {
+            var fromPerson = IsAskedByThePerson(message);
+
+            if (_hasNone || message.ConversationId is not { Length: > 0 } conversation
+                || (_placed.TryGetValue(conversation, out var placed) && (placed.FromPerson || !fromPerson)))
+            {
+                return null;
+            }
+
+            if (!_read.TryGetValue((conversation, fromPerson), out var list))
+            {
+                list = await ReadAsync(message, conversation, fromPerson, cancellationToken).ConfigureAwait(false);
+                _read.Add((conversation, fromPerson), list);
+            }
+
+            // Beside the person's Request an empty list is said too: the agent then knows its reply settles nothing.
+            return fromPerson || list.Requests.Count > 0 ? list : null;
+        }
+
+        /// <summary>Adds a message to a collection with its list, taking the list off an earlier message it replaces.</summary>
+        /// <param name="delivered">The collection so far.</param>
+        /// <param name="one">The message.</param>
+        /// <param name="list">What <see cref="BesideAsync"/> gave for it.</param>
+        /// <returns>How many characters the lists of the collection grew by.</returns>
+        public int Place(List<DeliveredMessage> delivered, DeliveredMessage one, StillWaiting? list)
+        {
+            if (list is null)
+            {
+                delivered.Add(one);
+                return 0;
+            }
+
+            var conversation = one.Message.ConversationId!;
+            var grew = SizeOf(list);
+
+            if (_placed.TryGetValue(conversation, out var earlier))
+            {
+                var before = delivered[earlier.Index];
+
+                grew -= StepLines.SizeOfQuestions(before.Settleable);
+                delivered[earlier.Index] = before with { Settleable = null, SettleableLeftOut = 0 };
+            }
+
+            _placed[conversation] = (delivered.Count, IsAskedByThePerson(one.Message));
+            delivered.Add(one with { Settleable = list.Requests, SettleableLeftOut = list.LeftOut });
+
+            return grew;
+        }
+
+        private static bool IsAskedByThePerson(Message message) =>
+            message.Type == MessageType.Request && PersonSeat.Is(message.From);
+
+        private async Task<StillWaiting> ReadAsync(
+            Message message, string conversation, bool fromPerson, CancellationToken cancellationToken)
+        {
+            if (!fromPerson)
+            {
+                _person ??= await broker._agents.PersonAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+
+                return _person is { } person
+                    ? await broker.StillWaitingAsync(agent, person, conversation, [], transaction: null, cancellationToken)
+                        .ConfigureAwait(false)
+                    : StillWaiting.None;
+            }
+
+            var (questions, total) = await broker._exchanges.GetSettleableAsync(
+                agent, message.From, conversation, Settling.MostListed, cancellationToken).ConfigureAwait(false);
+
+            return new StillWaiting([.. questions.Select(CutShort)], total - questions.Count);
+        }
     }
 
     /// <summary>What the person said to an agent after it last spoke on the exchange a Request opened.</summary>

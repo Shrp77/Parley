@@ -167,7 +167,7 @@ public sealed partial class AnAgentThatIsNotSetUpIsSaidEverywhereTests
 
         var said = await GetAsync(client, "/Conversations/Detail?project=shop&id=invoice-rounding");
 
-        Assert.Contains("billing@devbox is not working: its setup is out of date.", said, StringComparison.Ordinal);
+        Assert.Contains(">billing is not working: its setup is out of date.", said, StringComparison.Ordinal);
         Assert.Contains("It has not collected your 2 messages yet. They are kept.", said, StringComparison.Ordinal);
         Assert.DoesNotContain("aria-label=\"Start it: billing@devbox\"", said, StringComparison.Ordinal);
     }

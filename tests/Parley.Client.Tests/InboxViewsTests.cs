@@ -278,7 +278,7 @@ public sealed class InboxViewsTests
 
         Assert.Equal(Parley.Client.Views.Doing.Working, activity.Doing);
         Assert.Equal(agent.Turns!.RunningSince, activity.Since);
-        Assert.Equal(0, activity.BackgroundTasks);
+        Assert.Equal(agent.Turns.BackgroundTasks, activity.BackgroundTasks);
         Assert.Equal("working 5m", Parley.Client.Views.Activities.Says(activity, Now));
     }
 
