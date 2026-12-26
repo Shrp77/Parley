@@ -160,6 +160,31 @@ public sealed class SharedResidentsSweepTests : IAsyncDisposable
         await resident.DisposeAsync();
     }
 
+    [Fact]
+    [Slow]
+    public async Task Agents_that_are_busy_are_all_ended_within_one_grace()
+    {
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+
+        foreach (var role in new[] { "orders", "billing", "inventory" })
+        {
+            residents[AgentIdentity.Mint()] = ResidentAgent.Start(
+                AgentName.Create(role + "@" + NodeCatalogue.Machine), InvocationCommand.Parse(StandingAgent.Busy), _root, TimeProvider.System);
+        }
+
+        var started = residents.Values.ToList();
+        Assert.All(started, resident => Assert.True(resident.IsAlive));
+        var said = new StringWriter();
+        var taken = System.Diagnostics.Stopwatch.StartNew();
+
+        await NodeCommand.StopEveryoneAsync(residents, said);
+
+        // One after another took ten seconds for each, and the installer waits twenty for them all.
+        Assert.InRange(taken.Elapsed, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(18));
+        Assert.Empty(residents);
+        Assert.Equal(3, said.ToString().Split(": stopped.").Length - 1);
+    }
+
     /// <summary>Waits for a node loop to finish, however it chose to end.</summary>
     /// <remarks>
     /// <para>

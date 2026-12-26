@@ -45,7 +45,13 @@ internal static class StandingAgent
             ? $"cmd /c {OptOut} & more"
             : $"sh -c \"cat\" {Token}";
 
-    /// <summary>The same, after appending one line to a file — for counting what was launched.</summary>
+    /// <summary>A command that stays alive for a minute and a half and never reads its input, as an agent does in the middle of a turn.</summary>
+    public static string Busy =>
+        OperatingSystem.IsWindows()
+            ? $"cmd /c {OptOut} & ping -n 90 127.0.0.1 >nul"
+            : $"sh -c \"sleep 90\" {Token}";
+
+    /// <summary>The first, after appending one line to a file — for counting what was launched.</summary>
     /// <param name="evidence">The file to append to.</param>
     /// <param name="line">What to write, one line per launch.</param>
     /// <returns>The command.</returns>

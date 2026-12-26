@@ -411,7 +411,7 @@ public static class NodeCommand
                                         toGive.Agent, project, toGive.Person, GiveAsync, TellWait(toGive.Agent), output, cancellationToken,
 
                                         // The broker asks again for a turn that a process did not live to take.
-                                        () => Holding(catalogue, project, toGive, residents) is { IsAlive: true })
+                                        () => Holding(catalogue, project, toGive, residents) is not null)
                                     : GiveAsync()).ConfigureAwait(false);
                                 break;
 
@@ -1239,7 +1239,7 @@ public static class NodeCommand
             {
                 // Disposed rather than dropped. The process has gone but the object holding it
                 // has not: it owns a Process handle and the two pumps draining that process's
-                // output, and ShutDownAsync is careful about exactly this. Letting the reference fall
+                // output, and GoneAsync is careful about exactly this. Letting the reference fall
                 // out of the dictionary would leak both, once per agent that ever dies.
                 await corpse.DisposeAsync().ConfigureAwait(false);
             }
@@ -1273,11 +1273,13 @@ public static class NodeCommand
         "Parley: there is memory now for the command you were held on. Run it now, before anything else; the place is kept for ten "
         + "minutes. If you have already run it or no longer need it, carry on with what you owe, or finish.";
 
+    // The one this node runs, and never one whose process has gone: the table keeps that until the next start or turn clears it,
+    // and taken for a running one it would have a start kept beside a session somebody has opened since.
     private static ResidentAgent? Holding(
         NodeCatalogue catalogue, string? project, Wire.GiveTurn turn, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         AgentName.TryCreate(turn.Agent, out var agent)
         && Resolve(catalogue, project, agent, turn.Identity, out var identity, out _)
-        && residents.TryGetValue(identity, out var held)
+        && residents.TryGetValue(identity, out var held) && held.IsAlive
             ? held
             : null;
 
@@ -2842,16 +2844,21 @@ public static class NodeCommand
         $"  {agent.Value}: stopped for {Ending.Retry.For}, and not restarted — no project that sent it work here still starts it, or "
         + "this machine's Agents registry could not be read.";
 
-    /// <summary>Ends one resident and says so.</summary>
+    /// <summary>Ends one resident.</summary>
     /// <param name="resident">The agent.</param>
-    /// <param name="named">What to call it in the report.</param>
-    /// <param name="output">Where to report.</param>
     /// <returns>When it has gone.</returns>
-    private static async Task ShutDownAsync(ResidentAgent resident, string named, TextWriter output)
+    private static async Task GoneAsync(ResidentAgent resident)
     {
         _ = await resident.ShutdownAsync(ShutdownGrace).ConfigureAwait(false);
         await resident.DisposeAsync().ConfigureAwait(false);
+    }
 
+    /// <summary>Says that one resident has stopped.</summary>
+    /// <param name="named">What to call it.</param>
+    /// <param name="output">Where to report.</param>
+    /// <returns>When it is said, or could not be.</returns>
+    private static async Task SayStoppedAsync(string named, TextWriter output)
+    {
         try
         {
             await output.WriteLineAsync($"  {named}: stopped.").ConfigureAwait(false);
@@ -2900,14 +2907,23 @@ public static class NodeCommand
             // closed when it gets in, instead of launching a process into one nobody will walk again.
             Shut.AddOrUpdate(residents, Sentinel);
 
+            // All told at once: one after another, each that is at work would hold the next for the whole of its grace, and
+            // whatever ends this process meanwhile would leave those not yet told running with nothing holding them.
+            var ending = new List<(string Named, Task Gone)>();
+
             foreach (var identity in residents.Keys.ToArray())
             {
-                if (!residents.TryRemove(identity, out var resident))
+                if (residents.TryRemove(identity, out var resident))
                 {
-                    continue;
+                    ending.Add((identity.ToString(), GoneAsync(resident)));
                 }
+            }
 
-                await ShutDownAsync(resident, identity.ToString(), output).ConfigureAwait(false);
+            // Said one at a time, because the writer may not take two at once.
+            foreach (var (named, gone) in ending)
+            {
+                await gone.ConfigureAwait(false);
+                await SayStoppedAsync(named, output).ConfigureAwait(false);
             }
         }
         finally

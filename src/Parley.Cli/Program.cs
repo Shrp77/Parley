@@ -86,7 +86,8 @@ const string Help = """
 
       parley broker start                              start the broker the entry above runs
       parley broker stop [--safe]                      stop it, and the web UI with it; it still
-                                                       starts when you next log in
+                                                       starts when you next log in. Without --safe it
+                                                       names who is working and asks first
       parley broker restart [--safe]                   stop it and start it again. --safe freezes
                                                        every agent so no new work starts it, waits
                                                        for each turn under way to end, then acts; the

@@ -205,6 +205,64 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public async Task A_start_that_waits_after_its_process_died_goes_when_somebody_opens_the_repository()
+    {
+        var gate = MemoryGate.For(_residents);
+        gate.Read = () => new MachineMemory(Interlocked.Read(ref _free), 64 * Gibibyte);
+        gate.Every = TimeSpan.FromMilliseconds(50);
+        _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
+
+        var said = new StringWriter();
+        using var channel = GrpcChannel.ForAddress(_broker.Address);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var catalogue = await CatalogueAsync(channel);
+        var node = NodeCommand.RunAsync(channel, _broker.Address, catalogue, TextWriter.Synchronized(said), Project, _residents, stopping.Token);
+        var person = new BrokerClient(_broker.Operators);
+
+        try
+        {
+            await UntilAsync(async () => (await person.StartAsync(Name("orders"), "a person asked", Ct)).Asked, said);
+            await UntilAsync(() => Task.FromResult(_residents.Count == 1), said);
+            var died = Assert.Single(_residents.Values);
+
+            using (var process = System.Diagnostics.Process.GetProcessById(died.ProcessId))
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            await UntilAsync(() => Task.FromResult(!died.IsAlive), said);
+            _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+            await UntilAsync(async () => (await person.StartAsync(Name("orders"), "a person asked", Ct)).Asked && gate.Waiting.Count == 1, said);
+            await UntilAsync(async () => (await person.RegistryAsync(Ct)).Any(row => row.Turns?.Memory is not null), said);
+
+            using var opened = await AttachAsync(channel, "orders");
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
+
+            // The session's own command is held, and it is not promised a turn that this node cannot give it.
+            var held = await new Wire.Agents.AgentsClient(channel).AskRoomAsync(
+                new Wire.AskRoomRequest { Agent = Name("orders").Value }, cancellationToken: Ct);
+            Assert.NotNull(held.Wait);
+            Assert.False(held.Woken);
+
+            _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
+            await Task.Delay(500, Ct);
+            Assert.DoesNotContain(_residents.Values, resident => resident.IsAlive);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+        }
+    }
+
     private async Task<AsyncServerStreamingCall<Wire.Event>> AttachAsync(GrpcChannel channel, string role)
     {
         var attached = new Wire.Agents.AgentsClient(channel).Attach(
