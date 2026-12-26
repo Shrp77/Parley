@@ -1036,10 +1036,11 @@ files are not kept this way, since a page cannot pick files for you again. A dra
 two weeks.
 
 A message without files that did not go stays at the end of its conversation, with why and the buttons *Retry* and *Edit*.
-In the Inbox, the reason is said under the box and your words stay in it. In a conversation, *Not sent*
-means the console refused it. *Not sent to everybody* means some of the people you chose have it. *May not have been sent*
-means the console failed while it took the message, or never answered because the connection dropped. Everything is then
-shown, whatever you had chosen to see: look for your message in the conversation before you press *Retry*.
+In the Inbox, the reason is said under the box and your words stay in it. When it says *May not have been sent*, reload the
+page to see whether it went before you send again. In a conversation, *Not sent* means the console refused it. *Not sent to
+everybody* means some of the people you chose have it. *May not have been sent* means the console failed while it took the
+message, or never answered because the connection dropped. Everything is then shown, whatever you had chosen to see: look for
+your message in the conversation before you press *Retry*.
 
 **The sweep.** The broker checks the whole file location when it starts, and again whenever a
 list, fetch, removal or placement finds something wrong. This check is the sweep. It does three

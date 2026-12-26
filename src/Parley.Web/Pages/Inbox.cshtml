@@ -626,12 +626,15 @@
                         unlock(said || "the console did not say why.");
                     })
                     .catch(function (failure) {
+                        // Refused is the only answer that says it did not go. With none at all the console may have taken it first.
+                        var refused = failure.status < 500;
+
                         unlock(!failure.status
-                            ? "this page could not reach the console."
-                            : failure.status < 500
+                            ? "this page heard nothing back from the console, so it may have gone. Reload the page to see before you send again."
+                            : refused
                                 ? "the console refused this page (" + failure.status + "). Copy your words, reload the page and send them again."
                                 : "the console failed while it took this (" + failure.status + "), so it may have gone. Reload the page to see before you send again.",
-                            failure.status >= 500);
+                            !refused);
                     });
             });
 
