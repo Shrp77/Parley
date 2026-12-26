@@ -83,6 +83,10 @@ repository whose `.mcp.json` has no `parleyAgentId` is not asked about at all. A
 before the Agents registry is silent too until it is moved (`parley enroll --move`), because its
 server attaches nothing and could not collect the mail anyway.
 
+The hooks are started by `hooks/python.sh`, which needs `sh` (on Windows, Git Bash). It never starts the Python that the
+Microsoft Store puts in a `WindowsApps` folder: every start of that one makes a Windows service, AppXSvc, keep more memory. When
+that is the only Python on the machine, the hook says so as a session starts, and installing Python from python.org fixes it.
+
 It is also silent on every error, including a missing Python interpreter - a session you cannot
 work in because its mail-check threw is worse than one that does not know it has mail. The cost
 of that is real and worth stating: **a hook that fails safe also fails invisibly**, so there is
@@ -96,7 +100,7 @@ parley waiting --with-files --with-owed
 Then run the hook by hand from the same repository:
 
 ```
-python ~/.claude/plugins/cache/parley/parley/*/hooks/parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
+sh ~/.claude/plugins/cache/parley/parley/*/hooks/python.sh parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
 ```
 
 **The event name is part of that payload and the script decides everything from it**, including

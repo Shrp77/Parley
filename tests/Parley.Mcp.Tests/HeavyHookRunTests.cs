@@ -11,19 +11,7 @@ public sealed class HeavyHookRunTests : IDisposable
     private const string Script = "plugins/parley/hooks/parley_heavy.py";
     private const string Held = "held 1 2147483648 8589934592";
 
-    private static readonly Lazy<string?> Python = new(() => new[] { "python", "python3" }.FirstOrDefault(name =>
-    {
-        try
-        {
-            using var asked = Process.Start(new ProcessStartInfo(name, "--version") { RedirectStandardOutput = true, RedirectStandardError = true })!;
-
-            return asked.WaitForExit(10_000) && asked.ExitCode == 0;
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            return false;
-        }
-    }));
+    private static readonly Lazy<string?> Python = HookPython.Found;
 
     private readonly string _root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "parley-heavy-" + Path.GetRandomFileName())).FullName;
 
