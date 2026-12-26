@@ -20,6 +20,9 @@ public static class MemoryHolds
     /// <summary>What happens if the person does nothing.</summary>
     public const string Next = "Parley starts it by itself when there is room.";
 
+    /// <summary>What happens if the person does nothing, for a session that somebody opened: Parley gives it no turn.</summary>
+    public const string NextOutside = "It was opened outside Parley, so its own session tries again.";
+
     /// <summary>What was done once the person pressed <see cref="Act"/>.</summary>
     public const string LetThrough = "It was let through, though the machine is short of memory.";
 
@@ -31,7 +34,7 @@ public static class MemoryHolds
     /// <returns>The words.</returns>
     public static string Asks(string agent) =>
         $"'{agent}' goes on now, though its machine is short of memory. If memory runs out, programs on that machine can fail, "
-        + "Parley among them. Nothing is lost by waiting: " + char.ToLowerInvariant(Next[0]) + Next[1..];
+        + "Parley among them. Nothing is lost by waiting.";
 
     /// <summary>The wait that holds an agent up, or null.</summary>
     /// <param name="agent">The agent.</param>

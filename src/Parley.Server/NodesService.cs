@@ -112,11 +112,6 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// <b>Ignored rather than refused when it does not check out</b> (SPEC.md §11.6): an agent on another machine, a node
-    /// not joined, an agent this broker does not know, a time that does not parse. A node never fails a turn over a
-    /// report, so a refusal would tell it nothing it could act on — and nothing is stored either way.
-    /// </remarks>
     public override Task<Wire.Empty> AnswerRoom(Wire.RoomAnswer request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -127,6 +122,11 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// <b>Ignored rather than refused when it does not check out</b> (SPEC.md §11.6): an agent on another machine, a node
+    /// not joined, an agent this broker does not know, a time that does not parse. A node never fails a turn over a
+    /// report, so a refusal would tell it nothing it could act on — and nothing is stored either way.
+    /// </remarks>
     public override async Task<Wire.Empty> ReportTurn(Wire.TurnReport request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -548,10 +548,11 @@ public sealed class JoinedNode : IAsyncDisposable
         });
     }
 
-    /// <summary>Tells the node to take back a start that waits for memory, for an agent no process of is known.</summary>
+    /// <summary>Tells the node to take back what waits for memory for an agent.</summary>
     /// <param name="agent">The agent.</param>
-    internal void ForgetWaiting(AgentName agent) =>
-        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value } });
+    /// <param name="startOnly">Whether a command it waits to run stays.</param>
+    internal void ForgetWaiting(AgentName agent, bool startOnly) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, StartOnly = startOnly } });
 
     /// <summary>Asks the node whether an agent may start a heavy command.</summary>
     /// <param name="agent">The agent.</param>

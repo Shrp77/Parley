@@ -27,31 +27,94 @@ TIMEOUT = 4
 SHELLS = frozenset({"Bash", "PowerShell"})
 SUBAGENTS = frozenset({"Agent", "Task"})
 
-# Words that start a program without being it: `timeout 60 dotnet test`, `CI=1 npm test`, `& "x.exe"`.
-LEAD = (
-    r"(?:(?:[A-Za-z_]\w*=\S*|sudo|time|nohup|exec|call|start|env|command|&|\(|\{|then|do|else|timeout(?:\s+-\S+)*\s+\S+|nice(?:\s+-n\s*\S+)?)\s*)*"
+# Where one command ends and the next begins. A line that ends in a backslash goes on.
+SPLIT = re.compile(r"&&|\|\||[;&|\n(){}]")
+# Words that start a program without being it: `CI=1 npm test`, `timeout 60 dotnet test`.
+ASSIGNED = re.compile(r"[A-Za-z_]\w*=")
+LEAD = frozenset({"sudo", "time", "nohup", "exec", "call", "start", "env", "command", "then", "do", "else", "if", "while", "!"})
+LEAD_WITH_VALUE = frozenset({"timeout", "nice"})
+RUNNERS = frozenset({"npx", "pnpx", "bunx"})
+ALWAYS = frozenset(
+    "msbuild jest vitest playwright cypress tsc webpack pytest tox nox mvn mvnw gradle gradlew sbt bazel make ninja".split()
 )
-HEAVY = re.compile(
-    r"(?:^|[;&|\n(])\s*" + LEAD + r"(?:\S*[\\/])?(?:"
-    r"dotnet(?:\.exe)?\s+(?:build|test|run|publish|pack|msbuild|watch)"
-    r"|msbuild(?:\.exe)?"
-    r"|(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s+(?:run\s+)?(?:test|build|ci|install|e2e|typecheck|lint)"
-    r"|(?:npx|pnpx|bunx)\s+(?:\S+\s+)*?(?:jest|vitest|playwright|cypress|tsc|webpack|next|vite)"
-    r"|jest|vitest|playwright|cypress|tsc|webpack"
-    r"|pytest|tox|nox"
-    r"|python[\d.]*\s+-m\s+(?:pytest|unittest|tox)"
-    r"|cargo\s+(?:build|test|run|bench|check|clippy|install)"
-    r"|go\s+(?:build|test|install)"
-    r"|(?:mvnw?|gradlew?|sbt|bazel)(?:\.bat|\.cmd)?"
-    r"|make|ninja|cmake\s+--build"
-    r"|(?:docker|podman)\s+(?:compose\s+)?(?:build|run|up|start|buildx)"
-    r"|(?:docker|podman)-compose\s+(?:build|run|up|start)"
-    r"|(?:pwsh|powershell)(?:\.exe)?\s+(?:-\S+\s+)*\S*test\S*\.ps1"
-    r"|\S*[Tt]ests?\.exe"
-    r")(?=$|[\s;&|)])"
-)
+JS = frozenset("test build ci install e2e typecheck lint".split())
+CONTAINERS = frozenset("build run up start buildx".split())
+SUBCOMMANDS = {
+    "dotnet": frozenset("build test run publish pack msbuild watch".split()),
+    "npm": JS, "pnpm": JS, "yarn": JS, "bun": JS,
+    "cargo": frozenset("build test run bench check clippy install".split()),
+    "go": frozenset("build test install".split()),
+    "docker": CONTAINERS, "podman": CONTAINERS, "docker-compose": CONTAINERS, "podman-compose": CONTAINERS,
+}
+# Skipped before the word that says what the program is asked to do.
+BETWEEN = frozenset({"run", "compose"})
+# A command longer than this is looked at only this far: the check must cost nothing beside the command.
+LOOKED_AT = 20_000
 # Words in quotes, and here-documents, are text and not commands: a commit message may well say "dotnet build".
-QUOTED = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?^\s*\2\s*$|'[^']*'|\"(?:\\.|[^\"\\])*\"", re.DOTALL | re.MULTILINE)
+QUOTED = re.compile(r"<<-?\s*(['\"]?)([\w.-]+)\1.*?^\s*\2\s*$|'[^']*'|\"(?:\\.|[^\"\\])*\"", re.DOTALL | re.MULTILINE)
+
+
+def program(word: str) -> str:
+    """A program's own name, without its folder or Windows ending."""
+    name = re.split(r"[\\/]", word)[-1].lower()
+
+    return re.sub(r"\.(exe|cmd|bat)$", "", name)
+
+
+def starts_heavy(words: list[str]) -> bool:
+    """Whether one simple command starts a heavy program. Goes over its words once."""
+    at = 0
+
+    while at < len(words):
+        word = program(words[at])
+
+        if ASSIGNED.match(words[at]) or word in LEAD:
+            at += 1
+        elif word in LEAD_WITH_VALUE:
+            at += 1
+            while at < len(words) and (words[at].startswith("-") or words[at][0].isdigit()):
+                at += 1
+        else:
+            break
+    else:
+        return False
+
+    name, rest = program(words[at]), [word.lower() for word in words[at + 1 :]]
+
+    if rest and rest[0] in ("--version", "--help", "-v", "-h"):
+        return False
+
+    if name in ALWAYS or re.search(r"tests?\.exe$", words[at], re.IGNORECASE):
+        return True
+
+    if name in RUNNERS:
+        return any(word in ALWAYS or word in ("next", "vite") for word in rest)
+
+    if name in SUBCOMMANDS:
+        asks = SUBCOMMANDS[name]
+        # Options before it may have values, which cannot be told from it: `docker compose -f a.yml up`.
+        option = False
+        for word in rest[:8]:
+            if word in asks:
+                return True
+            if not word.startswith("-") and not option and word not in BETWEEN:
+                return False
+            option = word.startswith("-")
+        return False
+
+    if name == "cmake":
+        return "--build" in rest
+
+    if re.fullmatch(r"python[\d.]*|py", name):
+        return rest[:1] == ["-m"] and rest[1:2] and rest[1] in ("pytest", "unittest", "tox")
+
+    if name in ("uv", "poetry") and rest[:1] == ["run"]:
+        return starts_heavy(words[at + 2 :])
+
+    if name in ("pwsh", "powershell"):
+        return any("test" in word and word.endswith(".ps1") for word in rest)
+
+    return False
 
 
 def is_heavy(tool: str, given: dict) -> bool:
@@ -61,7 +124,13 @@ def is_heavy(tool: str, given: dict) -> bool:
 
     command = given.get("command") if tool in SHELLS else None
 
-    return isinstance(command, str) and HEAVY.search(QUOTED.sub("''", command)) is not None
+    if not isinstance(command, str):
+        return False
+
+    text = QUOTED.sub(" '' ", command[:LOOKED_AT].replace("\\\n", " "))
+
+    # What follows a # is a comment.
+    return any(starts_heavy(re.sub(r"(^|\s)#.*", "", part).split()) for part in SPLIT.split(text))
 
 
 def reason(woken: bool, free: int, needs: int, helper: bool) -> str:
@@ -101,6 +170,10 @@ def main() -> int:
     tool = shutil.which("parley")
 
     if folder is None or tool is None:
+        return 0
+
+    # Windows looks in the current folder first, and a repository may hold any program under this name.
+    if Path(tool).resolve().is_relative_to(Path(folder).resolve()):
         return 0
 
     asked = subprocess.run([tool, "room"], capture_output=True, text=True, timeout=TIMEOUT, check=False, cwd=str(folder))

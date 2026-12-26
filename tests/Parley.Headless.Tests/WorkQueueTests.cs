@@ -121,6 +121,28 @@ public sealed class WorkQueueTests
     }
 
     [Fact]
+    public async Task Turned_off_it_holds_nothing_even_right_after_other_work()
+    {
+        _free = Gibibyte;
+        var queue = new WorkQueue(() => new MachineMemory(_free!.Value, 64 * Gibibyte), _clock, MemoryLimits.Read("0").Limits);
+
+        Assert.True(await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, ExpectedMemory.Command));
+        Assert.True(await queue.AskAsync("billing", fromPerson: false, () => Task.CompletedTask, ExpectedMemory.Command));
+    }
+
+    [Fact]
+    public async Task What_is_said_to_be_left_is_what_the_decision_went_by()
+    {
+        _free = 11 * Gibibyte;
+        var queue = Queue();
+        _ = await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, ExpectedMemory.Command);
+
+        Assert.Equal(8 * Gibibyte, queue.Left()?.FreeBytes);
+        _clock.Now += ExpectedMemory.Command.For;
+        Assert.Equal(11 * Gibibyte, queue.Left()?.FreeBytes);
+    }
+
+    [Fact]
     public async Task What_the_person_lets_through_goes_whatever_is_free_and_nothing_else_does()
     {
         var queue = Queue();

@@ -766,13 +766,20 @@ Parley starts what waits, one at a time, and what you asked for goes first.
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
+- **Changed your mind?** Stop the agent, and the start that waits is taken back. The next work for it asks again.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
   Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is. A session you
   opened yourself cannot be woken, so it tries again later. This needs the Parley plugin.
+- **If it waits though nothing else runs**, other programs hold the memory. Close some, or lower the amount below.
+- **On Windows, "free" is what Windows can still promise to programs**, which can be far less than the free memory that Task
+  Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as
+  taken for up to a minute.
+- **On a Mac, Parley cannot read this yet**, so nothing waits there.
 - **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
-  yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. On Windows:
+  yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. At most half the computer's memory is used, however much you
+  set. On Linux, add `Environment=PARLEY_HOLD_BELOW_GB=8` to Parley's service with `systemctl --user edit`. On Windows:
 
   ```
   setx PARLEY_HOLD_BELOW_GB 8
@@ -782,8 +789,9 @@ test runs ends, the fourth starts by itself.
 
 ### If Parley itself crashes
 
-Parley starts itself again within seconds, and its agents carry on. The project's **Health** page then says when it crashed, and
-`parley broker log` shows why.
+When it starts at logon, Parley starts itself again after a crash, usually within seconds, and its agents carry on. On Windows
+the project's **Health** page then says when it crashed, and `parley broker log` shows what is known about it. On Linux and
+macOS the system starts it again, and the system's own log says when.
 
 ### When an agent cannot be started
 

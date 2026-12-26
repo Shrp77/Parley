@@ -276,17 +276,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         var agent = Acted(request.Agent);
 
-        // Only what waits is let through, a command of a session somebody opened included: where nothing does any more, its work
-        // has gone on and needs no second start. Never past a freeze, which is refused below.
-        if (request.Anyway && !_runtime.IsFrozen(agent))
-        {
-            RefuseWhileClosing();
-
-            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
-        }
-
-        // A second process in one checkout is two models editing it (SPEC.md §11.7).
-        if (_runtime.OpenOutside(agent))
+        // A second process in one checkout is two models editing it (SPEC.md §11.7). Letting through what waits starts none beside
+        // it: a start that waited was taken back when the session attached, so only a command of its own can be waiting.
+        if (!request.Anyway && _runtime.OpenOutside(agent))
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
@@ -313,6 +305,14 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 _runtime.Move(agent) is null
                     ? $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."
                     : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it. Finish the move, or cancel it first."));
+        }
+
+        // Only what waits is let through: where nothing does any more, its work has gone on and needs no second start.
+        if (request.Anyway)
+        {
+            RefuseWhileClosing();
+
+            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
         }
 
         // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,
@@ -384,6 +384,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                     : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it again. Finish the move, or cancel it first."));
         }
 
+        // Nothing of it runs, but a stop still takes back a start that waits for memory, and that is something done.
+        var waited = !restart && _runtime.MemoryWait(agent) is not null;
+
         var (asked, setup) = restart
             ? await _runtime.RestartForPersonAsync(agent, because, context.CancellationToken).ConfigureAwait(false)
             : (_runtime.RequestStop(agent, restart: false, because), null);
@@ -397,7 +400,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         return asked switch
         {
             StopOutcome.Sent => new Wire.StartReply { Changed = true },
-            StopOutcome.NotRunning => new Wire.StartReply { Changed = false },
+            StopOutcome.NotRunning => new Wire.StartReply { Changed = waited },
             StopOutcome.OpenOutside => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 // SPEC.md §11.7: a process a node started and a node that is gone still owns is not somebody's editor, and
@@ -610,6 +613,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         if (changed)
         {
             _runtime.ForgetProblem(agent);
+            _runtime.ForgetWaiting(agent);
 
             // Nothing is left to move: its freeze goes too, so that a reinstated agent is not found frozen by a move nobody sees.
             _ = await _runtime.EndMoveAsync(agent, "it was retired").ConfigureAwait(false);
@@ -798,6 +802,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             // Nor why it could not work, which would otherwise be shown for a new agent of that name.
             _runtime.ForgetProblem(agent);
             _runtime.ForgetSetup(agent);
+            _runtime.ForgetWaiting(agent);
             _ = _runtime.ForgetMove(agent);
         }
 

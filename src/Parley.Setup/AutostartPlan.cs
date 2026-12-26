@@ -251,6 +251,11 @@ public sealed record AutostartPlan(
     /// <summary>What asks <c>serve</c> to start its broker again after a crash.</summary>
     public const string RestartAfterCrash = "--restart-after-crash";
 
+    // Before --hidden, which is written last so that a person reads it at the end.
+    private static string WithRestart(string arguments) => arguments.EndsWith(" --hidden", StringComparison.Ordinal)
+        ? $"{arguments[..^" --hidden".Length]} {RestartAfterCrash} --hidden"
+        : $"{arguments} {RestartAfterCrash}";
+
     /// <summary>The plan for this platform, given what it runs and where it logs.</summary>
     /// <param name="binary">The broker binary.</param>
     /// <param name="arguments">What to pass it.</param>
@@ -266,7 +271,7 @@ public sealed record AutostartPlan(
             // Task Scheduler does not start a crashed program again, so the broker is asked to run under a watcher that does.
             Setup.Supervisor.ScheduledTask => new AutostartPlan(
                 Setup.Supervisor.ScheduledTask, label, binary,
-                label == Name ? arguments + " " + RestartAfterCrash : arguments, log, null),
+                label == Name ? WithRestart(arguments) : arguments, log, null),
 
             Setup.Supervisor.SystemdUser => new AutostartPlan(
                 Setup.Supervisor.SystemdUser, label, binary, arguments, log,

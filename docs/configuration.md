@@ -102,6 +102,11 @@ names it also answers to.
 - **Never make the name public.** Tailscale Funnel, or any tunnel open to the internet, would let
   anyone act as you.
 
+### How much memory is kept free
+
+New work waits while this machine is short of memory. `PARLEY_HOLD_BELOW_GB` sets the amount, and `0` turns it off. See
+[When the computer is short of memory](operating.md#when-the-computer-is-short-of-memory).
+
 ### Running the broker
 
 `parley serve` runs the broker for every project, and `parley autostart install` registers it to

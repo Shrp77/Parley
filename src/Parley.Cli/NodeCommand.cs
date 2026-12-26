@@ -225,6 +225,11 @@ public static class NodeCommand
 
         try
         {
+            if (MemoryGate.For(residents).Read() is null)
+            {
+                await output.WriteLineAsync("  This machine's memory cannot be read here, so nothing waits for it.").ConfigureAwait(false);
+            }
+
             if (MemoryGate.For(residents).Problem is { } problem)
             {
                 await output.WriteLineAsync($"  {problem}").ConfigureAwait(false);
@@ -405,7 +410,7 @@ public static class NodeCommand
 
                             case Wire.NodeCommand.CommandOneofCase.Stop:
                                 // A restart starts it again by itself, so what waited is not wanted beside it either.
-                                MemoryGate.For(residents).Remove(command.Stop.Agent, project);
+                                _ = MemoryGate.For(residents).Remove(command.Stop.Agent, project);
                                 await StopAsync(
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
                                     new TurnReporter(nodes, request.Machine, output), catalogueFile)
@@ -413,7 +418,12 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.ForgetWaiting:
-                                MemoryGate.For(residents).Remove(command.ForgetWaiting.Agent, project);
+                                if (MemoryGate.For(residents).Remove(command.ForgetWaiting.Agent, project, command.ForgetWaiting.StartOnly))
+                                {
+                                    await output.WriteLineAsync($"  {Inert.Line(command.ForgetWaiting.Agent)}: no longer waits for memory, because its start is not wanted now.")
+                                        .ConfigureAwait(false);
+                                }
+
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Kill:

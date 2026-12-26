@@ -1088,6 +1088,7 @@ message LetThrough {
 
 message ForgetWaiting {
   string agent = 1;
+  bool start_only = 2;           // a command it waits to run stays: a session somebody opened may still run it
 }
 
 message TellPlaces {
@@ -1705,7 +1706,7 @@ message ClosureCount {
 message FlagsReply {
   repeated FlagView flags = 1;
   repeated CycleView cycles = 2;
-  string broker_crashed_utc = 3;   // when the broker before this one crashed; empty unless this one was started again after it
+  string broker_crashed_utc = 3;   // when the broker before this one crashed; empty unless what started this one again said so
 }
 
 message FlagView {

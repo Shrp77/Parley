@@ -1072,6 +1072,13 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
                 [attached],
                 (_, existing) => existing.Add(attached));
 
+            // A start that waits for memory would put a second process beside one somebody opened (SPEC.md §11.7). What it would
+            // have been started for, this session collects.
+            if (!attached.StartedByParley)
+            {
+                ForgetWaiting(registration.Name, startOnly: true);
+            }
+
             // **Closed at once when the broker has begun stopping.** CloseStreams runs once, when the host begins to
             // stop; an adapter that reattaches after it (during the web UI's grace, say) would otherwise hold its
             // handler, and the host, for Kestrel's whole shutdown timeout (review, lens 1 run B on 4b802112).
@@ -2119,6 +2126,20 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Has an agent's node take back what waits for memory for it, so that nothing starts it later (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="startOnly">Whether a command it waits to run stays.</param>
+    /// <remarks>
+    /// <b>A start asked for and not come up counts as one that may wait</b>: the node's word that it does may still be on its way.
+    /// </remarks>
+    public void ForgetWaiting(AgentName agent, bool startOnly = false)
+    {
+        if ((_pending.ContainsKey(agent.Value) || MemoryWait(agent) is not null) && _nodes.TryGetValue(agent.Machine, out var node))
+        {
+            node.ForgetWaiting(agent, startOnly);
+        }
+    }
+
     /// <summary>Lets through what waits for memory for an agent, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>Whether anything waited and its node was told.</returns>
@@ -3160,12 +3181,14 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             // A start asked for and not come up may be waiting for memory at its node, which would make it later, after the
             // person said stop or froze it.
-            if (!restart && _pending.ContainsKey(agent.Value) && _nodes.TryGetValue(agent.Machine, out var waits))
+            if (!restart)
             {
-                lock (_claimAndNote)
+                // Asked first: what it goes by is among what the next line forgets.
+                ForgetWaiting(agent);
+
+                if (_pending.ContainsKey(agent.Value))
                 {
                     ForgetWakes(agent);
-                    waits.ForgetWaiting(agent);
                 }
             }
 
@@ -3176,6 +3199,12 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         {
             // Its node may hold a process of its own beside the one somebody opened, with no session attached.
             _ = TellWhatIsNotAttached();
+
+            // Nor may one it was asked for earlier come up beside it, now or once this session has closed.
+            if (!restart)
+            {
+                ForgetWaiting(agent);
+            }
 
             return StopOutcome.OpenOutside;
         }

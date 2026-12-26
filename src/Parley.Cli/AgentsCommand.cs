@@ -495,13 +495,13 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (action == LetThrough)
         {
-            var waits = active.Where(i => MemoryHolds.HeldBy(i.Row) is not null).ToList();
+            var let = active.Where(i => MemoryHolds.HeldBy(i.Row) is not null).ToList();
 
-            return waits.Count == 0
+            return let.Count == 0
                 ? (false, "it does not wait for memory, so nothing was asked.")
                 : await AskAsync(
                     directory,
-                    waits,
+                    let,
                     (broker, at) => broker.StartAnywayAsync(at.Row.Name, "a person asked from the command line", cancellationToken),
                     "it was let through, though its machine is short of memory.",
                     "it no longer waits for memory, so nothing was asked.",
@@ -570,6 +570,18 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                           + "starts it again if you have just stopped it; until Claude works, a turn stops the same way.",
                     NoNode,
                     refusalStands: true).ConfigureAwait(false);
+        }
+
+        // One whose start waits for memory runs nothing yet, and would start after the person said stop.
+        if (action == "stop" && running.Count == 0 && held.Count == 0
+            && active.Where(i => MemoryHolds.HeldBy(i.Row) is not null).ToList() is { Count: > 0 } waits)
+        {
+            return await AskAsync(
+                directory,
+                waits,
+                (broker, at) => broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken),
+                "it waited for memory to start, and that start was taken back.",
+                "it no longer waits for memory, and it is not running.").ConfigureAwait(false);
         }
 
         if (held.Count == 0)

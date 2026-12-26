@@ -42,7 +42,8 @@ The broker crashes while the person is away. Within about a minute it runs again
 2. **Given** a person who ran `parley broker stop`, **When** any time passes, **Then** it stays stopped until they start it
    or log in again.
 3. **Given** a broker that came back from a crash, **When** the person opens a surface, **Then** it says when it ended, when
-   it came back, and that memory had run out if that is known.
+   it came back, and that memory had run out if that is known. *Met in part: on Windows, Health says when it crashed. It
+   comes back within seconds, so that time is not said, nor is the cause. Elsewhere the system's log has it.*
 4. **Given** memory still low, **When** the broker comes back, **Then** it serves, and holds agents back (Story 2).
 
 ### User Story 2 - Agents wait their turn when memory is low (Priority: P1)
@@ -83,8 +84,9 @@ turn that says it may run the command.
 ### Edge Cases
 
 - **Memory hovers at the limit.** Work is let through at a higher level than it is held at, so it does not flap.
-- **Not enough memory even when idle.** The agents would wait for ever, so the person is told, and may lower the limit.
-- **A platform whose memory cannot be read**: nothing is held, and the surface says so.
+- **Not enough memory even when idle.** The agent is shown as waiting, with the amounts and *Start anyway*, and the help says to
+  lower the limit. Nothing further tells the person.
+- **A platform whose memory cannot be read** (macOS today): nothing is held. The node's log and the help say so.
 
 ## Requirements *(mandatory)*
 

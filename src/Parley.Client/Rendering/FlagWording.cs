@@ -23,7 +23,7 @@ public static class FlagWording
         ArgumentNullException.ThrowIfNull(report);
 
         return report.BrokerCrashedUtc is { } at
-            ? $"Parley crashed {LocalTime.DayMonthTime(at)} and started itself again. The broker's log says why."
+            ? $"Parley crashed {LocalTime.DayMonthTime(at)} and started itself again. The broker's log has what is known about it."
             : null;
     }
 

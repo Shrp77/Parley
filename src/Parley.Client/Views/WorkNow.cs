@@ -499,8 +499,8 @@ public static class WorkNow
 
             // Drawn for what the filter leaves: an agent at work, decided across every project it serves as at work is, so
             // one at work in a project the filter leaves out is drawn at work rather than counted as not working; or work
-            // owed in a chosen project.
-            if (!atWork && owes == 0)
+            // owed in a chosen project; or a start or a command that waits for memory, which is not nothing to do.
+            if (!atWork && owes == 0 && !all.Any(s => MemoryHolds.HeldBy(s.Agent) is not null))
             {
                 hidden++;
 
@@ -913,7 +913,7 @@ public static class WorkNow
         // What every row alone allows; then nothing of it while a freeze somewhere is not known.
         var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
         var held = nodeless ? null : First(Held);
-        var stop = held ?? (nodeless ? null : First(agent => agent.FinishingUnattached && !agent.Frozen));
+        var stop = held ?? (nodeless ? null : First(agent => (agent.FinishingUnattached && !agent.Frozen) || MemoryHolds.HeldBy(agent) is not null));
         var mayRestart = frozen ? null : held;
         var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);

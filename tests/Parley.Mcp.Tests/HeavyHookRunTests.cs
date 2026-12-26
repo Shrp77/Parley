@@ -29,17 +29,23 @@ public sealed class HeavyHookRunTests : IDisposable
 
     public HeavyHookRunTests() => File.WriteAllText(Path.Combine(_root, ".mcp.json"), """{ "mcpServers": {}, "parleyAgentId": "0b8f3f0e-6a0e-4b0e-9a57-1d1f8f0a2c11" }""");
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    private readonly string _tools = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "parley-heavy-tools-" + Path.GetRandomFileName())).FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_root, recursive: true);
+        Directory.Delete(_tools, recursive: true);
+    }
 
     /// <summary>Runs the hook with a <c>parley</c> that notes it was asked and says <paramref name="answer"/>.</summary>
-    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0)
+    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null)
     {
         if (Python.Value is null)
         {
             Assert.Skip("no python interpreter on this machine.");
         }
 
-        var tools = Directory.CreateDirectory(Path.Combine(_root, "tools")).FullName;
+        var tools = from ?? _tools;
         var asked = Path.Combine(_root, "asked");
         File.Delete(asked);
 
@@ -108,6 +114,18 @@ public sealed class HeavyHookRunTests : IDisposable
     [InlineData("parley waiting")]
     [InlineData("cat Makefile")]
     public void An_ordinary_command_is_not_even_asked_about(string command) => Assert.Equal((string.Empty, false), Run(Bash(command)));
+
+    [Fact]
+    public void A_parley_that_the_repository_itself_holds_is_never_run() =>
+        Assert.Equal((string.Empty, false), Run(Bash("dotnet test"), from: Directory.CreateDirectory(Path.Combine(_root, "tools")).FullName));
+
+    [Fact]
+    public void A_long_address_costs_no_time()
+    {
+        var clock = Stopwatch.StartNew();
+        Assert.Equal((string.Empty, false), Run(Bash("URL=https://h/?" + string.Join('&', Enumerable.Range(0, 200).Select(i => $"k{i}=v")))));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"it took {clock.Elapsed}");
+    }
 
     [Fact]
     public void Room_no_answer_an_old_tool_or_no_agent_here_lets_it_run()

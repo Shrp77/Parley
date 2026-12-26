@@ -140,6 +140,8 @@ public sealed record WorkHere(
         return alike.All(entry => entry.Busy is not null) ? new(alike.Count, are, "working")
             : alike.Any(entry => entry.Resting?.Reason == RestReason.Unsure) ? new(alike.Count, agents, "may not be working")
             : alike.All(entry => entry.Resting?.Reason == RestReason.Memory) ? new(alike.Count, are, MemoryHolds.Reason)
+            // One that waits for memory has work and goes on by itself, so it is never counted as not working.
+            : alike.Any(entry => entry.Resting?.Reason == RestReason.Memory) ? new(alike.Count, are, "held up")
             : new(alike.Count, are, "not working");
     }
 

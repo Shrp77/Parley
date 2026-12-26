@@ -2551,7 +2551,7 @@ internal sealed partial class Shell : Window
     private const string StartThisTitle = "Start ";
 
     /// <summary>What the person chooses to leave a start waiting for memory.</summary>
-    internal const string LetItWait = "Let it wait";
+    private const string LetItWait = "Let it wait";
 
     /// <summary>What the row menu offers on a running agent Parley started, to restart it, before the name.</summary>
     internal const string RestartThisTitle = "Restart ";

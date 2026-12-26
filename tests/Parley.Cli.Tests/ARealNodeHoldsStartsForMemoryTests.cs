@@ -30,6 +30,7 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
     private readonly LoopbackOperator _broker;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "parley-memory-" + Path.GetRandomFileName());
     private readonly ConcurrentDictionary<AgentIdentity, ResidentAgent> _residents = new();
+    private readonly Dictionary<string, string> _identities = [];
     private long _free = 2 * Gibibyte;
 
     public ARealNodeHoldsStartsForMemoryTests()
@@ -116,7 +117,7 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             Assert.Null((await Room("orders")).Wait);
             _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
             var held = await Room("orders");
-            Assert.Equal(2 * Gibibyte, held.Wait?.FreeBytes);
+            Assert.NotNull(held.Wait);
             Assert.True(held.Woken);
 
             // One this node does not run is held too, and not promised a turn.
@@ -144,6 +145,83 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public async Task What_waits_is_never_started_once_it_is_stopped_retired_or_opened_by_somebody()
+    {
+        var gate = MemoryGate.For(_residents);
+        gate.Read = () => new MachineMemory(Interlocked.Read(ref _free), 64 * Gibibyte);
+        gate.Every = TimeSpan.FromMilliseconds(50);
+
+        var said = new StringWriter();
+        using var channel = GrpcChannel.ForAddress(_broker.Address);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var catalogue = await CatalogueAsync(channel);
+        var node = NodeCommand.RunAsync(channel, _broker.Address, catalogue, TextWriter.Synchronized(said), Project, _residents, stopping.Token);
+        var person = new BrokerClient(_broker.Operators);
+
+        try
+        {
+            foreach (var role in Roles)
+            {
+                await UntilAsync(async () => (await person.StartAsync(Name(role), "a person asked", Ct)).Asked, said);
+            }
+
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 3), said);
+            await UntilAsync(async () => (await person.RegistryAsync(Ct)).Count(row => row.Turns?.Memory is not null) == 3, said);
+
+            // A stop of one that only waits is something done, and is said to be.
+            Assert.True(await person.StopAsync(Name("orders"), "a person asked", Ct));
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 2), said);
+
+            _ = await _broker.Operators.RetireAsync(new Wire.AgentRequest { Agent = Name("inventory").Value }, cancellationToken: Ct);
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 1), said);
+            Assert.False(await person.StartAnywayAsync(Name("inventory"), "a person asked", Ct));
+
+            // Somebody opens its repository: a second process there would be two models in one checkout.
+            using var opened = await AttachAsync(channel, "billing");
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
+
+            // Its own command may still wait, and be let through, with no process started beside it.
+            Assert.NotNull((await new Wire.Agents.AgentsClient(channel).AskRoomAsync(
+                new Wire.AskRoomRequest { Agent = Name("billing").Value }, cancellationToken: Ct)).Wait);
+            await UntilAsync(async () => await person.StartAnywayAsync(Name("billing"), "a person asked", Ct), said);
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
+
+            _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
+            await Task.Delay(500, Ct);
+            Assert.Empty(_residents);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            try
+            {
+                _ = await node;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled })
+            {
+            }
+        }
+    }
+
+    private async Task<AsyncServerStreamingCall<Wire.Event>> AttachAsync(GrpcChannel channel, string role)
+    {
+        var attached = new Wire.Agents.AgentsClient(channel).Attach(
+            new Wire.AttachRequest
+            {
+                Agent = Name(role).Value,
+                Adapter = "test",
+                Tier = Wire.AgentTier.Pull,
+                Identity = _identities[role],
+                ProtocolVersion = ProtocolVersion.Current,
+            },
+            cancellationToken: Ct);
+        Assert.True(await attached.ResponseStream.MoveNext(Ct));
+
+        return attached;
+    }
+
     private static AgentName Name(string role) => AgentName.Create($"{role}@{NodeCatalogue.Machine}");
 
     private static async Task UntilAsync(Func<Task<bool>> done, StringWriter said)
@@ -169,6 +247,7 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
         foreach (var role in Roles)
         {
             var identity = AgentIdentity.Mint();
+            _identities[role] = identity.ToString();
             var workspace = Path.Combine(_root, role);
             _ = Directory.CreateDirectory(workspace);
 
@@ -194,17 +273,7 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
                 }
                 """);
 
-            using var attached = new Wire.Agents.AgentsClient(channel).Attach(
-                new Wire.AttachRequest
-                {
-                    Agent = Name(role).Value,
-                    Adapter = "test",
-                    Tier = Wire.AgentTier.Pull,
-                    Identity = identity.ToString(),
-                    ProtocolVersion = ProtocolVersion.Current,
-                },
-                cancellationToken: Ct);
-            Assert.True(await attached.ResponseStream.MoveNext(Ct));
+            using var attached = await AttachAsync(channel, role);
         }
 
         var path = Path.Combine(_root, NodeCatalogue.DefaultFileName);

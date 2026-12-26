@@ -212,6 +212,26 @@ public sealed class WorkWaitsForMemoryTests
     }
 
     [Fact]
+    public async Task One_project_that_ends_takes_its_own_work_and_leaves_the_rest_to_go()
+    {
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        // The first to wait, so that whatever lets work go began with it.
+        await _gate.PassAsync("orders@test", "beta", person: false, () =>
+        {
+            _done.Enqueue("orders@test in beta");
+
+            return Task.CompletedTask;
+        }, (_, _) => Task.CompletedTask, _said, ends.Token);
+        await Pass("billing@test");
+        await ends.CancelAsync();
+
+        _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty && _gate.Waiting.Count == 0);
+        Assert.Equal(["billing@test"], _done);
+    }
+
+    [Fact]
     public async Task A_stopped_agent_leaves_the_queue_in_its_own_project_alone()
     {
         await Pass("orders@test");

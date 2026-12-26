@@ -153,19 +153,35 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     private IEnumerable<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects)> InOrder() =>
         _waiting.OrderByDescending(entry => entry.Work.FromPerson).ThenBy(entry => entry.Work.SinceUtc);
 
+    /// <summary>This machine's memory less what work just let through is still expected to take: what every decision goes by.</summary>
+    /// <returns>The reading, or null where it cannot be read.</returns>
+    public MachineMemory? Left()
+    {
+        if (read() is not { } memory)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            var now = clock.GetUtcNow();
+            _ = _counted.RemoveAll(taken => now >= taken.Until);
+
+            return memory with { FreeBytes = Math.Max(0, memory.FreeBytes - _counted.Sum(taken => taken.Bytes)) };
+        }
+    }
+
     private bool HasRoom(bool goingOn)
     {
         // Memory nobody can read holds nothing: a check that is down must not stop work.
-        if (read() is not { } memory)
+        if (Left() is not { } memory)
         {
             return true;
         }
 
-        var now = clock.GetUtcNow();
-        _ = _counted.RemoveAll(taken => now >= taken.Until);
-
         var limit = _limits(memory.TotalBytes);
 
-        return memory.FreeBytes - _counted.Sum(taken => taken.Bytes) >= (goingOn ? limit.ReleaseAt : limit.HoldBelow);
+        // A person who set it to nothing turned it off, whatever is expected to be taken.
+        return limit.HoldBelow <= 0 || memory.FreeBytes >= (goingOn ? limit.ReleaseAt : limit.HoldBelow);
     }
 }

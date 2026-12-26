@@ -143,45 +143,80 @@ internal sealed class MemoryGate
 
         lock (_told)
         {
-            _told[OfAgent(key)] = new Told(tell);
+            _told[OfAgent(key)] = new Told(tell, output, cancellationToken);
         }
 
         // Asked again by a broker that may hold nothing of it.
         Say(key);
 
-        if (waited)
-        {
-            return false;
-        }
-
-        await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said()}").ConfigureAwait(false);
-
+        // Whether or not it waited already: whatever is queued has a loop that lets it go.
         lock (_releasing)
         {
-            if (_runs)
+            if (!_runs)
             {
-                return false;
+                _runs = true;
+                _ = ReleaseAsync();
             }
-
-            _runs = true;
         }
 
-        _ = ReleaseAsync(output, cancellationToken);
+        if (!waited)
+        {
+            await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said()}").ConfigureAwait(false);
+        }
 
         return false;
+    }
+
+    // One project of several may end while the machine's node goes on. Its broker asks again when it is joined again.
+    private void DropEnded()
+    {
+        lock (_told)
+        {
+            foreach (var key in _told.Where(one => one.Value.Ends.IsCancellationRequested).Select(one => one.Key).ToList())
+            {
+                _ = _queue.Remove(key) | _queue.Remove(key + CommandSuffix);
+                _ = _told.Remove(key);
+            }
+        }
+    }
+
+    private async Task WriteAsync(string key, string line)
+    {
+        Told? told;
+
+        lock (_told)
+        {
+            _ = _told.TryGetValue(OfAgent(key), out told);
+        }
+
+        if (told is not null)
+        {
+            await told.Output.WriteLineAsync(line).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Takes an agent's waiting work out, as a stop or a freeze of it does.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="project">The project that asked, or null.</param>
-    internal void Remove(string agent, string? project)
+    /// <param name="startOnly">Whether a command it waits to run stays: a session a person opened may still run one.</param>
+    /// <returns>Whether anything was taken out.</returns>
+    internal bool Remove(string agent, string? project, bool startOnly = false)
     {
         var key = Key(agent, project);
+        var removed = _queue.Remove(key);
 
-        if (_queue.Remove(key) | _queue.Remove(key + CommandSuffix))
+        if (!startOnly)
+        {
+            removed |= _queue.Remove(key + CommandSuffix);
+            _ = _rooms.TryRemove(key + CommandSuffix, out _);
+        }
+
+        if (removed)
         {
             Say(key);
         }
+
+        return removed;
     }
 
     /// <summary>Does an agent's waiting work now, whatever the room, because the person asked for it anyway.</summary>
@@ -217,7 +252,7 @@ internal sealed class MemoryGate
 
     private static string OfAgent(string key) => key.EndsWith(CommandSuffix, StringComparison.Ordinal) ? key[..^CommandSuffix.Length] : key;
 
-    private MemoryWait? WaitOf(WaitingWork work) => Read() is { } memory
+    private MemoryWait? WaitOf(WaitingWork work) => _queue.Left() is { } memory
         ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt)
         : null;
 
@@ -264,7 +299,7 @@ internal sealed class MemoryGate
 
         lock (_told)
         {
-            var free = Read()?.FreeBytes ?? 0;
+            var free = _queue.Left()?.FreeBytes ?? 0;
 
             due =
             [
@@ -279,11 +314,12 @@ internal sealed class MemoryGate
     private static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
 
     /// <summary>How to tell one piece of work's broker, and what it was last told.</summary>
-    private sealed record Told(Func<MemoryWait?, long, Task> Tell, MemoryWait? Wait = null, long At = 0);
+    private sealed record Told(
+        Func<MemoryWait?, long, Task> Tell, TextWriter Output, CancellationToken Ends, MemoryWait? Wait = null, long At = 0);
 
     private string Said()
     {
-        if (Read() is not { } memory)
+        if (_queue.Left() is not { } memory)
         {
             return string.Empty;
         }
@@ -291,30 +327,31 @@ internal sealed class MemoryGate
         return $"{Gigabytes(memory.FreeBytes)} GB is free, and it goes on at {Gigabytes(_limits(memory.TotalBytes).ReleaseAt)} GB.";
     }
 
-    private async Task ReleaseAsync(TextWriter output, CancellationToken cancellationToken)
+    /// <summary>Lets work go, one at a time, until nothing waits.</summary>
+    /// <remarks><b>It ends with the queue and with no project</b>: the queue is the machine's, and one project ending must not leave
+    /// another's work with nothing to let it go.</remarks>
+    private async Task ReleaseAsync()
     {
+        var output = TextWriter.Null;
+
         while (true)
         {
             try
             {
-                await Task.Delay(Every, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(Every).ConfigureAwait(false);
+                DropEnded();
+
+                lock (_told)
+                {
+                    output = _told.Values.FirstOrDefault()?.Output ?? output;
+                }
 
                 if (await _queue.ReleaseAsync().ConfigureAwait(false) is { } went)
                 {
-                    Say(went.Key);
-                    await output.WriteLineAsync($"  {Inert.Line(OfAgent(went.Key)[(went.Key.IndexOf('/', StringComparison.Ordinal) + 1)..])}: there is memory again, so it goes on.")
+                    await WriteAsync(went.Key, $"  {Inert.Line(OfAgent(went.Key)[(went.Key.IndexOf('/', StringComparison.Ordinal) + 1)..])}: there is memory again, so it goes on. {Said()}")
                         .ConfigureAwait(false);
+                    Say(went.Key);
                 }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                // The node is stopping: the broker asks again for what waited when it next starts.
-                lock (_releasing)
-                {
-                    _runs = false;
-                }
-
-                return;
             }
 #pragma warning disable CA1031 // One piece of work that fails must not leave the rest waiting for ever.
             catch (Exception failed)

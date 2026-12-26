@@ -99,7 +99,7 @@ internal static class BrokerWatcher
     /// <returns>The broker's last exit code.</returns>
     internal static int Serve(IEnumerable<string> arguments, string? logPath, bool hidden)
     {
-        var program = Environment.ProcessPath ?? "parley";
+        var program = Environment.ProcessPath ?? throw new InvalidOperationException("This process has no file to start the broker from.");
         var passed = arguments.Where(argument => argument != Flag).Append(ChildFlag).ToList();
 
         return Run(
