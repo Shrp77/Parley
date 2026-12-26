@@ -242,7 +242,7 @@ public sealed record NotWorkingHere(
             .SelectMany(project => (project.Agents ?? []).Select(row => (project.Project, Row: row)))
             .Where(at => WorkNow.Key(at.Row) == WorkNow.Key(own) && !at.Row.OpenOutside)
             .OrderBy(at => string.Equals(at.Project, here, StringComparison.Ordinal) ? 0 : 1)
-            .Select(at => MemoryHolds.HoldsUp(at.Row) is { } wait
+            .Select(at => MemoryHolds.HeldBy(at.Row) is { } wait
                 ? (wait, new ActIn(at.Project, at.Row.Name.Value))
                 : ((MemoryWait, ActIn)?)null)
             .FirstOrDefault(found => found is not null);
@@ -264,7 +264,7 @@ public sealed record NotWorkingHere(
 
         return Owing(export, waiting, me).Any(owing =>
             owing.Collected is not null || roster.Any(row => row.Name == owing.Agent
-                && (SetupHolds.HeldBy(row) is not null || MemoryHolds.HoldsUp(row) is not null)));
+                && (SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)));
     }
 
     /// <summary>The notice's first line.</summary>

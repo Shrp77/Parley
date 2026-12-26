@@ -4954,7 +4954,8 @@ its node counts before it adds.
   the amount for a machine, or turn this off. On Windows what counts is what the system can still promise, not what is unused.
   Where the memory cannot be read, nothing waits.
 - **Waiting is said, and is not a problem.** The node reports it with since when, how much is free and how much it needs, and
-  says when it ends. Every surface that shows the agent shows this in place of any words for stopped, and offers the person
+  says when it ends. Every surface that shows the agent shows this in place of any words for stopped, unless only a command of
+  a session opened beside the agent's own process waits, and offers the person
   *Start anyway*, which lets that agent's work through whatever is free. It never passes a freeze.
 - **Nothing that waits outlives the wish for it.** A stop, a freeze, a retirement and a purge take back what waits. A session
   that somebody opens takes back a start, which would be a second process in its checkout (§11.7), and keeps its own command.
@@ -4968,7 +4969,7 @@ its node counts before it adds.
   refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
   A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
   the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn. While only
-  the opened session's command waits, the agent is not said to be held up: nothing of its own goes on by itself.
+  the opened session's command waits, the agent is shown as it would be without it, and *Start anyway* is still offered.
 - **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends

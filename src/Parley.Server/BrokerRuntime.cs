@@ -114,6 +114,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     // Whose waiting work a person's act took back, until something is asked of the agent again: a node that was away keeps its
     // queue, and says when it is back that the work still waits.
     private readonly ConcurrentDictionary<AgentName, bool> _unwanted = new();
+
+    // Agents that a session somebody opened asked for room for: its command may wait, though no node has said so yet.
+    private readonly ConcurrentDictionary<AgentName, bool> _openedAsked = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<RoomReply>> _roomAsked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
@@ -1092,8 +1095,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             // Parley runs, whose turn is what waits.
             if (_attached.TryGetValue(registration.Name.Value, out var all) && all.All(session => !session.StartedByParley))
             {
-                // Nobody else had it open, so what waits can only be a start: a command waits for a session that asked.
-                TakeStartBack(registration.Name, waits: all.Length == 1 && MemoryWait(registration.Name) is not null);
+                // Nobody else had it open, so what waits is a start, unless it is the command of a session that has just closed.
+                TakeStartBack(registration.Name, waits: all.Length == 1 && MemoryWait(registration.Name) is { Opened: false });
             }
             else
             {
@@ -2143,6 +2146,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, CancellationToken cancellationToken)
     {
         _ = _unwanted.TryRemove(agent, out _);
+
+        if (!IsCurrentLaunch(agent, launchToken))
+        {
+            _openedAsked[agent] = true;
+        }
 
         var token = Guid.NewGuid().ToString("N");
         var answer = new TaskCompletionSource<RoomReply>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -4118,6 +4126,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // Whether or not the agent's own process is attached, whose own work stays, and whether or not the wait was reported yet.
         if (!attached.StartedByParley
             && !(_attached.TryGetValue(attached.Name.Value, out var left) && left.Any(static session => !session.StartedByParley))
+            && (_openedAsked.TryRemove(attached.Name, out _) || MemoryWait(attached.Name) is { Opened: true })
             && _nodes.TryGetValue(attached.Name.Machine, out var node))
         {
             node.ForgetOpened(attached.Name);

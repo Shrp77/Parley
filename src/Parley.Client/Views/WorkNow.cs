@@ -913,7 +913,7 @@ public static class WorkNow
         // What every row alone allows; then nothing of it while a freeze somewhere is not known.
         var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
         var held = nodeless ? null : First(Held);
-        var stop = held ?? (nodeless ? null : First(agent => (agent.FinishingUnattached && !agent.Frozen) || (MemoryHolds.HoldsUp(agent) is not null && !agent.OpenOutside)));
+        var stop = held ?? (nodeless ? null : First(agent => (agent.FinishingUnattached && !agent.Frozen) || (MemoryHolds.HeldBy(agent) is not null && !agent.OpenOutside)));
         var mayRestart = frozen ? null : held;
         var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);
@@ -932,7 +932,7 @@ public static class WorkNow
             known ? mayTurn : null)
         {
             Moving = rows.Any(r => r.Agent.Move is not null),
-            Anyway = frozen ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
+            Anyway = frozen ? null : First(agent => MemoryHolds.AnyFor(agent) is not null),
         });
     }
 
@@ -1107,7 +1107,7 @@ public static class WorkNow
 
         // Its start or turn waits for memory (feature 078): ahead of a refusal, since whoever asked again has acted on that, and
         // calm, since it goes on by itself.
-        if (rows.Select(r => MemoryHolds.HoldsUp(r.Agent)).FirstOrDefault(w => w is not null) is { } wait)
+        if (rows.Select(r => MemoryHolds.HeldBy(r.Agent)).FirstOrDefault(w => w is not null) is { } wait)
         {
             return new AgentStall(owes, MemoryHolds.State(wait), Activities.RunningMark, Alarm: false, partial) { Memory = wait };
         }

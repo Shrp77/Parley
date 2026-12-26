@@ -2632,11 +2632,13 @@ internal sealed partial class Shell : Window
                 .Select(action => (action.Label, action.Run)));
 
             // Nothing starts one being moved: its steps, below, are what is offered instead.
-            if (Agents.SelectedMove is null && SelectedRecord is { } waits && MemoryHolds.HeldBy(waits) is not null)
+            if (Agents.SelectedMove is null && SelectedRecord is { } waits && MemoryHolds.AnyFor(waits) is not null)
             {
                 entries.Add((MemoryHolds.Act, StartSelectedAnyway));
             }
-            else if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
+
+            if ((SelectedRecord is not { } held || MemoryHolds.HeldBy(held) is null)
+                && Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
                 && Agents.SelectedMove is null)
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));

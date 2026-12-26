@@ -163,7 +163,7 @@ public sealed record InFlightStanding(
             { OpenOutside: true } => AgentState.OpenOutside,
             { Presence: AgentPresence.Stranded } => AgentState.CannotStart,
             { } unready when SetupHolds.HeldBy(unready) is not null => AgentState.CannotWork,
-            { } held when MemoryHolds.HoldsUp(held) is not null && RunnerHolds.HeldBy(held) is null => AgentState.WaitsForMemory,
+            { } held when MemoryHolds.HeldBy(held) is not null && RunnerHolds.HeldBy(held) is null => AgentState.WaitsForMemory,
             { Presence: AgentPresence.Startable } => AgentState.NotRunning,
             { Presence: AgentPresence.Running, Turns: not { Reported: true } } => AgentState.Running,
             { Presence: AgentPresence.Running, Turns.RunningSince: not null } => AgentState.Working,
@@ -197,7 +197,7 @@ public sealed record InFlightStanding(
             state == AgentState.Background ? agent?.Turns?.BackgroundTasks ?? 0 : 0,
             state == AgentState.CannotWork && agent is not null ? RunnerHolds.HeldBy(agent) : null,
             state == AgentState.CannotWork && agent is not null ? SetupHolds.HeldBy(agent) : null,
-            state == AgentState.WaitsForMemory && agent is not null ? MemoryHolds.HoldsUp(agent) : null);
+            state == AgentState.WaitsForMemory && agent is not null ? MemoryHolds.HeldBy(agent) : null);
     }
 }
 

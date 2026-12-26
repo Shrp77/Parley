@@ -128,7 +128,14 @@ public sealed class NotWorkingHereTests
         // Nor beside its own process, which is as stopped as it would be without that command.
         var beside = Row(Ended with { Memory = wait with { Opened = true } });
         Assert.Equal(RestReason.Stopped, Assert.Single(Said(Alone(beside))).Reason);
-        Assert.NotNull(MemoryHolds.HeldBy(beside));
+        Assert.Null(MemoryHolds.HeldBy(beside));
+        Assert.NotNull(MemoryHolds.AnyFor(beside));
+        Assert.Equal(Activities.Now(Row(Ended), Now), Activities.Now(beside, Now));
+
+        // Background work of its own is said as ever, and it has not stopped.
+        var busy = Row(Ended with { BackgroundTasks = 2, Memory = wait with { Opened = true } });
+        Assert.Empty(Said(Alone(busy)));
+        Assert.Equal(Activities.Now(Row(Ended with { BackgroundTasks = 2 }), Now), Activities.Now(busy, Now));
 
         // At work or frozen says that instead.
         Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));

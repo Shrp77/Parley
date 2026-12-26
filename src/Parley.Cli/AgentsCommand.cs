@@ -497,7 +497,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (action == LetThrough)
         {
-            var let = active.Where(i => MemoryHolds.HeldBy(i.Row) is not null).ToList();
+            var let = active.Where(i => MemoryHolds.AnyFor(i.Row) is not null).ToList();
 
             return let.Count == 0
                 ? (everyone, "it does not wait for memory, so nothing was asked.")

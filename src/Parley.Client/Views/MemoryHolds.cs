@@ -36,11 +36,18 @@ public static class MemoryHolds
         $"'{agent}' goes on now, though its machine is short of memory. If memory runs out, programs on that machine can fail, "
         + "Parley among them. Nothing is lost by waiting.";
 
-    /// <summary>The wait that holds an agent up, or null.</summary>
+    /// <summary>The wait that holds an agent up, or null: what every surface says it is doing goes by this.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>As <see cref="AnyFor"/>, and null when only a command of a session opened beside the agent's own process waits: the
+    /// agent is then as busy, as idle or as stopped as it would be without it.</returns>
+    public static MemoryWait? HeldBy(AgentRecord agent) =>
+        AnyFor(agent) is { } wait && (!wait.Opened || agent.OpenOutside) ? wait : null;
+
+    /// <summary>Whatever waits for an agent, so what <see cref="Act"/> would let through, or null.</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>Null while a turn runs, since it is then at work, and for one frozen, retired or being moved. A session a person opened
     /// has one when a command of its waits.</returns>
-    public static MemoryWait? HeldBy(AgentRecord agent)
+    public static MemoryWait? AnyFor(AgentRecord agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
@@ -49,12 +56,6 @@ public static class MemoryHolds
                 ? wait
                 : null;
     }
-
-    /// <summary>The wait that holds up the agent's own work, or null.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <returns>As <see cref="HeldBy"/>, and null when only a command of a session a person opened waits: the agent is then as idle or
-    /// as stopped as it would be without it, and nothing of its own goes on by itself.</returns>
-    public static MemoryWait? HoldsUp(AgentRecord agent) => HeldBy(agent) is { Opened: false } wait ? wait : null;
 
     /// <summary>What a list says it is doing.</summary>
     /// <param name="wait">The wait.</param>
