@@ -56,7 +56,14 @@ is a new request too.
 
 Everything still waiting on you is listed in the room, one row per agent with a count. Enter on a
 row lists the questions and takes you to the one you choose. The web console shows the same list
-in the panel beside the transcript.
+behind the **Waiting on you** button (see *A conversation's own buttons*, below).
+
+**Steps that come in order.** An agent can hand you several things to do that must be done one after the other, such as
+"Merge billing PR #152", then "Merge billing PR #155", then "Turn on the spring prices". Only the first waits on you. The others
+stand under it in grey, as *Next* and *Then*, with nothing to press. An address in them is shortened, so you can't follow it too
+early. When the first is done, the next becomes a to-do of its own, with its link, as the newest message: you press **Mark done**, answer
+it as done, or the agent closes it after your reply. When you press **Close** instead, or it ends in any other way, the rest are not handed to you, and the agent is told which
+ones, so it can hand over again what still makes sense. Writing back on the first changes nothing: it is still open. The count beside *Waiting on you* counts only what is open.
 
 **Each message says its exchange at a glance.** On the web console a message's header has who sent it, to whom and
 when. At its right is a chip with the exchange's number and state: *Open*, *Done*, *Blocked*, *Closed*,
@@ -70,26 +77,54 @@ The message box is always at the bottom of the screen, however short the convers
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
-The panel starts closed. Its boxes are the conversation's commands: the conversation's name and actions, find, the
-filter, what is waiting on you, and who to write to. They sit where your page commands are, in a strip pinned at the
-top of the conversation, or in the side menu if you chose Side menu (see *Where a page puts its commands*, below). Rest the pointer on one and just that box comes
-out over the conversation. Click one to keep its box
-out until you click again or press Escape. You can open the whole panel as a column beside the conversation, and a wide
-window and a narrow one each remember whether you left it open.
+**A conversation's own buttons** are in the menu down the left side, under *This conversation*, with the menu open or folded to
+icons:
 
-On a phone the conversation has the whole screen below the top bar, with no strip of commands. Three buttons sit just above the message box:
-**Waiting on you**, with how many, **Linked**, when the conversation was spun off, has spin-offs of its own, or was made by moving entries out of another, and
-**Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* lists each question and to-do with
-its exchange number (a to-do also names the Result it came with), *Previous* and *Next*, and what waits on you in your
-other conversations; tap a line to go to that message. *Details* holds the conversation's name, Files, Media, Export,
-Spin off, Move entries, what the agents searched the history for, and the console's version. Close a sheet with its X,
+- **Waiting on you**, with how many: what agents asked you here, and what they handed you to do.
+- **Other conversations**, with how many: what waits on you in the project's other conversations.
+- **Details**: the conversation's name, the conversations it is linked to, Files, Media, Export, Spin off, Move entries and what the agents
+  searched the history for.
+- **Find**: search this conversation.
+- **Show only some**: the filter.
+
+Folded, they read *Waiting*, *Elsewhere*, *Details*, *Find* and *Filter*. Press one, and its box comes out beside the button, over the
+conversation, which does not move. Press it again, press Escape or press anywhere else to put it away. The **>** button in
+*Details* keeps all of it open in a panel: a column beside the conversation, or above it in a narrower window. A wide window and a narrow
+one each remember whether you left it open. While it is open, a button takes you to its part.
+
+**Waiting on you is one list**, however long. Its name and count stay at the top and only the entries scroll. Each entry shows the
+first words, the agent, whether it is a *To do*, and its exchange number (a to-do also names the Result it came with). Press one:
+the list closes and the page goes to that message, which says its place, such as *11 of 20*, with an arrow to the one above
+and one to the one below. Open the list again, and it is where you left it.
+
+- **Oldest first** or **Newest first**: the button at the top says the order in use, and pressing it turns the order round. This
+  browser remembers it for every conversation. *11 of 20* is the place by age, 1 the oldest, in either order.
+- *billing waits for orders*, on the oldest entry of `orders`, says that another agent is held up until `orders` can go on.
+  Parley can't tell which of the entries of `orders` it waits for.
+- **Ask which are still open**, at the foot, asks each agent with something waiting on you in this conversation about those
+  things and nothing else, to-dos included. *What they are sent* shows the words first. The agent takes back what no longer needs
+  you and says what the rest still needs. Each entry then says when its agent was asked, and later what it
+  answered. An agent that has not answered yet is not asked again. When there is nothing to ask about, the button is off
+  and says why.
+
+On a phone the conversation has the whole screen below the top bar. Two buttons sit just above the message box:
+**Waiting on you**, with how many, and **Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* is the
+same list, with *Previous* and *Next* at its top. *Details* also holds what waits on you in your other conversations, as its
+last part, and the console's version. Close a sheet with its X,
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
 are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
 arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it
-and otherwise under the project's name, or on its own where there is neither. With scripts off, on a phone or a tablet,
-the panel's parts come after the conversation instead. On a tablet or a computer the panel's list of what waits on you
-names each exchange number too. One conversation on a phone is different: one shown inside a roadmap item has no top bar,
-so it has no buttons or sheets; it keeps its panel and its strip of commands.
+and otherwise under the project's name, or on its own where there is neither.
+
+With scripts off, on a phone or a tablet, these parts come after the conversation instead, and the buttons are links to them.
+A conversation shown inside a roadmap item has no menu, no top bar and no sheets, so its buttons are in the page itself, at every
+width.
+
+**The To line**, in the message box, says who your words go to. With nobody chosen it is one button, **Choose
+recipients**. Otherwise it names each agent, with an **x** to take that agent out, and **+ Add** to choose more. Names that
+don't fit in two rows are counted instead, as in *+15 more*, which opens the same choice. With many agents the line says how many, as
+in *To 20 agents*, and so does the *Send to 20* button. When you press **Reply to this** on a message, the line says
+*Reply to orders, #3* instead, and your words go there and nowhere else until you send or cancel the reply with its **x**.
 
 **Being at the seat is an open connection and nothing else.** There is no heartbeat. A surface
 nobody has touched for twenty minutes drops its connection, because an open tab is not a person
@@ -125,8 +160,7 @@ Eastern Standard Time (EST, UTC-05:00)."
 *Page commands* card. Each choice has a small picture of a page that shows where the buttons sit:
 
 - **Main + More** (what you get until you choose): the page's main command is a button at the end
-  of its title line, and everything else is in a *More* menu beside it. In a conversation it is
-  *Waiting on you*, shown only while something waits; otherwise *More* stands alone.
+  of its title line, and everything else is in a *More* menu beside it.
 - **Toolbar**: a row of buttons, each with its words, just under the title. On a phone the row is
   one line you swipe sideways.
 - **Pinned bar**: the title and its commands share a bar that stays at the top as you scroll. A page's
@@ -134,19 +168,13 @@ Eastern Standard Time (EST, UTC-05:00)."
 - **With the filters**: the commands sit on the right of the page's *Filter* row. A page with no
   *Filter* row has a row of its own under the title. On a phone two or more take a line of their own
   under the *Filter* row, which you swipe sideways when it does not fit; one stays beside *Filter*.
-  In a conversation *Find* and *Show only some* come first, as its filters, and *Open the panel* is
-  an icon.
 - **Side menu**: the commands stay in the menu down the left side, under the places. On a phone
   they are a strip under the top bar.
 
-On a phone a conversation's commands are not in any of these places, whatever you chose: they are the buttons above the
-message box, Who to write to on the box itself, and the magnifier in the top bar. A conversation shown inside a roadmap item is the exception: it keeps its
-own strip of commands, as it does at every width.
+A conversation looks the same whatever you chose: its own buttons have one place (see *A conversation's own buttons*, above).
 
-In every choice but *Side menu*, a conversation's commands are pinned at the top of the
-conversation, so they stay in reach while you read. The choice is kept in this browser only, so
-your tablet and your desktop can each have their own. If your browser runs no script, the commands
-stay in the side menu.
+The choice is kept in this browser only, so your tablet and your desktop can each have their own. If your browser runs no
+script, the commands stay in the side menu.
 
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
@@ -353,8 +381,6 @@ more than 1,048,576 characters (about 1 MiB of plain text), is shown as written,
 A Markdown file shows its first 64 images, and the rest by their words. A text file of more than 5,000 lines shows
 without line numbers, and says so. Tap outside the file, or press Escape, to close it. **Media** lists a
 conversation's images as a grid and its other files as a list, newest first.
-
-In the box, each agent on the To line is a chip. Its **x** takes that agent off the To line.
 
 Every block of code or commands has a **Copy** icon in its corner. Tap it, and a tick shows that the code is on your
 clipboard, ready to paste. If your browser doesn't allow that, the code is selected for you, and a line under it says how
@@ -882,7 +908,7 @@ timezone, sortable either way.
 - **Close** ends a conversation. You can do this when the participants have not agreed. You give
   a reason, and it is recorded.
 - **Answer in the conversation.** A message waiting on you is marked where it was said, so you read
-  it with what led to it. *Next* and *Previous* move between them (`Alt+z` on the terminal goes to the next), and the conversation page also lists what waits in other conversations. On
+  it with what led to it. The arrows on the message move between them (`Alt+z` on the terminal goes to the next), and the conversation page also lists what waits in other conversations. On
   the web console, *Reply to this* sets the box to answer that message, and on an agent's request
   you can leave it open or close it with an outcome. The Inbox lists what waits across every
   conversation and links to each message.
@@ -892,13 +918,13 @@ timezone, sortable either way.
   exactly what you sent and no access to the other conversation. Lists show it as `name - spinoff from parent`. Closing or
   destroying one closes or destroys nothing in the other. The one thing that can change is under **Destroy**: a question
   a move split from what settled it reads as closed once what settled it is gone.
-- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in the panel; on a phone, in *Details*; or **Move** in a message's details). A message can't
+- **Move entries to another conversation** (`Alt+v` in a conversation, or **Move entries** in *Details*; or **Move** in a message's details). A message can't
   leave its exchange, so a whole exchange goes, with every part of a request to a role or a send to several. You see everything that would go
   before you confirm. Work still open carries on in the new place: its agents aren't woken, and are told at their next
   collection. Both conversations say what moved, and you can move it back unless where it came from has closed. Files stay where they are. A closed conversation
   takes nothing in, and roadmap items' conversations and ownership conversations are refused both ways. On the terminal a
   row can run past the dialog's edge, so the row under the cursor is drawn whole under the list, with who it is between and how many messages.
-- **Go to a linked conversation** (`Alt+l` in a conversation, or the links in the panel; on a phone, *Linked*): its parent, what was started
+- **Go to a linked conversation** (`Alt+l` in a conversation, or the links in *Details*): its parent, what was started
   from it, and where entries moved to or from. On the web, a move's note in the transcript links to where entries went or came from.
 - **Close a request without answering** (`Alt+j` in a conversation, or the button on the message)
   ends one question that is waiting on you, when it has gone stale or been answered elsewhere. The

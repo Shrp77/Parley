@@ -130,7 +130,7 @@ An agent has fourteen tools. There is no tool for saying who it is.
 |---|---|
 | `parley_request` | Ask another agent to do work, or for information |
 | `parley_clarify` | Ask the requester a question, or answer one; or, on your own request to the person after their reply, close it with a closing note (`accept_reply`); or, before their reply, take it back with the reason (`withdraw`) |
-| `parley_result` | Report what the request came to, and close the exchange. Anything only the person can do, and can do now, is listed in `todos`, and each waits on them until they mark it done, close it or answer it |
+| `parley_result` | Report what the request came to, and close the exchange. Anything only the person can do, and can do now, is listed in `todos`, and each waits on them until they mark it done, close it or answer it. Steps that must be done one after the other come one at a time (`todos_in_order`) |
 | `parley_inbox` | Collect what is waiting, work you owe first |
 | `parley_agents` | List the agents, what each owns, and whether it is running |
 | `parley_read_exchange` | Read an exchange of the project by its number, as a record of the past |

@@ -77,12 +77,31 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - **A page's commands are drawn once by the server, in the side menu.** The frame's script moves that one section into the
   page by the browser's choice on Settings (Main + More by default, Toolbar, Pinned bar, With the filters, Side menu), kept
   in `localStorage` (`parley.commands`). With no script, or if placing fails, they stay in the side menu
-  (`specs/050-page-commands/`).
-- **A conversation on a phone has no panel and no strip of commands.** The panel's parts are sheets from the bottom,
-  brought up by the dock above the message box (*Waiting on you*, *Linked*, *Details*) and the top bar's Find, which are
-  the panel's own `data-pop` buttons worked by its one script; the script marks the page `.sheets`, and a framed page
-  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`). Every line of what waits on the
-  person names its exchange, at every width.
+  (`specs/050-page-commands/`). A conversation is the exception, and the choice does nothing there.
+- **A conversation's own five buttons are in the side menu, in a part of their own** (`specs/075-conversation-sidebar/`):
+  *Waiting on you*, *Other conversations*, *Details*, *Find* and *Show only some*, the same five on every conversation, in view with the
+  menu open or folded at 1280 by 720. Room for them is taken from every row's spacing on every page (`--rail-row`, `--rail-pad-folded`), never
+  from one page and never by hiding a button. Each is a link to its part, which a script makes a `data-pop` button that brings the part out of the closed
+  panel, beside it and over the conversation. A new part needs its button and its rule
+  (`ClosedPanelBringsOutOneBoxTests`). Pressed with a key, a button takes the focus into its part, and Escape takes it back. A framed page has
+  no side menu and draws them itself.
+- **A conversation on a phone has no side menu and no panel.** The parts are sheets from the bottom, brought up by the dock above the
+  message box (*Waiting on you*, *Details*) and the top bar's Find, `data-pop` buttons worked by the same script. *Other
+  conversations* is the last part of *Details*, and the links are in it too. The script marks the page `.sheets`; a framed page
+  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`).
+- **What waits on the person in a conversation is one list, drawn once** (`_WaitingOnYou`, `WaitingHere`), for the box, the phone's sheet
+  and the open panel. No pages and no groups by agent: the title and the foot stay, and the entries scroll. Every line names its
+  exchange. The server draws it oldest first; the script turns the elements themselves round by `parley.waiting.order` in
+  `localStorage`, so the keyboard meets the order that is seen. An entry's place is by age, and no sorting changes it. A follow keeps
+  the order, the scroll place, the entry marked and the focus.
+- **A held step has no button, no link and no count** (`_HeldSteps`, `HeldStepWords`, SPEC.md §5.3), and an address in one is shortened.
+- ***Ask which are still open* has two forms of one round** (`StillOpen`): the Inbox's asks about questions in every conversation, a
+  conversation's asks there alone, to-dos included. Who was asked, when and what they answered are read from the record, never
+  from what the console remembers.
+- **Who the words go to is one list of boxes** (`_ToBoxes`, `Targets`), in the message box's own form. The To line and *Choose recipients* are drawn from
+  them, so nothing can name one agent while the words go to another; with no script the boxes themselves are in view. *Reply to this* takes
+  the names' place, because the words then go to that agent alone, and the ticks are kept for when it is cancelled. The follow replaces the
+  boxes and the script puts the ticks back, so who is ticked is left out of the region's digest (`TheToLineTests`).
 - **What Enter does in a message box** is the browser's choice on Settings (Enter sends by default, or Enter starts a new
   line), kept in `localStorage` (`parley.enter`) and set as `data-enter` on the root before the first paint. The one key
   handler has three paths into one `send`: a box that holds one line (`OneLine`, `data-one-line="true"`) sends on Enter,
