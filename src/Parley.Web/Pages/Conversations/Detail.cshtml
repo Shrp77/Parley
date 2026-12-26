@@ -1178,7 +1178,7 @@ else
                     moving.frames++;
                 }
 
-                if (moving.frames < stillFrames || now - moving.since < stillFor) {
+                if (opening || moving.frames < stillFrames || now - moving.since < stillFor) {
                     window.requestAnimationFrame(watch);
                 } else {
                     moving = null;
@@ -1200,14 +1200,23 @@ else
                 limit = limit || performance.now() + most;
             }
 
-            ["click", "hashchange", "popstate"].forEach(function (starts) {
-                window.addEventListener(starts, function () {
-                    var now = performance.now();
+            function begin() {
+                var now = performance.now();
 
-                    if (!moving) { window.requestAnimationFrame(watch); }
-                    moving = { y: window.scrollY, since: now, frames: 0 };
-                }, true);
-            });
+                if (!moving) { window.requestAnimationFrame(watch); }
+                moving = { y: window.scrollY, since: now, frames: 0 };
+            }
+
+            ["click", "hashchange", "popstate"].forEach(function (starts) { window.addEventListener(starts, begin, true); });
+
+            // A page opened at a message glides there too, some frames after it has loaded. Until then it stands still, which is
+            // no sign that it has landed. A refresh held while it loaded gets its `most` again for the glide.
+            var opening = location.hash.length > 1 && region.contains(document.getElementById(location.hash.slice(1)));
+
+            if (opening) {
+                begin();
+                window.addEventListener("load", function () { opening = false; limit = limit && performance.now() + most; begin(); });
+            }
 
             var reading = false;
 
