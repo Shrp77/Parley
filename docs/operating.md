@@ -47,7 +47,7 @@ talking about something else. Only the agent knows what its own questions were f
 **The agent decides when a question is answered.** After your reply it either sends its result or
 asks again. On a request it sent you, it may instead close it with a short note once your reply
 finished it; the conversation shows "Closed by" and the agent's name, for example "Closed by orders". It may also
-take back a request you have not answered, when it is already done or no longer matters. It then
+take back a request while it waits on you, when it is already done or no longer matters. It then
 leaves *Waiting on you*, and the request shows "Withdrawn by orders", when, and why. You can write to
 the agent again if you still want it. When it replies to one of your new requests, it can say which of its questions your
 words settled, and those close. The transcript shows which ones, taken from the record and not
@@ -510,7 +510,8 @@ each helper is doing.
 
 **To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
 *2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
-working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. Press
+working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. A phone held
+sideways is too low for the bar: hold it upright, or look at the requests themselves, which say the same. Press
 **Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked
 on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
@@ -942,7 +943,7 @@ timezone, sortable either way.
   its own **Close** (`Alt+t`) in its conversation or the Inbox, which says what it does, offered while
   the to-do waits on you; once you have asked back, the agent answers first, and if your reply finished it
   the agent may close it with a short note, shown as *Closed by orders*. An agent can also take back a to-do or a
-  request you have not answered, shown on it as *Withdrawn by orders*, with when and why.
+  request while it waits on you, shown on it as *Withdrawn by orders*, with when and why.
 
 ## Roadmaps
 

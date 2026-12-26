@@ -76,6 +76,11 @@ public sealed class ClosedPanelBringsOutOneBoxTests
         Assert.Contains("return el.offsetParent && !el.disabled;", goes, StringComparison.Ordinal);
         Assert.Contains("(name === \"waiting\" && current()) ||", goes, StringComparison.Ordinal);
         Assert.Contains("into.scrollIntoView({ block: \"nearest\" }); into.focus({ preventScroll: true });", goes, StringComparison.Ordinal);
+
+        // Other conversations is folded in a panel kept open, and a link that is folded away takes no focus: open, then look.
+        Assert.Contains("var folded = name === \"elsewhere\" && part && part.querySelector(\"details\");", goes, StringComparison.Ordinal);
+        Assert.InRange(
+            goes.IndexOf("if (folded) { folded.open = true; }", StringComparison.Ordinal), 0, goes.IndexOf("var usable", StringComparison.Ordinal));
     }
 
     [Fact]

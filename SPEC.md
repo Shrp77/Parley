@@ -700,8 +700,8 @@ is an ordinary attachment (§4.0) and speaks the same protocol.
 | **Result** | No — it closes the exchange | nobody | receiver → requester |
 
 **Nothing is sent that expects nothing back.** A Request ends in a Result, except an agent's question or to-do to the
-person, which a later request may settle, or which its agent may withdraw before the person replies or end with a closing
-note after (§5.6). A Clarify always gets a reply in the same exchange, except one that closes it: a closing note, or the
+person, which a later request may settle, or which its agent may withdraw while it waits on them or end with a closing
+note after their reply (§5.6). A Clarify always gets a reply in the same exchange, except one that closes it: a closing note, or the
 reason for a withdrawal. A Result closes its
 exchange, and the requester collects it. An announcement is a Request like any other (§5.4), and nothing times out, so
 there is no notice that an answer will never come (§14).
@@ -979,8 +979,8 @@ decides what that settled.
 
 **Where the receiver is the person, the agent may end its own Request after their reply** (§5.6). The person's reply hands
 the turn to the agent like any receiver's Clarify. If the reply finished the Request, the agent's next Clarify may say so
-and close it, rather than handing the person a turn with nothing to do. Before the person replies, the agent may take the
-Request back (§5.6).
+and close it, rather than handing the person a turn with nothing to do. While the Request waits on the person, the agent may take
+it back (§5.6).
 
 ### 5.3 Result
 
@@ -995,7 +995,7 @@ Closes the exchange. Carries **one outcome**, for the ask as a whole:
 | `closed` | The person running the deployment closed the conversation first, or closed this Request without an answer (§10.2). Also a `settled` question whose settling exchange the person destroyed or purged after a move split them (§5.0); no Result is written for that | the broker, for the person |
 | `settled` | An agent's question to the person was settled by something the person said later, in the agent's judgement (§5.6) | the requester, in its reply to the person |
 | `accepted` | The person replied on an agent's Request to them, and the agent took the reply as the end of it (§5.6). The person sees it as *Closed by* the agent | the requester, in its closing note |
-| `withdrawn` | The agent took back its own Request to the person before they replied, because it was done or no longer mattered (§5.6). The person sees it as *Withdrawn by* the agent | the requester, in its reason |
+| `withdrawn` | The agent took back its own Request to the person while it waited on them, because it was done or no longer mattered (§5.6). The person sees it as *Withdrawn by* the agent | the requester, in its reason |
 
 The outcome is recorded against the item `request`, the one identifier a Request answered as a
 whole has — a person's close writes it too.
@@ -1076,9 +1076,10 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   when the Result is sent, so none is refused later for its form.
 - **The step before being done opens the next, in the same write.** Two endings say so: the person's Result with the outcome
   `complete`, Mark done among them, and the agent's closing note after their reply (`accepted`, §5.6). The next is then opened
-  as a to-do of the same Result, in the conversation the first is in now, and the rest are held under it, so at no moment is
-  more than one of them open. A Clarify ends nothing and changes nothing. The first ending wins and any other act on that
-  exchange is refused, so at most one step is opened.
+  as a to-do of the same Result, in the conversation the first is in now, and the rest are held under it, so an order
+  never opens one of its steps while one it opened before is open. Another Request may ask for one of them too (below), and a step
+  that is in two orders opens at the first of its turns, also while a step before it in the other order is open. A Clarify ends
+  nothing and changes nothing. The first ending wins and any other act on that exchange is refused, so at most one step is opened.
 - **Any other ending ends the held steps with it**: blocked, `close_request`, settled, withdrawn, or the conversation closed.
   Nothing is opened, because a step after one that was not done may make no sense any more, and only the agent knows. The
   agent is told which steps were not handed over, in its own words: beside the message that says how the exchange ended,
@@ -1109,9 +1110,16 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   exchange, so by then the agent may owe none. If it owes one, they go in its `todos`, in order. If it owes none, it sends the
   person the next as a Request (§5.1), and each one after it when the one before is done, because Requests carry no order.
   One of the steps may be asked for already, by another Request of the agent's. It keeps its place in the order and is never left
-  out, or the step after it would open beside it. Listed in `todos`, it is not asked for twice when its turn comes, and what follows
-  is held under the Request already open, after any steps that holds. Sending Requests one at a time, the agent skips it and waits
-  until it is done before the next. So no step opens while one before it in the same order is open.
+  out, or the step after it would open beside it. What the agent does about that Request depends on how it hands the steps over.
+  - **In `todos`**, the broker compares exact words only (§7.1). In exactly the same words, the step is not asked for again while that
+    Request is open when its turn comes, and what follows is held under that Request, after any steps it holds. In other words, or
+    where the agent is not sure, it withdraws that Request first (§5.6), because the step takes its place: otherwise the person
+    would have two Requests for one act, and the next step could open while one of them is open. Steps the withdrawn Request held
+    come back as not handed over, and the agent lists them right after that step, with anything more that Request asked for. Where
+    the person has replied on that Request, the withdrawal is refused until the agent has answered the reply; where the reply
+    finished it, the agent closes it with `accept_reply` instead and does not list the step.
+  - **By Requests, one at a time**, no words are compared: the agent does not send that step, and waits until that Request is done
+    before it sends the next.
 - **A held step is shown where the one it waits for is, and is not to be acted on yet.** Every surface that lists the to-do
   shows its held steps under it, in order, *Next* and then *Then*, with nothing to press. In a list, at most three and a count of
   the rest; on the message, all. An address in one is drawn as its last two path parts (`pull/155`) and is no link, so nobody
@@ -1292,7 +1300,7 @@ to is the outcome alone, and every surface shows it from the record, beside the 
 message. The person sees it as *Closed by* the agent, for example *Closed by orders*.
 
 It is allowed only on a Request the agent sent to the person, while the turn is the agent's, which on such an exchange only
-the person's reply brings about. One the person has not replied to is withdrawn instead (below). A Request the agent received is
+the person's reply brings about. One that waits on the person is withdrawn instead (below). A Request the agent received is
 answered with a Result. The facilitator never accepts. `settles` is not given with it. Each of these is refused whole, with
 nothing stored. A to-do is an agent's Request to the person, so a to-do the person replied on may be accepted. When it was
 the last thing the person owed or was owed in the conversation, that is their yes to a poll waiting on them, as Mark done
@@ -1616,7 +1624,7 @@ age cap is removed (§9.4).
                      │  Result from the receiver,
                      │  or `closed` when the person closes the conversation,
                      │  or the requester's closing note after the person's reply,
-                     │  or the requester withdrawing it before the person replies
+                     │  or the requester withdrawing it while it waits on the person
                      ▼
               ┌─────────────┐
               │   CLOSED    │
@@ -2354,7 +2362,7 @@ CREATE TABLE exchanges (
   -- or a purge takes what settled it, once a move has split them (§5.0). 'accepted' is an agent's
   -- Request to the person, closed by the agent because the person's reply on it finished it
   -- (§5.6); no Result is written for it, and the requester's closing note was written at the
-  -- instant it closed. 'withdrawn' is one the agent took back while the person had not replied,
+  -- instant it closed. 'withdrawn' is one the agent took back while it waited on the person,
   -- because it was done or no longer mattered (§5.6); the requester's reason was written at the
   -- instant it closed.
   outcome             TEXT    CHECK (outcome IN ('complete', 'blocked', 'closed', 'settled', 'accepted', 'withdrawn')),

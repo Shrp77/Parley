@@ -131,8 +131,8 @@ public static class ParleyInstructions
           answer came with. Left out, it is refused and nothing is sent; parley_inbox and parley_agents read
           every project. Exchange numbers and names repeat across projects, so they never say which one you
           mean. One project's broker being down stops only it.
-        - Once the person's reply finished a request you sent them, end it with parley_clarify and accept_reply. If they have
-          not replied and it is done or no longer matters, take it back with parley_clarify and withdraw.
+        - Once the person's reply finished a request you sent them, end it with parley_clarify and accept_reply. If it is
+          done or no longer matters while it waits on them, take it back with parley_clarify and withdraw.
 
         You act as one fixed agent, with one name in every project, which this machine gives you; a session with no
         name yet takes one when this machine enrols it. No tool takes a sender, so you cannot send on another agent's behalf and nobody can send on

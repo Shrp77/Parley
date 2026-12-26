@@ -39,7 +39,9 @@ stopped. When something is shown, it stands alone at the end, away from the requ
    offers *Show everything*. It never looks like an empty conversation, and never says that nothing is going on: Parley may not know.
 4. **Given** the filter was on when the person left, **When** they open the conversation again, **Then** everything is shown, so a
    new question to them is not hidden. It stays through live refreshes and in the address.
-5. **Given** one thread is shown, **Then** the bar does not say the filter is in force.
+5. **Given** a window under 600 px high, such as a phone held sideways, **Then** no bar is drawn, so the messages keep their room:
+   each Request still says who works on it. While the filter is on, one low row with *Show everything* is there, and the text box gives up its height.
+   **Given** one thread is shown, **Then** the bar does not say the filter is in force.
 6. **Given** the filter is on, **When** the person sends a message or a reply, **Then** everything is shown again and the new message is
    in view. *Mark as done*, *Close* and *Start it* leave the filter on. A send that may have gone, one with no answer
    included, shows everything too, because the page says to look for the message. With only the other filters on, or a thread

@@ -514,8 +514,11 @@ public sealed class ParleyTools
             "before it is done, so a pull request's address may stand in one. Use it only for steps that wait for " +
             "nothing but the person's step before. A step that waits on anything else too, such as another agent, a build or a " +
             "review, is not a todo yet. If a step ends any other way than done, you are told which were not handed over. " +
-            "List a step in its place even if another request of yours already asks for it: it is not asked twice, and what " +
-            "follows waits until it is done. " +
+            "List a step in its place even if another request of yours already asks for it. In exactly the same words, it is " +
+            "not asked again while that one is open, and what follows waits for that one. In other words, or if you are not " +
+            "sure, withdraw that request first, because the step takes its place, and list right after it " +
+            "any steps it held and anything more it asked for. " +
+            "A step that is also in another order opens at the first of its turns. " +
             "More than 10 steps: send the first 10, and the rest only when the last of those is done.")]
         bool todos_in_order = false,
         [Description(ProjectArgument)] string? project = null,
@@ -684,12 +687,14 @@ public sealed class ParleyTools
     /// <summary>What an agent is told beside steps of its own that were not handed over (SPEC.md §5.3).</summary>
     /// <remarks>
     /// One of them may be asked for already by another Request. Left out of the order, the step after it would open beside it. Kept
-    /// in, the broker does not ask twice when its turn comes, and holds what follows behind the Request already open.
+    /// in, the broker finds the Request already open when the step's turn comes, and holds what follows behind it, but only for
+    /// exactly the same words: in others it would ask for one act twice, so that Request is withdrawn first and what it held
+    /// goes after the step. Sent one at a time, nothing is compared: the agent sends nothing until that Request is done.
     /// </remarks>
     internal const string NotHandedOver =
-        "These steps, in this order, were held and not put to the person from here. Keep all that still make sense, also one that a " +
-        "request of yours already asks for: in todos it is not asked twice; by parley_request skip it, but wait until it is done " +
-        "before the next. Hand them over in order, after next_opened and all held under it if named: " +
+        "Held, not put to the person here. Keep those that still make sense, in order. If you already ask for one: by parley_request, " +
+        "skip it but wait until done; in todos, list it, and unless surely in the same words withdraw that request first and list what " +
+        "it held next. Hand over after next_opened (if named) and all under it, " +
         ResultTodos.RestInOrder;
 
     /// <summary>What an agent is told of steps a reply counted and did not list, where nothing lists them any more (SPEC.md §5.3).</summary>
@@ -820,8 +825,8 @@ public sealed class ParleyTools
         if (reply.Todos.Any(t => t.Held || t.NotOpened == ResultTodos.TooManyHeld))
         {
             confirmation["held_note"] =
-                "The person is not asked yet for an entry with held_under. They see it under that exchange, and it opens by itself when "
-                + "everything before it is done. If a step before it ends any other way, you are told which were not handed over. One "
+                "An entry with held_under is not asked for from here yet. The person sees it under that exchange, and it opens by itself when "
+                + "everything before it is done, or sooner where another order of yours reaches it first. If a step before it ends any other way, you are told which were not handed over. One "
                 + $"with not_opened {ResultTodos.TooManyHeld} is not held: one exchange holds at most {ResultTodos.MostHeld}, and it comes after all of them.";
         }
 

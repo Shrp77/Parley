@@ -97,7 +97,7 @@ The broker provides two participants in every project, neither with a machine:
 - **A Result's to-dos** (`todos` on `parley_result`) each open as an exchange from the agent to the person in group
   `todo-<N>`, and are ended by the person with one press: *Mark done* (their own done Result, Alt+d in the terminal) or
   *Close* (`close_request`, Alt+t); after the person's reply its agent may also end it with a closing note
-  (`accept_reply`, SPEC.md §5.6), and before it take the to-do back with a reason (`withdraw`). Ending the last thing the person owes or is owed in a conversation any of these ways but a withdrawal is
+  (`accept_reply`, SPEC.md §5.6), and while it waits on them take the to-do back with a reason (`withdraw`). Ending the last thing the person owes or is owed in a conversation any of these ways but a withdrawal is
   their yes to a closure poll there waiting on them, in the same write (SPEC.md §5.0). How a to-do ended is drawn on the to-do's
   entry, and the messages that only said so are not drawn (`TodoEndings`, SPEC.md §5.3). A to-do the broker refuses never
   costs the Result: the reply names it with why.

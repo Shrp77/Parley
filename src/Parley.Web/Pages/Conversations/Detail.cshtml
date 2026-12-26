@@ -953,7 +953,10 @@ else
             function takes(el) { el.tabIndex = -1; return el; }
 
             function besideTheBox() {
-                return document.querySelector("#followed-work .work-bar:not([hidden]) a") || takes(document.getElementById("composer"));
+                var link = document.querySelector("#followed-work .work-bar:not([hidden]) a");
+
+                // A low window draws no bar (components.css), and what is not drawn takes no focus.
+                return link && link.offsetParent ? link : takes(document.getElementById("composer"));
             }
 
             return { takes: takes, besideTheBox: besideTheBox };
@@ -2922,6 +2925,11 @@ else
 
             function goToPart(name) {
                 var part = document.getElementById(parts[name]);
+                var folded = name === "elsewhere" && part && part.querySelector("details");
+
+                // Its list is folded in a panel kept open, and what is folded away takes no focus.
+                if (folded) { folded.open = true; }
+
                 var usable = !part ? [] : part.matches("input") ? [part]
                     : [].filter.call(part.querySelectorAll("a[href], button, input, summary"), function (el) { return el.offsetParent && !el.disabled; });
                 var into = (name === "waiting" && current()) || usable.filter(function (el) { return el.matches("a[href]"); })[0] || usable[0];

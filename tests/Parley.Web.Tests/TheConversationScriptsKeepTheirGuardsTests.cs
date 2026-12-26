@@ -417,9 +417,10 @@ public sealed class TheConversationScriptsKeepTheirGuardsTests
             "return turn && turn.offsetParent ? takesFocus(turn) : work ? besideTheBox() : null;",
             "focus no longer falls back to the entry, or else beside the message box");
 
-        // The form and never its text box, which would open a phone's keyboard.
+        // The form and never its text box, which would open a phone's keyboard. Nor a bar a low window does not draw, which takes no focus.
         Assert.Equal(
-            "return document.querySelector(\"#followed-work .work-bar:not([hidden]) a\") || takes(document.getElementById(\"composer\"));",
+            "var link = document.querySelector(\"#followed-work .work-bar:not([hidden]) a\"); " +
+            "return link && link.offsetParent ? link : takes(document.getElementById(\"composer\"));",
             ScriptSource.Body(follow, "besideTheBox"));
 
         // Show everything takes its own bar away when nothing is at work.

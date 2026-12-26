@@ -410,7 +410,7 @@ public sealed class Broker
     /// exchange as <see cref="ExchangeOutcome.Accepted"/> and hands nothing back (SPEC.md §5.6).
     /// </param>
     /// <param name="withdraw">
-    /// Whether the requester takes back its own Request to the person before they reply, with the words saying why: it
+    /// Whether the requester takes back its own Request to the person while it waits on them, with the words saying why: it
     /// closes the exchange as <see cref="ExchangeOutcome.Withdrawn"/> (SPEC.md §5.6). Not with <paramref name="acceptReply"/>.
     /// </param>
     /// <returns>The message as stored, or why the exchange refused it.</returns>

@@ -39,7 +39,7 @@ namespace Parley.Core;
 /// person's start carries that reason. It says where each of its agents is and whether it has a process of it, so a person who
 /// moves an agent's repository is told when the folder is free, and the move ends when the agent is found in another folder.
 /// An agent whose own Request the person replied on may close it with a closing note, a Clarify that sets
-/// <c>accept_reply</c>; the exchange ends <c>accepted</c> and nothing goes back to the person. One they have not replied on
+/// <c>accept_reply</c>; the exchange ends <c>accepted</c> and nothing goes back to the person. One that waits on them
 /// it may take back with a Clarify that sets <c>withdraw</c> and says why; the exchange ends <c>withdrawn</c>. An agent
 /// handed a message, or handing the person something, is shown its own Requests still waiting on them in that conversation.
 /// A Result may say its to-dos come in order: the broker opens the first, holds the rest under it, and opens each when the one

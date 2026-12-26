@@ -245,11 +245,11 @@ message ClarifyRequest {
   // reasons. An exchange not open, or not the sender's turn, is refused as for any Clarify, with a transition error.
   bool accept_reply = 6;
 
-  // The requester takes back its own Request to the person before the person replies (section 5.6): payload_json is the
+  // The requester takes back its own Request to the person while it waits on them (section 5.6): payload_json is the
   // reason and holds "text" alone, one line of at most 300 characters with words in it, refused as INVALID_ARGUMENT
   // otherwise and never cut. The exchange closes as WITHDRAWN in the same write. It hands the person nothing,
   // votes nothing for them, and they are not told. Refused, with nothing stored, anywhere else, with settles and with accept_reply; cannot_accept
-  // says why, REPLIED once the person has replied.
+  // says why, REPLIED while the person's reply is unanswered: once the requester has answered it, it may withdraw again.
   bool withdraw = 7;
 }
 
@@ -1946,7 +1946,7 @@ enum AcceptProblem {
   ACCEPT_PROBLEM_NOT_YOUR_REQUEST = 1;      // a Request this agent received: answer it with a Result
   ACCEPT_PROBLEM_NOT_TO_THE_PERSON = 2;     // only an agent's own Request to the person ends this way
   ACCEPT_PROBLEM_WITH_SETTLES = 3;          // not given with settles
-  ACCEPT_PROBLEM_REPLIED = 4;               // a withdrawal after the person replied: read the reply first
+  ACCEPT_PROBLEM_REPLIED = 4;               // a withdrawal while the person's reply is unanswered: read it first
   ACCEPT_PROBLEM_BOTH = 5;                  // accept_reply and withdraw together
 }
 
@@ -2023,7 +2023,7 @@ enum ExchangeOutcome {
   EXCHANGE_OUTCOME_CLOSED = 3;
   EXCHANGE_OUTCOME_SETTLED = 4;       // an agent's question to the person, settled by the agent (section 5.6)
   EXCHANGE_OUTCOME_ACCEPTED = 5;      // an agent's own Request to the person, closed by its note after their reply (5.6)
-  EXCHANGE_OUTCOME_WITHDRAWN = 6;     // an agent's own Request to the person, taken back before their reply (5.6)
+  EXCHANGE_OUTCOME_WITHDRAWN = 6;     // an agent's own Request to the person, taken back while it waited on them (5.6)
 }
 
 // What a Request came to (section 5.3).

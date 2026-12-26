@@ -217,7 +217,7 @@ public enum Ending
     /// <summary>The agent closed its own request with its note after the person's reply (SPEC.md §5.6).</summary>
     Accepted = 6,
 
-    /// <summary>The agent took its own request back before the person replied, with its reason (SPEC.md §5.6).</summary>
+    /// <summary>The agent took its own request back while it waited on the person, with its reason (SPEC.md §5.6).</summary>
     Withdrawn = 7,
 }
 

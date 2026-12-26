@@ -27,7 +27,7 @@ public enum TodoEndKind
     /// <summary>The agent closed it with its note after the person's words on it (SPEC.md §5.6).</summary>
     Accepted,
 
-    /// <summary>The agent took it back before the person replied, with its reason (SPEC.md §5.6).</summary>
+    /// <summary>The agent took it back while it waited on the person, with its reason (SPEC.md §5.6).</summary>
     Withdrawn,
 
     /// <summary>It closed blocked. No surface lets the person send that today; drawn honestly if a store holds one.</summary>

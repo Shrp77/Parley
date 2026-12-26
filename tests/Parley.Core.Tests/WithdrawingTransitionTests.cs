@@ -3,7 +3,7 @@ using Xunit;
 namespace Parley.Core.Tests;
 
 /// <summary>
-/// An agent taking back its own Request to the person before they have replied (SPEC.md §5.6): the outcome
+/// An agent taking back its own Request to the person while it waits on them (SPEC.md §5.6): the outcome
 /// <c>withdrawn</c>, allowed only to the requester, only on a Request to the person, and only while the person owes the
 /// next move.
 /// </summary>

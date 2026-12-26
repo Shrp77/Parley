@@ -889,6 +889,17 @@ summary.work-row:hover .busy-chip { background-image: linear-gradient(color-mix(
     .work-lines p > span:last-child { line-height: 1.2rem; }
     .work-bar .button { max-width: 100%; min-height: 1.75rem; padding-inline: 0.5rem; }
 }
+/* A window under 600px high, such as a phone held sideways, has no row to spare for the bar: the messages went under the top bar.
+   It is not drawn there, since each request says who works on it. While only those requests are shown, the way back stays, as one
+   low row whose height the text box gives up, so the messages lose none and the button never lies over anything. */
+@media (max-height: 37.49rem) {
+    .work-bar[data-work-bar="all"] { display: none; }
+    .work-bar[data-work-bar="working"] { flex-wrap: nowrap; margin-bottom: 0.4rem; padding: 0 0 0 0.6rem; }
+    .work-bar[data-work-bar="working"] .work-lines { flex: 1 1 0; }
+    .work-bar[data-work-bar="working"] .work-lines p > span:last-child { display: block; white-space: nowrap; text-overflow: ellipsis; }
+    .work-bar[data-work-bar="working"] .button { min-height: 2.25rem; }
+    .composer:has([data-work-bar="working"]:not([hidden])) textarea { min-height: 0; max-height: 3.25rem; }
+}
 
 /* An agent that read the person's message and stopped (feature 059). Told from one at work by its words, its icon and its button,
    with no colour of its own. Nothing is lost, so nothing is red. */

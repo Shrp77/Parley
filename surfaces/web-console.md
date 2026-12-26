@@ -125,6 +125,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   Request's bubble and in the followed region; the bar (`_WorkBar.cshtml`) is the first row of the message box and is swapped
   beside it by the follow, which puts back the lists that were open and the focus (on the row, when what had it is gone; then
   on the entry; then on the bar, or the message box's form with no bar, never its text box, which opens a phone's keyboard).
+  In a window under 600 px high (a phone held sideways) the bar is not drawn, because it left the messages no room; while the
+  filter is on it is one low row with *Show everything*, and the text box gives up the height.
   A strip grows at an entry's foot, so what is being read is the first entry that starts in the upper half of the screen, and
   one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for every choice of what to
   show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first

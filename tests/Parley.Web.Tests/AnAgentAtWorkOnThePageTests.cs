@@ -419,6 +419,20 @@ public sealed partial class AnAgentAtWorkOnThePageTests
     }
 
     [Fact]
+    public void In_a_low_window_the_bar_takes_no_room_and_the_way_back_stays()
+    {
+        // Measured in a headless browser at 844x390, 740x360, 667x375 and 320x568 (2026-12-26): with the bar the message box reached
+        // the top bar, and no message was left in view. Under 600px only, so a phone held upright keeps its bar.
+        var css = File.ReadAllText(ScriptSource.RepositoryPath("src/Parley.Web/Brand/components.css")).ReplaceLineEndings("\n");
+        var low = css[css.IndexOf("@media (max-height: 37.49rem) {\n    .work-bar", StringComparison.Ordinal)..];
+        low = low[..low.IndexOf("\n}\n", StringComparison.Ordinal)];
+
+        Assert.Contains(".work-bar[data-work-bar=\"all\"] { display: none; }", low, StringComparison.Ordinal);
+        Assert.Contains(".composer:has([data-work-bar=\"working\"]:not([hidden])) textarea { min-height: 0; max-height: 3.25rem; }", low, StringComparison.Ordinal);
+        Assert.DoesNotMatch("""\[data-work-bar="working"\][^{]*\{[^}]*display: none""", low);
+    }
+
+    [Fact]
     public async Task A_change_in_who_is_at_work_moves_the_digest_and_nothing_else_does()
     {
         using var console = Asked(Row(Orders));
