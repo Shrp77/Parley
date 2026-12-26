@@ -111,7 +111,7 @@ public sealed class TheAgentsTabInsideAProjectTests
     }
 
     [Fact]
-    public async Task An_agent_frozen_in_one_of_its_two_projects_is_said_to_be_frozen_by_you()
+    public async Task An_agent_stopped_in_one_of_its_two_projects_is_said_to_be_stopped_by_you()
     {
         var (console, client, beta) = Two();
 
@@ -119,16 +119,17 @@ public sealed class TheAgentsTabInsideAProjectTests
         using (client)
         using (beta)
         {
-            var frozen = Row("orders@test");
-            frozen.HeldUtc = DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
-            beta.Registry.Add(frozen);
+            var stopped = Row("orders@test");
+            stopped.HeldUtc = DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            stopped.HeldFor = Wire.HoldReason.Person;
+            beta.Registry.Add(stopped);
 
             var grid = await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct);
             var line = grid[grid.IndexOf("data-agent=\"orders@test\"", StringComparison.Ordinal)..];
             line = line[..line.IndexOf("</details>", StringComparison.Ordinal)];
 
             Assert.Contains("<dt>In projects</dt>", line, StringComparison.Ordinal);
-            Assert.Contains(", frozen by you</dd>", line, StringComparison.Ordinal);
+            Assert.Contains("<dd>Stopped by you at ", line, StringComparison.Ordinal);
         }
     }
 }

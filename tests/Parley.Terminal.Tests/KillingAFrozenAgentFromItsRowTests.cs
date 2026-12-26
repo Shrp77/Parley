@@ -75,7 +75,7 @@ public sealed class KillingAFrozenAgentFromItsRowTests
 
         var describing = (ChoiceDialog)seated.Session.Find(kill);
 
-        Assert.Equal(Parley.Client.Rendering.StoppingWords.Killing(orders.Value, frozen: true), describing.Described);
+        Assert.Equal(Parley.Client.Rendering.StoppingWords.Killing(orders.Value, stopped: true), describing.Described);
         Assert.DoesNotContain("The next work for it starts it again", describing.Described, StringComparison.Ordinal);
     }
 }

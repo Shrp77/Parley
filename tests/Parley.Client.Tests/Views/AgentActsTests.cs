@@ -123,6 +123,16 @@ public sealed class AgentActsTests
     }
 
     [Fact]
+    public void Starting_says_what_each_was_and_what_the_start_does()
+    {
+        var plan = Plan(AgentAct.Start, Returns, Row("packing@workstation"), Row("inventory@workstation", AgentPresence.Running, stopped: true, outside: true));
+
+        Assert.Equal(
+            ["Not running. Starts now.", "Stopped. Starts now.", "Open in an editor. It is no longer stopped once you close it."],
+            plan.Who.Select(on => on.Says));
+    }
+
+    [Fact]
     public void Starting_one_stopped_in_an_editor_reaches_it_because_nothing_else_ends_its_stop()
     {
         Assert.Single(Plan(AgentAct.Start, Inventory with { HeldUtc = Now, HeldFor = HoldReason.Person }).Who);

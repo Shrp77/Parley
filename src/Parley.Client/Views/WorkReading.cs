@@ -42,7 +42,7 @@ public static class WorkReading
     /// what is drawn.
     /// <para>
     /// <b>The projects read and whether any was left out come from one look</b> (lens 1, round 6 on #120): a project the list
-    /// left out may hold a freeze, and a second look after the reads could find it repaired and say nothing was left out of
+    /// left out may hold a stop, and a second look after the reads could find it repaired and say nothing was left out of
     /// a list that never read it.
     /// </para>
     /// </remarks>
@@ -224,6 +224,6 @@ public static class WorkReading
 /// <summary>What one reading of every project found.</summary>
 /// <param name="Inputs">What each project's broker returned.</param>
 /// <param name="Unlisted">Whether the look at the projects that chose what to read left one out because it could not be read,
-/// so a freeze in it is not known (FR-025).</param>
+/// so whether an agent is stopped in it is not known (FR-025).</param>
 /// <remarks>Both from the same look at the projects (<see cref="BrokerDirectory.Read"/>), so neither page asks again.</remarks>
 public sealed record WorkReadings(IReadOnlyList<WorkInput> Inputs, bool Unlisted);

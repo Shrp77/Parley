@@ -90,9 +90,9 @@
                     {
                         <span role="cell">
                             @* Not for an agent whose runner cannot take turns: the turn would stop the same way (FR-009), and its chip
-                               already says it takes this up once Claude works again. *@
+                               already says it takes this up once Claude works again. Nor for one the person stopped: only their Start ends that. *@
                             @if (!Parley.Core.Facilitation.Is(row.Agent) && !Parley.Core.PersonSeat.Is(row.Agent)
-                                && row.Standing?.State is not (Parley.Client.Seating.AgentState.CannotWork or Parley.Client.Seating.AgentState.WaitsForMemory))
+                                && row.Standing?.State is not (Parley.Client.Seating.AgentState.CannotWork or Parley.Client.Seating.AgentState.WaitsForMemory or Parley.Client.Seating.AgentState.Stopped))
                             {
                                 @* Starts the agent, or gives it a turn if it is running, so it collects what is waiting. One click: it costs the
                                    agent a turn and changes nothing it owes. The view and filters go with the post, so the page comes back as it was. *@

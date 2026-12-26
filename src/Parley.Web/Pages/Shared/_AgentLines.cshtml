@@ -99,9 +99,7 @@
             <span role="cell">
                 @foreach (var row in line.Rows)
                 {
-                    <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Held && row.Agent.Move is null)
-                        {<span class="chip-mark" title="Frozen by you: nothing starts it" aria-hidden="true">❄</span><span class="visually-hidden">, frozen</span>}
-                        else if (row.Agent.Status == Parley.Core.AgentStatus.Retired)
+                    <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Status == Parley.Core.AgentStatus.Retired)
                         {<span class="visually-hidden">, retired</span><span aria-hidden="true"> (retired)</span>}@if (row.Coordinates)
                         {<span class="chip-mark" data-coordinator title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes" aria-hidden="true"> · coordinator</span><span class="visually-hidden">, coordinator</span>}</a>
                 }
@@ -141,7 +139,7 @@
         <div class="dgrid-detail">
             <dl class="facts">
                 <dt>State</dt>
-                <dd>@words@(line.Rows.Any(r => r.Agent.Held && r.Agent.Move is null) ? ", frozen by you" : "")</dd>
+                <dd>@(Model.Of(line).FirstOrDefault(agent => agent.AtRest) is { } stopped ? StopNotice.Of(stopped, DateTimeOffset.UtcNow) : words)</dd>
                 <dt>Owns</dt>
                 <dd>@(line.Owns is { Length: > 0 } owns ? owns : "None stated.")</dd>
                 @if (line.Rows.Count > 1)
@@ -150,7 +148,7 @@
                     <dd>
                         @foreach (var row in line.Rows)
                         {
-                            <div><a href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project</a>: @row.Now.Words@(row.Agent.Held && row.Agent.Move is null ? ", frozen" : "")</div>
+                            <div><a href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project</a>: @row.Now.Words</div>
                         }
                     </dd>
                 }

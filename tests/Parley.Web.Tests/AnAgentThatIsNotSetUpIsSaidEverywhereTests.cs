@@ -96,7 +96,7 @@ public sealed partial class AnAgentThatIsNotSetUpIsSaidEverywhereTests
 
         Assert.Contains(Reason, said, StringComparison.Ordinal);
         Assert.Contains("data-runner-open=\"OldFormat@devbox\"", said, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=start", said, StringComparison.Ordinal);
 
         // The same agent set up is offered its start, so what is missing above is missing for this reason.
         console.Shop.Registry.Clear();
@@ -122,20 +122,26 @@ public sealed partial class AnAgentThatIsNotSetUpIsSaidEverywhereTests
     }
 
     [Fact]
-    public async Task A_start_that_its_setup_stops_is_answered_with_the_steps()
+    public async Task A_start_that_its_setup_stops_says_so_and_the_page_it_returns_to_has_the_steps()
     {
         using var console = new OneConsole();
         Script(console, Old);
         console.Shop.NotSetUp = Old;
         using var client = console.CreateClient();
 
-        var said = await PostAsync(client, "/Projects/Act?project=shop&action=start&subject=billing@devbox");
+        const string Page = "/Projects/Agent?project=shop&agent=billing@devbox";
+        using var answer = await client.PostAsync(
+            new Uri("/Projects/ActMany?handler=Start", UriKind.Relative),
+            new FormUrlEncodedContent(
+            [
+                new("__RequestVerificationToken", await TokenAsync(client, Page)), new("agent", "billing@devbox"), new("within", "shop"), new("back", Page),
+            ]),
+            Ct);
+        var said = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));
 
         Assert.Single(console.Shop.Started);
         Assert.Contains("billing was not started: its setup is out of date.", said, StringComparison.Ordinal);
-        Assert.Contains("Parley read the file again just now, and it is still the old one. No turn was used, and nothing billing owes has changed.", said, StringComparison.Ordinal);
-        Assert.Contains("data-setup-answer=\"OldFormat@devbox\"", said, StringComparison.Ordinal);
-        Assert.Contains("keeps all 2 until billing answers them", said, StringComparison.Ordinal);
+        Assert.Contains("OldFormat@devbox", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -149,7 +155,7 @@ public sealed partial class AnAgentThatIsNotSetUpIsSaidEverywhereTests
         Assert.Contains("billing@devbox starts once its setup is fixed (2 waiting).", await GetAsync(client, "/StartHeld"), StringComparison.Ordinal);
 
         // No button while nothing else can start; a press made from a page drawn earlier still reads it again.
-        var token = await TokenAsync(client, "/Projects/Act?project=shop&action=start&subject=billing@devbox");
+        var token = await TokenAsync(client, "/Projects/Agent?project=shop&agent=billing@devbox");
         using var answer = await client.PostAsync(
             new Uri("/StartHeld", UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), Ct);
         var said = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));

@@ -50,6 +50,24 @@ public sealed class AgentNowTests
         Assert.True(stopped.Rank < idle.Rank);
     }
 
+    [Theory]
+    [InlineData(-5, false, "◆ stopping, 5m", 0)]
+    [InlineData(null, false, "■ stopped", 1)]
+    [InlineData(null, true, "◇ open, then stops", 2)]
+    public void One_the_person_stopped_says_so_and_one_that_finishes_its_turn_comes_first(int? working, bool outside, string words, int rank)
+    {
+        var turns = Turns(running: working is { } minutes ? Now.AddMinutes(minutes) : null);
+        var stopped = Agent(turns, outside: outside) with { HeldUtc = Now.AddMinutes(-1), HeldFor = HoldReason.Person };
+
+        var now = Activities.Now(stopped, Now);
+
+        Assert.Equal(words, now.Words);
+        Assert.Equal(rank, now.Rank);
+
+        // Held for a restart of Parley: nobody stopped it, and it is not said that somebody did.
+        Assert.DoesNotContain("stop", Activities.Now(stopped with { HeldFor = HoldReason.Restart }, Now).Words, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void An_agent_whose_turns_nobody_reports_claims_neither_working_nor_idle()
     {

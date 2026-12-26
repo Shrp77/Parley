@@ -34,8 +34,8 @@ public sealed record RepositoryMoveOutcome(AgentName Agent, IReadOnlyList<MovedI
 /// <param name="Owes">How many open exchanges wait on it, across the projects read.</param>
 public sealed record MoveReach(AgentRecord Agent, IReadOnlyList<string> Projects, IReadOnlyList<string> Unread, int Owes)
 {
-    /// <summary>Gets the projects where the person has frozen it, which a move leaves frozen.</summary>
-    public IReadOnlyList<string> FrozenIn { get; init; } = [];
+    /// <summary>Gets the projects where the person has stopped it, which a move leaves stopped.</summary>
+    public IReadOnlyList<string> StoppedIn { get; init; } = [];
 }
 
 /// <summary>Starts and cancels a move of an agent's repository in every project that lists the agent (SPEC.md §14).</summary>
@@ -55,7 +55,7 @@ public static class AgentMoving
         BrokerDirectory directory, string project, AgentName agent, CancellationToken cancellationToken = default) =>
         ActAsync(directory, project, agent, (broker, named, token) => broker.StartMoveAsync(named, token), cancellationToken, WhereStarted);
 
-    /// <summary>Cancels a move: the freeze it made is lifted, and the agent starts if work waits for it.</summary>
+    /// <summary>Cancels a move: its own hold is lifted, and the agent starts if work waits for it.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="project">The project the person acts in.</param>
     /// <param name="agent">The agent, by its name in that project.</param>
@@ -91,7 +91,7 @@ public static class AgentMoving
             [.. unreachable.Select(one => one.Project).Order(StringComparer.Ordinal)],
             owes.Sum())
         {
-            FrozenIn = [.. serving.Where(at => at.Frozen).Select(at => at.Project).Order(StringComparer.Ordinal)],
+            StoppedIn = [.. serving.Where(at => at.Frozen).Select(at => at.Project).Order(StringComparer.Ordinal)],
         };
     }
 

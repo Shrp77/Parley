@@ -26,9 +26,9 @@ public sealed class WorkNowTests
     private static TurnStanding Idle => new(true, null, Now.AddMinutes(-30), true, 0);
 
     private static AgentRecord Agent(string name, TurnStanding? turns = null, string adapter = "claude-code",
-        AgentStatus status = AgentStatus.Active, DateTimeOffset? frozen = null) =>
+        AgentStatus status = AgentStatus.Active, DateTimeOffset? stopped = null) =>
         new(AgentName.Create(name), adapter, AgentTier.Full, null, null, null, true, status,
-            Presence: AgentPresence.Running, Turns: turns, HeldUtc: frozen);
+            Presence: AgentPresence.Running, Turns: turns, HeldUtc: stopped, HeldFor: stopped is null ? null : HoldReason.Person);
 
     private static OwedWork Owed(long exchange, string owner, string conversation, bool collected, int minutesAgo, string ask = "Price the order") =>
         new(exchange, AgentName.Create(owner), conversation, ask, Now.AddMinutes(-minutesAgo), collected);
@@ -130,7 +130,7 @@ public sealed class WorkNowTests
         Assert.Equal(2, picture.Working.Count);
         Assert.All(picture.Working, a => Assert.Single(a.Queued));
 
-        // One repository named differently in another project is the same agent, freezable there by that name.
+        // One repository named differently in another project is the same agent, acted on there by that name.
         var shop = Assert.Single(picture.Working, a => a.Posts.Any(p => p.Project == "shop"));
         Assert.Equal(["shop", "storefront"], shop.Posts.Select(p => p.Project));
         Assert.Equal("checkout@pc", shop.Posts[1].Name);

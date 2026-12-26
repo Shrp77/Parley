@@ -25,11 +25,11 @@ public sealed class RunnerHoldsTests
         TurnStanding? turns,
         AgentPresence presence = AgentPresence.Running,
         AgentStatus status = AgentStatus.Active,
-        DateTimeOffset? frozen = null,
+        DateTimeOffset? stopped = null,
         string adapter = "claude-code",
         AgentIdentity identity = default) =>
         new(AgentName.Create(name), adapter, AgentTier.Full, null, null, null, true, status,
-            Presence: presence, Turns: turns, HeldUtc: frozen, Identity: identity);
+            Presence: presence, Turns: turns, HeldUtc: stopped, HeldFor: stopped is null ? null : HoldReason.Person, Identity: identity);
 
     private static WaitingEdge Edge(string waiter, string waitedOn, long exchange) =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
@@ -125,7 +125,7 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
-    public void A_held_agent_reads_by_its_reason_ahead_of_refused_permissions_and_after_a_freeze()
+    public void A_held_agent_reads_by_its_reason_ahead_of_refused_permissions_and_after_a_stop()
     {
         var owed = Edge("human-user@shop", "billing@devbox", 5);
 
@@ -144,12 +144,12 @@ public sealed class RunnerHoldsTests
             [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut) with { Problem = null })], Read(owed), null, [owed])],
             Now).Working).Offers.Turn);
 
-        var frozen = Assert.Single(WorkNow.Build(
-            [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now)], [], null, [owed])],
+        var stopped = Assert.Single(WorkNow.Build(
+            [new WorkInput("shop", [Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), stopped: Now)], [], null, [owed])],
             Now).Working);
 
-        Assert.Equal("frozen", frozen.Stalled!.Reason);
-        Assert.Null(frozen.Stalled.Runner);
+        Assert.Equal("stopped by you", stopped.Stalled!.Reason);
+        Assert.Null(stopped.Stalled.Runner);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class RunnerHoldsTests
                 "shop",
                 [Agent("website@devbox", Idle, AgentPresence.Startable),
                  Agent("billing@devbox", Held(RunnerProblemKind.SignedOut)),
-                 Agent("inventory@devbox", Idle, AgentPresence.Startable, frozen: Now)],
+                 Agent("inventory@devbox", Idle, AgentPresence.Startable, stopped: Now)],
                 Read(owed),
                 null,
                 owed)],
@@ -185,13 +185,13 @@ public sealed class RunnerHoldsTests
         var plan = StartEverything.Plan(stalled);
 
         Assert.Equal(
-            [("website@devbox", StartWill.StartsNow), ("billing@devbox", StartWill.WaitsForRunner), ("inventory@devbox", StartWill.StaysFrozen)],
+            [("website@devbox", StartWill.StartsNow), ("billing@devbox", StartWill.WaitsForRunner), ("inventory@devbox", StartWill.StaysStopped)],
             plan.Select(line => (line.Agent.Name, line.Will)));
         Assert.Equal(1, StartEverything.Starts(plan));
         Assert.Equal("Start 1 agent now", StartEverything.Button(1));
         Assert.Equal("website@devbox starts now (1 waiting).", StartEverything.Says(plan[0]));
         Assert.Equal("billing@devbox starts once you sign in to Claude on devbox (1 waiting).", StartEverything.Says(plan[1]));
-        Assert.Equal("inventory@devbox stays frozen, as you asked. Unfreeze it on its own card.", StartEverything.Says(plan[2]));
+        Assert.Equal("inventory@devbox stays stopped, as you asked. Start it on its own card.", StartEverything.Says(plan[2]));
         Assert.Equal(new ActIn("shop", "website@devbox"), plan[0].StartIn);
         Assert.Null(plan[1].StartIn);
     }
@@ -258,9 +258,9 @@ public sealed class RunnerHoldsTests
     public void A_reason_held_for_an_agent_that_is_not_running_is_no_banner_and_the_agent_is_offered_its_start()
     {
         // The person stopped billing, and the turn that failed while the stop waited reported the reason again; stock was
-        // frozen with its reason still held.
+        // stopped with its reason still held.
         var billing = Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), AgentPresence.Startable);
-        var stock = Agent("stock@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now);
+        var stock = Agent("stock@devbox", Held(RunnerProblemKind.SignedOut), stopped: Now);
         var owed = new[] { Edge("human-user@shop", "billing@devbox", 1) };
 
         Assert.Empty(RunnerHolds.From([("shop", [billing, stock], owed)]));
@@ -284,7 +284,7 @@ public sealed class RunnerHoldsTests
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", null)));
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut))));
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, AgentPresence.Startable)));
-        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, frozen: Now)));
+        Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, stopped: Now)));
 
         // Retired, which takes the reason away and leaves the process running: not Claude working again.
         Assert.False(RunnerHolds.WorksAgain(Agent("billing@devbox", Idle, status: AgentStatus.Retired)));
@@ -325,12 +325,12 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
-    public void A_list_says_working_of_a_held_agent_whose_turn_runs_and_says_no_reason_of_a_frozen_one()
+    public void A_list_says_working_of_a_held_agent_whose_turn_runs_and_says_no_reason_of_a_stopped_one()
     {
         var working = Held(RunnerProblemKind.SignedOut) with { RunningSince = Now.AddMinutes(-1) };
 
         var rows = Standing.Join(
-            [Agent("billing@devbox", working), Agent("orders@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now)],
+            [Agent("billing@devbox", working), Agent("orders@devbox", Held(RunnerProblemKind.SignedOut), stopped: Now)],
             new HashSet<string>(),
             "parley-console",
             "devbox");
@@ -359,14 +359,14 @@ public sealed class RunnerHoldsTests
     }
 
     [Fact]
-    public void The_inbox_chip_says_working_while_a_turn_runs_and_says_nothing_of_a_frozen_agents_runner()
+    public void The_inbox_chip_says_working_while_a_turn_runs_and_says_nothing_of_a_stopped_agents_runner()
     {
         var working = Held(RunnerProblemKind.SignedOut) with { RunningSince = Now.AddMinutes(-1) };
 
         Assert.Equal(AgentState.Working, InFlightStanding.From(Agent("billing@devbox", working), [], 1).State);
         Assert.Equal(
-            AgentState.Idle,
-            InFlightStanding.From(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), frozen: Now), [], 1).State);
+            AgentState.Stopped,
+            InFlightStanding.From(Agent("billing@devbox", Held(RunnerProblemKind.SignedOut), stopped: Now), [], 1).State);
     }
 
     // A project whose owed work was cut short was called unread, so the page said its agents were not started while the press

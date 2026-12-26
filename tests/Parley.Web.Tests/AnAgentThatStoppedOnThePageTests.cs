@@ -131,13 +131,13 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
             new Uri($"/Projects/Agent?project={RoadmapConsole.Project}&agent={Orders}", UriKind.Relative), Ct));
         Assert.Contains("waiting for memory since", page, StringComparison.Ordinal);
         Assert.Contains("action=start-anyway", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start&", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-act=\"start\"", page, StringComparison.Ordinal);
         Assert.Contains("short of memory", WebUtility.HtmlDecode(await client.GetStringAsync(
             new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=start-anyway&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
 
         // Nothing of it runs, so a stop is said as what it is.
         Assert.Contains("This takes that start back.", WebUtility.HtmlDecode(await client.GetStringAsync(
-            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=stop&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
+            new Uri($"/Projects/ActMany?act=stop&agent={Orders}&within={RoadmapConsole.Project}", UriKind.Relative), Ct)), StringComparison.Ordinal);
 
         // Start it, on a page drawn before it waited, does not overrule the wait.
         Assert.Contains("name=\"anyway\"", notice, StringComparison.Ordinal);

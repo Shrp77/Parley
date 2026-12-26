@@ -18,8 +18,8 @@ namespace Parley.Web.Tests;
 /// <para>
 /// Lens 1 found the same fault three rounds running on #120: an act offered from one project's row, or from the row the
 /// filter picked, while the agent's state is decided across every project. orders serves shop and warehouse as one process
-/// and is frozen in warehouse only. Shop's broker would accept a restart, since its own row is free, and the one process
-/// would run against the person's freeze (SPEC.md §14); filtered to warehouse, Stop vanished.
+/// and is stopped in warehouse only. Shop's broker would accept a restart, since its own row is free, and the one process
+/// would run against the person's stop (SPEC.md §14).
 /// </para>
 /// <para>
 /// Each act is read on the drawn page with no filter and filtered to each project, on both surfaces.
@@ -32,13 +32,13 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
     private static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
 
-    /// <summary>orders in shop and warehouse, one identity, frozen in warehouse, owing an exchange in each.</summary>
+    /// <summary>orders in shop and warehouse, one identity, stopped in warehouse, owing an exchange in each.</summary>
     private static string Script(TwoProjectConsole console, Wire.AgentPresence presence, bool working = false, string conversation = "returns")
     {
         var now = DateTimeOffset.UtcNow;
         var identity = AgentIdentity.Mint().ToString();
 
-        foreach (var (broker, frozen, exchange) in new[] { (console.Shop, false, 5L), (console.Warehouse, true, 6L) })
+        foreach (var (broker, stopped, exchange) in new[] { (console.Shop, false, 5L), (console.Warehouse, true, 6L) })
         {
             var row = new Wire.RegistryRow
             {
@@ -46,7 +46,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
                 Presence = presence, Connected = presence == Wire.AgentPresence.Running, TurnsReported = true, Identity = identity,
             };
 
-            if (working && !frozen)
+            if (working && !stopped)
             {
                 row.TurnRunningSinceUtc = Utc(now.AddMinutes(-3));
             }
@@ -55,9 +55,10 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
                 row.LastTurnEndedUtc = Utc(now.AddHours(-2));
             }
 
-            if (frozen)
+            if (stopped)
             {
                 row.HeldUtc = Utc(now.AddMinutes(-30));
+                row.HeldFor = Wire.HoldReason.Person;
             }
 
             broker.Registry.Add(row);
@@ -109,14 +110,15 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             fragment[listed..fragment.IndexOf("</p>", listed, StringComparison.Ordinal)]);
     }
 
+    /// <summary>The start of the link to the question about an act, which names the agent and the project it is asked from.</summary>
     private static string Act(string project, string action) =>
-        $"href=\"/Projects/Act?project={project}&amp;action={action}&amp;subject=orders%40pc\"";
+        $"href=\"/Projects/ActMany?act={action}&amp;agent=orders@pc&amp;within={project}&amp;";
 
     [Theory]
     [InlineData("")]
     [InlineData("shop")]
     [InlineData("warehouse")]
-    public async Task The_graph_offers_an_agent_frozen_in_one_project_no_restart_and_its_stop_where_its_row_is_free(string filter)
+    public async Task The_graph_offers_an_agent_stopped_in_one_project_its_start_and_neither_a_stop_nor_a_restart(string filter)
     {
         using var console = new TwoProjectConsole();
         var key = Script(console, Wire.AgentPresence.Running);
@@ -125,22 +127,17 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         foreach (var drawn in new[] { menu, listed })
         {
-            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
-            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
-            Assert.Contains(Act("shop", "stop"), drawn, StringComparison.Ordinal);
-            Assert.DoesNotContain(Act("warehouse", "stop"), drawn, StringComparison.Ordinal);
-            Assert.Contains(Act("warehouse", "unfreeze"), drawn, StringComparison.Ordinal);
-            Assert.Contains(Act("shop", "freeze"), drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=restart", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=stop", drawn, StringComparison.Ordinal);
+            Assert.Contains("act=start&amp;agent=orders@pc&amp;", drawn, StringComparison.Ordinal);
         }
-
-        Assert.Contains("Stop after its turn in shop", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("shop")]
     [InlineData("warehouse")]
-    public async Task The_graph_offers_an_agent_at_work_and_frozen_in_one_project_no_restart_whatever_the_filter(string filter)
+    public async Task The_graph_offers_an_agent_at_work_and_stopped_in_one_project_neither_whatever_the_filter(string filter)
     {
         using var console = new TwoProjectConsole();
         var key = Script(console, Wire.AgentPresence.Running, working: true);
@@ -149,8 +146,8 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         foreach (var drawn in new[] { menu, listed })
         {
-            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
-            Assert.Contains(Act("shop", "stop"), drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=restart", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=stop", drawn, StringComparison.Ordinal);
         }
     }
 
@@ -158,7 +155,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [InlineData("")]
     [InlineData("shop")]
     [InlineData("warehouse")]
-    public async Task Neither_surface_offers_an_agent_frozen_in_one_project_a_start_in_another(string filter)
+    public async Task Both_surfaces_offer_an_agent_stopped_in_one_project_the_one_start_that_ends_it(string filter)
     {
         using var console = new TwoProjectConsole();
         var key = Script(console, Wire.AgentPresence.Startable);
@@ -168,14 +165,10 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         foreach (var drawn in new[] { menu, listed, card })
         {
-            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
-            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
-            Assert.DoesNotContain("action=stop", drawn, StringComparison.Ordinal);
-            Assert.Contains(Act("warehouse", "unfreeze"), drawn, StringComparison.Ordinal);
+            Assert.Contains("act=start&amp;agent=orders@pc&amp;", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=restart", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=stop", drawn, StringComparison.Ordinal);
         }
-
-        // The card offers what lifts the freeze, never a Freeze.
-        Assert.DoesNotContain(Act("shop", "freeze"), card, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -225,7 +218,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [InlineData("shop")]
     public async Task While_a_project_cannot_be_read_neither_surface_offers_start_or_restart_and_each_says_why(string filter)
     {
-        // Warehouse's registry cannot be read, so whether orders is frozen there is not known (lens 1, round 4 on #120).
+        // Warehouse's registry cannot be read, so whether orders is stopped there is not known (lens 1, round 4 on #120).
         using var running = new TwoProjectConsole();
         var key = Script(running, Wire.AgentPresence.Running);
         running.Warehouse.FailsOn = "DescribeRegistry";
@@ -241,14 +234,14 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         foreach (var drawn in new[] { menu, listed })
         {
-            Assert.DoesNotContain("action=restart", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=restart", drawn, StringComparison.Ordinal);
             Assert.Contains(Act("shop", "stop"), drawn, StringComparison.Ordinal);
             Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
         }
 
         foreach (var drawn in new[] { startMenu, startListed, card })
         {
-            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=start", drawn, StringComparison.Ordinal);
             Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
             Assert.Contains("href=\"/Projects/Agent?project=shop&amp;agent=orders%40pc\"", drawn, StringComparison.Ordinal);
         }
@@ -262,10 +255,11 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [InlineData("shop")]
     public async Task A_project_the_list_of_projects_left_out_withholds_start_on_both_surfaces_and_each_says_why(string filter)
     {
-        // A third project's project.json is broken, so the console lists shop and warehouse only; orders may be frozen there.
+        // A third project's project.json is broken, so the console lists shop and warehouse only; orders may be stopped there.
         using var console = new TwoProjectConsole { ManifestProblem = "projects holds something that is not a usable project, and it was left out" };
         var key = Script(console, Wire.AgentPresence.Startable);
         console.Warehouse.Registry[0].HeldUtc = "";
+        console.Warehouse.Registry[0].HeldFor = Wire.HoldReason.Unspecified;
 
         const string Why = "A project, or more than one, could not be listed, so it may be stopped there. See its page";
         var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
@@ -273,7 +267,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         foreach (var drawn in new[] { menu, listed, card })
         {
-            Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=start", drawn, StringComparison.Ordinal);
             Assert.Contains(Why, WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
         }
 
@@ -281,8 +275,9 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         using var whole = new TwoProjectConsole();
         var wholeKey = Script(whole, Wire.AgentPresence.Startable);
         whole.Warehouse.Registry[0].HeldUtc = "";
+        whole.Warehouse.Registry[0].HeldFor = Wire.HoldReason.Unspecified;
 
-        Assert.Contains("action=start", AgentMenus(await GraphAsync(whole, filter), wholeKey).Menu, StringComparison.Ordinal);
+        Assert.Contains("act=start", AgentMenus(await GraphAsync(whole, filter), wholeKey).Menu, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -291,8 +286,8 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     public async Task A_project_left_out_of_the_look_that_chose_what_to_read_withholds_start_though_it_is_repaired_by_the_end(bool heldUp)
     {
         // warehouse's project.json is broken when the console looks at its projects and repaired while it reads shop. orders is
-        // frozen in warehouse, which was never read: a second look after the reads would find nothing left out and offer a
-        // start against that freeze (lens 1, round 6 on #120).
+        // stopped in warehouse, which was never read: a second look after the reads would find nothing left out and offer a
+        // start against that stop (lens 1, round 6 on #120).
         using var console = new TwoProjectConsole { RepairedDuringRead = true };
         var key = Script(console, Wire.AgentPresence.Startable);
 
@@ -300,7 +295,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
             ? await CardAsync(console, "")
             : AgentMenus(await GraphAsync(console, ""), key).Menu;
 
-        Assert.DoesNotContain("action=start", drawn, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=start", drawn, StringComparison.Ordinal);
         Assert.Contains("A project, or more than one, could not be listed, so it may be stopped there. See its page", WebUtility.HtmlDecode(drawn), StringComparison.Ordinal);
     }
 
@@ -419,7 +414,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [Theory]
     [InlineData("at work", 100, false)]
     [InlineData("not running", 100, false)]
-    [InlineData("frozen", 100, false)]
+    [InlineData("stopped", 100, false)]
     [InlineData("not running", 31, true)]
     [InlineData("many not running", 100, false)]
     [InlineData("many not running", 31, true)]
@@ -437,9 +432,10 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var many = backlogOwner == "many not running";
         var billing = Row("billing@pc", now, backlogOwner.EndsWith("not running", StringComparison.Ordinal) ? Wire.AgentPresence.Startable : Wire.AgentPresence.Running, working: backlogOwner == "at work");
 
-        if (backlogOwner == "frozen")
+        if (backlogOwner == "stopped")
         {
             billing.HeldUtc = Utc(now.AddMinutes(-30));
+            billing.HeldFor = Wire.HoldReason.Person;
         }
 
         broker.Registry.Add(billing);
@@ -550,20 +546,21 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     }
 
     [Theory]
-    [InlineData("frozen")]
+    [InlineData("stopped")]
     [InlineData("at work")]
     public async Task An_agent_already_decided_or_at_work_does_not_share_the_first_tier_though_it_waits(string other)
     {
-        // billing waits on inventory and owes 150 older exchanges, but is frozen (decided before waiting) or at work; orders is
+        // billing waits on inventory and owes 150 older exchanges, but is stopped (decided before waiting) or at work; orders is
         // idle, waits on inventory and owes 60 newer. Only orders' verdict turns on the read, so all 60 are read (lens 3 on PR
         // 120). Shared round by round, orders would get 50 and be drawn a false stall.
         var broker = new ScriptedExport();
         var now = DateTimeOffset.UtcNow;
         var billing = Row("billing@pc", now, Wire.AgentPresence.Running, working: other == "at work");
 
-        if (other == "frozen")
+        if (other == "stopped")
         {
             billing.HeldUtc = Utc(now.AddMinutes(-30));
+            billing.HeldFor = Wire.HoldReason.Person;
         }
 
         broker.Registry.Add(billing);
@@ -592,19 +589,20 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [Theory]
     [InlineData(120, 0)]
     [InlineData(98, 2)]
-    public async Task An_agent_at_work_whose_owed_work_was_not_all_read_is_never_drawn_holding_nothing(int frozenOwes, int billingRead)
+    public async Task An_agent_at_work_whose_owed_work_was_not_all_read_is_never_drawn_holding_nothing(int stoppedOwes, int billingRead)
     {
-        // stock is frozen and owes an older backlog; billing is at work and has collected 3 exchanges it has not answered. The
+        // stock is stopped and owes an older backlog; billing is at work and has collected 3 exchanges it has not answered. The
         // bound goes to stock first, so billing's are read only in part, or not at all: the graph must not say billing holds
         // nothing or has answered everything, and says that more was not read (lens 1 on PR 120).
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
         var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
         stock.HeldUtc = Utc(now.AddMinutes(-30));
+        stock.HeldFor = Wire.HoldReason.Person;
         console.Shop.Registry.Add(stock);
         console.Shop.Registry.Add(Row("billing@pc", now, Wire.AgentPresence.Running, working: true));
 
-        for (var n = 1; n <= frozenOwes; n++)
+        for (var n = 1; n <= stoppedOwes; n++)
         {
             Owe(console.Shop, n, "inventory@pc", "stock@pc", "backlog", now.AddMinutes(-500 + n));
         }
@@ -639,7 +637,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [Fact]
     public async Task A_broker_that_sends_a_name_outside_the_grammar_is_its_projects_problem_and_every_other_project_still_draws()
     {
-        // shop's wait-for graph names a waiter that is not an agent's name; warehouse is honest, and stock there is frozen and
+        // shop's wait-for graph names a waiter that is not an agent's name; warehouse is honest, and stock there is stopped and
         // owes exchange 7. Every page that reads every project still draws warehouse's stall, and says what shop sent,
         // neutralised (lens 2 on PR 120).
         using var console = new TwoProjectConsole();
@@ -649,6 +647,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
         stock.HeldUtc = Utc(now.AddMinutes(-30));
+        stock.HeldFor = Wire.HoldReason.Person;
         console.Warehouse.Registry.Add(stock);
         Owe(console.Warehouse, 7, "billing@pc", "stock@pc", "restock", now.AddMinutes(-20));
 
@@ -724,7 +723,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     public async Task A_broker_that_sends_a_time_that_does_not_parse_is_its_projects_problem_and_every_other_project_still_draws()
     {
         // shop's export of the conversation orders owes work in carries a history read whose time does not parse; warehouse
-        // is honest, and stock there is frozen and owes exchange 7 (lens 3 on PR 120).
+        // is honest, and stock there is stopped and owes exchange 7 (lens 3 on PR 120).
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
         console.Shop.Registry.Add(Row("orders@pc", now, Wire.AgentPresence.Startable));
@@ -733,6 +732,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
         stock.HeldUtc = Utc(now.AddMinutes(-30));
+        stock.HeldFor = Wire.HoldReason.Person;
         console.Warehouse.Registry.Add(stock);
         Owe(console.Warehouse, 7, "billing@pc", "stock@pc", "restock", now.AddMinutes(-20));
 
@@ -1108,7 +1108,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         Assert.Contains("Only 100 of the 101 exchanges its agents owe are shown", graph, StringComparison.Ordinal);
         Assert.Contains(Act("shop", "start"), menu, StringComparison.Ordinal);
         Assert.DoesNotContain("could not be read", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
-        Assert.Contains("action=start", await CardAsync(console, ""), StringComparison.Ordinal);
+        Assert.Contains("act=start", await CardAsync(console, ""), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1130,11 +1130,11 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         var at = held.IndexOf("data-held-agent=\"orders@pc\"", StringComparison.Ordinal);
 
         Assert.Contains("Open its page", WebUtility.HtmlDecode(menu), StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", menu, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", listed, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=start", menu, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=start", listed, StringComparison.Ordinal);
         var waiting = held.IndexOf("data-held-waiting", StringComparison.Ordinal);
         Assert.True(waiting >= 0 && at > waiting, "orders is not listed as waiting.");
-        Assert.DoesNotContain("action=start", held[at..], StringComparison.Ordinal);
+        Assert.DoesNotContain("act=start", held[at..], StringComparison.Ordinal);
     }
 
     [Theory]
@@ -1142,7 +1142,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
     [InlineData("/?tab=agents&by=held&scope=shop")]
     public async Task Held_up_work_in_one_project_says_a_project_outside_it_could_not_be_read(string view)
     {
-        // orders owes work in shop and is frozen in warehouse, whose registry cannot be read. Whether orders is stalled is
+        // orders owes work in shop and is stopped in warehouse, whose registry cannot be read. Whether orders is stalled is
         // decided across both, so warehouse's failure can change what shop's view lists: the view never says all was read,
         // and names the project outside it that was not (lens 1, round 17 on PR 120).
         using var console = new TwoProjectConsole();

@@ -47,8 +47,8 @@ public static class Moves
     /// <summary>The state a list heads the agent with.</summary>
     public const string State = "moving";
 
-    /// <summary>Why an agent being moved is neither frozen, unfrozen nor started.</summary>
-    public const string Held = "Its repository is being moved, so nothing here starts, freezes or unfreezes it until the move ends or you cancel it.";
+    /// <summary>Why an agent being moved is neither stopped nor started.</summary>
+    public const string Held = "Its repository is being moved, so nothing here starts or stops it until the move ends or you cancel it.";
 
     /// <summary>What it is, before it is started.</summary>
     /// <param name="role">The agent's role.</param>
@@ -60,12 +60,12 @@ public static class Moves
     /// <param name="role">The agent's role.</param>
     /// <param name="projects">The projects that list it.</param>
     /// <param name="working">Whether it is in a turn now.</param>
-    /// <param name="frozenIn">The projects where the person has frozen it, which the move leaves as they are.</param>
+    /// <param name="stoppedIn">The projects where the person has stopped it, which the move leaves as they are.</param>
     /// <returns>The four points, in order.</returns>
-    public static IReadOnlyList<(string Strong, string Then)> Before(string role, IReadOnlyList<string> projects, bool working, IReadOnlyList<string> frozenIn)
+    public static IReadOnlyList<(string Strong, string Then)> Before(string role, IReadOnlyList<string> projects, bool working, IReadOnlyList<string> stoppedIn)
     {
         ArgumentNullException.ThrowIfNull(projects);
-        ArgumentNullException.ThrowIfNull(frozenIn);
+        ArgumentNullException.ThrowIfNull(stoppedIn);
 
         return
         [
@@ -74,7 +74,7 @@ public static class Moves
             ($"Nothing starts it in {AnyOf(projects)}", "until the move is over. New messages are kept."),
             ("Parley says when it is safe.", "Then you move the folder."),
             ("You run one command in the new folder.",
-                frozenIn.Count > 0 ? $"That ends the move. {StillFrozen(role, frozenIn)}"
+                stoppedIn.Count > 0 ? $"That ends the move. {StillStopped(role, stoppedIn)}"
                 : $"{role} works again from there{(projects.Count < 2 ? "" : projects.Count == 2 ? ", in both projects" : ", in every project")}."),
         ];
     }
@@ -137,7 +137,7 @@ public static class Moves
         ArgumentNullException.ThrowIfNull(move);
 
         var role = move.Role;
-        var until = move.FrozenIn.Count == move.Projects.Count ? "" : " until you run the command or cancel";
+        var until = move.StoppedIn.Count == move.Projects.Count ? "" : " until you run the command or cancel";
 
         return move.Wait switch
         {
@@ -228,8 +228,8 @@ public static class Moves
                 ? new(Folder, "Done", $"{move.From} is not there any more.")
                 : new(Folder, "Now", $"Move {move.From} on {move.Machine} to where you want it. If the computer says it is in use, close any other program that has it open."),
             new(Run, gone ? "Now" : "Then", $"Open a terminal in the new folder and run this. {TheDot}", "in the new folder", Command,
-                move.FrozenIn.Count > 0
-                    ? $"That’s all. The move ends by itself. {StillFrozen(role, move.FrozenIn)}"
+                move.StoppedIn.Count > 0
+                    ? $"That’s all. The move ends by itself. {StillStopped(role, move.StoppedIn)}"
                     : $"That’s all. The move ends by itself, and {picksUp}."),
         ];
     }
@@ -348,7 +348,7 @@ public static class Moves
         {
             MoveWait.Safe => $"{move.Role} has stopped. Move {move.From} on {move.Machine}, then run one command in the new folder.",
             MoveWait.Gone => $"Run one command in the new folder on {move.Machine}, and "
-                + (move.FrozenIn.Count > 0 ? "the move ends." : $"{move.Role} works again."),
+                + (move.StoppedIn.Count > 0 ? "the move ends." : $"{move.Role} works again."),
             _ => $"{strong} {then}".Trim(),
         };
     }
@@ -360,14 +360,14 @@ public static class Moves
     {
         ArgumentNullException.ThrowIfNull(moved);
 
-        // Never said to work in a project where it is still frozen.
-        var working = moved.Was.Projects.Select(at => at.Project).Except(moved.Was.FrozenIn, StringComparer.Ordinal).ToList();
+        // Never said to work in a project where it is still stopped.
+        var working = moved.Was.Projects.Select(at => at.Project).Except(moved.Was.StoppedIn, StringComparer.Ordinal).ToList();
         var where = working.Count > 0
             ? $"{moved.Was.Role} works from {moved.Folder} now, in {RunnerHolds.Names(working)}."
             : $"{moved.Was.Role}’s folder is {moved.Folder} now.";
         var waiting = moved.Was.Owes switch
         {
-            _ when moved.Was.FrozenIn.Count > 0 => " " + StillFrozen(moved.Was.Role, moved.Was.FrozenIn),
+            _ when moved.Was.StoppedIn.Count > 0 => " " + StillStopped(moved.Was.Role, moved.Was.StoppedIn),
             0 => "",
             1 => " It is picking up its 1 message.",
             var n => $" It is picking up its {Number(n)} messages.",
@@ -401,7 +401,7 @@ public static class Moves
     {
         ArgumentNullException.ThrowIfNull(outcome);
 
-        var after = was is { FrozenIn.Count: > 0 } ? StillFrozen(role, was.FrozenIn)
+        var after = was is { StoppedIn.Count: > 0 } ? StillStopped(role, was.StoppedIn)
             : was is { Wait: MoveWait.Gone } ? $"{role}’s folder is not where it was, so {role} can’t start. Put it back, or run `{Command}` in the folder where it is now."
             : $"{role} can start again.";
 
@@ -440,9 +440,9 @@ public static class Moves
                 : " on " + (day.Year == today.Year ? LocalTime.DayMonth(at, clock) : LocalTime.DayMonthYear(at, clock)));
     }
 
-    // Names the projects: one that was down when the person froze it has no freeze, and its work starts the agent.
-    private static string StillFrozen(string role, IReadOnlyList<string> projects) =>
-        $"You froze {role} in {RunnerHolds.Names(projects)} before the move, and it is still frozen there. It works there again once you unfreeze it.";
+    // Names the projects, since each keeps the stop for itself: one that was down when the person stopped it may not have it.
+    private static string StillStopped(string role, IReadOnlyList<string> projects) =>
+        $"You stopped {role} in {RunnerHolds.Names(projects)} before the move, and it stays stopped until you start it.";
 
     private static string AnyOf(IReadOnlyList<string> projects) => projects.Count switch
     {

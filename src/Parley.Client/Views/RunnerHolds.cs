@@ -84,7 +84,7 @@ public static class RunnerHolds
 
     /// <summary>Why an agent's runner holds it, or null: the one rule every surface uses (feature 049).</summary>
     /// <param name="agent">The agent's row.</param>
-    /// <returns>The reason, only on a running agent that is not frozen.</returns>
+    /// <returns>The reason, only on a running agent that nothing holds.</returns>
     /// <remarks>
     /// <b>A running agent only</b>, because only a running one is retried and restarted once its runner works (SPEC.md §11.1).
     /// A broker can still hold a reason for an agent that has stopped: a turn that failed while a person's stop waited for it
@@ -98,7 +98,7 @@ public static class RunnerHolds
         return agent.Presence == AgentPresence.Running && !agent.Held ? agent.Turns?.Problem : null;
     }
 
-    /// <summary>Whether an agent is working again by its runner: running, not frozen or retired, its turns reported by a node
+    /// <summary>Whether an agent is working again by its runner: running, not held or retired, its turns reported by a node
     /// that is here, and nothing holding it. Only such an agent may be said to have been restarted once its banner goes.</summary>
     /// <param name="agent">The agent's row.</param>
     /// <returns>True when it works.</returns>

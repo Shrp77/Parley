@@ -113,7 +113,7 @@ html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-
 html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
-html[data-nav="collapsed"]:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail .rail-act-main > :is(summary, .rail-link) .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.25rem 0.5rem 0; height: 0.5rem; padding-top: 0; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail :is(.seat-waiting, .convo-count) { position: absolute; top: 0; right: 0.25rem; margin: 0; }
@@ -129,7 +129,7 @@ html[data-nav="collapsed"]:not([data-rail-open]) .rail .convo-button[aria-expand
     html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
     html:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
     html:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
-    html:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
+    html:not([data-rail-open]) .rail .rail-act-main > :is(summary, .rail-link) .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
     html:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
     html:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.25rem 0.5rem 0; height: 0.5rem; padding-top: 0; }
     html:not([data-rail-open]) .rail :is(.seat-waiting, .convo-count) { position: absolute; top: 0; right: 0.25rem; margin: 0; }
@@ -1522,7 +1522,7 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-node rect { fill: var(--md-sys-color-surface); stroke: var(--md-sys-color-outline-variant); stroke-width: 1.2; }
 .pg-root rect { fill: var(--md-sys-color-secondary-container); stroke: none; }
 .pg-agent rect { fill: var(--md-sys-color-primary-container); stroke: none; }
-.pg-agent.pg-frozen rect { stroke: var(--md-sys-color-error); stroke-width: 2; stroke-dasharray: 5 3; }
+.pg-agent.pg-stopped rect { stroke: var(--md-sys-color-error); stroke-width: 2; stroke-dasharray: 5 3; }
 .pg-now rect { stroke: var(--md-sys-color-primary); stroke-width: 1.6; }
 .pg-queued rect { fill: var(--md-sys-color-surface-container); stroke-dasharray: 5 4; }
 .pg-task rect { fill: var(--md-sys-color-tertiary-container); stroke: none; }
@@ -1536,7 +1536,7 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-node a text { text-decoration: underline; cursor: pointer; }
 /* An agent's fold button, on its box. */
 .pg-agent .pg-fold { cursor: pointer; outline: none; }
-.pg-agent .pg-fold rect, .pg-agent.pg-frozen .pg-fold rect { fill: var(--md-sys-color-surface-container-lowest); fill-opacity: 0.55; stroke: none; }
+.pg-agent .pg-fold rect, .pg-agent.pg-stopped .pg-fold rect { fill: var(--md-sys-color-surface-container-lowest); fill-opacity: 0.55; stroke: none; }
 .pg-agent .pg-fold:hover rect { fill-opacity: 0.9; }
 .pg-agent .pg-fold:focus-visible rect { stroke: var(--md-sys-color-primary); stroke-width: 2; stroke-dasharray: none; }
 .pg-fold path { fill: none; stroke: var(--md-sys-color-on-primary-container); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -2705,14 +2705,14 @@ html[data-rail-open] { --rail-drawn: 16rem; }
 .rail-act > summary::-webkit-details-marker { display: none; }
 :is(.rail-act > summary, .rail-actions .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; }
 :is(.rail-act > summary:hover, .rail-act[open] > summary, .rail-actions .rail-link:hover) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); border: 0; }
-.rail-actions .rail-act-main > summary {
+.rail-actions .rail-act-main > :is(summary, .rail-link) {
     min-height: 3.5rem;
     border-radius: var(--md-sys-shape-corner-large);
     background: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
     box-shadow: var(--md-sys-elevation-1);
 }
-.rail-actions .rail-act-main > summary:hover, .rail-actions .rail-act-main[open] > summary {
+.rail-actions .rail-act-main > :is(summary, .rail-link):hover, .rail-actions .rail-act-main[open] > summary {
     background: var(--md-sys-color-primary-container);
     background-image: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-primary-container) var(--md-sys-state-hover), transparent) 0 0);
     color: var(--md-sys-color-on-primary-container);
@@ -3270,7 +3270,7 @@ form.act-question { display: block; margin: 0; padding: 0; border: 0; background
     .rail-actions::-webkit-scrollbar { display: none; }
     .rail-act { flex: none; }
     .rail-actions .rail-act > summary { width: auto; min-height: 2.5rem; padding: 0 1rem; background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-primary); }
-    .rail-actions .rail-act-main > summary { min-height: 2.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); box-shadow: none; }
+    .rail-actions .rail-act-main > :is(summary, .rail-link) { min-height: 2.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); box-shadow: none; }
     .rail-act .rail-label { position: static; }
     .act-panel { position: fixed; top: calc(var(--frame) + var(--cmd-h) + 0.5rem); bottom: auto; left: 0.75rem; right: 0.75rem; width: auto; max-height: calc(100dvh - var(--frame) - var(--cmd-h) - var(--bar-h) - 1.5rem); }
 
@@ -4144,8 +4144,8 @@ html[data-commands] .page-commands.page-commands .rail-label { position: static;
    so this one wins outright, as [hidden] does. */
 html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error) !important; }
 /* The page's main command is filled, weighted over the button rules so its colour and its hover and open states hold. */
-html[data-commands] .page-commands.page-commands .rail-act-main > summary { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
-html[data-commands] .page-commands.page-commands .rail-act-main > summary:hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
+html[data-commands] .page-commands.page-commands .rail-act-main > :is(summary, .rail-link) { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
+html[data-commands] .page-commands.page-commands .rail-act-main > :is(summary, .rail-link):hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
 
 /* Main + More: the main command, then the menu; on a title line, at its end. */
 .pc-more-list { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40; display: grid; min-width: 16rem; max-width: calc(100vw - 1.5rem); padding: 0.5rem 0; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-large); box-shadow: var(--md-sys-elevation-3); }
@@ -4259,11 +4259,6 @@ html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-a
 /* The agents list: a held-up row says why, in words, at every width. */
 .dgrid[data-load="agents"] .dgrid-line > .setup-line { grid-column: 2 / -1; grid-row: auto; justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .setup-why { color: var(--md-sys-color-error); font-weight: 600; }
-/* The answer to Start. */
-.setup-answer { border-color: var(--md-sys-color-error); box-shadow: inset 4px 0 0 var(--md-sys-color-error), var(--md-sys-elevation-1); max-width: 48rem; padding: 1.1rem 1.25rem; }
-.setup-answer-head { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; font: var(--md-sys-typescale-title-medium); }
-.setup-answer-head .icon { color: var(--md-sys-color-error); }
-.setup-answer .runner-help-body { margin: 0; padding: 0; background: none; }
 .setup-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .start-everything { border-left: 4px solid var(--md-sys-color-primary); }
 .start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }

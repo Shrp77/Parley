@@ -76,25 +76,22 @@ public sealed record WorkItem(
     public string ConversationShown => HistoryText.Neutralised(Conversation);
 }
 
-/// <summary>Where one agent serves, for its Freeze or Unfreeze there.</summary>
+/// <summary>Where one agent serves.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Name">Its name in that project, which may differ from its name in another.</param>
-/// <param name="Frozen">Whether a person froze it there.</param>
 /// <remarks>
 /// <b>No act is decided here</b> (lens 1, round 3 on #120). Whether Start, Stop or Restart may be offered is one decision for
 /// the agent, across every project's row (<see cref="AgentOffers"/>); a flag on one row read alone offered a restart in a
-/// project whose row was free while another project's row was frozen, and the one process ran against the person's freeze.
-/// A freeze is the one fact kept per project, because it is kept per project (SPEC.md §14).
+/// project whose row was free while the person had stopped the agent in another.
 /// </remarks>
-public sealed record AgentPost(string Project, string Name, bool Frozen);
+public sealed record AgentPost(string Project, string Name);
 
 /// <summary>Where an act the agent-wide decision chose is asked: a project, and the agent's name there.</summary>
 /// <param name="Project">The project.</param>
 /// <param name="Name">The agent's name in that project.</param>
 /// <remarks>
-/// <b>No row's facts</b> (lens 3, round 6 on #120). An <see cref="AgentPost"/> carries its row's freeze, and a decision
-/// that handed one out would let a surface read <c>Offers.Home.Held</c> and decide from one row again; this carries only
-/// where to send the person.
+/// <b>No row's facts</b> (lens 3, round 6 on #120): a decision that handed one out would let a surface decide from one row
+/// again; this carries only where to send the person.
 /// </remarks>
 public sealed record ActIn(string Project, string Name);
 
@@ -102,32 +99,31 @@ public sealed record ActIn(string Project, string Name);
 /// filter chose (feature 044, FR-025).</summary>
 /// <param name="Home">Where its page, the Request form, what it is responsible for and its conversations open: a project the
 /// filter left, at work there first, then by its standing's rank, then where it owes the most.</param>
-/// <param name="Start">Where Start it is offered, or null: a stalled agent with no process running in any project, no row
-/// frozen, open outside Parley or left running by a node that is gone, and every project listed and its registry read, in the first project whose
-/// node can start it.</param>
-/// <param name="Stop">Where Stop after its turn is offered, or null: its process runs, Parley started it and a node holds it,
-/// in a project whose own row is not frozen, so that project's broker stops it.</param>
-/// <param name="Restart">Where Restart after its turn is offered, or null: where Stop is, and only when no row is frozen and
+/// <param name="Start">Where Start it is offered, or null. For an agent the person stopped, once nothing of it works, since a start is
+/// what ends the stop. For any other, a stalled agent with no process running in any project, no row held, open outside Parley or left
+/// running by a node that is gone, and every project listed and its registry read. In the first project whose node can start it.</param>
+/// <param name="Stop">Where Stop is offered, or null: its process runs, Parley started it and a node holds it, and the person has not
+/// stopped it already.</param>
+/// <param name="Restart">Where Restart is offered, or null: where its process runs, and only when no row is held and
 /// every project's registry was read.</param>
 /// <param name="Turn">Where a person's Start gives it a turn rather than a process, or null: its process is attached under a
 /// node with nothing to do, the guards <paramref name="Start"/> has hold, and its runner can take turns (feature 049).</param>
 /// <param name="Held">Whether it is held from starting: the person stopped it, its repository is being moved, or the broker restarts, in any project it serves.</param>
 /// <param name="Projects">How many projects serve it, so a link names its project where there is more than one.</param>
-/// <param name="Unread">Every project the console serves whose registry could not be read, in order: a freeze on the agent
-/// there is not known, so neither Start nor Restart is offered while there is one.</param>
-/// <param name="Unlisted">Whether the console's list of projects left one out because it could not be read, so a freeze in
-/// it is not known either.</param>
+/// <param name="Unread">Every project the console serves whose registry could not be read, in order: whether the agent is stopped
+/// there is not known, so neither Restart nor the Start of one that is not known to be stopped is offered while there is one.</param>
+/// <param name="Unlisted">Whether the console's list of projects left one out because it could not be read, so whether it is stopped
+/// there is not known either.</param>
 /// <param name="Withheld">Whether Start or Restart would have been offered but for <paramref name="Unread"/> or
 /// <paramref name="Unlisted"/>: the only agent whose menu says why.</param>
 /// <param name="StartWithheld">Whether Start in particular would have been offered but for them: the only agent whose
 /// Held-up card says why, since the card offers no Restart.</param>
 /// <remarks>
 /// <b>One process, so one decision</b> (SPEC.md §4.1.1, §14). Every row of an agent is the same repository on the same
-/// machine. A start or restart asked where its own row is free would launch that process against a freeze recorded in
-/// another project, and the filter only chooses what is drawn, so it cannot change what is offered. A freeze is kept in a
-/// project's registry, so a registry, or a project, that could not be read may hold one, and it withholds both too; any
-/// other part of a read that failed or was bounded says nothing about a freeze and withholds nothing. Stop only agrees with
-/// a freeze and is kept. Every surface that offers an act on an agent reads it here.
+/// machine, and the filter only chooses what is drawn, so it cannot change what is offered. A stop is kept in each
+/// project's registry, so a registry, or a project, that could not be read may hold one, and it withholds both a start and a
+/// restart; any other part of a read that failed or was bounded says nothing about a stop and withholds nothing. Every
+/// surface that offers an act on an agent reads it here, and <see cref="AgentActing"/> decides it again when it is asked.
 /// </remarks>
 public sealed record AgentOffers(
     ActIn Home,
@@ -143,7 +139,7 @@ public sealed record AgentOffers(
     ActIn? Turn = null)
 {
     /// <summary>Gets whether a person is moving its repository in any project it serves (SPEC.md §14), so that its steps, and not
-    /// Unfreeze, are what moves it on.</summary>
+    /// a start, are what moves it on.</summary>
     public bool Moving { get; init; }
 
     /// <summary>Gets where <see cref="MemoryHolds.Act"/> is asked for one whose own work waits for memory; null for any other, as it stands where a start
@@ -193,11 +189,11 @@ public sealed record AgentOffers(
 /// <param name="Owes">How many open exchanges wait on it, across the projects drawn.</param>
 /// <param name="Reason">Why nothing is doing them, as the console says it, in the order they are tried: <c>its repository is being moved</c>, <c>left running by a
 /// node that is gone, Parley cannot tell whether it is working</c> and <c>open outside Parley, Parley cannot tell whether it is
-/// working</c> (each led by <c>frozen, </c> where a row is frozen), <c>frozen</c>, <c>stranded, its machine's node is gone</c>,
+/// working</c> (each led by <c>stopped by you, </c> where the person stopped it), <c>stopped by you</c>, <c>held while Parley restarts</c>, <c>stranded, its machine's node is gone</c>,
 /// a runner that cannot take turns in <see cref="RunnerHolds.State"/>'s words (feature 049),
 /// <c>stopped, N permissions refused</c> (<c>1 permission</c> for one), <c>waiting on R</c> or <c>waiting on you</c> (with
 /// <c> and N more</c> for several), <c>running, whether it is working is not known</c>, <c>idle</c> and <c>not running</c>.
-/// Alarmed: frozen, stranded, a runner that cannot take turns, stopped, idle and not running.</param>
+/// Alarmed: stopped by the person, stranded, a runner that cannot take turns, stopped, idle and not running.</param>
 /// <param name="Mark">The console's mark for that state.</param>
 /// <param name="Alarm">Whether nothing will move the work on its own, so it is drawn as a stall and first. False for an agent
 /// waiting on somebody else, which is doing what it should, for one whose repository the person is moving, and for one whose turns nobody reports, which is not known.</param>
@@ -248,7 +244,7 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 /// <param name="Queued">Work sent to it that it has not collected, oldest first.</param>
 /// <param name="Background">How many background tasks its node last said it has running (SPEC.md §11.6).</param>
 /// <param name="Posts">Every project it serves, whatever the filter chose: its home first, then the projects chosen, then
-/// the rest. For Freeze and Unfreeze in each; every other act is in <paramref name="Offers"/>.</param>
+/// the rest. Every act is in <paramref name="Offers"/>.</param>
 /// <param name="Offers">What it may be offered, decided across every project's row.</param>
 /// <param name="Key">What makes it one agent, which the filter cannot change: its identity and machine, or its name where
 /// it presented no identity. Its fold and its boxes are found again by it.</param>
@@ -384,7 +380,7 @@ public sealed record WorkPicture(
 /// <para>
 /// <b>One agent across projects is one repository on one machine</b> (SPEC.md §4.1.1), not one name: two repositories
 /// that share a name in two projects are two agents, and one repository named differently in two projects is one. A row
-/// with no identity can only be matched by name. The rule is the one a freeze uses to find an agent in every project.
+/// with no identity can only be matched by name. The rule is the one a stop uses to find an agent in every project.
 /// </para>
 /// </remarks>
 public static class WorkNow
@@ -429,7 +425,7 @@ public static class WorkNow
     /// <param name="narrow">Whether to draw one column, for a narrow panel.</param>
     /// <param name="folded">The agents the person folded, by <see cref="WorkingAgent.Key"/>, so only their own box is drawn.</param>
     /// <param name="unlisted">Whether the console's list of projects left one out because it could not be read
-    /// (<c>BrokerDirectory.ManifestProblem</c>), so a freeze in it is not known.</param>
+    /// (<c>BrokerDirectory.ManifestProblem</c>), so whether an agent is stopped in it is not known.</param>
     /// <returns>The picture.</returns>
     public static WorkPicture Build(
         IReadOnlyList<WorkInput> inputs,
@@ -462,8 +458,8 @@ public static class WorkNow
             .SelectMany(i => (i.Agents ?? []).Where(Counts).Select(a => (Input: i, Agent: a)))
             .GroupBy(r => Key(r.Agent), StringComparer.Ordinal);
 
-        // A project whose registry could not be read may hold a freeze on any agent, so no Start or Restart is offered while
-        // there is one (FR-025). A freeze is kept in the registry, so a bounded or failed read of work withholds nothing.
+        // A project whose registry could not be read may hold a stop of any agent, so no Start or Restart is offered while
+        // there is one (FR-025). A stop is kept in the registry, so a bounded or failed read of work withholds nothing.
         var unread = inputs
             .Where(i => i.Agents is null)
             .Select(i => i.Project)
@@ -513,10 +509,11 @@ public static class WorkNow
             var partial = NotAllRead([.. all.Select(s => (s.Input, s.Agent))]);
             var stall = atWork ? null : Stall([.. all.Select(s => (s.Agent, s.Input.Waiting ?? []))], owes, uncollected, partial);
             // Its home, where its links open: a project the filter left, at work there first, then by its standing's rank, then
-            // where it owes the most, so its conversations open where its work is.
+            // where it owes the most, so its conversations open where its work is. Ranked as though nobody had stopped it: a stop
+            // may be recorded in a project the agent owes nothing in.
             var best = standings
                 .OrderBy(s => s.Now.Working ? 0 : 1)
-                .ThenBy(s => s.Now.Rank)
+                .ThenBy(s => s.Agent.Stopped ? Activities.Now(s.Agent with { HeldUtc = null, HeldFor = null }, now).Rank : s.Now.Rank)
                 .ThenByDescending(s => Owes(s.Input.Waiting, s.Agent.Name))
                 .ThenBy(s => s.Input.Project, StringComparer.Ordinal)
                 .First();
@@ -716,7 +713,7 @@ public static class WorkNow
         ByProject(rosters, (agent, _) => AtWork(Activities.Now(agent, now)));
 
     /// <summary>Each project's rows for the agents whose verdict turns on what they owe being read in full: not at work, waiting
-    /// on somebody, and with no reason that comes before waiting (left running, open outside Parley, frozen, stranded, refused
+    /// on somebody, and with no reason that comes before waiting (left running, open outside Parley, stopped by the person, stranded, refused
     /// permissions) to decide them.</summary>
     /// <param name="rosters">Each project's registry and wait-for graph, either null where it could not be read.</param>
     /// <param name="now">Now.</param>
@@ -844,7 +841,7 @@ public static class WorkNow
     }
 
     /// <summary>Whether this row's broker can stop its process at its turn's end: its process runs, and its own row is not
-    /// frozen, where the agent's page offers neither Stop nor Restart.</summary>
+    /// held.</summary>
     /// <remarks>Only what one row decides. That a node holds the process is the agent-wide check in <see cref="Offer"/>
     /// (no row open outside Parley or left running), which is asked first, and a retired row is never among the rows
     /// (<see cref="Counts"/>).</remarks>
@@ -852,8 +849,8 @@ public static class WorkNow
         agent.Presence == AgentPresence.Running && !agent.Held;
 
     /// <summary>Whether this row's broker could ask its node for a start: no process is connected and its machine's node can
-    /// start one. Narrower than the agent's page, which offers Start to a stranded agent too.</summary>
-    /// <remarks>Only what one row decides. No row frozen, open outside Parley or left running is the agent-wide check in
+    /// start one.</summary>
+    /// <remarks>Only what one row decides. No row held, open outside Parley or left running is the agent-wide check in
     /// <see cref="Offer"/>, which is asked first, and a retired row is never among the rows (<see cref="Counts"/>).</remarks>
     private static bool CanAsk(AgentRecord agent) =>
         agent.Presence == AgentPresence.Startable;
@@ -868,15 +865,16 @@ public static class WorkNow
     /// <remarks>
     /// <para>
     /// <b>Decided across every project, as its stall is</b> (lens 1, rounds 2 to 5 on #120). The rows are one process, so a
-    /// freeze in one project, a process open outside Parley in one or one left running by a node that is gone holds for the
-    /// agent, and Start and Restart are offered in no project while any row says so: either asked where its own row is free
-    /// would run the one process against the person's freeze (SPEC.md §14), or put a second model in a checkout that has one.
-    /// A project whose registry, or which itself, could not be read may hold such a freeze, so it withholds both as well, and
-    /// only an agent that would otherwise have been offered one is told why. Rows are read from several
-    /// brokers at different moments, so one may say left running while another says a start can be asked; each guard stands
-    /// alone for that reason. Stop is offered while its process runs under a node, from a project whose broker can stop it,
-    /// since stopping it only agrees with a freeze. Every row is listed whatever the filter chose, so a card that says frozen
-    /// always offers the Unfreeze that lifts it, and Freeze is offered in each project.
+    /// stop in one project, a process open outside Parley in one or one left running by a node that is gone holds for the
+    /// agent. A start beside a process that runs would put a second model in a checkout that has one, and a restart would run
+    /// an agent the person stopped (SPEC.md §14). A project whose registry, or which itself, could not be read may hold a
+    /// stop, so it withholds both as well, and only an agent that would otherwise have been offered one is told why. Rows are
+    /// read from several brokers at different moments, so one may say left running while another says a start can be asked;
+    /// each guard stands alone for that reason.
+    /// </para>
+    /// <para>
+    /// <b>One the person stopped is offered Start and nothing else</b>, once nothing of it works: a start ends the stop in every
+    /// project, so one that could not be read does not withhold it, and it is offered though the filter left the project out.
     /// </para>
     /// <para>
     /// <b>Its home first, then the projects chosen, then the rest</b>, so where an act may be asked in several projects it is
@@ -896,9 +894,12 @@ public static class WorkNow
             .OrderBy(r => string.Equals(r.Project, home, StringComparison.Ordinal) ? 0 : drawn.Contains(r.Project) ? 1 : 2)
             .ThenBy(r => r.Project, StringComparer.Ordinal)
             .ToList();
-        var posts = ordered.Select(r => new AgentPost(r.Project, r.Agent.Name.Value, r.Agent.Held)).ToList();
+        var posts = ordered.Select(r => new AgentPost(r.Project, r.Agent.Name.Value)).ToList();
 
-        var frozen = rows.Any(r => r.Agent.Held);
+        var stopped = rows.Any(r => r.Agent.Stopped);
+        var anyHeld = rows.Any(r => r.Agent.Held);
+        var moving = rows.Any(r => r.Agent.Move is not null);
+        var working = rows.Any(r => r.Agent.Turns?.RunningSince is not null);
         var nodeless = rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
         var running = rows.Any(r => r.Agent.Presence == AgentPresence.Running);
 
@@ -911,20 +912,26 @@ public static class WorkNow
 
         var known = unread.Count == 0 && !unlisted;
 
-        // What every row alone allows; then nothing of it while a freeze somewhere is not known.
-        var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
+        // Said again by the person's own start, so nothing unread withholds it. One attached still is ending, and is started once it has.
+        var startAgain = stopped && !moving && !nodeless && !working
+            ? First(agent => agent.Presence is AgentPresence.Startable or AgentPresence.Running)
+            : null;
+
+        // What every row alone allows; then nothing of it while whether it is stopped somewhere is not known.
+        var mayStart = stalled && !anyHeld && !nodeless && !running ? First(CanAsk) : null;
         var held = nodeless ? null : First(Held);
-        var stop = held ?? (nodeless ? null : First(agent => (agent.FinishingUnattached && !agent.Held) || (MemoryHolds.HeldBy(agent) is not null && !agent.OpenOutside)));
-        var mayRestart = frozen ? null : held;
-        var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
+        var stop = nodeless || stopped ? null
+            : held ?? First(agent => (agent.FinishingUnattached && !agent.Held) || (MemoryHolds.HeldBy(agent) is not null && !agent.OpenOutside));
+        var mayRestart = anyHeld ? null : held;
+        var mayTurn = stalled && !anyHeld && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);
 
         return (posts, new AgentOffers(
             new ActIn(posts[0].Project, posts[0].Name),
-            known ? mayStart : null,
+            startAgain ?? (known ? mayStart : null),
             stop,
             known ? mayRestart : null,
-            frozen,
+            anyHeld,
             posts.Count,
             unread,
             unlisted,
@@ -932,8 +939,8 @@ public static class WorkNow
             !known && mayStart is not null,
             known ? mayTurn : null)
         {
-            Moving = rows.Any(r => r.Agent.Move is not null),
-            Anyway = frozen ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
+            Moving = moving,
+            Anyway = anyHeld ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
         });
     }
 
@@ -978,13 +985,13 @@ public static class WorkNow
     /// <remarks>
     /// <para>
     /// First the two kinds of process no node gives a turn: whether they are working is not known (SPEC.md §11.6), so they
-    /// are drawn without the alarm, saying Parley cannot tell, and saying frozen too where a person froze one, since a freeze
-    /// stops only what a node starts. Then a freeze, because nothing else matters until a person lifts it. Then a machine
+    /// are drawn without the alarm, saying Parley cannot tell, and saying stopped by you too where the person stopped one, since a
+    /// stop ends only what a node holds. Then a stop, because nothing else matters until the person starts it. Then a machine
     /// whose node is gone: no process is connected, so nothing is working, and nothing can start one.
     /// </para>
     /// <para>
     /// A runner that cannot take turns comes next (feature 049): Claude is signed out, out of credit or at a limit on its
-    /// machine, so no turn will run to ask again. A last turn that ended on refused permissions follows, ahead of waiting, as a freeze and a stranded machine do: only
+    /// machine, so no turn will run to ask again. A last turn that ended on refused permissions follows, ahead of waiting, as a stop and a stranded machine do: only
     /// the person can move it, whatever else it waits on (the owner's decision, lens 1 on PR 120).
     /// </para>
     /// <para>
@@ -1056,7 +1063,7 @@ public static class WorkNow
         Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
 
     /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: being moved, left running,
-    /// open outside Parley, frozen, stranded, a checkout that is not set up, a runner that cannot take turns, a wait for memory, refused permissions. Null where none holds.</summary>
+    /// open outside Parley, stopped by the person, stranded, a checkout that is not set up, a runner that cannot take turns, a wait for memory, refused permissions. Null where none holds.</summary>
     private static AgentStall? Decided(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
     {
@@ -1066,21 +1073,28 @@ public static class WorkNow
             return new AgentStall(owes, "its repository is being moved", Activities.NotRunningMark, Alarm: false, partial);
         }
 
-        var frozen = rows.Any(r => r.Agent.Held) ? "frozen, " : "";
+        var stopped = rows.Any(r => r.Agent.Stopped);
+        var first = stopped ? "stopped by you, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))
         {
-            return new AgentStall(owes, frozen + "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false, partial);
+            return new AgentStall(owes, first + "left running by a node that is gone, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false, partial);
         }
 
         if (rows.Any(r => r.Agent.OpenOutside))
         {
-            return new AgentStall(owes, frozen + "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false, partial);
+            return new AgentStall(owes, first + "open outside Parley, Parley cannot tell whether it is working", Activities.OutsideMark, Alarm: false, partial);
         }
 
-        if (frozen.Length > 0)
+        if (stopped)
         {
-            return new AgentStall(owes, "frozen", Activities.StoppedMark, Alarm: true, partial);
+            return new AgentStall(owes, "stopped by you", Activities.StoppedMark, Alarm: true, partial);
+        }
+
+        // Ended with the broker, which starts it again by itself.
+        if (rows.Any(r => r.Agent.Held))
+        {
+            return new AgentStall(owes, "held while Parley restarts", Activities.StoppedMark, Alarm: true, partial);
         }
 
         if (rows.All(r => r.Agent.Presence == AgentPresence.Stranded))
@@ -1097,7 +1111,7 @@ public static class WorkNow
         var running = rows.Where(r => r.Agent.Presence == AgentPresence.Running).ToList();
 
         // Its runner cannot take turns (feature 049): ahead of refused permissions, since no turn will run to ask again,
-        // and after a freeze, which is the person's own choice and says more than the reason does.
+        // and after a stop, which is the person's own choice and says more than the reason does.
         if (running.Select(r => RunnerHolds.HeldBy(r.Agent)).FirstOrDefault(p => p is not null) is { } problem)
         {
             return new AgentStall(owes, RunnerHolds.State(problem, PersonClock.Here), Activities.StoppedMark, Alarm: true, partial)

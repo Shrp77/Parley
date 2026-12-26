@@ -321,7 +321,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                 $"{Environment.NewLine}{move.Name.Value}: {Moves.InALine(move)}."
                 + (Moves.CanMove(move)
                     ? $" {Moves.Steps(move, Parley.Client.Rendering.PersonClock.Here)[^1].Text}{Environment.NewLine}    {Moves.Command}"
-                        + (move.FrozenIn.Count > 0 ? $"{Environment.NewLine}{Moves.Steps(move, Parley.Client.Rendering.PersonClock.Here)[^1].After}" : string.Empty)
+                        + (move.StoppedIn.Count > 0 ? $"{Environment.NewLine}{Moves.Steps(move, Parley.Client.Rendering.PersonClock.Here)[^1].After}" : string.Empty)
                     : string.Empty)
                 + (away.Count > 0
                     ? $"{Environment.NewLine}{move.Role} is also in {string.Join(", ", away)}, on another broker: work from there can still start it. "

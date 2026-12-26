@@ -77,7 +77,7 @@
         document.addEventListener('click', function (e) {
             if (!e.target.closest || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
             if (e.target.closest('[data-act-cancel]') && dialog.contains(e.target)) { e.preventDefault(); dialog.close(); return; }
-            var asks = e.target.closest('a[data-act-ask]');
+            var asks = e.target.closest('a[data-act-ask]:not([data-act-ask="false"])');
             if (asks) { e.preventDefault(); ask(asks.getAttribute('href'), asks); }
         });
     })();

@@ -48,6 +48,7 @@ public sealed partial class TheGraphsMenusTests
         var stock = Row("stock@pc", Wire.AgentPresence.Running);
         stock.LastTurnEndedUtc = Utc(now.AddHours(-1));
         stock.HeldUtc = Utc(now.AddMinutes(-30));
+        stock.HeldFor = Wire.HoldReason.Person;
         broker.Registry.Add(stock);
 
         var idle = Row("idle@pc", Wire.AgentPresence.Running);
@@ -104,11 +105,12 @@ public sealed partial class TheGraphsMenusTests
         using var console = new TranscriptConsole();
         var now = DateTimeOffset.UtcNow;
 
-        // Frozen and open outside Parley: whether it is working is not known, so it is never drawn as a stall (SPEC.md §11.6).
+        // Stopped and open outside Parley: whether it is working is not known, so it is never drawn as a stall (SPEC.md §11.6).
         var outside = Row("outside@pc", Wire.AgentPresence.Running);
         outside.OpenOutside = true;
         outside.TurnsReported = false;
         outside.HeldUtc = Utc(now.AddMinutes(-30));
+        outside.HeldFor = Wire.HoldReason.Person;
         console.Broker.Registry.Add(outside);
 
         // Idle and waiting on billing for the exchange it is answering: doing what it should.
@@ -129,12 +131,12 @@ public sealed partial class TheGraphsMenusTests
         var fragment = WebUtility(await client.GetStringAsync(new Uri("/Graph", UriKind.Relative), Ct));
 
         Assert.DoesNotContain("pg-stalled", fragment, StringComparison.Ordinal);
-        Assert.Contains("class=\"pg-node pg-agent pg-frozen pg-owing\"", fragment, StringComparison.Ordinal);
+        Assert.Contains("class=\"pg-node pg-agent pg-stopped pg-owing\"", fragment, StringComparison.Ordinal);
         Assert.Contains("class=\"pg-node pg-agent pg-owing\"", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("stalled", fragment[..fragment.IndexOf("data-pg-node=\"a:", StringComparison.Ordinal)], StringComparison.Ordinal);
         Assert.Contains("2 waiting", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("NOT BEING WORKED ON", fragment, StringComparison.Ordinal);
-        Assert.Contains("frozen, open outside Parley, Parley cannot tell whether it is working", fragment, StringComparison.Ordinal);
+        Assert.Contains("stopped by you, open outside Parley, Parley cannot tell whether it is working", fragment, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -149,7 +151,7 @@ public sealed partial class TheGraphsMenusTests
         Assert.True(orders >= 0 && stock >= 0 && billing > Math.Max(orders, stock));
 
         Assert.Contains("class=\"pg-node pg-agent pg-stalled\"", fragment, StringComparison.Ordinal);
-        Assert.Contains("class=\"pg-node pg-agent pg-frozen pg-stalled\"", fragment, StringComparison.Ordinal);
+        Assert.Contains("class=\"pg-node pg-agent pg-stopped pg-stalled\"", fragment, StringComparison.Ordinal);
         Assert.Contains(">OWES 2 · NOT BEING WORKED ON</text>", WebUtility(fragment), StringComparison.Ordinal);
         Assert.Contains(">OWES 1 · NOT BEING WORKED ON</text>", WebUtility(fragment), StringComparison.Ordinal);
         Assert.Contains("HELD · alpha", WebUtility(fragment), StringComparison.Ordinal);
@@ -159,7 +161,7 @@ public sealed partial class TheGraphsMenusTests
         // The root counts them, the list says the same, and the agent owing nothing is still hidden.
         Assert.Contains("2 stalled · 1 agent working · 1 hidden", WebUtility(fragment), StringComparison.Ordinal);
         Assert.Contains("<p>■ not running — owes 2 exchanges, not being worked on</p>", WebUtility(fragment), StringComparison.Ordinal);
-        Assert.Contains("<p>■ frozen — owes 1 exchange, not being worked on</p>", WebUtility(fragment), StringComparison.Ordinal);
+        Assert.Contains("<p>■ stopped by you — owes 1 exchange, not being worked on</p>", WebUtility(fragment), StringComparison.Ordinal);
         Assert.DoesNotContain("a:idle@pc", fragment, StringComparison.Ordinal);
     }
 
@@ -170,12 +172,11 @@ public sealed partial class TheGraphsMenusTests
         var menu = MenuOf(fragment, "a:billing@pc");
 
         Assert.Equal(
-            ["Open its page", "Send it a Request", "Stop after its turn", "Restart after its turn", "Freeze in alpha", "What it is responsible for", "Its conversations"],
+            ["Open its page", "Send it a Request", "Stop", "Restart", "What it is responsible for", "Its conversations"],
             Entries(menu));
         Assert.Contains("href=\"/Projects/Agent?project=alpha&amp;agent=billing%40pc\"", menu, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=stop&amp;subject=billing%40pc\"", menu, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=restart&amp;subject=billing%40pc\"", menu, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=freeze&amp;subject=billing%40pc\"", menu, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/ActMany?act=stop&amp;agent=billing@pc&amp;within=alpha&amp;", menu, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/ActMany?act=restart&amp;agent=billing@pc&amp;within=alpha&amp;", menu, StringComparison.Ordinal);
         Assert.Contains("href=\"/Projects/Ownership?project=alpha#agent-billing%40pc\"", menu, StringComparison.Ordinal);
         Assert.Contains("href=\"/Projects/Agents?project=alpha&amp;participant=billing%40pc\"", menu, StringComparison.Ordinal);
 
@@ -197,15 +198,15 @@ public sealed partial class TheGraphsMenusTests
     {
         var fragment = await GraphAsync();
 
-        // Frozen: Unfreeze, and neither Stop nor Restart, as its page.
+        // Stopped by the person: Start, and neither Stop nor Restart, as its page.
         var stock = MenuOf(fragment, "a:stock@pc");
-        Assert.Equal(["Open its page", "Send it a Request", "Unfreeze in alpha", "What it is responsible for", "Its conversations"], Entries(stock));
-        Assert.Contains("action=unfreeze&amp;subject=stock%40pc", stock, StringComparison.Ordinal);
+        Assert.Equal(["Open its page", "Send it a Request", "Start it", "What it is responsible for", "Its conversations"], Entries(stock));
+        Assert.Contains("act=start&amp;agent=stock@pc&amp;within=alpha&amp;", stock, StringComparison.Ordinal);
 
         // Not running: nothing to stop.
         var orders = MenuOf(fragment, "a:orders@pc");
-        Assert.DoesNotContain("action=stop", orders, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=restart", orders, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=stop", orders, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=restart", orders, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -215,21 +216,20 @@ public sealed partial class TheGraphsMenusTests
         var fragment = await GraphAsync();
 
         var orders = MenuOf(fragment, "a:orders@pc");
-        Assert.Equal(["Open its page", "Send it a Request", "Start it", "Freeze in alpha", "What it is responsible for", "Its conversations"], Entries(orders));
-        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=start&amp;subject=orders%40pc\"", orders, StringComparison.Ordinal);
+        Assert.Equal(["Open its page", "Send it a Request", "Start it", "What it is responsible for", "Its conversations"], Entries(orders));
+        Assert.Contains("href=\"/Projects/ActMany?act=start&amp;agent=orders@pc&amp;within=alpha&amp;", orders, StringComparison.Ordinal);
 
-        // At work, or frozen (the broker refuses its start): no Start.
-        Assert.DoesNotContain("action=start", MenuOf(fragment, "a:billing@pc"), StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", MenuOf(fragment, "a:stock@pc"), StringComparison.Ordinal);
+        // At work: no Start.
+        Assert.DoesNotContain("act=start", MenuOf(fragment, "a:billing@pc"), StringComparison.Ordinal);
 
         // The list after the picture offers it too, as a link.
-        Assert.Contains("href=\"/Projects/Act?project=alpha&amp;action=start&amp;subject=orders%40pc\">Start it</a>", fragment, StringComparison.Ordinal);
+        Assert.Matches("act=start&amp;agent=orders@pc&amp;[^\"]*\"[^>]*>Start it</a>", fragment);
     }
 
     [Fact]
     public void Start_is_for_a_stalled_agent_only_whatever_its_row_says()
     {
-        var post = new Parley.Client.Views.AgentPost("alpha", "orders@pc", Frozen: false);
+        var post = new Parley.Client.Views.AgentPost("alpha", "orders@pc");
         var at = new Parley.Client.Views.ActIn("alpha", "orders@pc");
         var offers = new Parley.Client.Views.AgentOffers(at, at, null, null, Held: false, Projects: 1, Unread: []);
         var now = new Parley.Client.Views.AgentNow("idle", 1);
@@ -239,7 +239,7 @@ public sealed partial class TheGraphsMenusTests
             new("orders@pc", now, [], [], 0, [post], offered, "orders@pc", Stalled: stalled);
 
         Assert.Null(Parley.Web.Pages.GraphMenus.Start(Agent(offers, null)));
-        Assert.Equal("/Projects/Act?project=alpha&action=start&subject=orders%40pc", Parley.Web.Pages.GraphMenus.Start(Agent(offers, stall))?.Href);
+        Assert.StartsWith("/Projects/ActMany?act=start&agent=orders@pc&within=alpha&", Parley.Web.Pages.GraphMenus.Start(Agent(offers, stall))?.Href, StringComparison.Ordinal);
         Assert.Null(Parley.Web.Pages.GraphMenus.Start(Agent(offers with { Start = null }, stall)));
 
         // A task named in a project the agent's rows do not list opens the agent's own page, in its home.

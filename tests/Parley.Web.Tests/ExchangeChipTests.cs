@@ -390,7 +390,7 @@ public sealed class ExchangeChipTests
         ScriptSource.Once(undrawn, "if (drawn.getClientRects().length === 0) { hidden.add(texts.currentNode); }", "a header's text that is not drawn is no longer set aside");
 
         // Which are drawn is read once, before any mark is written. Asked while marks went in, each question laid the page
-        // out afresh: 480 messages froze the tab for 15 seconds.
+        // out afresh: 480 messages held the tab up for 15 seconds.
         Assert.DoesNotContain("getClientRects", paint, StringComparison.Ordinal);
         Assert.True(
             ScriptSource.Once(script, "var hidden = undrawn(turns); turns.forEach(function (turn) {", "the header texts that are not drawn are no longer read before marking")

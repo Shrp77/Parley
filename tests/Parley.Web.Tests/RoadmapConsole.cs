@@ -159,7 +159,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
     public bool StartAnswerLost { get; set; }
 
     /// <summary>
-    /// When set, a start is refused as the broker refuses one it will not ask for (a frozen agent, or one open outside
+    /// When set, a start is refused as the broker refuses one it will not ask for (a stopped agent, or one open outside
     /// Parley): the call ends <c>FAILED_PRECONDITION</c> with this sentence as its detail.
     /// </summary>
     public string? StartRefusal { get; set; }

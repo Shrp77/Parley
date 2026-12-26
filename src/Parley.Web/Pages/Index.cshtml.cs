@@ -1150,7 +1150,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         var q = Q?.Trim() ?? string.Empty;
 
         // The project filter is the graph's own: an agent is kept only when it owes work in that project, counted there.
-        // A project the list of projects left out could not be read at all, so a freeze in it is not known (FR-025); taken
+        // A project the list of projects left out could not be read at all, so whether an agent is stopped in it is not known (FR-025); taken
         // from the look that chose what to read, never asked again.
         var agents = WorkNow.Stalled(inputs, now, string.IsNullOrEmpty(Scope) ? null : [Scope], unlisted)
             .Where(agent => calm || agent.Stalled is { Alarm: true })

@@ -1726,7 +1726,7 @@ public sealed class DetailModel(
 
             // **What each participant is doing, from the same derivation as the terminal's room**:
             // working only while a turn runs, stopped with what it was refused, waiting on somebody. Read here, which is
-            // the follow's path too, so it refreshes with the transcript rather than freezing at page load.
+            // the follow's path too, so it refreshes with the transcript rather than staying as it was at page load.
             var waiting = await BrokerDirectory.ReadAsync(async () =>
                 await new BrokerClient(directory.ClientFor(project))
                     .WaitingAsync(HttpContext.RequestAborted).ConfigureAwait(false))

@@ -718,8 +718,9 @@
 
                 // Main + More: the page's main command stays a button; everything else goes, itself, into one menu.
                 function moreMenu(section) {
-                    var main = section.querySelector(":scope > .rail-act-main") || section.querySelector(":scope > .rail-act, :scope > .rail-form, :scope > a");
-                    var items = Array.prototype.filter.call(section.querySelectorAll(":scope > .rail-act, :scope > .rail-form, :scope > a, :scope > form"), function (one) { return one !== main; });
+                    var marked = section.querySelector(":scope > .rail-act-main");
+                    var main = marked || section.querySelector(":scope > .rail-act, :scope > .rail-form, :scope > a");
+                    var items = Array.prototype.filter.call(section.querySelectorAll(":scope > .rail-act, :scope > .rail-form, :scope > a, :scope > form"), function (one) { return one !== main && !(marked && one.hasAttribute("data-beside")); });
 
                     if (items.length === 0) { return; }
 

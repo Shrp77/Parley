@@ -131,25 +131,26 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
     }
 
     [Fact]
-    public async Task An_agent_frozen_in_one_of_its_two_projects_is_drawn_frozen()
+    public async Task An_agent_stopped_in_one_of_its_two_projects_is_drawn_stopped_and_offers_one_start()
     {
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
         var identity = AgentIdentity.Mint().ToString();
-        var frozen = Row("billing@pc", identity, now, running: true);
-        frozen.HeldUtc = Utc(now.AddMinutes(-5));
-        console.Shop.Registry.Add(frozen);
+        var stopped = Row("billing@pc", identity, now, running: true);
+        stopped.HeldUtc = Utc(now.AddMinutes(-5));
+        stopped.HeldFor = Wire.HoldReason.Person;
+        console.Shop.Registry.Add(stopped);
         console.Warehouse.Registry.Add(Row("billing@pc", identity, now, running: false));
 
         var fragment = await GraphAsync(console);
 
-        Assert.Contains("<g class=\"pg-node pg-agent pg-frozen\">", fragment, StringComparison.Ordinal);
-        Assert.Contains(">Unfreeze in shop</a>", fragment, StringComparison.Ordinal);
-        Assert.Contains(">Freeze in warehouse</a>", fragment, StringComparison.Ordinal);
+        Assert.Contains("<g class=\"pg-node pg-agent pg-stopped\">", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=stop", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("reeze", fragment, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task The_freeze_link_names_the_agent_by_its_name_in_a_project_where_it_has_another()
+    public async Task The_stop_link_names_the_agent_once_by_its_name_in_the_project_the_link_opens_in()
     {
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
@@ -159,18 +160,18 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
 
         var fragment = await GraphAsync(console);
 
-        Assert.Contains("subject=checkout%40pc\">Freeze checkout@pc in warehouse</a>", fragment, StringComparison.Ordinal);
-        Assert.Contains("subject=billing%40pc\">Freeze in shop</a>", fragment, StringComparison.Ordinal);
+        Assert.Contains("act=stop&amp;agent=billing@pc&amp;within=shop&amp;", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("agent=checkout@pc", fragment, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("/Graph")]
     [InlineData("/Graph?project=shop")]
-    public async Task An_agent_frozen_in_one_project_is_never_offered_start_in_another_and_is_offered_its_unfreeze(string graph)
+    public async Task An_agent_stopped_in_one_project_is_offered_the_start_that_ends_it_in_all_of_them(string graph)
     {
         // billing serves shop and warehouse as one process. It owes work in shop, where its row is startable, and a person
-        // froze it in warehouse. Shop's broker would allow a start, and it would launch the one process against the freeze
-        // (SPEC.md §14). With the filter on shop the menu still says frozen, so it must offer the Unfreeze that lifts it.
+        // stopped it in warehouse. The one Start ends the stop wherever it stands (SPEC.md §14), so with the filter on shop the
+        // menu says who stopped it and offers that Start, never one of shop's row alone.
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
         var identity = AgentIdentity.Mint().ToString();
@@ -181,6 +182,7 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         there.Presence = Wire.AgentPresence.Startable;
         there.Connected = false;
         there.HeldUtc = Utc(now.AddMinutes(-5));
+        there.HeldFor = Wire.HoldReason.Person;
         console.Shop.Registry.Add(here);
         console.Warehouse.Registry.Add(there);
         Owes(console.Shop, "billing@pc", "Price the new range", now);
@@ -188,10 +190,9 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         using var client = console.CreateClient();
         var fragment = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(graph, UriKind.Relative), Ct));
 
-        Assert.Contains("frozen — owes 1 exchange, not being worked on", fragment, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", fragment, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Projects/Act?project=warehouse&action=unfreeze&subject=billing%40pc\">Unfreeze in warehouse</a>", fragment, StringComparison.Ordinal);
-        Assert.Contains(">Freeze in shop</a>", fragment, StringComparison.Ordinal);
+        Assert.Contains("stopped by you — owes 1 exchange, not being worked on", fragment, StringComparison.Ordinal);
+        Assert.Contains("act=start&agent=billing@pc&within=", fragment, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=stop", fragment, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -11,8 +11,8 @@ namespace Parley.Client.Tests;
 /// reported" with every test green: with the left running arm removed from <see cref="SeatVoice.Waking"/> or
 /// <see cref="SeatVoice.Reached"/>, or its count from a broadcast's report, a person was told nothing of a receiver that a
 /// node that is gone left running, and that it is started once that process ends (review, lens 3 run A on 5de89187). The
-/// same run found <see cref="SeatVoice.Waking"/> has no arm for a frozen receiver at all, so a person's Request to a
-/// frozen agent read "What became of it was not reported".
+/// same run found <see cref="SeatVoice.Waking"/> has no arm for a stopped receiver at all, so a person's Request to a
+/// stopped agent read "What became of it was not reported".
 /// </remarks>
 [Unit]
 public sealed class EveryWakeOutcomeHasItsOwnWordsTests
@@ -57,10 +57,10 @@ public sealed class EveryWakeOutcomeHasItsOwnWordsTests
         Assert.Contains("2 left running, started for it once that process ends", said, StringComparison.Ordinal);
     }
 
-    // Review, lens 3 run A on 81b6a1a7: with the frozen count left out of a broadcast's report every test stayed green, and a
-    // person who sent to everybody was told nothing of the receivers that will not read it until they are unfrozen.
+    // Review, lens 3 run A on 81b6a1a7: with the count of the stopped left out of a broadcast's report every test stayed green, and a
+    // person who sent to everybody was told nothing of the receivers that will not read it until they are started.
     [Fact]
-    public void A_request_to_everybody_counts_the_receivers_that_are_frozen()
+    public void A_request_to_everybody_counts_the_receivers_that_are_stopped()
     {
         var said = SeatVoice.Reported(
             3,
@@ -70,6 +70,6 @@ public sealed class EveryWakeOutcomeHasItsOwnWordsTests
             [],
             []);
 
-        Assert.Contains("2 frozen, reading it once unfrozen", said, StringComparison.Ordinal);
+        Assert.Contains("2 stopped by you, reading it once you start them", said, StringComparison.Ordinal);
     }
 }

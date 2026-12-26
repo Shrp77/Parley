@@ -161,7 +161,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         Wire.WakeOutcome.Unreachable => "Cannot be started now; reads it when it next runs",
         Wire.WakeOutcome.OpenOutside => "Open outside Parley; reads it when prompted there",
         Wire.WakeOutcome.WithThePerson => "With the person",
-        Wire.WakeOutcome.Stopped => "Frozen; reads it when unfrozen",
+        Wire.WakeOutcome.Stopped => "Stopped by you; reads it when you start it",
         Wire.WakeOutcome.BeingMoved => "Being moved; reads it when the move is over",
         Wire.WakeOutcome.LeftRunning => "Left running; started for it once that process ends",
         _ => "Not reported",
@@ -374,10 +374,10 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
             parts.Add($"{left} left running, started for it once that process ends");
         }
 
-        // SPEC.md §14: frozen by the person, so nothing starts them until they are unfrozen.
-        if (counted.GetValueOrDefault(Wire.WakeOutcome.Stopped) is > 0 and var frozen)
+        // SPEC.md §14: stopped by the person, so nothing starts them until the person does.
+        if (counted.GetValueOrDefault(Wire.WakeOutcome.Stopped) is > 0 and var byYou)
         {
-            parts.Add($"{frozen} frozen, reading it once unfrozen");
+            parts.Add($"{byYou} stopped by you, reading it once you start {(byYou == 1 ? "it" : "them")}");
         }
 
         // SPEC.md §14: stopped by a move of its repository, which ends by itself in the new folder.
@@ -546,7 +546,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
 
     private const string NothingCanStart = "Nothing can start ";
     private const string OpenOutsideParley = " is open outside Parley";
-    private const string FrozenByYou = " is frozen, so nothing starts it";
+    private const string StoppedByYou = " is stopped, so nothing starts it";
     private const string MovedByYou = " is stopped while its repository is moved";
 
     /// <summary>Whether a send's sentence says it went and the receiver will get to it without anybody doing anything.</summary>
@@ -564,7 +564,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         return said.StartsWith("Sent.", StringComparison.Ordinal)
             && !said.Contains(NothingCanStart, StringComparison.Ordinal)
             && !said.Contains(OpenOutsideParley, StringComparison.Ordinal)
-            && !said.Contains(FrozenByYou, StringComparison.Ordinal)
+            && !said.Contains(StoppedByYou, StringComparison.Ordinal)
             && !said.Contains(MovedByYou, StringComparison.Ordinal);
     }
 
@@ -595,11 +595,11 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         // SPEC.md §11.1: nobody has it open to prompt, and the broker starts it for this once that process has gone.
         Wire.WakeOutcome.LeftRunning =>
             $"{to.Value} is running as a process a node that is gone left behind, so Parley cannot give it a turn; it is " +
-            "started for this once that process ends, unless you freeze or kill it first.",
+            "started for this once that process ends, unless you stop it first.",
 
-        // SPEC.md §5, §14: the person froze it, so no answer comes until they unfreeze it. Said, never "not reported", and
+        // SPEC.md §5, §14: the person stopped it, so no answer comes until they start it. Said, never "not reported", and
         // kept in front of them rather than put out of the way (review, lens 3 run B on 5de89187).
-        Wire.WakeOutcome.Stopped => $"{to.Value}{FrozenByYou}; it reads this once you unfreeze it.",
+        Wire.WakeOutcome.Stopped => $"{to.Value}{StoppedByYou}; it reads this once you start it.",
         Wire.WakeOutcome.BeingMoved => $"{to.Value}{MovedByYou}; it reads this once the move is over.",
         _ => $"What became of {to.Value} was not reported.",
     };

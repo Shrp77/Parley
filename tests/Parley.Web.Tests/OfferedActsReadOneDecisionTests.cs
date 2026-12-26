@@ -12,13 +12,13 @@ namespace Parley.Web.Tests;
 /// row (feature 044).</summary>
 /// <remarks>
 /// <para>
-/// <b>The class, not the next button</b> (lens 1, three rounds running on #120). Start, then Unfreeze, then Stop and Restart
+/// <b>The class, not the next button</b> (lens 1, three rounds running on #120). Start, then Stop and Restart
 /// were each offered from one project's row, or the row the filter picked, while the agent's state was decided across every
-/// project, so an act was offered that ran the one process against the person's freeze. <see cref="AgentOffers"/> is the
+/// project, so an act was offered that ran the one process against the person's stop. <see cref="AgentOffers"/> is the
 /// decision; these hold that nothing else can be read.
 /// </para>
 /// <para>
-/// A row (<see cref="AgentPost"/>) carries no fact an act could be decided from but its own freeze, which is kept per project,
+/// A row (<see cref="AgentPost"/>) carries no fact an act could be decided from,
 /// and a surface reaches the rows only in the members named in <see cref="MayReadRows"/>, each with its reason. A new
 /// reader of the rows, or a new fact on a row, fails here first and has to be argued.
 /// </para>
@@ -35,7 +35,6 @@ public sealed partial class OfferedActsReadOneDecisionTests
     /// is a member of its own, and why that is not an act decided from one.</summary>
     private static readonly Dictionary<string, string> MayReadRows = new(StringComparer.Ordinal)
     {
-        ["Parley.Web.Pages.GraphMenus.FreezeEntries(WorkingAgent)"] = "Freeze and Unfreeze are per project, as a freeze is kept (SPEC.md §14).",
         ["Parley.Web.Pages.GraphMenus.TaskPage(WorkingAgent)"] = "Finds the agent's name in the project that named its tasks; offers no act.",
         ["Parley.Web.Pages.IndexModel.Searched(HeldUpAgent, string)"] = "Matches the person's search against the agent's name in any project; offers no act.",
     };
@@ -44,14 +43,14 @@ public sealed partial class OfferedActsReadOneDecisionTests
     private static readonly HashSet<string> RowNames = new(StringComparer.Ordinal) { "Posts", "AgentPost" };
 
     [Fact]
-    public void A_row_carries_nothing_an_act_could_be_decided_from_but_its_own_freeze()
+    public void A_row_carries_nothing_an_act_could_be_decided_from()
     {
         var properties = typeof(AgentPost)
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Select(p => p.Name)
             .Order(StringComparer.Ordinal);
 
-        Assert.Equal(["Frozen", "Name", "Project"], properties);
+        Assert.Equal(["Name", "Project"], properties);
     }
 
     [Fact]
@@ -66,7 +65,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
         Assert.Equal(["Posts"], properties);
         Assert.Contains(typeof(WorkingAgent).GetProperties(), p => p.PropertyType == typeof(AgentOffers));
 
-        // And the decision hands out no row: where it sends the person carries no row's freeze to decide from (lens 3, round
+        // And the decision hands out no row: where it sends the person carries no row's facts to decide from (lens 3, round
         // 6 on #120).
         Assert.DoesNotContain(
             typeof(AgentOffers).GetProperties(BindingFlags.Public | BindingFlags.Instance),
@@ -271,7 +270,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             {
                 public static class GraphMenus
                 {
-                    private static IEnumerable<int> FreezeEntries(WorkingAgent agent) => agent.Posts.Select(p => 1);
+                    private static IEnumerable<int> StopEntries(WorkingAgent agent) => agent.Posts.Select(p => 1);
                 }
             }
 
@@ -295,7 +294,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
         Assert.Equal(
             [
                 "Parley.Web.Pages.GraphMenus.TaskPage``1(WorkingAgent)",
-                "Parley.Web.Pages.Outer.GraphMenus.FreezeEntries(WorkingAgent)",
+                "Parley.Web.Pages.Outer.GraphMenus.StopEntries(WorkingAgent)",
                 "Parley.Web.Pages.Generic`1.TaskPage(WorkingAgent)",
                 "Parley.Web.Pages.Projects.IndexModel.Searched(HeldUpAgent, string)",
             ],
@@ -505,7 +504,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
     [InlineData("var b = a with { Folded = best.Agent.Held };")]
     [InlineData("var a = new WorkingAgent(best.Agent?.Held ?? false);")]
     [InlineData("var a = new WorkingAgent(best?.Agent.Held ?? false);")]
-    public void Each_shape_that_builds_the_agent_from_a_rows_freeze_is_seen(string code)
+    public void Each_shape_that_builds_the_agent_from_a_rows_facts_is_seen(string code)
     {
         Assert.Contains("Held", RowFactsBuiltInto(code));
     }

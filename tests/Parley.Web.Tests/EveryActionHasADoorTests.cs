@@ -77,14 +77,14 @@ public sealed class EveryActionHasADoorTests
     /// </remarks>
     private static IEnumerable<string> Arms(string text) =>
         System.Text.RegularExpressions.Regex
-            .Matches(text, """^\s*"(?<action>[a-z]+)"(?:\s+or\s+"(?<action>[a-z]+)")*\s*=>""",
+            .Matches(text, """^\s*"(?<action>[a-z-]+)"(?:\s+or\s+"(?<action>[a-z-]+)")*\s*=>""",
                 System.Text.RegularExpressions.RegexOptions.Multiline)
             .SelectMany(match => match.Groups["action"].Captures.Select(capture => capture.Value))
             .Distinct(StringComparer.Ordinal);
 
     private static IEnumerable<string> Offered() =>
         System.Text.RegularExpressions.Regex
-            .Matches(Markup(), "action=(?<action>[a-z]+)")
+            .Matches(Markup(), "action=(?<action>[a-z-]+)")
             .Select(match => match.Groups["action"].Value)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal);

@@ -25,12 +25,12 @@ public sealed class SetupHoldsTests
         string name,
         SetupProblem? setup,
         AgentPresence presence = AgentPresence.Startable,
-        DateTimeOffset? frozen = null,
+        DateTimeOffset? stopped = null,
         AgentStatus status = AgentStatus.Active,
         AgentIdentity identity = default,
         bool read = true) =>
         new(AgentName.Create(name), "mcp", AgentTier.Full, null, null, null, presence == AgentPresence.Running, status,
-            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: read && setup is null), HeldUtc: frozen, Identity: identity);
+            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: read && setup is null), HeldUtc: stopped, HeldFor: stopped is null ? null : HoldReason.Person, Identity: identity);
 
     private static WaitingEdge Edge(string waitedOn, long exchange, string waiter = "human-user@shop") =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);
@@ -167,21 +167,21 @@ public sealed class SetupHoldsTests
     }
 
     [Fact]
-    public void It_is_never_said_of_an_agent_that_runs_is_frozen_or_is_retired()
+    public void It_is_never_said_of_an_agent_that_runs_is_stopped_or_is_retired()
     {
         Assert.NotNull(SetupHolds.HeldBy(Agent("billing@devbox", Wrong())));
         Assert.NotNull(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), AgentPresence.Stranded)));
         Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), AgentPresence.Running)));
-        Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), frozen: Now)));
+        Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), stopped: Now)));
         Assert.Null(SetupHolds.HeldBy(Agent("billing@devbox", Wrong(), status: AgentStatus.Retired)));
 
         // One process serves every project: attached in one, it took its name there, and works.
         Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, AgentPresence.Running)]));
-        Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, frozen: Now)]));
+        Assert.Null(SetupHolds.HeldAcross([Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, stopped: Now)]));
 
-        // Retired in one project with a freeze still on that row, it is held by its setup in the other.
+        // Retired in one project with a stop still on that row, it is held by its setup in the other.
         Assert.NotNull(SetupHolds.HeldAcross(
-            [Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, frozen: Now, status: AgentStatus.Retired)]));
+            [Agent("billing@devbox", Wrong()), Agent("billing@devbox", null, stopped: Now, status: AgentStatus.Retired)]));
     }
 
     [Fact]
@@ -208,8 +208,8 @@ public sealed class SetupHoldsTests
         Assert.True(agent.Stalled?.Alarm);
         Assert.NotNull(agent.Stalled?.Setup);
 
-        // A freeze is the person's own, and is said first.
-        Assert.Null(Stalled(Agent("billing@devbox", Wrong(), frozen: Now), Five()).Stalled?.Setup);
+        // A stop is the person's own, and is said first.
+        Assert.Null(Stalled(Agent("billing@devbox", Wrong(), stopped: Now), Five()).Stalled?.Setup);
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public sealed class SetupHoldsTests
     }
 
     [Fact]
-    public void It_is_past_it_once_a_node_says_the_setup_is_right_and_not_because_it_was_frozen()
+    public void It_is_past_it_once_a_node_says_the_setup_is_right_and_not_because_it_was_stopped()
     {
         var hold = Assert.Single(SetupHolds.From([("shop", [Agent("billing@devbox", Wrong())], Five())]));
         var billing = Assert.Single(hold.Agents);
@@ -256,7 +256,7 @@ public sealed class SetupHoldsTests
 
         // A node that has only just joined has read nothing, which is not the same as nothing being wrong.
         Assert.False(SetupHolds.IsRight(Agent("billing@devbox", null, read: false)));
-        Assert.False(SetupHolds.IsRight(Agent("billing@devbox", null, frozen: Now)));
+        Assert.False(SetupHolds.IsRight(Agent("billing@devbox", null, stopped: Now)));
         Assert.True(hold.PastIt(billing, new HashSet<string>([RunnerReading.SetUp("shop", "billing@devbox")], StringComparer.Ordinal)));
         Assert.False(hold.PastIt(billing, new HashSet<string>([RunnerReading.Working("shop", "billing@devbox")], StringComparer.Ordinal)));
     }

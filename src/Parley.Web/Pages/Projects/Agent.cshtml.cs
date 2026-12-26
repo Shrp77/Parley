@@ -44,6 +44,9 @@ public sealed class AgentModel(BrokerDirectory directory) : PageModel
     /// <summary>What the registry says about it, or null when it holds no such agent.</summary>
     public AgentRecord? Record { get; private set; }
 
+    /// <summary>It as every project that could be read has it, which decides what may be done to it (feature 079); null with no such agent.</summary>
+    public AgentEverywhere? Everywhere { get; private set; }
+
     /// <summary>Whether it is the project's coordinator (SPEC.md §5.7), or null when that could not be read.</summary>
     public bool? Coordinates { get; private set; }
 
@@ -79,8 +82,17 @@ public sealed class AgentModel(BrokerDirectory directory) : PageModel
             .Where(a => string.Equals(a.Name.Value, Agent, StringComparison.Ordinal))
             .ToList();
 
-        Record = (await TurnsElsewhere.AddAsync(directory, project, named, HttpContext.RequestAborted).ConfigureAwait(false))
-            .FirstOrDefault(a => string.Equals(a.Name.Value, Agent, StringComparison.Ordinal));
+        if (named.Count > 0)
+        {
+            // Every project, since a stop made in one is the agent's in all of them (SPEC.md §14).
+            var everywhere = await TurnsElsewhere.ReadAsync(directory, project, named, HttpContext.RequestAborted).ConfigureAwait(false);
+
+            Record = everywhere.Rows[0];
+            Everywhere = AgentEverywhere.Of(
+                    everywhere.Projects.SelectMany(one => (one.Agents ?? []).Select(row => new AgentIn(one.Project, row))), project.Name.Value)
+                .FirstOrDefault(one => one.In.Any(at =>
+                    string.Equals(at.Project, project.Name.Value, StringComparison.Ordinal) && at.Agent.Name == Record.Name));
+        }
 
         // Read beside the registry, never guessed: a coordinator that could not be read is not offered either way.
         if (Record is { } record)

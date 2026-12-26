@@ -380,6 +380,17 @@ public static class AgentActs
         };
         var ends = agent.Background == 1 ? "ends with it" : "end with it";
 
+        if (act == AgentAct.Start)
+        {
+            return agent.Outside
+                ? new ActOn(agent, ActMark.Editor, "Open in an editor. It is no longer stopped once you close it.", "open in an editor; no longer stopped once you close it")
+                : new ActOn(
+                    agent,
+                    ActMark.Idle,
+                    $"{(agent.Stopped ? "Stopped" : "Not running")}. Starts now.",
+                    $"{(agent.Stopped ? "stopped" : "not running")}, starts now");
+        }
+
         if (agent.Outside)
         {
             return new ActOn(
@@ -402,7 +413,9 @@ public static class AgentActs
 
         if (!agent.HeldByANode)
         {
-            return new ActOn(agent, ActMark.Idle, "Not running. Nothing starts it." + also, "not running; nothing starts it");
+            return agent.In.Any(at => MemoryHolds.HeldBy(at.Agent) is not null)
+                ? new ActOn(agent, ActMark.Idle, "Not running. Its start waits for memory. This takes that start back." + also, "waits for memory; its start is taken back")
+                : new ActOn(agent, ActMark.Idle, "Not running. Nothing starts it." + also, "not running; nothing starts it");
         }
 
         return tasks.Length > 0

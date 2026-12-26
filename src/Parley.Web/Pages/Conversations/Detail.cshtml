@@ -1909,7 +1909,7 @@ else
             // on a phone. Which those are changes at the phone's width, so a search that is open runs again when it is crossed.
             //
             // They are all found in one read, before any mark is written: asking whether a text is drawn while marks are
-            // being added lays the page out afresh on every question, and 480 messages froze the tab for seconds.
+            // being added lays the page out afresh on every question, and 480 messages locked the tab for seconds.
             function undrawn(turns) {
                 var drawn = document.createRange();
                 var hidden = new Set();

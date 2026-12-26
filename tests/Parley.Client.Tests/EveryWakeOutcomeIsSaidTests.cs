@@ -7,8 +7,8 @@ namespace Parley.Client.Tests;
 
 /// <summary>That the person is told what became of every receiver the broker reports on (SPEC.md §5).</summary>
 /// <remarks>
-/// A frozen receiver fell to "was not reported", put out of the way as if it would answer unaided: the broker had said
-/// frozen, and nothing answers until the person unfreezes it (review, lens 3 run B on 5de89187).
+/// A stopped receiver fell to "was not reported", put out of the way as if it would answer unaided: the broker had said
+/// stopped, and nothing answers until the person starts it (review, lens 3 run B on 5de89187).
 /// </remarks>
 [Unit]
 public sealed class EveryWakeOutcomeIsSaidTests
@@ -26,17 +26,17 @@ public sealed class EveryWakeOutcomeIsSaidTests
     }
 
     [Fact]
-    public void A_frozen_receiver_is_said_to_be_frozen_and_kept_in_front_of_the_person()
+    public void A_stopped_receiver_is_said_to_be_stopped_and_kept_in_front_of_the_person()
     {
         var said = SeatVoice.Waking(Wire.WakeOutcome.Stopped, Orders);
 
-        Assert.Contains("frozen", said, StringComparison.Ordinal);
-        Assert.Contains("unfreeze", said, StringComparison.Ordinal);
+        Assert.Contains("is stopped", said, StringComparison.Ordinal);
+        Assert.Contains("once you start it", said, StringComparison.Ordinal);
         Assert.False(SeatVoice.GoesOnUnaided("Sent. " + said));
     }
 
     [Fact]
-    public void A_receiver_being_moved_is_said_to_be_and_not_to_wait_for_an_unfreeze_that_would_end_the_move()
+    public void A_receiver_being_moved_is_said_to_be_and_not_to_wait_for_a_start_that_would_end_the_move()
     {
         var said = SeatVoice.Waking(Wire.WakeOutcome.BeingMoved, Orders);
 
@@ -46,9 +46,9 @@ public sealed class EveryWakeOutcomeIsSaidTests
     }
 
     [Fact]
-    public void A_request_to_everybody_counts_the_receivers_frozen()
+    public void A_request_to_everybody_counts_the_receivers_stopped()
     {
-        // The count was added with the frozen words (0.64.39) and no test read it: with it removed, a broadcast to two frozen
+        // The count was added with the words for a stop (0.64.39) and no test read it: with it removed, a broadcast to two stopped
         // agents said nothing of them (review, lens 3 run C on 81b6a1a7).
         var said = SeatVoice.Reported(
             3,
@@ -58,6 +58,6 @@ public sealed class EveryWakeOutcomeIsSaidTests
             [],
             []);
 
-        Assert.Contains("2 frozen, reading it once unfrozen", said, StringComparison.Ordinal);
+        Assert.Contains("2 stopped by you, reading it once you start them", said, StringComparison.Ordinal);
     }
 }

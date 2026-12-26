@@ -229,7 +229,7 @@ public static class RunnerReading
             {
                 Projects = [.. move.Projects, .. missed],
                 NotIn = [.. move.NotIn, .. Missed(was => was.NotIn)],
-                FrozenIn = [.. move.FrozenIn, .. Missed(was => was.FrozenIn)],
+                StoppedIn = [.. move.StoppedIn, .. Missed(was => was.StoppedIn)],
             };
 
             IEnumerable<string> Missed(Func<RepositoryMove, IReadOnlyList<string>> of) =>
