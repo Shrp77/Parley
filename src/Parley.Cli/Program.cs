@@ -109,6 +109,8 @@ const string Help = """
                                                        freeze waits however long. A stopped agent
                                                        starts again when work arrives; a frozen one does not,
                                                        until you unfreeze it or the broker next starts
+      parley agents start-anyway <agent>...            start one that waits because this machine is
+                                                       short of memory, without waiting any longer
       parley repair [<agent>...]                       put an agent's setup right when Parley refuses
                                                        it, by its name, and start it. With no name,
                                                        lists this machine's agents to choose from
@@ -348,6 +350,10 @@ var hidden = TakeFlag("--hidden");
 // what the watcher gives the broker it runs.
 var restartAfterCrash = TakeFlag(Parley.Cli.BrokerWatcher.Flag);
 var untilInputCloses = TakeFlag(Parley.Cli.BrokerWatcher.ChildFlag);
+Parley.Cli.ServeCommand.CrashedUtc = DateTimeOffset.TryParse(
+    TakeOption(Parley.Cli.BrokerWatcher.CrashedAt, null), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var crashedAt)
+        ? crashedAt
+        : null;
 
 // **A line a second from each broker `serve` hosts, and one for every connection**, for finding out why one stopped
 // answering. Off unless asked for.
@@ -1726,6 +1732,14 @@ if (verb == "waiting" && rest.Length == 0)
 
     return await WaitingHere.RunAsync(
         here, notHere, projectName, withFiles, withOwed, Console.Out, Console.Error, withReach).ConfigureAwait(false);
+}
+
+// Asked by the plugin's hook before a heavy command. Silent whenever the command may run.
+if (verb == "room" && rest.Length == 0)
+{
+    return await RoomHere.RunAsync(
+        RepositoryAgent.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out _), Console.Out)
+        .ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`

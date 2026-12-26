@@ -68,6 +68,10 @@ service Agents {
   // hook that wants to say "work is waiting" before a turn. Marks nothing delivered.
   rpc Waiting(WaitingRequest) returns (Notice);
 
+  // Whether an agent may start a heavy command now, or its machine is short of memory and it waits (section 11.6). For the
+  // hook that runs before a command. Every failure to answer means it may: a check that is down stops nobody's work.
+  rpc AskRoom(AskRoomRequest) returns (AskRoomReply);
+
   // Records that an adapter refused to send something for being over the size cap. Length only,
   // never the payload: that is the material the cap exists to keep out of a context.
   rpc RecordRefusal(RecordRefusalRequest) returns (Empty);
@@ -801,6 +805,9 @@ message RecordRefusalRequest {
 // ===========================================================================================
 
 service Nodes {
+  // This node's answer to NodeCommand.ask_room. One the broker no longer waits for is ignored.
+  rpc AnswerRoom(RoomAnswer) returns (Empty);
+
   // Announces a machine and holds the connection open for as long as it is up. The broker sends a
   // Start down this stream when something is waiting on an agent registered here and not running,
   // and a turn when it is running.
@@ -1049,7 +1056,30 @@ message NodeCommand {
 
     // Do what waits for memory for this agent now: the person asked for it anyway. Nothing when none waits.
     LetThrough let_through = 9;
+
+    // An agent on this machine asks to start a heavy command. Answered with Nodes.AnswerRoom, whichever way it goes.
+    AskRoom ask_room = 10;
   }
+}
+
+message AskRoom {
+  string token = 1;                // given back in the answer
+  string agent = 2;
+  string identity = 3;             // as StartAgent.identity
+}
+
+message RoomAnswer {
+  string token = 1;
+  AskRoomReply answer = 2;
+}
+
+message AskRoomRequest {
+  string agent = 1;
+}
+
+message AskRoomReply {
+  MemoryWait wait = 1;             // absent when it may start now
+  bool woken = 2;                  // its node gives it a turn when there is room; false for a session a person opened
 }
 
 message LetThrough {
@@ -1675,6 +1705,7 @@ message ClosureCount {
 message FlagsReply {
   repeated FlagView flags = 1;
   repeated CycleView cycles = 2;
+  string broker_crashed_utc = 3;   // when the broker before this one crashed; empty unless this one was started again after it
 }
 
 message FlagView {

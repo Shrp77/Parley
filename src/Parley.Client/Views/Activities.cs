@@ -281,7 +281,9 @@ public static class Activities
 
         if (agent.OpenOutside)
         {
-            return new AgentNow("open outside Parley", 2, Mark: OutsideMark);
+            return MemoryHolds.HeldBy(agent) is { } held
+                ? new AgentNow($"{OutsideMark} {MemoryHolds.State(held, now)}", 1, Mark: OutsideMark)
+                : new AgentNow("open outside Parley", 2, Mark: OutsideMark);
         }
 
         if (!turns.Reported)

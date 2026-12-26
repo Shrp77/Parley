@@ -35,12 +35,13 @@ public static class MemoryHolds
 
     /// <summary>The wait that holds an agent up, or null.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>Null while a turn runs, since it is then at work, and for one frozen, retired or run by nobody's node here.</returns>
+    /// <returns>Null while a turn runs, since it is then at work, and for one frozen, retired or being moved. A session a person opened
+    /// has one when a command of its waits.</returns>
     public static MemoryWait? HeldBy(AgentRecord agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent is { Frozen: false, OpenOutside: false, Move: null, Turns: { Reported: true, RunningSince: null, Memory: { } wait } }
+        return agent is { Frozen: false, Move: null, Turns: { RunningSince: null, Memory: { } wait } }
             && agent.Status != AgentStatus.Retired
                 ? wait
                 : null;

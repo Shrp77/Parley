@@ -276,6 +276,15 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         var agent = Acted(request.Agent);
 
+        // Only what waits is let through, a command of a session somebody opened included: where nothing does any more, its work
+        // has gone on and needs no second start. Never past a freeze, which is refused below.
+        if (request.Anyway && !_runtime.IsFrozen(agent))
+        {
+            RefuseWhileClosing();
+
+            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
+        }
+
         // A second process in one checkout is two models editing it (SPEC.md §11.7).
         if (_runtime.OpenOutside(agent))
         {
@@ -317,12 +326,6 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         // Last, because the sessions read above are dropped as the broker stops.
         RefuseWhileClosing();
-
-        // Only what waits is let through: where nothing does any more, its work has gone on and needs no second start.
-        if (request.Anyway)
-        {
-            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
-        }
 
         var (started, setup) = await _runtime.StartForPersonAsync(
                 agent,
@@ -1005,7 +1008,10 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var report = await Console((console, now, ct) => console.DescribeFlagsAsync(now, ct), context)
             .ConfigureAwait(false);
 
-        var reply = new Wire.FlagsReply();
+        var reply = new Wire.FlagsReply
+        {
+            BrokerCrashedUtc = _runtime.CrashedUtc is { } crashed ? Conversions.Stamp(crashed) : string.Empty,
+        };
 
         reply.Flags.AddRange(report.Exchanges.Select(f => new Wire.FlagView
         {

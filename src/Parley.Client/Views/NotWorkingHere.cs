@@ -240,7 +240,7 @@ public sealed record NotWorkingHere(
         // One process in every project, so a wait in any of them is its wait; let through in the project that asked for the work.
         (MemoryWait Wait, ActIn At)? Waits(AgentRecord own) => read.Projects
             .SelectMany(project => (project.Agents ?? []).Select(row => (project.Project, Row: row)))
-            .Where(at => WorkNow.Key(at.Row) == WorkNow.Key(own))
+            .Where(at => WorkNow.Key(at.Row) == WorkNow.Key(own) && !at.Row.OpenOutside)
             .OrderBy(at => string.Equals(at.Project, here, StringComparison.Ordinal) ? 0 : 1)
             .Select(at => MemoryHolds.HeldBy(at.Row) is { } wait
                 ? (wait, new ActIn(at.Project, at.Row.Name.Value))

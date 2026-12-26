@@ -108,6 +108,7 @@ parley agents                         every agent in this machine's projects: wh
 parley agents start <agent>...        also stop, restart, freeze and unfreeze; --all for every agent.
                                       A stop waits for the turn. The person's to run: an agent Parley
                                       started may only list
+parley agents start-anyway <agent>... let one go that waits because its machine is short of memory
 parley up                             run this machine's node, so its agents can be started
 parley web-ui --open [<url>]          open the web UI the broker serves in a browser
                                       (answered by the broker's own tool; it starts nothing)

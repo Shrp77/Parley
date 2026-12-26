@@ -92,6 +92,11 @@ internal sealed class Health : TableDialog<Health>, IKeyTable<Health>
 
         var lines = new List<string> { "Work that needs you" };
 
+        if (Parley.Client.Rendering.FlagWording.Crashed(flags) is { } crashed)
+        {
+            lines.Add("  " + crashed);
+        }
+
         if (flags.IsEmpty)
         {
             lines.Add("  Nothing is flagged.");

@@ -26,6 +26,9 @@ namespace Parley.Cli;
 /// </remarks>
 public static class ServeCommand
 {
+    /// <summary>When the broker before this one crashed, or null when this is no start after a crash.</summary>
+    internal static DateTimeOffset? CrashedUtc { get; set; }
+
     private const int Config = 78;     // EX_CONFIG
     private const int IoError = 74;    // EX_IOERR
     private const int Unavailable = 69; // EX_UNAVAILABLE
@@ -167,6 +170,7 @@ public static class ServeCommand
             try
             {
                 runtime = BrokerRuntime.Open(project.Name, project.Store, BrokerOptions.Default with { ResumePolicy = Core.ResumePolicy.Always }, TimeProvider.System);
+                runtime.CrashedUtc = CrashedUtc;
             }
             catch (StoreHeldException held)
             {

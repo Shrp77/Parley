@@ -108,6 +108,27 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
 
             Assert.Equal(["inventory", "orders"], _residents.Values.Select(r => r.Name.Role).Order());
             Assert.Empty(gate.Waiting);
+
+            // A heavy command: it may start with room, is held without, and its agent is given a turn once there is.
+            var agents = new Wire.Agents.AgentsClient(channel);
+            async Task<Wire.AskRoomReply> Room(string role) => await agents.AskRoomAsync(new Wire.AskRoomRequest { Agent = Name(role).Value }, cancellationToken: Ct);
+
+            Assert.Null((await Room("orders")).Wait);
+            _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+            var held = await Room("orders");
+            Assert.Equal(2 * Gibibyte, held.Wait?.FreeBytes);
+            Assert.True(held.Woken);
+
+            // One this node does not run is held too, and not promised a turn.
+            var opened = await Room("billing");
+            Assert.NotNull(opened.Wait);
+            Assert.False(opened.Woken);
+
+            _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
+            await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
+            _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+            Assert.Null((await Room("orders")).Wait);
+            Assert.NotNull((await Room("orders")).Wait);
         }
         finally
         {

@@ -23,6 +23,7 @@
 | `/parley:files-problems` | Lists what Parley's checks of the file location found, and dismisses one when you ask |
 | `parley-operator` skill | The `parley` command-line tool - the operations that are deliberately not tools |
 | `parley_waiting` hook | Tells an attended session when mail is waiting — on session start, on every prompt, after every batch of tool calls, and rather than letting the session go idle carrying it — when the agent is about to finish while an exchange still waits on its next word, and when a file it fetched has gone, or one it fetched or placed went missing or was tampered with |
+| `parley_heavy` hook | Before a build, a test run, a container or a sub-agent, asks whether this machine has memory for it, and holds it when it does not. Every other command, and any failure to ask, goes ahead |
 
 The seven `files-` commands can only be typed by a person: each is marked so that a model cannot invoke it, because
 they act on every agent's files at once, or place a file as the person.

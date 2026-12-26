@@ -113,9 +113,15 @@ public sealed class WaitingHookTests
         // construct a later rewrite uses to hold them.
         foreach (var declared in manifest.RootElement.GetProperty("hooks").EnumerateObject())
         {
+            // What runs before a command is the other script's, and the only event it answers.
+            var heavy = declared.Name == "PreToolUse";
+            var script = heavy ? "parley_heavy.py" : "parley_waiting.py";
+            var code = heavy ? RepositoryFile.Read("plugins/parley/hooks/parley_heavy.py") : Code;
+
+            Assert.Contains(script, declared.Value.GetRawText(), StringComparison.Ordinal);
             Assert.True(
-                Code.Contains($"\"{declared.Name}\"", StringComparison.Ordinal),
-                $"hooks.json declares {declared.Name}, which parley_waiting.py answers with silence");
+                code.Contains($"\"{declared.Name}\"", StringComparison.Ordinal),
+                $"hooks.json declares {declared.Name}, which {script} answers with silence");
         }
     }
 

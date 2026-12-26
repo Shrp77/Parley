@@ -120,4 +120,23 @@ public readonly record struct MemoryLimits(long HoldBelow)
     {
         return new MemoryLimits(Math.Min(Math.Max(totalBytes / 10, 4 * Gibibyte), totalBytes / 4));
     }
+
+    /// <summary>The variable a person sets on a machine to choose the amount themselves.</summary>
+    public const string Variable = "PARLEY_HOLD_BELOW_GB";
+
+    /// <summary>Reads what a person set in <see cref="Variable"/>.</summary>
+    /// <param name="value">Gigabytes free under which new work waits, 0 to hold nothing, or null or empty for the usual amount.</param>
+    /// <returns>How to get the limits, and what is wrong with the value when it was not used.</returns>
+    /// <remarks>No more than half the machine's memory: above that, work might wait for ever.</remarks>
+    public static (Func<long, MemoryLimits> Limits, string? Problem) Read(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return (For, null);
+        }
+
+        return double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var gigabytes) && gigabytes <= 1 << 20
+            ? (total => new MemoryLimits(Math.Min((long)(gigabytes * Gibibyte), total / 2)), null)
+            : (For, $"{Variable} is not a number of gigabytes, so the usual amount is used.");
+    }
 }

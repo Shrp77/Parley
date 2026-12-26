@@ -120,10 +120,14 @@ public sealed class NotWorkingHereTests
         Assert.Equal(new ActIn("beta", "billing@server-b"), Assert.Single(Said(new RowsEverywhere(
             [Row(Ended)], [new ProjectRows("alpha", [Row(Ended)]), new ProjectRows("beta", [row])], false), unread)).Start);
 
-        // At work, frozen or open outside Parley says that instead.
+        // One a person opened has a command that waits: its lists say so, and no notice promises that Parley starts it.
+        var opened = row with { OpenOutside = true, Presence = AgentPresence.Running, Turns = TurnStanding.Unreported with { Memory = wait } };
+        Assert.StartsWith(Activities.OutsideMark + " waiting for memory since", Activities.Now(opened, Now).Words, StringComparison.Ordinal);
+        Assert.DoesNotContain(Said(Alone(opened)), entry => entry.Reason == RestReason.Memory);
+
+        // At work or frozen says that instead.
         Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));
         Assert.Null(MemoryHolds.HeldBy(row with { FrozenUtc = Now }));
-        Assert.Null(MemoryHolds.HeldBy(row with { OpenOutside = true }));
     }
 
     [Fact]

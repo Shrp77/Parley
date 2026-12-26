@@ -225,6 +225,11 @@ public static class NodeCommand
 
         try
         {
+            if (MemoryGate.For(residents).Problem is { } problem)
+            {
+                await output.WriteLineAsync($"  {problem}").ConfigureAwait(false);
+            }
+
             while (true)
             {
                 var request = new Wire.JoinRequest
@@ -255,6 +260,23 @@ public static class NodeCommand
 
                 // Where this project's agents are and which run, told again only when that changes (SPEC.md §14).
                 var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
+
+                async Task AskRoomAsync(Wire.AskRoom asked)
+                {
+                    var reporter = new TurnReporter(nodes, request.Machine, output);
+                    var turn = new Wire.GiveTurn { Agent = asked.Agent, Identity = asked.Identity };
+
+                    // A session a person opened is not this node's to give a turn: it asks again when it likes.
+                    var ours = Holds(catalogue, project, turn, residents);
+                    var wait = await MemoryGate.For(residents).AskRoomAsync(
+                        asked.Agent, project,
+                        () => ours
+                            ? TurnAsync(turn, catalogue, project, residents, output, cancellationToken, reporter, catalogueFile, RoomPrompt)
+                            : Task.CompletedTask,
+                        TellWait(asked.Agent), output, cancellationToken).ConfigureAwait(false);
+
+                    await reporter.AnswerRoomAsync(asked.Token, wait, ours).ConfigureAwait(false);
+                }
 
                 Func<Parley.Core.MemoryWait?, long, Task> TellWait(string agent) =>
                     (wait, sequence) => new TurnReporter(nodes, request.Machine, output).MemoryAsync(agent, wait, sequence);
@@ -346,6 +368,10 @@ public static class NodeCommand
                             case Wire.NodeCommand.CommandOneofCase.Places:
                                 await TellPlacesAsync(places, await ReadNowAsync().ConfigureAwait(false), residents, command.Places.Token, cancellationToken)
                                     .ConfigureAwait(false);
+                                break;
+
+                            case Wire.NodeCommand.CommandOneofCase.AskRoom:
+                                await AskRoomAsync(command.AskRoom).ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.LetThrough:
@@ -1126,6 +1152,7 @@ public static class NodeCommand
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
     /// <param name="catalogueFile">The registry this node reads, read again if its runner has to be tried again (<see cref="RunnerWaits"/>), or null.</param>
+    /// <param name="prompt">What the turn says, or null for the usual words.</param>
     /// <returns>A task that completes when the turn has been taken.</returns>
     /// <remarks>
     /// <para>
@@ -1154,7 +1181,8 @@ public static class NodeCommand
         TextWriter output,
         CancellationToken cancellationToken,
         TurnReporter? reporter = null,
-        string? catalogueFile = null)
+        string? catalogueFile = null,
+        string? prompt = null)
     {
         if (!AgentName.TryCreate(turn.Agent, out var agent))
         {
@@ -1209,8 +1237,13 @@ public static class NodeCommand
 
         // Reported like any other turn once it is actually given. Only the "not mine" case is
         // silent; a turn that fails is a turn the operator needs to hear about.
-        DispatchTurn(resident, identity, residents, asker);
+        DispatchTurn(resident, identity, residents, asker, prompt);
     }
+
+    /// <summary>What an agent is told when there is memory for the command it was held on.</summary>
+    internal const string RoomPrompt =
+        "Parley: there is memory now for the command you were held on. Run it now, before anything else; the place is kept for ten "
+        + "minutes. If you have already run it or no longer need it, carry on with what you owe, or finish.";
 
     private static bool Holds(
         NodeCatalogue catalogue, string? project, Wire.GiveTurn turn, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
@@ -1487,6 +1520,7 @@ public static class NodeCommand
     /// projects ask for it, under a name in each (lens 2 run 108). Kept, so that a restart nobody asked for
     /// (<see cref="RunnerWaits"/>) is made in the name of the last who did.
     /// </param>
+    /// <param name="prompt">What the turn says, or null for the usual words.</param>
     /// <remarks>
     /// <para>
     /// A turn is a model taking a turn and can run for minutes. Awaiting one inside the command
@@ -1512,11 +1546,12 @@ public static class NodeCommand
         ResidentAgent resident,
         AgentIdentity identity,
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        Asker asker)
+        Asker asker,
+        string? prompt = null)
     {
         RevivalFor(residents).Asked(identity, asker);
 
-        _ = Observe(GiveTurnAsync(resident, asker.Agent, asker.Output, asker.Token, asker.Reporter));
+        _ = Observe(GiveTurnAsync(resident, asker.Agent, asker.Output, asker.Token, asker.Reporter, prompt));
 
 #pragma warning disable CA1031 // Do not catch general exception types
         static async Task Observe(Task turn)
@@ -1548,13 +1583,15 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
+    /// <param name="prompt">What the turn says, or null for the usual words.</param>
     /// <returns>A task that completes when the turn ends.</returns>
     private static async Task GiveTurnAsync(
         ResidentAgent resident,
         AgentName asked,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        TurnReporter? reporter = null,
+        string? prompt = null)
     {
         try
         {
@@ -1564,7 +1601,7 @@ public static class NodeCommand
             var outcome = await TurnReporter.Run(
                     reporter,
                     asked,
-                    began => resident.TakeTurnAsync(InvocationCommand.Prompt, TurnTimeout, began, cancellationToken),
+                    began => resident.TakeTurnAsync(prompt ?? InvocationCommand.Prompt, TurnTimeout, began, cancellationToken),
                     late => resident.GivenTurnSettledAsync(late, cancellationToken))
                 .ConfigureAwait(false);
 

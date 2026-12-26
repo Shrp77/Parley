@@ -932,7 +932,7 @@ public static class WorkNow
             known ? mayTurn : null)
         {
             Moving = rows.Any(r => r.Agent.Move is not null),
-            Anyway = frozen || nodeless ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
+            Anyway = frozen ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
         });
     }
 

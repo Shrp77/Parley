@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.34
+**Version:** 0.35
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -4227,7 +4227,7 @@ other could.
 | `results()` | Report what Results said (§15): item outcomes per receiver and responder, the blockers named and their kinds, which participants were relied on as sources, and how each participant's conversations ended — by consensus or by the person. Read from tables retention never touches, so it covers the whole life of the deployment. |
 | `waiting()` | Say who is waiting on whom: one edge per open exchange, naming the agent that owes the next move and the agent waiting for it. An operator operation because that is the only vantage it is visible from — inside a pair, a question nobody will answer looks exactly like one not yet answered, and telling them apart needs every open exchange at once. Derived from the open set rather than stored, so an exchange that closes is simply absent from the next read. |
 | `locate_exchange(exchange)` | Say which conversation an exchange is in now, or that the store has none by that number, so a surface can open an exchange a message names (§5.6). Read only. An operator operation because it finds any exchange by number, whoever is on it, which §10.1 withholds from a participant. |
-| `flags()` | Report the open work that needs the person (§6): Requests not collected past their uncollected threshold, exchanges whose owing participant has sent nothing past their stalled threshold, exchanges whose owing agent's last turn ended with tool calls refused for want of permission (§11.6) — at once, not after a threshold — work held by a retired agent, participants a closure poll is waiting on once nothing else is (§5.0), whose flags name a conversation and carry no exchange, and the cycles recorded at admission (§7.2). Derived when read, so work that moves is simply absent from the next read. Nothing in the protocol times out, so this is how stalled work reaches anybody. |
+| `flags()` | Report the open work that needs the person (§6): Requests not collected past their uncollected threshold, exchanges whose owing participant has sent nothing past their stalled threshold, exchanges whose owing agent's last turn ended with tool calls refused for want of permission (§11.6) — at once, not after a threshold — work held by a retired agent, participants a closure poll is waiting on once nothing else is (§5.0), whose flags name a conversation and carry no exchange, and the cycles recorded at admission (§7.2). Derived when read, so work that moves is simply absent from the next read. Nothing in the protocol times out, so this is how stalled work reaches anybody. It also says when the broker before this one crashed, if this one was started again after it. |
 | `retire(agent)` | Mark an agent `retired`, so it is no longer routed to or listed. See §14. Refused for the person seat, which is never retired (§12.3). |
 | `reinstate(agent)` | Withdraw a retirement. Registration does not, and must not, do this. |
 | `purge(agent)` | Delete an agent and every conversation it was party to, with those conversations' files, freeing its name. Destroys its peers' side of those conversations too, and cannot be undone. See §14. Refused for the person seat: the broker would write it again on its next start, so a purge could only cut the person's words out of every transcript. |
@@ -4807,6 +4807,27 @@ waiting on a turn after twenty minutes, but the agent may work on, or its machin
 A turn is reported as beginning when the agent takes it, not when it is asked for. A turn asked for while
 another is running waits for it, and a start reported at the asking would put the end, which is the start plus
 the time the turn ran, before the work that turn picked up.
+
+**New work waits while a machine is short of memory.** A machine that runs out ends whatever asks next, the broker included, so
+its node counts before it adds.
+
+- **Only new work waits.** A start, a turn, and a heavy command that an agent is about to run wait. Work that already runs is
+  never paused or ended for memory.
+- **One queue for the machine**, however many projects its node is in. What a person asked for goes first, then by when it asked.
+  One is let through at a time, and each counts for what it is expected to take until a reading can show it, so that several do
+  not pass on one reading.
+- **Held below an amount, and let through only when there is clearly more.** The amount is a tenth of the machine's memory, at
+  least 4 GB and at most a quarter of it, and the first in the queue goes once a quarter more than that is free. A person may set
+  the amount for a machine, or turn this off. On Windows what counts is what the system can still promise, not what is unused.
+  Where the memory cannot be read, nothing waits.
+- **Waiting is said, and is not a problem.** The node reports it with since when, how much is free and how much it needs, and
+  says when it ends. Every surface that shows the agent shows this in place of any words for stopped, and offers the person
+  *Start anyway*, which lets that agent's work through whatever is free. It never passes a freeze.
+- **A heavy command asks before it starts.** The runner's hook decides by name whether a command is heavy (a build, a test run,
+  a container, a sub-agent), and only then asks its broker (`AskRoom`), which asks the node of that machine. The command is
+  refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
+  A session that a person opened cannot be given a turn, and is told to try again.
+- **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends
 like any other failed one, so an agent whose runner had nobody signed in read as idle with work waiting on it, for as
@@ -6084,7 +6105,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.34** and the storage schema version is **17**.
+The protocol version is **0.35** and the storage schema version is **17**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

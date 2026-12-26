@@ -117,6 +117,16 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     /// not joined, an agent this broker does not know, a time that does not parse. A node never fails a turn over a
     /// report, so a refusal would tell it nothing it could act on — and nothing is stored either way.
     /// </remarks>
+    public override Task<Wire.Empty> AnswerRoom(Wire.RoomAnswer request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        _runtime.RoomAnswered(request.Token, new(Waits(request.Answer?.Wait), request.Answer?.Woken ?? false));
+
+        return Task.FromResult(new Wire.Empty());
+    }
+
+    /// <inheritdoc/>
     public override async Task<Wire.Empty> ReportTurn(Wire.TurnReport request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -193,9 +203,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                 _ = await _runtime.MemoryReportedAsync(
                     machine,
                     agent,
-                    request.Memory.Wait is { } wait
-                        ? new MemoryWait(Timestamp(wait.SinceUtc)!.Value, Math.Max(0, wait.FreeBytes), Math.Max(0, wait.NeedsBytes))
-                        : null,
+                    Waits(request.Memory.Wait),
                     request.Memory.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
                 break;
@@ -238,6 +246,11 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     /// read throw, so one report broke both for the whole broker.
     /// </remarks>
     private const long MostMs = 10L * 365 * 24 * 60 * 60 * 1000;
+
+    /// <summary>Reads a wait for memory: null when there is none, or none with a time.</summary>
+    private static MemoryWait? Waits(Wire.MemoryWait? said) => said is not null && Timestamp(said.SinceUtc) is { } since
+        ? new MemoryWait(since, Math.Max(0, said.FreeBytes), Math.Max(0, said.NeedsBytes))
+        : null;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
     /// <param name="value">RFC 3339, in UTC.</param>
@@ -539,6 +552,17 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     internal void ForgetWaiting(AgentName agent) =>
         _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value } });
+
+    /// <summary>Asks the node whether an agent may start a heavy command.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="identity">Its identity when the broker knows one.</param>
+    /// <param name="token">What its answer gives back.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand
+        {
+            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity) },
+        });
 
     /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>

@@ -79,8 +79,58 @@ public sealed class WorkQueueTests
         _free = 8 * Gibibyte;
         Assert.Null(await queue.ReleaseAsync());
 
-        _clock.Now += WorkQueue.CountedFor;
+        _clock.Now += ExpectedMemory.Turn.For;
         Assert.Equal("billing", (await queue.ReleaseAsync())?.Key);
+    }
+
+    [Fact]
+    public async Task A_heavy_command_counts_for_more_and_for_longer_so_several_do_not_pass_on_one_reading()
+    {
+        _free = 11 * Gibibyte;
+        var queue = Queue();
+
+        Task<bool> Command(string key) => queue.AskAsync(key, fromPerson: false, () => Task.CompletedTask, ExpectedMemory.Command);
+
+        // 11 GB, then 8 and 5 left as counted, held under 6.4.
+        Assert.True(await Command("orders"));
+        Assert.True(await Command("billing"));
+        Assert.False(await Command("inventory"));
+
+        _clock.Now += ExpectedMemory.Turn.For;
+        Assert.Null(await queue.ReleaseAsync());
+
+        _clock.Now += ExpectedMemory.Command.For;
+        Assert.Equal("inventory", (await queue.ReleaseAsync())?.Key);
+    }
+
+    [Theory]
+    [InlineData(null, 6.4, false)]
+    [InlineData("", 6.4, false)]
+    [InlineData("12", 12, false)]
+    [InlineData("2.5", 2.5, false)]
+    [InlineData("0", 0, false)]
+    [InlineData("500", 32, false)]
+    [InlineData("-1", 6.4, true)]
+    [InlineData("lots", 6.4, true)]
+    public void A_person_sets_the_amount_in_gigabytes_and_a_value_that_cannot_be_used_is_said(string? value, double gigabytes, bool said)
+    {
+        var (limits, problem) = MemoryLimits.Read(value);
+
+        Assert.Equal(gigabytes, limits(64 * Gibibyte).HoldBelow / (double)Gibibyte, 3);
+        Assert.Equal(said, problem is not null);
+    }
+
+    [Fact]
+    public async Task What_the_person_lets_through_goes_whatever_is_free_and_nothing_else_does()
+    {
+        var queue = Queue();
+        _ = await Ask(queue, "orders");
+        _ = await Ask(queue, "billing");
+
+        Assert.True(await queue.GoNowAsync("billing"));
+        Assert.False(await queue.GoNowAsync("billing"));
+        Assert.Equal(["billing"], _done);
+        Assert.Equal("orders", Assert.Single(queue.Waiting).Key);
     }
 
     [Fact]

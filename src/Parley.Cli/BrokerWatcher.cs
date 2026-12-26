@@ -28,6 +28,9 @@ internal static class BrokerWatcher
     /// <summary>The flag the watcher gives its broker, which then stops when the watcher has gone.</summary>
     internal const string ChildFlag = "--until-input-closes";
 
+    /// <summary>The option that tells a broker when the one before it crashed, so that it can be said to the person.</summary>
+    internal const string CrashedAt = "--crashed-at";
+
     /// <summary>The wait before the first try. An install that ends both processes ends the second within it.</summary>
     internal static readonly TimeSpan First = TimeSpan.FromSeconds(5);
 
@@ -43,14 +46,15 @@ internal static class BrokerWatcher
     internal static bool Crashed(int exitCode) => exitCode is < 0 or > 255;
 
     /// <summary>Runs the broker until it ends without crashing.</summary>
-    /// <param name="run">Runs it once and gives its exit code.</param>
+    /// <param name="run">Runs it once, given when the one before crashed or null, and gives its exit code.</param>
     /// <param name="say">Writes a line to the broker's log.</param>
     /// <param name="wait">Waits.</param>
     /// <param name="clock">Times each run.</param>
     /// <returns>The last exit code.</returns>
-    internal static int Run(Func<int> run, Action<string> say, Action<TimeSpan> wait, TimeProvider clock)
+    internal static int Run(Func<DateTimeOffset?, int> run, Action<string> say, Action<TimeSpan> wait, TimeProvider clock)
     {
         var next = First;
+        DateTimeOffset? crashed = null;
 
         while (true)
         {
@@ -59,13 +63,14 @@ internal static class BrokerWatcher
 
             try
             {
-                var exitCode = run();
+                var exitCode = run(crashed);
 
                 if (!Crashed(exitCode))
                 {
                     return exitCode;
                 }
 
+                crashed = clock.GetUtcNow();
                 ended = string.Create(CultureInfo.InvariantCulture, $"the broker crashed (0x{exitCode:X8})");
             }
             catch (Exception refused) when (refused is Win32Exception or OutOfMemoryException or IOException)
@@ -98,7 +103,7 @@ internal static class BrokerWatcher
         var passed = arguments.Where(argument => argument != Flag).Append(ChildFlag).ToList();
 
         return Run(
-            () =>
+            crashed =>
             {
                 // Its input is a pipe nothing is written to. It closes when this process ends, however it ends, and the broker
                 // then stops, so stopping the entry stops both.
@@ -112,6 +117,12 @@ internal static class BrokerWatcher
                 foreach (var argument in passed)
                 {
                     start.ArgumentList.Add(argument);
+                }
+
+                if (crashed is { } at)
+                {
+                    start.ArgumentList.Add(CrashedAt);
+                    start.ArgumentList.Add(at.ToString("O", CultureInfo.InvariantCulture));
                 }
 
                 using var broker = Process.Start(start) ?? throw new IOException("no process was started");

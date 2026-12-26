@@ -20,6 +20,10 @@ else
         <h2>Work that needs you</h2>
         @* Nothing times out, so this is the only way stalled work ends: a person sees it here and
            closes the conversation, or goes and asks why. *@
+        @if (Model.Flags is { } report && Parley.Client.Rendering.FlagWording.Crashed(report) is { } crashed)
+        {
+            <p role="status">@crashed</p>
+        }
         @if (Model.Flags is { IsEmpty: false } flags)
         {
             @if (flags.Exchanges.Count > 0)

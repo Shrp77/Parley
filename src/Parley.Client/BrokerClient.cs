@@ -483,7 +483,10 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 c.ExchangeId,
                 c.ConversationId,
                 [.. c.Path.Where(name => AgentName.TryCreate(name, out _)).Select(Named)],
-                Read(c.RecordedUtc) ?? DateTimeOffset.MinValue))]);
+                Read(c.RecordedUtc) ?? DateTimeOffset.MinValue))])
+        {
+            BrokerCrashedUtc = Read(reply.BrokerCrashedUtc),
+        };
     }
 
     /// <inheritdoc/>

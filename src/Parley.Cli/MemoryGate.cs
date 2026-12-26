@@ -24,12 +24,22 @@ internal sealed class MemoryGate
     private readonly WorkQueue _queue;
     private readonly Lock _releasing = new();
     private readonly Dictionary<string, Told> _told = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, long> _rooms = new(StringComparer.Ordinal);
     private bool _runs;
 
     // From the clock, so a node that starts again is never behind what the one before it said.
     private long _sequence = DateTimeOffset.UtcNow.Ticks;
 
-    private MemoryGate() => _queue = new WorkQueue(() => Read(), TimeProvider.System);
+    private readonly Func<long, MemoryLimits> _limits;
+
+    private MemoryGate()
+    {
+        (_limits, Problem) = MemoryLimits.Read(Environment.GetEnvironmentVariable(MemoryLimits.Variable));
+        _queue = new WorkQueue(() => Read(), TimeProvider.System, _limits);
+    }
+
+    /// <summary>What is wrong with the amount a person set, or null.</summary>
+    internal string? Problem { get; }
 
     /// <summary>How a new gate reads memory. Tests replace it, or their results would depend on the machine they run on.</summary>
     internal static Func<MachineMemory?> ReadByDefault { get; set; } = MachineMemory.Read;
@@ -43,6 +53,9 @@ internal sealed class MemoryGate
     /// <summary>How long a wait is left unsaid once said, unless the reading changed.</summary>
     /// <remarks>Said again at all because a broker that restarted, or that this node joined again, holds none of it.</remarks>
     internal TimeSpan SaidAgain { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long an agent told that there is room has to start its command before it must ask again.</summary>
+    internal TimeSpan RoomKept { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>What waits, in the order it will go.</summary>
     internal IReadOnlyList<WaitingWork> Waiting => _queue.Waiting;
@@ -66,17 +79,71 @@ internal sealed class MemoryGate
         string agent, string? project, bool person, Func<Task> go, Func<MemoryWait?, long, Task> tell, TextWriter output,
         CancellationToken cancellationToken)
     {
-        var key = Key(agent, project);
+        _ = await AskAsync(Key(agent, project), agent, person, go, ExpectedMemory.Turn, now: null, "waiting for memory", tell, output, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Whether an agent may start a heavy command now; when it may not, it waits and is told when there is room.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="project">The project that asked, or null.</param>
+    /// <param name="wake">Tells the agent that there is room, once there is.</param>
+    /// <param name="tell">As for <see cref="PassAsync"/>.</param>
+    /// <param name="output">Where to report.</param>
+    /// <param name="cancellationToken">Ends with the node.</param>
+    /// <returns>Null when it may start now, or how much there is and how much it needs.</returns>
+    internal async Task<MemoryWait?> AskRoomAsync(
+        string agent, string? project, Func<Task> wake, Func<MemoryWait?, long, Task> tell, TextWriter output,
+        CancellationToken cancellationToken)
+    {
+        var key = Key(agent, project) + CommandSuffix;
+
+        // It waited its turn already, so it does not wait a second time for the same command.
+        if (_rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept)
+        {
+            return null;
+        }
+
+        var may = await AskAsync(
+            key,
+            agent,
+            person: false,
+            () =>
+            {
+                _rooms[key] = Environment.TickCount64 + (long)RoomKept.TotalMilliseconds;
+
+                return wake();
+            },
+            ExpectedMemory.Command,
+
+            // Let through as it asks: it is told by the answer, and a turn for it would be one too many.
+            now: static () => Task.CompletedTask,
+            "its command is waiting for memory", tell, output, cancellationToken).ConfigureAwait(false);
+
+        if (may)
+        {
+            return null;
+        }
+
+        var work = _queue.Waiting.FirstOrDefault(one => one.Key == key);
+
+        // Gone from the queue already: there was room meanwhile, and asking again finds it kept.
+        return work is not null ? WaitOf(work) : null;
+    }
+
+    private async Task<bool> AskAsync(
+        string key, string agent, bool person, Func<Task> go, ExpectedMemory expects, Func<Task>? now, string state, Func<MemoryWait?, long, Task> tell,
+        TextWriter output, CancellationToken cancellationToken)
+    {
         var waited = _queue.Waiting.Any(work => work.Key == key);
 
-        if (await _queue.AskAsync(key, person, go).ConfigureAwait(false))
+        if (await _queue.AskAsync(key, person, go, expects, now).ConfigureAwait(false))
         {
-            return;
+            return true;
         }
 
         lock (_told)
         {
-            _told[key] = new Told(tell);
+            _told[OfAgent(key)] = new Told(tell);
         }
 
         // Asked again by a broker that may hold nothing of it.
@@ -84,22 +151,24 @@ internal sealed class MemoryGate
 
         if (waited)
         {
-            return;
+            return false;
         }
 
-        await output.WriteLineAsync($"  {Inert.Line(agent)}: waiting for memory. {Said()}").ConfigureAwait(false);
+        await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said()}").ConfigureAwait(false);
 
         lock (_releasing)
         {
             if (_runs)
             {
-                return;
+                return false;
             }
 
             _runs = true;
         }
 
         _ = ReleaseAsync(output, cancellationToken);
+
+        return false;
     }
 
     /// <summary>Takes an agent's waiting work out, as a stop or a freeze of it does.</summary>
@@ -109,7 +178,7 @@ internal sealed class MemoryGate
     {
         var key = Key(agent, project);
 
-        if (_queue.Remove(key))
+        if (_queue.Remove(key) | _queue.Remove(key + CommandSuffix))
         {
             Say(key);
         }
@@ -124,14 +193,16 @@ internal sealed class MemoryGate
     {
         var key = Key(agent, project);
 
-        if (_queue.Waiting.Any(work => work.Key == key))
+        if (_queue.Waiting.Any(work => OfAgent(work.Key) == key))
         {
             await output.WriteLineAsync($"  {Inert.Line(agent)}: the person asked for it anyway, so it goes on. {Said()}").ConfigureAwait(false);
         }
 
         try
         {
+            // Its turn or its command, whichever waits: one agent is one line on a person's screen.
             _ = await _queue.GoNowAsync(key).ConfigureAwait(false);
+            _ = await _queue.GoNowAsync(key + CommandSuffix).ConfigureAwait(false);
         }
         finally
         {
@@ -139,15 +210,25 @@ internal sealed class MemoryGate
         }
     }
 
+    // No agent's name holds this character, so a command's key never reads as another agent's.
+    private const string CommandSuffix = "#command";
+
     private static string Key(string agent, string? project) => $"{project}/{agent}";
+
+    private static string OfAgent(string key) => key.EndsWith(CommandSuffix, StringComparison.Ordinal) ? key[..^CommandSuffix.Length] : key;
+
+    private MemoryWait? WaitOf(WaitingWork work) => Read() is { } memory
+        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt)
+        : null;
 
     /// <summary>Tells a broker how one piece of work stands now.</summary>
     /// <remarks>
     /// <b>The order is taken with the standing, under one lock</b>, and the broker keeps the latest: so a wait read just before the
     /// work went, and told just after, never stays on a screen. Not waited for, or a slow broker would hold every start up.
     /// </remarks>
-    private void Say(string key)
+    private void Say(string of)
     {
+        var key = OfAgent(of);
         Func<Task> tell;
 
         lock (_told)
@@ -157,10 +238,8 @@ internal sealed class MemoryGate
                 return;
             }
 
-            var work = _queue.Waiting.FirstOrDefault(one => one.Key == key);
-            var wait = work is not null && Read() is { } memory
-                ? new MemoryWait(work.SinceUtc, memory.FreeBytes, MemoryLimits.For(memory.TotalBytes).ReleaseAt)
-                : null;
+            var work = _queue.Waiting.FirstOrDefault(one => OfAgent(one.Key) == key);
+            var wait = work is not null ? WaitOf(work) : null;
             var sequence = ++_sequence;
 
             if (work is null)
@@ -209,7 +288,7 @@ internal sealed class MemoryGate
             return string.Empty;
         }
 
-        return $"{Gigabytes(memory.FreeBytes)} GB is free, and it goes on at {Gigabytes(MemoryLimits.For(memory.TotalBytes).ReleaseAt)} GB.";
+        return $"{Gigabytes(memory.FreeBytes)} GB is free, and it goes on at {Gigabytes(_limits(memory.TotalBytes).ReleaseAt)} GB.";
     }
 
     private async Task ReleaseAsync(TextWriter output, CancellationToken cancellationToken)
@@ -223,7 +302,7 @@ internal sealed class MemoryGate
                 if (await _queue.ReleaseAsync().ConfigureAwait(false) is { } went)
                 {
                     Say(went.Key);
-                    await output.WriteLineAsync($"  {Inert.Line(went.Key[(went.Key.IndexOf('/', StringComparison.Ordinal) + 1)..])}: there is memory again, so it goes on.")
+                    await output.WriteLineAsync($"  {Inert.Line(OfAgent(went.Key)[(went.Key.IndexOf('/', StringComparison.Ordinal) + 1)..])}: there is memory again, so it goes on.")
                         .ConfigureAwait(false);
                 }
             }

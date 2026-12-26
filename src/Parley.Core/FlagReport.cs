@@ -20,6 +20,9 @@ namespace Parley.Core;
 /// </remarks>
 public sealed record FlagReport(IReadOnlyList<Flag> Exchanges, IReadOnlyList<RecordedCycle> Cycles)
 {
+    /// <summary>When the broker before the one that answered crashed, or null when it was not started after a crash.</summary>
+    public DateTimeOffset? BrokerCrashedUtc { get; init; }
+
     /// <summary>Gets a value indicating whether nothing needs the person's attention.</summary>
     /// <value><see langword="true"/> when both lists are empty.</value>
     public bool IsEmpty => (Exchanges?.Count ?? 0) == 0 && (Cycles?.Count ?? 0) == 0;

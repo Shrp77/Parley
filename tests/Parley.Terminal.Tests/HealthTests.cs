@@ -33,6 +33,13 @@ public sealed class HealthTests
             NoClarifications);
 
     [Fact]
+    public void A_broker_that_crashed_and_came_back_is_said_with_what_needs_the_person()
+    {
+        Assert.Contains(Lines(flags: new FlagReport([], []) { BrokerCrashedUtc = T0 }), line => line.StartsWith("  Parley crashed ", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(), line => line.Contains("crashed", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void How_long_messages_have_been_is_drawn_overall_by_position_and_by_agent()
     {
         var lines = Lines(lengths: new MessageLengthReport(

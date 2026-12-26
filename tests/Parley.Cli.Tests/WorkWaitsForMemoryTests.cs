@@ -156,6 +156,61 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Empty(_done);
     }
 
+    private Task<MemoryWait?> Room(string agent) => _gate.AskRoomAsync(agent, "alpha", () =>
+    {
+        _done.Enqueue(agent + " told");
+
+        return Task.CompletedTask;
+    }, (wait, sequence) =>
+    {
+        _told.Enqueue((agent, wait, sequence));
+
+        return Task.CompletedTask;
+    }, _said, Ct);
+
+    [Fact]
+    public async Task A_held_command_is_told_of_room_once_and_then_runs_without_waiting_again()
+    {
+        Assert.Equal(2 * Gibibyte, (await Room("orders@test"))?.FreeBytes);
+        Assert.NotNull(await Room("orders@test"));
+
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty);
+        Assert.Equal(["orders@test told"], _done);
+
+        // Memory fell again before it asked: its place is kept, for one command.
+        _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+        Assert.Null(await Room("orders@test"));
+        Assert.NotNull(await Room("orders@test"));
+        Assert.Contains("orders@test: its command is waiting for memory.", _written.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Room_lets_a_command_start_and_keeps_no_place_for_a_second()
+    {
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        Assert.Null(await Room("orders@test"));
+
+        _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+        Assert.NotNull(await Room("orders@test"));
+        Assert.Empty(_done);
+    }
+
+    [Fact]
+    public async Task A_stop_or_the_person_takes_a_waiting_command_with_the_agents_turn()
+    {
+        await Pass("orders@test");
+        _ = await Room("orders@test");
+        _gate.Remove("orders@test", "alpha");
+        Assert.Empty(_gate.Waiting);
+        Assert.Null(_told.MaxBy(told => told.Sequence).Wait);
+
+        _ = await Room("billing@test");
+        await _gate.GoAnywayAsync("billing@test", "alpha", _said);
+        Assert.Equal(["billing@test told"], _done);
+        Assert.Null(await Room("billing@test"));
+    }
+
     [Fact]
     public async Task A_stopped_agent_leaves_the_queue_in_its_own_project_alone()
     {

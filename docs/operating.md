@@ -753,6 +753,38 @@ unless you froze it.
 Only a process a node left behind is offered this. Never one somebody opened, and never one a node
 still holds: stop that one instead.
 
+### When the computer is short of memory
+
+A computer that runs out of memory closes programs without asking, and Parley can be one of them. So when memory is low,
+Parley starts nothing new. It says so where you see the agent:
+
+> orders is waiting for memory since 19:20. 2.0 GB is free and it needs 8.0 GB.
+
+**You do not have to do anything.** What already runs keeps running and is never paused. As work finishes and memory comes back,
+Parley starts what waits, one at a time, and what you asked for goes first.
+
+For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
+test runs ends, the fourth starts by itself.
+
+- **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
+  list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
+- **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
+  Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is. A session you
+  opened yourself cannot be woken, so it tries again later. This needs the Parley plugin.
+- **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
+  yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. On Windows:
+
+  ```
+  setx PARLEY_HOLD_BELOW_GB 8
+  ```
+
+  Windows gives a new setting only to programs started after you next sign in, so sign out and in again.
+
+### If Parley itself crashes
+
+Parley starts itself again within seconds, and its agents carry on. The project's **Health** page then says when it crashed, and
+`parley broker log` shows why.
+
 ### When an agent cannot be started
 
 An agent reads as *stranded* when nothing has it open and its machine's node is not connected, so
@@ -1169,6 +1201,8 @@ parley agents stop <agent>...       stop each one once its current turn is over
 parley agents restart <agent>...    stop each one once its turn is over, and start it again
 parley agents freeze <agent>...     stop each one, and let nothing start it again
 parley agents unfreeze <agent>...   let it start again
+parley agents start-anyway <agent>...
+                                    start one that waits because this computer is short of memory
 ```
 
 Name one agent or several, with spaces or commas between them: `parley agents restart orders billing`.

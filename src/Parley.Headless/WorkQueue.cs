@@ -6,6 +6,18 @@ namespace Parley.Headless;
 /// <param name="FromPerson">Whether the person asked for it, which puts it before what nobody asked for.</param>
 public sealed record WaitingWork(string Key, DateTimeOffset SinceUtc, bool FromPerson);
 
+/// <summary>How much memory a piece of work is expected to take that no reading shows yet, and for how long that is counted.</summary>
+/// <param name="Bytes">How much.</param>
+/// <param name="For">How long.</param>
+public readonly record struct ExpectedMemory(long Bytes, TimeSpan For)
+{
+    /// <summary>An agent's start or turn.</summary>
+    public static ExpectedMemory Turn { get; } = new(1L << 30, TimeSpan.FromSeconds(20));
+
+    /// <summary>A build, a test run, a container or a sub-agent, which takes more and is slower to reach it.</summary>
+    public static ExpectedMemory Command { get; } = new(3L << 30, TimeSpan.FromSeconds(60));
+}
+
 /// <summary>This machine's one queue of work held back while memory is low.</summary>
 /// <remarks>
 /// <para>
@@ -19,15 +31,9 @@ public sealed record WaitingWork(string Key, DateTimeOffset SinceUtc, bool FromP
 /// </remarks>
 public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Func<long, MemoryLimits>? limits = null)
 {
-    /// <summary>What a piece of work is expected to need until a reading can show it.</summary>
-    public const long ExpectedBytes = 1L << 30;
-
-    /// <summary>How long that is counted for.</summary>
-    public static readonly TimeSpan CountedFor = TimeSpan.FromSeconds(20);
-
     private readonly Lock _gate = new();
-    private readonly List<(WaitingWork Work, Func<Task> Go)> _waiting = [];
-    private readonly List<DateTimeOffset> _counted = [];
+    private readonly List<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects)> _waiting = [];
+    private readonly List<(DateTimeOffset Until, long Bytes)> _counted = [];
     private readonly Func<long, MemoryLimits> _limits = limits ?? MemoryLimits.For;
 
     /// <summary>What waits, in the order it will go.</summary>
@@ -46,10 +52,14 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     /// <param name="key">What it is for. Work already waiting under it keeps its place and takes this act.</param>
     /// <param name="fromPerson">Whether the person asked for it.</param>
     /// <param name="go">The work. When it is queued, <see cref="ReleaseAsync"/> does it.</param>
+    /// <param name="expects">What it is expected to take, or null for <see cref="ExpectedMemory.Turn"/>.</param>
+    /// <param name="now">Done in place of <paramref name="go"/> when it need not wait, or null for the same.</param>
     /// <returns>Whether it was done now. False means it waits.</returns>
-    public async Task<bool> AskAsync(string key, bool fromPerson, Func<Task> go)
+    public async Task<bool> AskAsync(string key, bool fromPerson, Func<Task> go, ExpectedMemory? expects = null, Func<Task>? now = null)
     {
         ArgumentNullException.ThrowIfNull(go);
+
+        var expected = expects ?? ExpectedMemory.Turn;
 
         lock (_gate)
         {
@@ -58,22 +68,22 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
             if (at >= 0)
             {
                 var work = _waiting[at].Work;
-                _waiting[at] = (work with { FromPerson = work.FromPerson || fromPerson }, go);
+                _waiting[at] = (work with { FromPerson = work.FromPerson || fromPerson }, go, expected);
 
                 return false;
             }
 
             if (_waiting.Count > 0 || !HasRoom(goingOn: false))
             {
-                _waiting.Add((new WaitingWork(key, clock.GetUtcNow(), fromPerson), go));
+                _waiting.Add((new WaitingWork(key, clock.GetUtcNow(), fromPerson), go, expected));
 
                 return false;
             }
 
-            _counted.Add(clock.GetUtcNow());
+            Count(expected);
         }
 
-        await go().ConfigureAwait(false);
+        await (now ?? go)().ConfigureAwait(false);
 
         return true;
     }
@@ -82,7 +92,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     /// <returns>What was let through, or null when nothing was.</returns>
     public async Task<WaitingWork?> ReleaseAsync()
     {
-        (WaitingWork Work, Func<Task> Go) next;
+        (WaitingWork Work, Func<Task> Go, ExpectedMemory Expects) next;
 
         lock (_gate)
         {
@@ -93,7 +103,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
 
             next = InOrder().First();
             _ = _waiting.Remove(next);
-            _counted.Add(clock.GetUtcNow());
+            Count(next.Expects);
         }
 
         await next.Go().ConfigureAwait(false);
@@ -118,8 +128,8 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
             }
 
             go = _waiting[at].Go;
+            Count(_waiting[at].Expects);
             _waiting.RemoveAt(at);
-            _counted.Add(clock.GetUtcNow());
         }
 
         await go().ConfigureAwait(false);
@@ -138,7 +148,9 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         }
     }
 
-    private IEnumerable<(WaitingWork Work, Func<Task> Go)> InOrder() =>
+    private void Count(ExpectedMemory expected) => _counted.Add((clock.GetUtcNow() + expected.For, expected.Bytes));
+
+    private IEnumerable<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects)> InOrder() =>
         _waiting.OrderByDescending(entry => entry.Work.FromPerson).ThenBy(entry => entry.Work.SinceUtc);
 
     private bool HasRoom(bool goingOn)
@@ -150,10 +162,10 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         }
 
         var now = clock.GetUtcNow();
-        _ = _counted.RemoveAll(since => now - since >= CountedFor);
+        _ = _counted.RemoveAll(taken => now >= taken.Until);
 
         var limit = _limits(memory.TotalBytes);
 
-        return memory.FreeBytes - (_counted.Count * ExpectedBytes) >= (goingOn ? limit.ReleaseAt : limit.HoldBelow);
+        return memory.FreeBytes - _counted.Sum(taken => taken.Bytes) >= (goingOn ? limit.ReleaseAt : limit.HoldBelow);
     }
 }

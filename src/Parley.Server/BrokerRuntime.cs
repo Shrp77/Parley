@@ -110,6 +110,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
     private readonly ConcurrentDictionary<AgentName, HeldSetup> _setups = new();
     private readonly ConcurrentDictionary<AgentName, HeldWait> _memoryWaits = new();
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<RoomReply>> _roomAsked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
     // Agents whose setup was wrong when their node left: asked to start at its next join, since it may have been put right, or the
@@ -405,6 +406,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// that is not marked to outlast one lapses with it.
     /// </remarks>
     public string RunId { get; } = Guid.NewGuid().ToString("D");
+
+    /// <summary>When the broker before this one crashed, or null when this one was not started after a crash.</summary>
+    public DateTimeOffset? CrashedUtc { get; set; }
 
     /// <summary>Gets whether the host has begun stopping, from when its streams close and nothing here says who is running any more.</summary>
     public bool Closing => Volatile.Read(ref _closing) == 1;
@@ -2073,7 +2077,47 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <returns>The wait.</returns>
     public MemoryWait? MemoryWait(AgentName agent) =>
-        _memoryWaits.TryGetValue(agent, out var held) && TurnsReported(agent) ? held.Wait : null;
+        _memoryWaits.TryGetValue(agent, out var held) ? held.Wait : null;
+
+    /// <summary>How long a node has to say whether a command may start. The command waits for it, so it is short.</summary>
+    internal static readonly TimeSpan RoomPatience = TimeSpan.FromSeconds(2);
+
+    /// <summary>Asks an agent's node whether it may start a heavy command (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Ends with the call.</param>
+    /// <returns>The node's answer, or that it may where no node answers in time.</returns>
+    public async Task<RoomReply> AskRoomAsync(AgentName agent, CancellationToken cancellationToken)
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<RoomReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _roomAsked[token] = answer;
+
+        try
+        {
+            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token)
+                ? await answer.Task.WaitAsync(RoomPatience, cancellationToken).ConfigureAwait(false)
+                : default;
+        }
+        catch (TimeoutException)
+        {
+            return default;
+        }
+        finally
+        {
+            _ = _roomAsked.TryRemove(token, out _);
+        }
+    }
+
+    /// <summary>Takes a node's answer to <see cref="AskRoomAsync"/>.</summary>
+    /// <param name="token">The question's. One nobody waits for any more is ignored.</param>
+    /// <param name="answer">The answer.</param>
+    public void RoomAnswered(string token, RoomReply answer)
+    {
+        if (_roomAsked.TryRemove(token, out var asked))
+        {
+            _ = asked.TrySetResult(answer);
+        }
+    }
 
     /// <summary>Lets through what waits for memory for an agent, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>
@@ -2878,6 +2922,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
     /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
     private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
+
+    /// <summary>A node's answer to whether an agent may start a heavy command.</summary>
+    /// <param name="Wait">What it waits for, or null when it may start now.</param>
+    /// <param name="Woken">Whether the node gives the agent a turn once there is room.</param>
+    public readonly record struct RoomReply(MemoryWait? Wait, bool Woken);
 
     /// <summary>What a node said about an agent's work waiting for memory.</summary>
     /// <param name="Node">The connection that said so, whose leaving ends the claim.</param>

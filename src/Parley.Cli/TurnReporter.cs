@@ -219,6 +219,29 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         });
     }
 
+    /// <summary>Answers whether an agent may start a heavy command.</summary>
+    /// <param name="token">The question's.</param>
+    /// <param name="wait">Why it may not yet, or null when it may.</param>
+    /// <param name="woken">Whether this node gives it a turn when there is room.</param>
+    /// <returns>A task that completes when it has been answered, or could not be: then the broker lets the command run.</returns>
+    internal async Task AnswerRoomAsync(string token, Parley.Core.MemoryWait? wait, bool woken)
+    {
+        try
+        {
+            _ = await nodes.AnswerRoomAsync(
+                new Wire.RoomAnswer { Token = token, Answer = new Wire.AskRoomReply { Wait = Said(wait), Woken = woken } },
+                deadline: DateTime.UtcNow.AddSeconds(5)).ConfigureAwait(false);
+        }
+        catch (RpcException)
+        {
+            // The one who asked has gone on by now.
+        }
+    }
+
+    private static Wire.MemoryWait? Said(Parley.Core.MemoryWait? wait) => wait is { } waits
+        ? new Wire.MemoryWait { SinceUtc = Stamp(waits.Since), FreeBytes = waits.FreeBytes, NeedsBytes = waits.NeedsBytes }
+        : null;
+
     /// <summary>Reports that an agent's start or turn waits for memory, or that it no longer does.</summary>
     /// <param name="agent">The agent, as this project names it.</param>
     /// <param name="wait">The wait, or null when nothing of it waits.</param>
@@ -230,9 +253,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         Agent = agent,
         Memory = new Wire.MemoryStanding
         {
-            Wait = wait is { } waits
-                ? new Wire.MemoryWait { SinceUtc = Stamp(waits.Since), FreeBytes = waits.FreeBytes, NeedsBytes = waits.NeedsBytes }
-                : null,
+            Wait = Said(wait),
             Sequence = sequence,
         },
     });

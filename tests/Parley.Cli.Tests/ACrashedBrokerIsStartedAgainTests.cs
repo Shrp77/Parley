@@ -19,6 +19,7 @@ public sealed class ACrashedBrokerIsStartedAgainTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"parley-crashed-{Guid.NewGuid():N}");
     private readonly List<string> _said = [];
     private readonly List<double> _waited = [];
+    private readonly List<DateTimeOffset?> _toldOf = [];
     private readonly Clock _clock = new();
 
     public ACrashedBrokerIsStartedAgainTests() => Directory.CreateDirectory(_root);
@@ -39,7 +40,12 @@ public sealed class ACrashedBrokerIsStartedAgainTests : IDisposable
     {
         var next = 0;
 
-        return BrokerWatcher.Run(() => runs[next++](), _said.Add, time => _waited.Add(time.TotalSeconds), _clock);
+        return BrokerWatcher.Run(crashed =>
+        {
+            _toldOf.Add(crashed);
+
+            return runs[next++]();
+        }, _said.Add, time => _waited.Add(time.TotalSeconds), _clock);
     }
 
     [Fact]
@@ -49,6 +55,9 @@ public sealed class ACrashedBrokerIsStartedAgainTests : IDisposable
 
         Assert.Contains("the broker crashed (0xE0434352)", Assert.Single(_said), StringComparison.Ordinal);
         Assert.Equal([5], _waited);
+
+        // Only the one started after it is told, so that it can say so.
+        Assert.Equal([null, _clock.GetUtcNow()], _toldOf);
     }
 
     [Theory]
@@ -128,6 +137,13 @@ public sealed class ACrashedBrokerIsStartedAgainTests : IDisposable
             last = await OwnerAsync(store, last, ct);
             Assert.True(await Loopback.AnswersAsync(at, ct), "the broker did not come back.");
             Assert.False(watcher.HasExited);
+
+            // And the one that came back says that the one before it crashed.
+            using (var channel = Grpc.Net.Client.GrpcChannel.ForAddress(at))
+            {
+                var flags = await new Parley.Transport.Operators.OperatorsClient(channel).DescribeFlagsAsync(new(), cancellationToken: ct);
+                Assert.NotEmpty(flags.BrokerCrashedUtc);
+            }
 
             using var second = Process.GetProcessById(last);
 
