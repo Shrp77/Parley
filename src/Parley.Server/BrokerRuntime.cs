@@ -109,6 +109,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     // Whether each agent's runner can take turns, and why not, as its node said (SPEC.md §11.6), in memory like a running turn.
     private readonly ConcurrentDictionary<AgentName, HeldProblem> _problems = new();
     private readonly ConcurrentDictionary<AgentName, HeldSetup> _setups = new();
+    private readonly ConcurrentDictionary<AgentName, HeldWait> _memoryWaits = new();
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
     // Agents whose setup was wrong when their node left: asked to start at its next join, since it may have been put right, or the
@@ -2028,6 +2029,58 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         _ = _setupLeft.TryRemove(agent, out _);
     }
 
+    /// <summary>Records that an agent's start or turn waits for memory on its machine, or that it no longer does (SPEC.md §11.6).</summary>
+    /// <param name="machine">The node's machine.</param>
+    /// <param name="agent">The agent.</param>
+    /// <param name="wait">The wait, or null when nothing of it waits.</param>
+    /// <param name="sequence">When the node read it: an older reading than the one held changes nothing.</param>
+    /// <param name="cancellationToken">Cancels the read of the registry.</param>
+    /// <returns>Whether it was taken.</returns>
+    public async Task<bool> MemoryReportedAsync(
+        string machine, AgentName agent, MemoryWait? wait, long sequence, CancellationToken cancellationToken = default)
+    {
+        // As for a setup: an agent nothing has registered yet can still be started, and so can wait.
+        if (!_nodes.TryGetValue(machine, out var reporter)
+            || (await AcceptedTurnAsync(machine, agent, cancellationToken).ConfigureAwait(false) is null
+                && !(string.Equals(agent.Machine, machine, StringComparison.Ordinal) && TurnsReported(agent)))
+            || !_nodes.TryGetValue(machine, out var current)
+            || !ReferenceEquals(current, reporter))
+        {
+            return false;
+        }
+
+        var said = new HeldWait(reporter, sequence, wait);
+        var held = _memoryWaits.AddOrUpdate(agent, said, (_, was) => ReferenceEquals(was.Node, reporter) && was.Sequence > sequence ? was : said);
+
+        // The node may have left meanwhile, and its release swept the table before this landed (TurnStartedAsync).
+        if (!_nodes.TryGetValue(machine, out var still) || !ReferenceEquals(still, reporter))
+        {
+            _ = _memoryWaits.TryRemove(new KeyValuePair<AgentName, HeldWait>(agent, held));
+
+            return false;
+        }
+
+        // A person who just asked for this start is told that it waits, rather than kept waiting for its setup to be read.
+        if (wait is not null && ReferenceEquals(held, said) && _setupHeard.TryRemove(agent, out var waiting))
+        {
+            _ = waiting.TrySetResult();
+        }
+
+        return ReferenceEquals(held, said);
+    }
+
+    /// <summary>The start or turn an agent's node holds until its machine has memory for it, or null when none waits.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The wait.</returns>
+    public MemoryWait? MemoryWait(AgentName agent) =>
+        _memoryWaits.TryGetValue(agent, out var held) && TurnsReported(agent) ? held.Wait : null;
+
+    /// <summary>Lets through what waits for memory for an agent, because the person asked for it anyway.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>Whether anything waited and its node was told.</returns>
+    public bool LetThrough(AgentName agent) =>
+        _memoryWaits.TryGetValue(agent, out var held) && held.Wait is not null && held.Node.LetThrough(agent);
+
     /// <summary>Whether an agent's node, joined now, has read its checkout and found it set up (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent.</param>
     /// <returns>False while nothing has been read, which is not the same as nothing being wrong.</returns>
@@ -2826,6 +2879,12 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
     private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
 
+    /// <summary>What a node said about an agent's work waiting for memory.</summary>
+    /// <param name="Node">The connection that said so, whose leaving ends the claim.</param>
+    /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
+    /// <param name="Wait">The wait, or null when nothing waits.</param>
+    private sealed record HeldWait(JoinedNode Node, long Sequence, MemoryWait? Wait);
+
     /// <summary>Releases a node when its stream has ended.</summary>
     /// <param name="joined">The join.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
@@ -2866,6 +2925,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         foreach (var setup in _setups.Where(entry => ReferenceEquals(entry.Value.Node, joined)).ToList())
         {
             _ = _setups.TryRemove(setup);
+        }
+
+        foreach (var wait in _memoryWaits.Where(entry => ReferenceEquals(entry.Value.Node, joined)).ToList())
+        {
+            _ = _memoryWaits.TryRemove(wait);
         }
 
         ForgetPlacesOf(joined);

@@ -68,7 +68,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 [.. row.RunningTasks.Select(Task)],
                 Problem(row.RunnerProblem),
                 Setup(row.SetupProblem),
-                row.SetupRight),
+                row.SetupRight,
+                Memory(row.MemoryWait)),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
@@ -206,8 +207,28 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty, BrokerRun = readFrom ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem), Memory(reply.MemoryWait));
     }
+
+    /// <summary>Lets an agent's start or turn go on now, though its machine is short of memory.</summary>
+    /// <param name="agent">Whom.</param>
+    /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether anything waited; false also when it went on by itself meanwhile.</returns>
+    public async Task<bool> StartAnywayAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.StartAsync(
+            new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty, Anyway = true },
+            cancellationToken: cancellationToken);
+
+        return reply.Changed;
+    }
+
+    /// <summary>Reads a wait for memory.</summary>
+    /// <param name="wait">The wire value.</param>
+    /// <returns>The wait, or null when there is none, or none with a time.</returns>
+    private static MemoryWait? Memory(Wire.MemoryWait? wait) =>
+        wait is not null && Read(wait.SinceUtc) is { } since ? new MemoryWait(since, wait.FreeBytes, wait.NeedsBytes) : null;
 
     /// <inheritdoc/>
     public async Task<bool> StopAsync(AgentName agent, string because, CancellationToken cancellationToken = default)

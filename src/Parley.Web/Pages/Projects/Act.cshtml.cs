@@ -211,7 +211,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             }
         }
 
-        if (Verb is "start" or "restart" && AgentName.TryCreate(Subject, out var starting))
+        if (Verb is "start" or "start-anyway" or "restart" && AgentName.TryCreate(Subject, out var starting))
         {
             Offered = !await MovingAsync(project, starting).ConfigureAwait(false);
         }
@@ -245,10 +245,12 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
             "reinstate" => ($"'{Subject}' will be routed to again. " + AgentWithdrawal.Reinstated, false),
 
-            "start" or "restart" when !Offered => (Parley.Client.Views.Moves.Held, false),
+            "start" or "start-anyway" or "restart" when !Offered => (Parley.Client.Views.Moves.Held, false),
 
             "start" => ($"The node on '{Subject}'s machine is asked to start it. It costs no turn. A retired agent is "
                       + "not started, and nothing can be asked of a machine whose node is not running.", false),
+
+            "start-anyway" => (MemoryHolds.Asks(Subject), false),
 
             // Not destructive: what it owes stays owed. What is lost is what the session had learned, which is said.
             "stop" => (Parley.Client.Rendering.StoppingWords.Stopping(Subject), false),
@@ -396,10 +398,12 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
                 "retire" or "reinstate" or "purge" => Withdraw(project, broker, agent, token),
 
-                "start" or "restart" when await MovingAsync(project, agent).ConfigureAwait(false) =>
+                "start" or "start-anyway" or "restart" when await MovingAsync(project, agent).ConfigureAwait(false) =>
                     Task.FromResult($"Nothing was asked. {Parley.Client.Views.Moves.Held}"),
 
                 "start" => StartedAsync(project, broker, agent, token),
+
+                "start-anyway" => LetThroughAsync(broker, agent, token),
 
                 "freeze" => FreezeOne(project, agent, freeze: true, token),
 
@@ -478,6 +482,11 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
         return SetupHolds.NotStarted(agent, setup);
     }
+
+    private static async Task<string> LetThroughAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
+        await broker.StartAnywayAsync(agent, "a person let it through from the web UI", token).ConfigureAwait(false)
+            ? MemoryHolds.LetThrough
+            : MemoryHolds.NoLonger;
 
     /// <summary>A person's Start of one agent from the web console (<see cref="StartEverything.StartAsync"/>).</summary>
     /// <param name="broker">The project's broker.</param>

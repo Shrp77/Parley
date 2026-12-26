@@ -38,7 +38,7 @@ public sealed class StartsAsked(TimeProvider? clock = null)
             },
             (_, before) =>
             {
-                begun = before.Refused || before.Ended is not null || now - before.At >= Patience;
+                begun = before.Refused || before.Ended is not null || now - (before.Waited ?? before.At) >= Patience;
                 return begun ? new Asked(now) : before;
             });
 
@@ -56,6 +56,28 @@ public sealed class StartsAsked(TimeProvider? clock = null)
         }
     }
 
+    /// <summary>Notes that the agent waits for memory now, so the time a start has to begin a turn counts from here.</summary>
+    /// <param name="agent">The agent, by its key in every project (<see cref="Parley.Client.Views.NotWorkingHere.Key"/>).</param>
+    /// <remarks>Without it a start that waited longer than <see cref="Patience"/> was said to have failed as it began.</remarks>
+    public void Waits(string agent)
+    {
+        if (asked.TryGetValue(agent, out var last) && last is { Refused: false, Ended: null })
+        {
+            _ = asked.TryUpdate(agent, last with { Waited = clock.GetUtcNow() }, last);
+        }
+    }
+
+    /// <summary>Notes that the person let a waiting start through, which is a press of its own whatever was asked before.</summary>
+    /// <param name="agent">The agent, by its key in every project (<see cref="Parley.Client.Views.NotWorkingHere.Key"/>).</param>
+    /// <returns>When.</returns>
+    public DateTimeOffset LetThrough(string agent)
+    {
+        var now = clock.GetUtcNow();
+        asked[agent] = new Asked(now);
+
+        return now;
+    }
+
     /// <summary>What to say of the last start asked.</summary>
     /// <param name="agent">The agent, by its key in every project (<see cref="Parley.Client.Views.NotWorkingHere.Key"/>).</param>
     /// <param name="lastTurn">When its last turn ended, or null when not known.</param>
@@ -70,7 +92,7 @@ public sealed class StartsAsked(TimeProvider? clock = null)
             return (null, null, null);
         }
 
-        var since = clock.GetUtcNow() - last.At;
+        var since = clock.GetUtcNow() - (last.Waited ?? last.At);
 
         if (since >= Kept)
         {
@@ -90,5 +112,5 @@ public sealed class StartsAsked(TimeProvider? clock = null)
         return since < Patience && !last.Refused ? (last.At, null, null) : (null, last.At, null);
     }
 
-    private sealed record Asked(DateTimeOffset At, bool Refused = false, DateTimeOffset? Ended = null);
+    private sealed record Asked(DateTimeOffset At, bool Refused = false, DateTimeOffset? Ended = null, DateTimeOffset? Waited = null);
 }

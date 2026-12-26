@@ -83,6 +83,11 @@
                         SetupHolds.KeyFor(setup.Kind, entry.Agent.Machine), SetupHolds.Act, entry.Agent.Value, "tonal",
                         ConsoleHost.Embedded(Context) ? $"/Projects/Agent?project={Uri.EscapeDataString(Model.Page.Project ?? string.Empty)}&agent={Uri.EscapeDataString(entry.Agent.Value)}" : null)' />
                 }
+                else if (rest.Who is { Memory: not null, Start: not null })
+                {
+                    <button type="submit" form="start-agent" name="agent" value="@entry.Agent.Value" data-start
+                            class="quiet" aria-label="@MemoryHolds.Act: @entry.Agent.Value">@MemoryHolds.Act</button>
+                }
                 else if (rest.Starting is not null)
                 {
                     <button type="button" class="tonal" data-start aria-disabled="true" aria-label="Starting @entry.Agent.Value"><span class="sending-spin" aria-hidden="true"></span> Starting…</button>

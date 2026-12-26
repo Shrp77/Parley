@@ -13,6 +13,7 @@ public sealed class WorkWaitsForMemoryTests
 
     private readonly ConcurrentDictionary<AgentIdentity, ResidentAgent> _residents = new();
     private readonly ConcurrentQueue<string> _done = new();
+    private readonly ConcurrentQueue<(string Agent, MemoryWait? Wait, long Sequence)> _told = new();
     private readonly StringWriter _written = new();
     private readonly TextWriter _said;
     private readonly MemoryGate _gate;
@@ -34,6 +35,11 @@ public sealed class WorkWaitsForMemoryTests
             _done.Enqueue(agent);
 
             return fails is null ? Task.CompletedTask : Task.FromException(fails);
+        }, (wait, sequence) =>
+        {
+            _told.Enqueue((agent, wait, sequence));
+
+            return Task.CompletedTask;
         }, _said, Ct);
 
     private async Task UntilAsync(Func<bool> true_)
@@ -89,6 +95,65 @@ public sealed class WorkWaitsForMemoryTests
         _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
 
         await UntilAsync(() => _done.Count == 2);
+    }
+
+    [Fact]
+    public async Task The_broker_is_told_of_the_wait_of_each_new_reading_and_last_that_it_is_over()
+    {
+        await Pass("orders@test");
+        var first = Assert.Single(_told);
+
+        Assert.Equal(2 * Gibibyte, first.Wait?.FreeBytes);
+        Assert.Equal(MemoryLimits.For(64 * Gibibyte).ReleaseAt, first.Wait?.NeedsBytes);
+
+        _ = Interlocked.Exchange(ref _free, 3 * Gibibyte);
+        await UntilAsync(() => _told.Any(told => told.Wait?.FreeBytes == 3 * Gibibyte));
+
+        // The same reading is not said again until a while has passed.
+        var before = _told.Count;
+        await Task.Delay(200, Ct);
+        Assert.Equal(before, _told.Count);
+
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => _told.Any(told => told.Wait is null));
+
+        Assert.Null(_told.MaxBy(told => told.Sequence).Wait);
+        Assert.Equal(_told.Count, _told.Select(told => told.Sequence).Distinct().Count());
+        Assert.All(_told.Where(told => told.Wait is not null), told => Assert.Equal(first.Wait!.Since, told.Wait!.Since));
+    }
+
+    [Fact]
+    public async Task A_broker_that_asks_again_is_told_again_though_nothing_changed()
+    {
+        await Pass("orders@test");
+        await Pass("orders@test");
+
+        Assert.Equal(2, _told.Count(told => told.Wait is not null));
+    }
+
+    [Fact]
+    public async Task What_the_person_lets_through_goes_at_once_and_alone()
+    {
+        await Pass("orders@test");
+        await Pass("billing@test");
+
+        await _gate.GoAnywayAsync("billing@test", "alpha", _said);
+        await _gate.GoAnywayAsync("inventory@test", "alpha", _said);
+
+        Assert.Equal(["billing@test"], _done);
+        Assert.Equal("alpha/orders@test", Assert.Single(_gate.Waiting).Key);
+        Assert.Null(_told.Where(told => told.Agent == "billing@test").MaxBy(told => told.Sequence).Wait);
+        Assert.Contains("billing@test: the person asked for it anyway, so it goes on. 2.0 GB is free", _written.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_taken_out_by_a_stop_is_told_as_no_longer_waiting()
+    {
+        await Pass("orders@test");
+        _gate.Remove("orders@test", "alpha");
+
+        Assert.Null(_told.MaxBy(told => told.Sequence).Wait);
+        Assert.Empty(_done);
     }
 
     [Fact]

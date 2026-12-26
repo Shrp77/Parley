@@ -318,6 +318,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         // Last, because the sessions read above are dropped as the broker stops.
         RefuseWhileClosing();
 
+        // Only what waits is let through: where nothing does any more, its work has gone on and needs no second start.
+        if (request.Anyway)
+        {
+            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
+        }
+
         var (started, setup) = await _runtime.StartForPersonAsync(
                 agent,
                 string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because,
@@ -328,6 +334,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         {
             Changed = started && setup is null,
             SetupProblem = setup is null ? null : Conversions.Out(setup),
+            MemoryWait = started && setup is null && _runtime.MemoryWait(agent) is { } wait ? Conversions.Out(wait) : null,
         };
     }
 
@@ -843,7 +850,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 words.Spend(_runtime.RunningTasks(row.Name)),
                 _runtime.Problem(row.Name),
                 _runtime.Setup(row.Name),
-                _runtime.SetupRight(row.Name)),
+                _runtime.SetupRight(row.Name),
+                _runtime.MemoryWait(row.Name)),
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),
 

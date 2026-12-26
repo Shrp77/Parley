@@ -895,7 +895,21 @@ message TurnReport {
     // every project that starts the agent: each time it is asked to start, unless a moved one goes on in its old folder and is
     // given the turn; whenever what the node reads changes; and to a project whose start a stop undid.
     SetupStanding setup = 7;
+    // Whether the start or turn this project asked for waits until the machine has memory for it (section 11.6). Said when it
+    // begins to wait, while it waits, and when it no longer does.
+    MemoryStanding memory = 8;
   }
+}
+
+message MemoryStanding {
+  MemoryWait wait = 1;             // absent when nothing waits
+  int64 sequence = 2;              // as BackgroundWork.sequence
+}
+
+message MemoryWait {
+  string since_utc = 1;
+  int64 free_bytes = 2;            // what the machine could still give out when the node last looked
+  int64 needs_bytes = 3;           // what must be free before the work goes on
 }
 
 message SetupStanding {
@@ -1032,7 +1046,14 @@ message NodeCommand {
 
     // Take back a start that waits for memory, for a stop or a freeze of an agent the broker knows no process of. Ends nothing.
     ForgetWaiting forget_waiting = 8;
+
+    // Do what waits for memory for this agent now: the person asked for it anyway. Nothing when none waits.
+    LetThrough let_through = 9;
   }
+}
+
+message LetThrough {
+  string agent = 1;
 }
 
 message ForgetWaiting {
@@ -1440,11 +1461,13 @@ message StartRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
   string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
+  bool anyway = 4;                 // only let through what waits for memory, whatever is free. Changed is false when nothing waits
 }
 
 message StartReply {
   bool changed = 1;                // a node was asked, and did not answer that the setup is wrong
   SetupProblem setup_problem = 2;  // why it was not started, or restarted, read again just now; absent otherwise
+  MemoryWait memory_wait = 3;      // the start was taken and waits for memory; absent otherwise
 }
 
 message StopRequest {
@@ -1534,6 +1557,9 @@ message RegistryRow {
   // Its machine's node is joined and does not start it for this project, and no session of it is attached: work here starts nothing.
   // An agent that has left the project on its machine reads so until a person retires it here. False says nothing.
   bool not_started_here = 28;
+
+  // The start or turn its node holds until the machine has memory for it (section 11.6); absent when none waits.
+  MemoryWait memory_wait = 29;
 }
 
 message AgentMove {

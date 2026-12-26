@@ -28,6 +28,45 @@ public sealed class AConversationSaysAnAgentIsNotSetUpTests
         [.. seated.Shell.Transcript.Drawn.SkipWhile(row => !row.StartsWith(Activities.StoppedMark, StringComparison.Ordinal))];
 
     [Fact]
+    public async Task One_that_waits_for_memory_says_so_calmly_and_where_to_let_it_through()
+    {
+        await using var seated = await Seated.OpenAsync(Ct);
+        using var channel = GrpcChannel.ForAddress(seated.Address);
+        var nodes = new Wire.Nodes.NodesClient(channel);
+        using var join = nodes.Join(
+            new Wire.JoinRequest
+            {
+                ProtocolVersion = Parley.Core.ProtocolVersion.Current, Machine = "test", StartableRoles = { "billing" }, ReportsTurns = true,
+            },
+            cancellationToken: Ct);
+        Assert.True(await join.ResponseStream.MoveNext(Ct));
+
+        _ = await nodes.ReportTurnAsync(
+            new Wire.TurnReport
+            {
+                Machine = "test",
+                Agent = Seated.Billing.Value,
+                Memory = new Wire.MemoryStanding
+                {
+                    Wait = new Wire.MemoryWait
+                    {
+                        SinceUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture), FreeBytes = 2L << 30, NeedsBytes = 8L << 30,
+                    },
+                    Sequence = 1,
+                },
+            },
+            cancellationToken: Ct);
+        await seated.AskAsync(Seated.Billing, Rounding, Ct);
+
+        var drawn = string.Join(' ', seated.Shell.Transcript.Drawn.Select(row => row.Trim()));
+
+        Assert.Contains($"{Activities.RunningMark} billing@test is waiting for memory since", drawn, StringComparison.Ordinal);
+        Assert.Contains("2.0 GB is free and it needs 8.0 GB.", drawn, StringComparison.Ordinal);
+        Assert.Contains(TranscriptRegion.WaitAct, drawn, StringComparison.Ordinal);
+        Assert.Empty(End(seated));
+    }
+
+    [Fact]
     public async Task It_says_why_opens_the_steps_copies_the_command_and_goes_once_it_is_right()
     {
         await using var seated = await Seated.OpenAsync(Ct);

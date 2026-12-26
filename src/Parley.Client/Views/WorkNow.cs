@@ -146,6 +146,9 @@ public sealed record AgentOffers(
     /// Unfreeze, are what moves it on.</summary>
     public bool Moving { get; init; }
 
+    /// <summary>Gets where <see cref="MemoryHolds.Act"/> is asked for one whose work waits for memory; null for any other.</summary>
+    public ActIn? Anyway { get; init; }
+
     /// <summary>Why Start or Restart is withheld, in one plain line, or null where nothing was withheld.</summary>
     public string? Unknown => Withheld && Missing is { } missing ? missing + ", so a freeze there is not known" : null;
 
@@ -208,6 +211,9 @@ public sealed record AgentStall(int Owes, string Reason, string Mark, bool Alarm
 
     /// <summary>Gets what is wrong with its checkout, where that is the reason (feature 065); null otherwise.</summary>
     public SetupProblem? Setup { get; init; }
+
+    /// <summary>Gets what it waits for, where its start or turn is held until its machine has memory (feature 078); null otherwise.</summary>
+    public MemoryWait? Memory { get; init; }
 
     /// <summary>How much it owes, in words: <c>owes 3 exchanges</c>, and <c>, not all read</c> where they were not.</summary>
     public string OwesWords =>
@@ -926,6 +932,7 @@ public static class WorkNow
             known ? mayTurn : null)
         {
             Moving = rows.Any(r => r.Agent.Move is not null),
+            Anyway = frozen || nodeless ? null : First(agent => MemoryHolds.HeldBy(agent) is not null),
         });
     }
 
@@ -1048,7 +1055,7 @@ public static class WorkNow
         Decided(rows, 0, partial: false) is null && WaitsOn(rows).Count > 0;
 
     /// <summary>The reasons that come before waiting, which nothing read of the agent's owed work can change: being moved, left running,
-    /// open outside Parley, frozen, stranded, a checkout that is not set up, a runner that cannot take turns, refused permissions. Null where none holds.</summary>
+    /// open outside Parley, frozen, stranded, a checkout that is not set up, a runner that cannot take turns, a wait for memory, refused permissions. Null where none holds.</summary>
     private static AgentStall? Decided(
         IReadOnlyList<(AgentRecord Agent, IReadOnlyList<WaitingEdge> Waiting)> rows, int owes, bool partial)
     {
@@ -1096,6 +1103,13 @@ public static class WorkNow
             {
                 Runner = problem,
             };
+        }
+
+        // Its start or turn waits for memory (feature 078): ahead of a refusal, since whoever asked again has acted on that, and
+        // calm, since it goes on by itself.
+        if (rows.Select(r => MemoryHolds.HeldBy(r.Agent)).FirstOrDefault(w => w is not null) is { } wait)
+        {
+            return new AgentStall(owes, MemoryHolds.State(wait), Activities.RunningMark, Alarm: false, partial) { Memory = wait };
         }
 
         var refused = running.Select(r => r.Agent.Turns?.LastPermissionDenials ?? 0).DefaultIfEmpty(0).Max();

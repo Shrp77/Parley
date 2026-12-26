@@ -187,6 +187,19 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     context.CancellationToken).ConfigureAwait(false);
                 break;
 
+            // One with no time is not a wait: it is ignored, like any report that does not check out.
+            case Wire.TurnReport.PhaseOneofCase.Memory
+                when request.Memory.Wait is not { } waits || Timestamp(waits.SinceUtc) is not null:
+                _ = await _runtime.MemoryReportedAsync(
+                    machine,
+                    agent,
+                    request.Memory.Wait is { } wait
+                        ? new MemoryWait(Timestamp(wait.SinceUtc)!.Value, Math.Max(0, wait.FreeBytes), Math.Max(0, wait.NeedsBytes))
+                        : null,
+                    request.Memory.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
+
             // As for a runner: a reason this broker does not know is not taken as the setup being right.
             case Wire.TurnReport.PhaseOneofCase.Setup
                 when request.Setup.SetupProblem is not { } wrong || Conversions.In(wrong.Kind) is not null:
@@ -526,6 +539,12 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     internal void ForgetWaiting(AgentName agent) =>
         _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value } });
+
+    /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool LetThrough(AgentName agent) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { LetThrough = new Wire.LetThrough { Agent = agent.Value } });
 
     /// <summary>Asks the node to stop an agent it started, or restart it, once its turn is over (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>

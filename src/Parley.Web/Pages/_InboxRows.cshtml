@@ -92,7 +92,7 @@
                             @* Not for an agent whose runner cannot take turns: the turn would stop the same way (FR-009), and its chip
                                already says it takes this up once Claude works again. *@
                             @if (!Parley.Core.Facilitation.Is(row.Agent) && !Parley.Core.PersonSeat.Is(row.Agent)
-                                && row.Standing?.State != Parley.Client.Seating.AgentState.CannotWork)
+                                && row.Standing?.State is not (Parley.Client.Seating.AgentState.CannotWork or Parley.Client.Seating.AgentState.WaitsForMemory))
                             {
                                 @* Starts the agent, or gives it a turn if it is running, so it collects what is waiting. One click: it costs the
                                    agent a turn and changes nothing it owes. The view and filters go with the post, so the page comes back as it was. *@
@@ -101,6 +101,11 @@
                                     <input type="hidden" name="Agent" value="@row.Agent.Value" />
                                     <button type="submit" class="tonal" title="Start @row.Agent.Role, or give it a turn if it is already running, so it looks at what is waiting for it. It costs it a turn and changes nothing it owes.">Ask to look now</button>
                                 </form>
+                            }
+                            else if (row.Standing?.State == Parley.Client.Seating.AgentState.WaitsForMemory)
+                            {
+                                @* Asking again would only wait beside it. The page it opens says what this comes to before anything goes. *@
+                                <a class="button tonal" href="@($"/Projects/Act?project={Uri.EscapeDataString(project)}&action=start-anyway&subject={Uri.EscapeDataString(row.Agent.Value)}")" title="@row.Standing.Detail">@Parley.Client.Views.MemoryHolds.Act</a>
                             }
                         </span>
                     }

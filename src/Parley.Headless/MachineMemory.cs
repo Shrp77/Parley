@@ -98,13 +98,12 @@ public readonly record struct MachineMemory(long FreeBytes, long TotalBytes)
     }
 }
 
-/// <summary>The amounts of free memory at which work is held, paused and let through.</summary>
+/// <summary>The amounts of free memory at which new work is held and let through. Work that runs is left alone.</summary>
 /// <param name="HoldBelow">Under this, new work waits.</param>
-/// <param name="PauseBelow">Under this, running work is to be paused.</param>
 /// <remarks>
 /// Work is let through at a quarter more than it is held at, so a machine hovering at the limit does not flap.
 /// </remarks>
-public readonly record struct MemoryLimits(long HoldBelow, long PauseBelow)
+public readonly record struct MemoryLimits(long HoldBelow)
 {
     private const long Gibibyte = 1L << 30;
 
@@ -119,8 +118,6 @@ public readonly record struct MemoryLimits(long HoldBelow, long PauseBelow)
     /// </returns>
     public static MemoryLimits For(long totalBytes)
     {
-        var hold = Math.Min(Math.Max(totalBytes / 10, 4 * Gibibyte), totalBytes / 4);
-
-        return new MemoryLimits(hold, hold / 2);
+        return new MemoryLimits(Math.Min(Math.Max(totalBytes / 10, 4 * Gibibyte), totalBytes / 4));
     }
 }

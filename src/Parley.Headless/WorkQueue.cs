@@ -101,6 +101,32 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         return next.Work;
     }
 
+    /// <summary>Does one piece of waiting work now, whatever the room: only the person may ask for that.</summary>
+    /// <param name="key">What it is for.</param>
+    /// <returns>Whether any waited.</returns>
+    public async Task<bool> GoNowAsync(string key)
+    {
+        Func<Task> go;
+
+        lock (_gate)
+        {
+            var at = _waiting.FindIndex(entry => string.Equals(entry.Work.Key, key, StringComparison.Ordinal));
+
+            if (at < 0)
+            {
+                return false;
+            }
+
+            go = _waiting[at].Go;
+            _waiting.RemoveAt(at);
+            _counted.Add(clock.GetUtcNow());
+        }
+
+        await go().ConfigureAwait(false);
+
+        return true;
+    }
+
     /// <summary>Takes work out without doing it, as a stop or a freeze of its agent does.</summary>
     /// <param name="key">What it is for.</param>
     /// <returns>Whether any waited.</returns>

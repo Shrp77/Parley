@@ -53,7 +53,7 @@ else
         <caption class="registry-caption">Registry entry</caption>
         <tbody>
             <tr>
-                <th scope="row" abbr="State">State <details class="info-tip"><summary aria-label="What State means" title="What State means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">What it is doing now. <b>Working</b>: a turn is running. <b>Background work running</b>: its turn ended while work it started still runs. <b>Stopped</b>: its last turn ended with work still owed. <b>Can't sign in to Claude</b>, <b>Claude is out of credit</b> or <b>Claude's usage limit reached</b>: Claude can't take its turns on its machine, and the banner at the top of the page says what to do. <b>Its setup is out of date</b>, or another line about its setup: Parley can't start it until that is fixed, and the banner says how. <b>Running</b> or <b>idle</b>: attached, with no turn running. <b>Startable</b>: nobody has it open, and its machine can start it. <b>Moving</b>: you are moving its repository, and its steps say when the folder can be moved. <b>Stranded</b>: its machine cannot be reached, so nothing can start it. <b>Open outside Parley</b>: somebody opened it themselves, so Parley cannot give it turns.</div></details></th>
+                <th scope="row" abbr="State">State <details class="info-tip"><summary aria-label="What State means" title="What State means"><span class="icon" aria-hidden="true">info</span></summary><div class="info-text">What it is doing now. <b>Working</b>: a turn is running. <b>Background work running</b>: its turn ended while work it started still runs. <b>Stopped</b>: its last turn ended with work still owed. <b>Can't sign in to Claude</b>, <b>Claude is out of credit</b> or <b>Claude's usage limit reached</b>: Claude can't take its turns on its machine, and the banner at the top of the page says what to do. <b>Its setup is out of date</b>, or another line about its setup: Parley can't start it until that is fixed, and the banner says how. <b>Running</b> or <b>idle</b>: attached, with no turn running. <b>Startable</b>: nobody has it open, and its machine can start it. <b>Waiting for memory</b>: it has work, and Parley starts it by itself once its machine has memory for it. <b>Moving</b>: you are moving its repository, and its steps say when the folder can be moved. <b>Stranded</b>: its machine cannot be reached, so nothing can start it. <b>Open outside Parley</b>: somebody opened it themselves, so Parley cannot give it turns.</div></details></th>
                 @if (Banners.MoveOf(Model.Project ?? string.Empty, agent.Name.Value) is { } move)
                 {
                     <td><span class="setup-state"><span class="state-mark @(move.InATurn ? "state-working" : null)" aria-hidden="true">@(move.InATurn ? Parley.Client.Views.Activities.WorkingMark : Parley.Client.Views.Activities.NotRunningMark)</span>
@@ -71,6 +71,11 @@ else
                             <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(Parley.Client.Views.SetupHolds.KeyFor(setup.Kind, agent.Name.Machine), Parley.Client.Views.SetupHolds.Act, agent.Name.Value, "tonal")' />
                         }
                     </span></td>
+                }
+                else if (Parley.Client.Views.MemoryHolds.HeldBy(agent) is { } wait && agent.Turns is not { Problem: not null })
+                {
+                    <td><span class="setup-state"><span class="state-mark" aria-hidden="true">@Parley.Client.Views.Activities.RunningMark</span> <span>@Parley.Client.Views.MemoryHolds.State(wait). @Parley.Client.Views.MemoryHolds.Amounts(wait) @Parley.Client.Views.MemoryHolds.Next</span>
+                        <a class="button tonal" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value">@Parley.Client.Views.MemoryHolds.Act</a></span></td>
                 }
                 else
                 {
@@ -230,9 +235,13 @@ else
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=stop&amp;subject=@agent.Name.Value"
                title="Stop it once its current turn is over. The next work for it starts it again."><span class="icon" aria-hidden="true">remove</span><span class="rail-label">Stop</span></a>
         }
-        else
+        else if (Parley.Client.Views.MemoryHolds.HeldBy(agent) is null)
         {
             <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=start&amp;subject=@agent.Name.Value" title="Start it now."><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label">Start</span></a>
+        }
+        @if (!isMoving && Parley.Client.Views.MemoryHolds.HeldBy(agent) is not null)
+        {
+            <a class="rail-link" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value" title="It waits for memory. Let it go on now."><span class="icon" aria-hidden="true">chevron_right</span><span class="rail-label">@Parley.Client.Views.MemoryHolds.Act</span></a>
         }
         @if (isMoving)
         {

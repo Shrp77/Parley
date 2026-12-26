@@ -30,6 +30,10 @@ public enum RestReason
 
     /// <summary>Its checkout is not set up (feature 065), so a start can't help until a person puts that right.</summary>
     Setup,
+
+    /// <summary>Its start or turn waits until its machine has memory (feature 078). It goes on by itself, or when the person says
+    /// so.</summary>
+    Memory,
 }
 
 /// <summary>A start the person asked for that began a turn, which ended with the work unfinished.</summary>
@@ -75,6 +79,9 @@ public sealed record NotWorkingHere(
 {
     /// <summary>Gets whether it is frozen because a person is moving its repository.</summary>
     public bool Moving { get; init; }
+
+    /// <summary>Gets the wait, when <see cref="RestReason.Memory"/>.</summary>
+    public MemoryWait? Memory { get; init; }
 
     /// <summary>Gets the exchange it is said on: the one whose message <see cref="Read"/> is about.</summary>
     public required long Exchange { get; init; }
@@ -142,6 +149,22 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
+            // Nor does one whose start waits for memory. Not one at work in another project, which its row here then says.
+            if (read.Rows.FirstOrDefault(row => row.Name == agent) is { Turns: not { RunningSince: not null } } held
+                && held.Status != AgentStatus.Retired
+                && Waits(held) is { } waits)
+            {
+                found.Add(new NotWorkingHere(
+                    agent, owing.Collected ?? owing.Sent, RestReason.Memory, 0, waits.At, null, held.Turns?.LastEnded, WorkNow.Key(held),
+                    Uncollected: owing.Uncollected, OwnRequest: owing.OwnRequest)
+                {
+                    Memory = waits.Wait,
+                    Exchange = owing.NotCollected ?? owing.Exchange,
+                    ReadReply = owing.ReadReply,
+                });
+                continue;
+            }
+
             if (owing.Collected is not { } collected)
             {
                 continue;
@@ -191,10 +214,10 @@ public sealed record NotWorkingHere(
             }
 
             // Its runner's hold, and the turn withheld for it, are WorkNow's, as on its held-up card.
-            var held = rest.Stall.Runner;
+            var runnerHeld = rest.Stall.Runner;
             var start = rest.Offers.Start ?? rest.Offers.Turn;
             var reason = rest.Offers.Frozen ? RestReason.Frozen
-                : held is not null ? RestReason.Runner
+                : runnerHeld is not null ? RestReason.Runner
                 : rows.All(row => row.Agent.Presence == AgentPresence.Stranded) ? RestReason.Unreachable
                 : start is null ? RestReason.NotKnown
                 : last is { LastPermissionDenials: > 0 } ? RestReason.Refused
@@ -203,7 +226,7 @@ public sealed record NotWorkingHere(
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
                 own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project,
-                reason == RestReason.Runner ? held : null,
+                reason == RestReason.Runner ? runnerHeld : null,
                 OwnRequest: owing.OwnRequest)
             {
                 Moving = rest.Offers.Moving,
@@ -213,6 +236,16 @@ public sealed record NotWorkingHere(
         }
 
         return [.. found.OrderBy(entry => entry.Read).ThenBy(entry => entry.Agent.Value, StringComparer.Ordinal)];
+
+        // One process in every project, so a wait in any of them is its wait; let through in the project that asked for the work.
+        (MemoryWait Wait, ActIn At)? Waits(AgentRecord own) => read.Projects
+            .SelectMany(project => (project.Agents ?? []).Select(row => (project.Project, Row: row)))
+            .Where(at => WorkNow.Key(at.Row) == WorkNow.Key(own))
+            .OrderBy(at => string.Equals(at.Project, here, StringComparison.Ordinal) ? 0 : 1)
+            .Select(at => MemoryHolds.HeldBy(at.Row) is { } wait
+                ? (wait, new ActIn(at.Project, at.Row.Name.Value))
+                : ((MemoryWait, ActIn)?)null)
+            .FirstOrDefault(found => found is not null);
 
         SetupProblem? Unready(AgentRecord own) => own.Status == AgentStatus.Retired ? null : SetupHolds.HeldAcross(
             read.Projects.SelectMany(project => project.Agents ?? []).Where(row => WorkNow.Key(row) == WorkNow.Key(own)));
@@ -230,7 +263,8 @@ public sealed record NotWorkingHere(
         ArgumentNullException.ThrowIfNull(roster);
 
         return Owing(export, waiting, me).Any(owing =>
-            owing.Collected is not null || roster.Any(row => row.Name == owing.Agent && SetupHolds.HeldBy(row) is not null));
+            owing.Collected is not null || roster.Any(row => row.Name == owing.Agent
+                && (SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)));
     }
 
     /// <summary>The notice's first line.</summary>
@@ -244,6 +278,7 @@ public sealed record NotWorkingHere(
         DateTimeOffset? asked = null, string? name = null, StartEnded? ended = null, DateTimeOffset? now = null,
         PersonClock? clock = null) => (name ?? Agent.Value) + (asked, Reason) switch
     {
+        (_, RestReason.Memory) when Memory is { } wait => $" is {MemoryHolds.State(wait, now, clock)}.",
         (not null, _) => " is not working yet.",
         (_, RestReason.Refused) => " is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
@@ -266,6 +301,11 @@ public sealed record NotWorkingHere(
         DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, PersonClock? clock = null,
         StartEnded? ended = null)
     {
+        if (Memory is { } wait)
+        {
+            return $"{MemoryHolds.Amounts(wait)} {MemoryHolds.Next}";
+        }
+
         if (asked is { } at)
         {
             return $"You asked for it to start {When(at, now, clock)}. It shows as working here once it begins.";

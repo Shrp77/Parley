@@ -219,6 +219,24 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         });
     }
 
+    /// <summary>Reports that an agent's start or turn waits for memory, or that it no longer does.</summary>
+    /// <param name="agent">The agent, as this project names it.</param>
+    /// <param name="wait">The wait, or null when nothing of it waits.</param>
+    /// <param name="sequence">When it was read: the broker drops one older than it holds.</param>
+    /// <returns>A task that completes when it has been reported, or could not be.</returns>
+    internal Task MemoryAsync(string agent, Parley.Core.MemoryWait? wait, long sequence) => SendAsync(new Wire.TurnReport
+    {
+        Machine = machine,
+        Agent = agent,
+        Memory = new Wire.MemoryStanding
+        {
+            Wait = wait is { } waits
+                ? new Wire.MemoryWait { SinceUtc = Stamp(waits.Since), FreeBytes = waits.FreeBytes, NeedsBytes = waits.NeedsBytes }
+                : null,
+            Sequence = sequence,
+        },
+    });
+
     /// <summary>Reports whether an agent's checkout is set up (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent, as this project names it.</param>
     /// <param name="identity">Its identity, by which a broker finds one it still holds under an older name.</param>

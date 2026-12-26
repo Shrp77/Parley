@@ -32,6 +32,24 @@ public sealed class StartsAskedTests
     }
 
     [Fact]
+    public void A_start_that_waited_for_memory_has_its_minute_from_when_it_last_waited()
+    {
+        var starts = new StartsAsked(_clock);
+
+        Assert.NotNull(starts.TryBegin(Billing));
+        _clock.Now = Noon.AddMinutes(30);
+        starts.Waits(Billing);
+        _clock.Now = Noon.AddMinutes(30).AddSeconds(40);
+
+        Assert.Equal((Noon, null, null), starts.Of(Billing, null));
+        Assert.Null(starts.TryBegin(Billing));
+
+        // Let through at once after it was asked: a press of its own.
+        Assert.Equal(_clock.Now, starts.LetThrough(Billing));
+        Assert.Equal((_clock.Now, null, null), starts.Of(Billing, null));
+    }
+
+    [Fact]
     public void A_turn_that_ended_since_is_said_with_both_times_and_may_be_asked_again()
     {
         var starts = new StartsAsked(_clock);

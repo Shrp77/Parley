@@ -256,6 +256,10 @@ public static class NodeCommand
                 // Where this project's agents are and which run, told again only when that changes (SPEC.md §14).
                 var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
 
+                Func<Parley.Core.MemoryWait?, long, Task> TellWait(string agent) =>
+                    (wait, sequence) => new TurnReporter(nodes, request.Machine, output).MemoryAsync(agent, wait, sequence);
+
+
                 // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
                 // after an earlier move it still has the folder the agent was in then, which would end a move that stands. For a bounded
                 // time, as at a start (SPEC.md §11.6): this loop waits for it, and every agent's starts and stops wait for this loop.
@@ -344,6 +348,11 @@ public static class NodeCommand
                                     .ConfigureAwait(false);
                                 break;
 
+                            case Wire.NodeCommand.CommandOneofCase.LetThrough:
+                                await MemoryGate.For(residents).GoAnywayAsync(command.LetThrough.Agent, project, output)
+                                    .ConfigureAwait(false);
+                                break;
+
                             case Wire.NodeCommand.CommandOneofCase.Start:
                                 var toStart = command.Start;
 
@@ -351,7 +360,7 @@ public static class NodeCommand
                                     toStart.Agent, project, toStart.Person,
                                     () => StartAsync(toStart, catalogue, project, residents, output,
                                         cancellationToken, new TurnReporter(nodes, request.Machine, output), catalogueFile),
-                                    output, cancellationToken).ConfigureAwait(false);
+                                    TellWait(toStart.Agent), output, cancellationToken).ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Turn:
@@ -364,7 +373,7 @@ public static class NodeCommand
                                 // Only for one of ours: a turn for any other agent does nothing, so nothing of it waits.
                                 await (Holds(catalogue, project, toGive, residents)
                                     ? MemoryGate.For(residents).PassAsync(
-                                        toGive.Agent, project, toGive.Person, GiveAsync, output, cancellationToken)
+                                        toGive.Agent, project, toGive.Person, GiveAsync, TellWait(toGive.Agent), output, cancellationToken)
                                     : GiveAsync()).ConfigureAwait(false);
                                 break;
 

@@ -576,6 +576,7 @@ internal sealed class AgentsRegion : FrameView
         Standing.Working => 1,
         Standing.StoppedRefused => 1,
         Standing.Moving => 1,
+        MemoryHolds.Reason => 1,
         RunnerHolds.SignedOutReason or RunnerHolds.OutOfCreditReason or RunnerHolds.UsageLimitReason => 1,
         Standing.Ready => 2,
         Standing.Running => 2,
@@ -660,6 +661,11 @@ internal sealed class AgentsRegion : FrameView
 
             return "  — " + Safe.Text(SetupHolds.Reason(setup.Kind)
                 + (owes > 0 ? $" · owes {owes.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : string.Empty));
+        }
+
+        if (record is not null && MemoryHolds.HeldBy(record) is { } wait)
+        {
+            return "  — " + Safe.Text($"{MemoryHolds.State(wait)[(MemoryHolds.Reason.Length + 1)..]}. {MemoryHolds.Amounts(wait)}");
         }
 
         return turns switch

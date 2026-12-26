@@ -98,6 +98,35 @@ public sealed class NotWorkingHereTests
     }
 
     [Fact]
+    public void One_that_waits_for_memory_is_never_said_to_have_stopped_and_may_be_started_anyway()
+    {
+        var wait = new MemoryWait(Now.AddMinutes(-57), 2L << 30, 8L << 30);
+        var row = Row(Ended with { Memory = wait }, AgentPresence.Startable);
+        var unread = Conversation(null);
+        var said = Assert.Single(Said(Alone(row), unread));
+
+        Assert.Equal(RestReason.Memory, said.Reason);
+        Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
+        Assert.Equal("billing is waiting for memory since 09:20.", said.Head(Now, "billing", now: Now, clock: PersonClock.Utc));
+        Assert.Equal("2.0 GB is free and it needs 8.0 GB. Parley starts it by itself when there is room.", said.Why(Now, Now, clock: PersonClock.Utc));
+        Assert.True(NotWorkingHere.Possible(unread, [Owed], Me, [row]));
+
+        // Nothing calls it stopped, idle or not working.
+        Assert.StartsWith(Activities.RunningMark + " waiting for memory since", Activities.Now(row, Now).Words, StringComparison.Ordinal);
+        Assert.Equal("1 agent is waiting for memory", WorkHere.AgentsSay(WorkHere.Of(unread, [Owed], new Dictionary<AgentName, Activity>(), [said])).ToString());
+
+        // The other day is said with its day; and it is let through in the project that asked for the work.
+        Assert.Equal("waiting for memory since 13 Dec at 09:20", MemoryHolds.State(wait with { Since = wait.Since.AddDays(-1) }, Now, PersonClock.Utc));
+        Assert.Equal(new ActIn("beta", "billing@server-b"), Assert.Single(Said(new RowsEverywhere(
+            [Row(Ended)], [new ProjectRows("alpha", [Row(Ended)]), new ProjectRows("beta", [row])], false), unread)).Start);
+
+        // At work, frozen or open outside Parley says that instead.
+        Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));
+        Assert.Null(MemoryHolds.HeldBy(row with { FrozenUtc = Now }));
+        Assert.Null(MemoryHolds.HeldBy(row with { OpenOutside = true }));
+    }
+
+    [Fact]
     public void One_that_nothing_runs_is_said_too()
     {
         var said = Assert.Single(Said(Alone(Row(null, AgentPresence.Startable))));

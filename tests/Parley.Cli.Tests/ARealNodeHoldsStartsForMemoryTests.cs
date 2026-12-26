@@ -74,6 +74,8 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
         var node = NodeCommand.RunAsync(channel, _broker.Address, catalogue, output, Project, _residents, stopping.Token);
         var person = new BrokerClient(_broker.Operators);
 
+        async Task<MemoryWait?> WaitOf(string role) => (await person.RegistryAsync(Ct)).Single(row => row.Name == Name(role)).Turns?.Memory;
+
         try
         {
             foreach (var role in Roles)
@@ -91,6 +93,15 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             // Frozen while it waits: it is not started when there is room.
             _ = await _broker.Operators.FreezeAsync(new Wire.FreezeRequest { Agent = Name("billing").Value }, cancellationToken: Ct);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 2), said);
+            await UntilAsync(async () => await WaitOf("billing") is null, said);
+
+            // The broker knows who waits, with the reading, and the person sends one on.
+            Assert.Equal((2 * Gibibyte, MemoryLimits.For(64 * Gibibyte).ReleaseAt), (await WaitOf("orders")) is { } wait ? (wait.FreeBytes, wait.NeedsBytes) : default);
+            Assert.True(await person.StartAnywayAsync(Name("orders"), "a person asked", Ct));
+            await UntilAsync(() => Task.FromResult(_residents.Count == 1), said);
+            Assert.Equal("orders", Assert.Single(_residents.Values).Name.Role);
+            await UntilAsync(async () => await WaitOf("orders") is null, said);
+            Assert.False(await person.StartAnywayAsync(Name("orders"), "a person asked", Ct));
 
             _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
             await UntilAsync(() => Task.FromResult(_residents.Count == 2), said);

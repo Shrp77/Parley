@@ -523,6 +523,8 @@ public sealed class InboxModel(
 
             return answer.Setup is { } setup
                 ? $"{SetupHolds.NotStarted(agent, setup)} {SetupHolds.InOneLine(agent, setup)}"
+                : answer.Memory is { } wait
+                ? $"{MemoryHolds.Says(agent.Value, wait)} {MemoryHolds.Next}"
                 : answer.Asked
                 ? $"'{agent.Value}' was asked to look at its messages now. Its node starts it, or gives it a turn if it is already running."
                 : $"Nothing was asked of '{agent.Value}': it is retired, or no node on its machine is running.";

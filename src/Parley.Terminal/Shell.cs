@@ -2550,6 +2550,9 @@ internal sealed partial class Shell : Window
     /// <summary>What the row menu offers on an agent that is not running, before the name.</summary>
     private const string StartThisTitle = "Start ";
 
+    /// <summary>What the person chooses to leave a start waiting for memory.</summary>
+    internal const string LetItWait = "Let it wait";
+
     /// <summary>What the row menu offers on a running agent Parley started, to restart it, before the name.</summary>
     internal const string RestartThisTitle = "Restart ";
 
@@ -2629,7 +2632,11 @@ internal sealed partial class Shell : Window
                 .Select(action => (action.Label, action.Run)));
 
             // Nothing starts one being moved: its steps, below, are what is offered instead.
-            if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
+            if (Agents.SelectedMove is null && SelectedRecord is { } waits && MemoryHolds.HeldBy(waits) is not null)
+            {
+                entries.Add((MemoryHolds.Act, StartSelectedAnyway));
+            }
+            else if (Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
                 && Agents.SelectedMove is null)
             {
                 entries.Add((StartThisTitle + name.Value, StartSelected));
@@ -2774,12 +2781,53 @@ internal sealed partial class Shell : Window
         {
             var started = await StartAnswerAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
 
-            Said = Starting.Read(agent, started).Problem ?? $"Asked {agent.Value}'s machine to start it.";
+            Said = Starting.Read(agent, started).Problem
+                ?? (started.Value?.Memory is { } wait
+                    ? $"{MemoryHolds.Says(agent.Value, wait)} {MemoryHolds.Next}"
+                    : $"Asked {agent.Value}'s machine to start it.");
 
             await SelectAsync(project, token).ConfigureAwait(false);
         });
 
         return Settled;
+    }
+
+    /// <summary>Lets this agent's work go on though its machine is short of memory, once the person has read what that comes to.</summary>
+    /// <returns>When the description is open.</returns>
+    private Task StartSelectedAnyway()
+    {
+        if (App is not { } app
+            || Current is not { } project
+            || Agents.Selected is not { } row
+            || !AgentName.TryCreate(row.Name, out var agent))
+        {
+            return Task.CompletedTask;
+        }
+
+        var menu = Prompting.Choose(MemoryHolds.Act, MemoryHolds.Asks(agent.Value), [LetItWait, MemoryHolds.Act]);
+        var opened = Prompting.Open(app, menu);
+
+        menu.Done += (_, chosen) =>
+        {
+            Prompting.Close(app, opened);
+
+            if (chosen != MemoryHolds.Act)
+            {
+                return;
+            }
+
+            Queue(async token =>
+            {
+                var went = await BrokerDirectory.ReadAsync(() => new BrokerClient(_directory.ClientFor(project))
+                    .StartAnywayAsync(agent, "a person let it through from its row", token)).ConfigureAwait(false);
+
+                Said = went.Problem ?? (went.Value ? MemoryHolds.LetThrough : MemoryHolds.NoLonger);
+
+                await SelectAsync(project, token).ConfigureAwait(false);
+            });
+        };
+
+        return Task.CompletedTask;
     }
 
     /// <summary>Asks a project's broker to start an agent, for a place that needs only whether it was asked.</summary>
@@ -4409,7 +4457,7 @@ internal sealed partial class Shell : Window
 
         // The other projects are asked only where one here is not set up: the agent may be open in one of them.
         if (registry is not null
-            && registry.Any(row => SetupHolds.HeldBy(row) is not null)
+            && registry.Any(row => SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)
             && NotWorkingHere.Possible(export, waiting, me, registry))
         {
             var everywhere = await TurnsElsewhere.ReadAsync(_directory, project, registry, cancellationToken).ConfigureAwait(false);
@@ -4417,11 +4465,11 @@ internal sealed partial class Shell : Window
             held =
             [
                 .. NotWorkingHere.Of(export, waiting, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow)
-                    .Where(agent => agent.Reason == RestReason.Setup),
+                    .Where(agent => agent.Reason is RestReason.Setup or RestReason.Memory),
             ];
         }
 
-        var names = held.Select(agent => agent.Agent).ToHashSet();
+        var names = held.Where(agent => agent.Reason == RestReason.Setup).Select(agent => agent.Agent).ToHashSet();
 
         HeldHere = names.Count == 0
             ? []

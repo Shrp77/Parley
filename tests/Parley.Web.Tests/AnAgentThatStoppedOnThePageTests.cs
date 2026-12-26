@@ -111,6 +111,40 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     }
 
     [Fact]
+    public async Task One_that_waits_for_memory_says_so_and_is_let_through_in_one_press()
+    {
+        using var console = Stopped(Wire.AgentPresence.Startable);
+        console.Broker.Registry[0].MemoryWait = new Wire.MemoryWait
+        {
+            SinceUtc = Utc(DateTimeOffset.UtcNow.AddMinutes(-3)), FreeBytes = 2L << 30, NeedsBytes = 8L << 30,
+        };
+        using var client = console.CreateClient();
+        var notice = await NoticeAsync(client);
+
+        Assert.Matches(">orders is waiting for memory since [^<]+</p>", notice);
+        Assert.Contains("2.0 GB is free and it needs 8.0 GB.", notice, StringComparison.Ordinal);
+        Assert.Contains(">Start anyway</button>", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("not working", notice, StringComparison.Ordinal);
+
+        // The agent's own page, the Inbox and the list say the same, and the page that asks says what it comes to.
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Agent?project={RoadmapConsole.Project}&agent={Orders}", UriKind.Relative), Ct));
+        Assert.Contains("waiting for memory since", page, StringComparison.Ordinal);
+        Assert.Contains("action=start-anyway", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start&", page, StringComparison.Ordinal);
+        Assert.Contains("short of memory", WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=start-anyway&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
+
+        using var reply = await StartAsync(client);
+
+        Assert.True(Assert.Single(console.Broker.Started).Anyway);
+
+        // Gone on: it is starting, and never said to have failed.
+        console.Broker.Registry[0].MemoryWait = null;
+        Assert.Contains(">orders is not working yet.", await NoticeAsync(client), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_start_the_broker_does_not_take_says_so_and_can_be_asked_again()
     {
         using var console = Stopped();

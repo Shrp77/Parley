@@ -46,7 +46,26 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
 
         var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == agent);
 
-        if (resting is { Starting: null, Who: { Start: { } at } who }
+        if (resting is { Who: { Memory: not null, Start: { } waits } held } && directory.Find(waits.Project) is { } holds)
+        {
+            var pressed = starts.LetThrough(held.Key);
+            var went = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(holds))
+                .StartAnywayAsync(AgentName.Create(waits.Name), "a person let it through from a conversation in the web UI", HttpContext.RequestAborted))
+                .ConfigureAwait(false);
+
+            if (went.Problem is not null)
+            {
+                starts.Refuse(held.Key, pressed);
+            }
+
+            notices.Add(
+                project.Name.Value,
+                Id,
+                held.Agent.Value,
+                went.Problem ?? (went.Value ? MemoryHolds.LetThrough : MemoryHolds.NoLonger),
+                went.Problem is null);
+        }
+        else if (resting is { Starting: null, Who: { Start: { } at } who }
             && directory.Find(at.Project) is { } asks
             && starts.TryBegin(who.Key) is { } pressed)
         {
@@ -1603,6 +1622,13 @@ public sealed class DetailModel(BrokerDirectory directory, SeatBook seats, Parle
                 ? []
                 : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
                 {
+                    if (who.Reason == RestReason.Memory)
+                    {
+                        starts.Waits(who.Key);
+
+                        return new RestingHere(who, ShortName(who.Agent), null, null);
+                    }
+
                     // One that may be working says neither that its start is under way nor that it did not work.
                     var (starting, failed, ended) = who.Reason == RestReason.Unsure ? (null, null, null) : starts.Of(who.Key, who.LastTurn);
 

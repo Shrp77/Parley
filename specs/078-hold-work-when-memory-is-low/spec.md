@@ -2,10 +2,13 @@
 
 **Feature Branch**: `078-hold-work-when-memory-is-low`
 **Created**: 2026-12-25
-**Status**: Draft
+**Status**: Approved in scope by the person on 2026-12-25; being built
 **Input**: The person, 2026-12-25: "Yes [make Parley restart itself after a crash] - and I want you to establish a queueing
 system that can put tasks on pause when resources on the machine run low. There's no reason why it should crash if it's
 aware of the constraints it's working in."
+**Decisions, the person, 2026-12-25**: the wording "orders is waiting for memory since 19:20. 2.0 GB is free and it needs 8.0
+GB," with a *Start anyway* button, is right. And: "Pause new work - only pop work from the queue as work gets completed and/or
+resources become available." So work that runs is never paused.
 **Builds on**: feature 077 (0.82.0), which must merge first.
 
 ## Why
@@ -20,10 +23,9 @@ stayed down for almost three hours. Three things were missing:
 ## What this can and cannot promise
 
 Other programs share the machine, and Parley does not control them. So Parley can promise not to add work when memory is
-low, to pause work it started, and to come back if it ends. It cannot promise that the machine never runs out.
+low, and to come back if it ends. It cannot promise that the machine never runs out.
 
-**A paused program keeps the memory it has.** Pausing stops it asking for more. Only ending a program gives memory back, and
-Parley never ends work to do so: that is the person's choice.
+**Work that runs is left alone.** Parley neither pauses nor ends it to get memory back. Only new work waits.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -74,30 +76,12 @@ turn that says it may run the command.
    Reading files, editing, git and Parley's own tools are never held.
 2. **Given** several heavy commands asked for together, **When** the first is let through, **Then** the room it is expected
    to need counts as taken, so the rest do not all pass on one reading.
-3. **Given** a held command, **When** there is room, **Then** its agent is woken, in queue order.
+3. **Given** a held command, **When** a heavy command ends or memory becomes available, **Then** the queue is looked at again,
+   and the next agent in it is woken if there is room.
 4. **Given** a broker or node that cannot be asked, **Then** the command runs: a check that is down stops nobody's work.
-
-### User Story 4 - Running work is paused before memory runs out (Priority: P2)
-
-Memory falls to the reserve while two suites run. Parley pauses the newest one. The older one finishes, and the paused one
-goes on from where it was.
-
-**Independent Test**: with two commands started by agents and memory set to critical, the newest is paused and the other is
-not; set it high and the first goes on.
-
-**Acceptance Scenarios**:
-
-1. **Given** critical memory, **When** heavy commands started by this machine's agents run, **Then** the newest is paused,
-   and memory is read again before another is.
-2. **Given** a paused command, **When** there is room again, **Then** the oldest paused goes on first, before new work.
-3. **Given** any moment, **Then** Parley never pauses the broker, an agent itself, or a program the person started.
-4. **Given** a node that stops or crashes, **Then** nothing it paused is left paused.
-5. **Given** nothing left to pause and memory still critical, **Then** the person is told what uses the most memory.
 
 ### Edge Cases
 
-- **A paused test may fail** on its own time limit once it goes on. The agent is told its command was paused, and for how
-  long, so it does not read that as a defect.
 - **Memory hovers at the limit.** Work is let through at a higher level than it is held at, so it does not flap.
 - **Not enough memory even when idle.** The agents would wait for ever, so the person is told, and may lower the limit.
 - **A platform whose memory cannot be read**: nothing is held, and the surface says so.
@@ -107,12 +91,12 @@ not; set it high and the first goes on.
 - **FR-001**: The machine's memory is read by the node, once for every project it serves. On Windows the reading is what
   Windows can still promise (commit), not only free RAM: on 2026-12-25 there were 17 GB of free RAM and 1.6 GB left to
   promise.
-- **FR-002**: Three levels: *enough*, *low* (hold new work) and *critical* (pause running work). Defaults: low under 10% of
-  the machine's total or 4 GB, whichever is more; critical under half of that. A person may change them or turn it off.
+- **FR-002**: New work is held under 10% of the machine's total or 4 GB, whichever is more, and never over a quarter of the
+  total. It goes on at a quarter more than that. A person may change the amount or turn it off.
 - **FR-003**: One queue for each machine, across projects.
 - **FR-004**: What waits is said on every surface that shows the agent, never as *not working* or *nothing to do*.
 - **FR-005**: No agent can put itself ahead, change the limits or skip the queue. Only the person can.
-- **FR-006**: Every hold, release, pause and resumption is written in the broker's log with the reading that caused it.
+- **FR-006**: Every hold and release is written in the broker's log with the reading that caused it.
 - **FR-007**: Reading memory and deciding must themselves work when memory is low, so they start no process.
 
 ## Success Criteria *(mandatory)*

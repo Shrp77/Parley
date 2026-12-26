@@ -1,10 +1,12 @@
 @page
 @model Parley.Web.Pages.Projects.ActModel
 @{
-    ViewData["Title"] = $"{Model.Action} {Model.Subject}";
+    // Written as the button that opens it, not as the address spells it.
+    var act = Model.Verb == "start-anyway" ? Parley.Client.Views.MemoryHolds.Act + ":" : Model.Action;
+    ViewData["Title"] = $"{act} {Model.Subject}";
 }
 
-<h1>@Model.Action @Model.Subject</h1>
+<h1>@act @Model.Subject</h1>
 
 @if (Model.Setup is { } setup)
 {

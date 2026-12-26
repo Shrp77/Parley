@@ -202,6 +202,12 @@ public static class GraphMenus
     {
         ArgumentNullException.ThrowIfNull(agent);
 
+        // It waits for memory and goes on by itself; only the person may send it on sooner (feature 078).
+        if (agent.Stalled is not null && agent.Offers.Anyway is { } anyway)
+        {
+            return new GraphEntry(MemoryHolds.Act + agent.Offers.In(anyway), Act(anyway, "start-anyway"), "chevron_right");
+        }
+
         // Not one whose checkout is not set up: its menu and card say what fixes it instead (feature 065).
         return agent.Stalled is { Alarm: true, Setup: null } && agent.Offers.Start is { } post
             ? new GraphEntry("Start it" + agent.Offers.In(post), Act(post, "start"), "chevron_right")
