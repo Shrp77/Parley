@@ -91,8 +91,8 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             await Task.Delay(300, Ct);
             Assert.Empty(_residents);
 
-            // Frozen while it waits: it is not started when there is room.
-            _ = await _broker.Operators.FreezeAsync(new Wire.FreezeRequest { Agent = Name("billing").Value }, cancellationToken: Ct);
+            // Stopped while it waits: it is not started when there is room.
+            _ = await _broker.Operators.StopAsync(new Wire.StopRequest { Agent = Name("billing").Value }, cancellationToken: Ct);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 2), said);
             await UntilAsync(async () => await WaitOf("billing") is null, said);
 
@@ -170,7 +170,7 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             await UntilAsync(async () => (await person.RegistryAsync(Ct)).Count(row => row.Turns?.Memory is not null) == 3, said);
 
             // A stop of one that only waits is something done, and is said to be.
-            Assert.True(await person.StopAsync(Name("orders"), "a person asked", Ct));
+            Assert.True((await person.StopAsync(Name("orders"), "a person asked", cancellationToken: Ct)).Changed);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 2), said);
 
             _ = await _broker.Operators.RetireAsync(new Wire.AgentRequest { Agent = Name("inventory").Value }, cancellationToken: Ct);

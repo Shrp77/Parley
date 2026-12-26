@@ -95,7 +95,7 @@ public static class RunnerHolds
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Presence == AgentPresence.Running && !agent.Frozen ? agent.Turns?.Problem : null;
+        return agent.Presence == AgentPresence.Running && !agent.Held ? agent.Turns?.Problem : null;
     }
 
     /// <summary>Whether an agent is working again by its runner: running, not frozen or retired, its turns reported by a node
@@ -110,7 +110,7 @@ public static class RunnerHolds
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Presence == AgentPresence.Running && !agent.Frozen && !agent.Unsupervised
+        return agent.Presence == AgentPresence.Running && !agent.Held && !agent.Unsupervised
             && agent.Status != AgentStatus.Retired && agent.Turns is { Reported: true, Problem: null };
     }
 

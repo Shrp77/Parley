@@ -95,8 +95,8 @@ public sealed class ALeftProcessIsStartedOnceItGoesTests
 
         await using (node)
         {
-            Assert.True((await broker.ConnectAsOperator().FreezeAsync(
-                new Wire.FreezeRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
+            Assert.True((await broker.ConnectAsOperator().HoldAsync(
+                new Wire.AgentRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
 
             await again.DisposeAsync();
             await broker.WaitUntilDetachedAsync(Billing, Patience);

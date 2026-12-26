@@ -47,7 +47,7 @@ public sealed partial class TheGraphsMenusTests
 
         var stock = Row("stock@pc", Wire.AgentPresence.Running);
         stock.LastTurnEndedUtc = Utc(now.AddHours(-1));
-        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        stock.HeldUtc = Utc(now.AddMinutes(-30));
         broker.Registry.Add(stock);
 
         var idle = Row("idle@pc", Wire.AgentPresence.Running);
@@ -108,7 +108,7 @@ public sealed partial class TheGraphsMenusTests
         var outside = Row("outside@pc", Wire.AgentPresence.Running);
         outside.OpenOutside = true;
         outside.TurnsReported = false;
-        outside.FrozenUtc = Utc(now.AddMinutes(-30));
+        outside.HeldUtc = Utc(now.AddMinutes(-30));
         console.Broker.Registry.Add(outside);
 
         // Idle and waiting on billing for the exchange it is answering: doing what it should.

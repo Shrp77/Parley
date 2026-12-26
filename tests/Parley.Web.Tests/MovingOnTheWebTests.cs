@@ -29,7 +29,7 @@ public sealed partial class MovingOnTheWebTests
     {
         Name = "billing@devbox", Adapter = "mcp", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active, Workspace = folder,
         Presence = Wire.AgentPresence.Startable, TurnsReported = true, LastTurnEndedUtc = Utc(DateTimeOffset.UtcNow.AddHours(-2)),
-        FrozenUtc = step == Wire.MoveStep.Unspecified ? string.Empty : Utc(DateTimeOffset.UtcNow),
+        HeldUtc = step == Wire.MoveStep.Unspecified ? string.Empty : Utc(DateTimeOffset.UtcNow),
         Move = step == Wire.MoveStep.Unspecified ? null : new Wire.AgentMove { StartedUtc = Utc(DateTimeOffset.UtcNow), From = "C:/src/billing", Step = step },
     };
 
@@ -204,7 +204,7 @@ public sealed partial class MovingOnTheWebTests
     {
         using var console = new TwoProjects();
         var frozen = Billing(Wire.MoveStep.Safe);
-        frozen.Move.StaysFrozen = true;
+        frozen.Move.StaysStopped = true;
         Both(console, Billing(Wire.MoveStep.Safe), frozen);
         using var client = console.CreateClient();
 

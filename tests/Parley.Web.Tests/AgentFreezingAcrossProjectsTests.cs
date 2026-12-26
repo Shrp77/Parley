@@ -62,10 +62,8 @@ public sealed class AgentFreezingAcrossProjectsTests
         Assert.False(string.IsNullOrWhiteSpace(down.Problem));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Freezing_asks_every_project_that_serves_the_agent_and_no_other_and_carries_the_choice_to_keep_it(bool keep)
+    [Fact]
+    public async Task Freezing_asks_every_project_that_serves_the_agent_and_no_other()
     {
         using var deployment = new Deployment("alpha", "beta", "gamma");
 
@@ -73,19 +71,18 @@ public sealed class AgentFreezingAcrossProjectsTests
         deployment["beta"].Registry.Add(Row(Orders));
         deployment["gamma"].Registry.Add(Row(Billing));
 
-        var outcome = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Orders, keep, Ct);
+        var outcome = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Orders, Ct);
 
         foreach (var project in new[] { "alpha", "beta" })
         {
-            var asked = Assert.Single(deployment[project].Frozen);
+            var asked = Assert.Single(deployment[project].Stopped);
 
             Assert.Equal(Orders.Value, asked.Agent);
-            Assert.Equal(keep, asked.KeepFrozen);
-            Assert.Empty(deployment[project].Unfrozen);
+            Assert.Empty(deployment[project].Started);
         }
 
-        Assert.Empty(deployment["gamma"].Frozen);
-        Assert.Empty(deployment["gamma"].Unfrozen);
+        Assert.Empty(deployment["gamma"].Stopped);
+        Assert.Empty(deployment["gamma"].Started);
         Assert.Equal(["alpha", "beta"], outcome.Projects.Select(p => p.Project));
         Assert.True(outcome.Complete);
         Assert.True(outcome.AnyChanged);
@@ -104,12 +101,17 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         foreach (var project in new[] { "alpha", "beta" })
         {
-            Assert.Equal(Orders.Value, Assert.Single(deployment[project].Unfrozen).Agent);
-            Assert.Empty(deployment[project].Frozen);
+            Assert.Equal(Orders.Value, Assert.Single(deployment[project].Started).Agent);
+            Assert.Empty(deployment[project].Stopped);
         }
 
-        Assert.Empty(deployment["gamma"].Unfrozen);
+        Assert.Empty(deployment["gamma"].Started);
         Assert.True(outcome.Complete);
+        Assert.All(outcome.Projects, p => Assert.True(p.Changed));
+
+        // One project starts it, once the others have let go: its node starts it for none while any of them says stopped.
+        Assert.True(Assert.Single(deployment["alpha"].Started).EndStopOnly);
+        Assert.False(Assert.Single(deployment["beta"].Started).EndStopOnly);
 
         // An unfreeze says nothing of a process: there is none to say it of.
         Assert.All(outcome.Projects, p => Assert.Null(p.Process));
@@ -125,8 +127,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var outcome = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Orders, cancellationToken: Ct);
 
-        Assert.Single(deployment["alpha"].Frozen);
-        Assert.Empty(deployment["beta"].Frozen);
+        Assert.Single(deployment["alpha"].Stopped);
+        Assert.Empty(deployment["beta"].Stopped);
         Assert.False(outcome.Complete);
 
         var beta = outcome.Projects.Single(p => p.Project == "beta");
@@ -147,7 +149,7 @@ public sealed class AgentFreezingAcrossProjectsTests
         var outcomes = (await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: true, cancellationToken: Ct)).Agents;
 
         Assert.Equal([Orders], outcomes.Select(o => o.Agent));
-        Assert.Equal([Orders.Value], deployment["alpha"].Frozen.Select(f => f.Agent));
+        Assert.Equal([Orders.Value], deployment["alpha"].Stopped.Select(f => f.Agent));
     }
 
     [Fact]
@@ -161,7 +163,7 @@ public sealed class AgentFreezingAcrossProjectsTests
         var outcomes = (await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: true, cancellationToken: Ct)).Agents;
 
         Assert.Equal([Orders], outcomes.Select(o => o.Agent));
-        Assert.Equal([Orders.Value], deployment["alpha"].Frozen.Select(f => f.Agent));
+        Assert.Equal([Orders.Value], deployment["alpha"].Stopped.Select(f => f.Agent));
     }
 
     [Theory]
@@ -178,14 +180,12 @@ public sealed class AgentFreezingAcrossProjectsTests
         var outcomes = (await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze, cancellationToken: Ct)).Agents;
 
         Assert.Equal([Orders], outcomes.Select(o => o.Agent));
-        Assert.DoesNotContain(deployment["alpha"].Frozen, f => f.Agent == Billing.Value);
-        Assert.DoesNotContain(deployment["alpha"].Unfrozen, f => f.Agent == Billing.Value);
+        Assert.DoesNotContain(deployment["alpha"].Stopped, f => f.Agent == Billing.Value);
+        Assert.DoesNotContain(deployment["alpha"].Started, f => f.Agent == Billing.Value);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Freezing_a_project_skips_who_is_already_frozen_and_reaches_the_rest_wherever_they_are_served(bool keep)
+    [Fact]
+    public async Task Freezing_a_project_skips_who_is_already_frozen_and_reaches_the_rest_wherever_they_are_served()
     {
         using var deployment = new Deployment("alpha", "beta");
 
@@ -194,7 +194,7 @@ public sealed class AgentFreezingAcrossProjectsTests
         deployment["beta"].Registry.Add(Row(Orders));
         deployment["beta"].Registry.Add(Row(Billing));
 
-        var outcomes = (await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: true, keep, Ct)).Agents;
+        var outcomes = (await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: true, cancellationToken: Ct)).Agents;
 
         Assert.Equal([Orders], outcomes.Select(o => o.Agent));
 
@@ -202,11 +202,10 @@ public sealed class AgentFreezingAcrossProjectsTests
         // not for the one alpha already holds frozen, though beta does not.
         foreach (var project in new[] { "alpha", "beta" })
         {
-            var asked = Assert.Single(deployment[project].Frozen);
+            var asked = Assert.Single(deployment[project].Stopped);
 
             Assert.Equal(Orders.Value, asked.Agent);
-            Assert.Equal(keep, asked.KeepFrozen);
-            Assert.Empty(deployment[project].Unfrozen);
+            Assert.Empty(deployment[project].Started);
         }
     }
 
@@ -221,8 +220,8 @@ public sealed class AgentFreezingAcrossProjectsTests
         var outcomes = (await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: false, cancellationToken: Ct)).Agents;
 
         Assert.Equal([Billing], outcomes.Select(o => o.Agent));
-        Assert.Equal([Billing.Value], deployment["alpha"].Unfrozen.Select(f => f.Agent));
-        Assert.Empty(deployment["alpha"].Frozen);
+        Assert.Equal([Billing.Value], deployment["alpha"].Started.Select(f => f.Agent));
+        Assert.Empty(deployment["alpha"].Stopped);
     }
 
     [Fact]
@@ -274,14 +273,14 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var frozen = await AgentFreezing.FreezeAsync(deployment.Directory, "beta", Orders, cancellationToken: Ct);
 
-        Assert.Equal([Orders.Value], deployment["beta"].Frozen.Select(f => f.Agent));
-        Assert.Empty(deployment["alpha"].Frozen);
+        Assert.Equal([Orders.Value], deployment["beta"].Stopped.Select(f => f.Agent));
+        Assert.Empty(deployment["alpha"].Stopped);
         Assert.Equal(["beta"], frozen.Projects.Select(p => p.Project));
 
         var unfrozen = await AgentFreezing.UnfreezeAsync(deployment.Directory, "beta", Orders, Ct);
 
-        Assert.Equal([Orders.Value], deployment["beta"].Unfrozen.Select(f => f.Agent));
-        Assert.Empty(deployment["alpha"].Unfrozen);
+        Assert.Equal([Orders.Value], deployment["beta"].Started.Select(f => f.Agent));
+        Assert.Empty(deployment["alpha"].Started);
         Assert.Equal(["beta"], unfrozen.Projects.Select(p => p.Project));
     }
 
@@ -300,15 +299,15 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var frozen = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Inv, cancellationToken: Ct);
 
-        Assert.Equal([Inv.Value], deployment["alpha"].Frozen.Select(f => f.Agent));
-        Assert.Equal([Stock.Value], deployment["beta"].Frozen.Select(f => f.Agent));
+        Assert.Equal([Inv.Value], deployment["alpha"].Stopped.Select(f => f.Agent));
+        Assert.Equal([Stock.Value], deployment["beta"].Stopped.Select(f => f.Agent));
         Assert.Contains("beta (as 'stock@test'): changed", AgentFreezing.Describe(frozen), StringComparison.Ordinal);
         Assert.DoesNotContain("alpha (as", AgentFreezing.Describe(frozen), StringComparison.Ordinal);
 
         await AgentFreezing.UnfreezeAsync(deployment.Directory, "beta", Stock, Ct);
 
-        Assert.Equal([Inv.Value], deployment["alpha"].Unfrozen.Select(f => f.Agent));
-        Assert.Equal([Stock.Value], deployment["beta"].Unfrozen.Select(f => f.Agent));
+        Assert.Equal([Inv.Value], deployment["alpha"].Started.Select(f => f.Agent));
+        Assert.Equal([Stock.Value], deployment["beta"].Started.Select(f => f.Agent));
     }
 
     [Fact]
@@ -321,8 +320,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Inv, cancellationToken: Ct);
 
-        Assert.Single(deployment["alpha"].Frozen);
-        Assert.Empty(deployment["beta"].Frozen);
+        Assert.Single(deployment["alpha"].Stopped);
+        Assert.Empty(deployment["beta"].Stopped);
     }
 
     [Fact]
@@ -337,8 +336,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var all = await AgentFreezing.AllAsync(deployment.Directory, "alpha", freeze: true, cancellationToken: Ct);
 
-        Assert.Equal([Inv.Value, Orders.Value], deployment["alpha"].Frozen.Select(f => f.Agent).Order(StringComparer.Ordinal));
-        Assert.Equal([Stock.Value], deployment["beta"].Frozen.Select(f => f.Agent));
+        Assert.Equal([Inv.Value, Orders.Value], deployment["alpha"].Stopped.Select(f => f.Agent).Order(StringComparer.Ordinal));
+        Assert.Equal([Stock.Value], deployment["beta"].Stopped.Select(f => f.Agent));
         Assert.Equal(" 'inv@test' was frozen in 'beta' (as 'stock@test') too.", AgentFreezing.Elsewhere(all, "alpha", freeze: true));
     }
 
@@ -356,8 +355,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var all = await AgentFreezing.AllAsync(deployment.Directory, acting, freeze: true, cancellationToken: Ct);
 
-        Assert.Empty(deployment["alpha"].Frozen);
-        Assert.Single(deployment["beta"].Frozen);
+        Assert.Empty(deployment["alpha"].Stopped);
+        Assert.Single(deployment["beta"].Stopped);
         Assert.Equal("beta", Assert.Single(Assert.Single(all.Agents).Projects).Project);
         Assert.Equal(acting == "alpha" ? [Inv] : [], all.Moving);
     }
@@ -376,7 +375,7 @@ public sealed class AgentFreezingAcrossProjectsTests
         var lost = Assert.Single(Assert.Single(all.Agents).Projects);
         Assert.Equal("beta", lost.Project);
         Assert.NotNull(lost.Problem);
-        Assert.Empty(deployment["alpha"].Frozen);
+        Assert.Empty(deployment["alpha"].Stopped);
     }
 
     [Fact]
@@ -392,8 +391,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var all = await AgentFreezing.AllAsync(deployment.Directory, "beta", freeze: false, cancellationToken: Ct);
 
-        Assert.Equal([Orders.Value, Stock.Value], deployment["beta"].Unfrozen.Select(f => f.Agent).Order(StringComparer.Ordinal));
-        Assert.Equal([Inv.Value], deployment["alpha"].Unfrozen.Select(f => f.Agent));
+        Assert.Equal([Orders.Value, Stock.Value], deployment["beta"].Started.Select(f => f.Agent).Order(StringComparer.Ordinal));
+        Assert.Equal([Inv.Value], deployment["alpha"].Started.Select(f => f.Agent));
         Assert.Equal(" 'stock@test' was unfrozen in 'alpha' (as 'inv@test') too.", AgentFreezing.Elsewhere(all, "beta", freeze: false));
     }
 
@@ -408,8 +407,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Orders, cancellationToken: Ct);
 
-        Assert.Single(deployment["alpha"].Frozen);
-        Assert.Single(deployment["beta"].Frozen);
+        Assert.Single(deployment["alpha"].Stopped);
+        Assert.Single(deployment["beta"].Stopped);
     }
 
     [Fact]
@@ -422,7 +421,7 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var outcome = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Orders, cancellationToken: Ct);
 
-        Assert.Empty(deployment["beta"].Frozen);
+        Assert.Empty(deployment["beta"].Stopped);
         Assert.Equal("alpha", Assert.Single(outcome.Projects).Project);
         Assert.False(outcome.Complete);
     }
@@ -439,8 +438,8 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         var outcome = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Inv, cancellationToken: Ct);
 
-        Assert.Empty(deployment["alpha"].Frozen);
-        Assert.Equal([Stock.Value], deployment["beta"].Frozen.Select(f => f.Agent));
+        Assert.Empty(deployment["alpha"].Stopped);
+        Assert.Equal([Stock.Value], deployment["beta"].Stopped.Select(f => f.Agent));
         Assert.Equal(["beta"], outcome.Projects.Select(p => p.Project));
     }
 
@@ -453,7 +452,7 @@ public sealed class AgentFreezingAcrossProjectsTests
 
         deployment["alpha"].Registry.Add(Row(Inv, identity: First));
         deployment["beta"].Registry.Add(Row(Stock, identity: First));
-        deployment["beta"].FailsOn = "/Freeze";
+        deployment["beta"].FailsOn = "/Stop";
 
         var outcome = await AgentFreezing.FreezeAsync(deployment.Directory, "alpha", Inv, cancellationToken: Ct);
 
@@ -471,7 +470,7 @@ public sealed class AgentFreezingAcrossProjectsTests
             Adapter = adapter,
             Tier = Wire.AgentTier.Full,
             Status = status,
-            FrozenUtc = frozen
+            HeldUtc = frozen
             ? new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture)
             : string.Empty,
             Identity = identity,

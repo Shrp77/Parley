@@ -221,7 +221,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
 
         Assert.Contains(">Start it</button>", await NoticeAsync(client), StringComparison.Ordinal);
 
-        console.Broker.Registry[0].FrozenUtc = Utc(DateTimeOffset.UtcNow);
+        console.Broker.Registry[0].HeldUtc = Utc(DateTimeOffset.UtcNow);
 
         using var reply = await StartAsync(client);
         var notice = await NoticeAsync(client);

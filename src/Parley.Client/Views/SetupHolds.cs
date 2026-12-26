@@ -95,7 +95,7 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Presence != AgentPresence.Running && !agent.Frozen && agent.Status != AgentStatus.Retired
+        return agent.Presence != AgentPresence.Running && !agent.Held && agent.Status != AgentStatus.Retired
             ? agent.Turns?.Setup
             : null;
     }
@@ -109,7 +109,7 @@ public static class SetupHolds
 
         var all = rows.Where(row => row.Status != AgentStatus.Retired).ToList();
 
-        return all.Any(row => row.Presence == AgentPresence.Running || row.Frozen)
+        return all.Any(row => row.Presence == AgentPresence.Running || row.Held)
             ? null
             : all.Select(HeldBy).FirstOrDefault(problem => problem is not null);
     }
@@ -121,7 +121,7 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return !agent.Frozen && !agent.Unsupervised && agent.Status != AgentStatus.Retired
+        return !agent.Held && !agent.Unsupervised && agent.Status != AgentStatus.Retired
             && agent.Turns is { Reported: true, Setup: null, SetupRight: true };
     }
 

@@ -92,10 +92,10 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(["stop", "start"], _entry.Acts);
         Assert.Equal(3 + BrokerCommand.Quiet - 1, looks);
-        Assert.Equal(["orders@pc"], _brokers["alpha"].Frozen);
-        Assert.Equal(["orders@pc"], _brokers["beta"].Frozen);
-        Assert.False(_brokers["alpha"].KeptFrozen);
-        Assert.Empty(_brokers["alpha"].Unfrozen);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Holds);
+        Assert.Equal(["orders@pc"], _brokers["beta"].Holds);
+        Assert.Empty(_brokers["alpha"].Stopped);
+        Assert.Empty(_brokers["alpha"].Released);
         Assert.Contains("Waiting for orders@pc.", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("answers for alpha, beta", _output.ToString(), StringComparison.Ordinal);
     }
@@ -111,7 +111,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(130, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Equal(["orders@pc"], alpha.Released);
         Assert.Contains("Nothing was stopped", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("Wait until it is done", _output.ToString(), StringComparison.Ordinal);
     }
@@ -126,7 +126,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Empty(alpha.Frozen);
+        Assert.Empty(alpha.Holds);
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
         Assert.Contains("Waiting for billing@pc (not frozen).", _output.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("not waited for", _output.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("billing@pc", alpha.Frozen);
+        Assert.DoesNotContain("billing@pc", alpha.Holds);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
-        Assert.Equal(["orders@pc"], _brokers[answering].Unfrozen);
+        Assert.Equal(["orders@pc"], _brokers[answering].Released);
         Assert.Contains($"Still frozen, or may be: orders@pc in {silent}.", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -247,8 +247,8 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(130, await RunAsync("stop", "--safe"));
 
-        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
-        Assert.Empty(_brokers["beta"].Unfrozen);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Released);
+        Assert.Empty(_brokers["beta"].Released);
         Assert.DoesNotContain("Still frozen", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -338,8 +338,8 @@ public sealed class BrokerCommandTests : IDisposable
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Equal(["beta@pc"], _brokers["beta"].Unfrozen);
-        Assert.True(_brokers["gamma"].Unfrozen.Count == 1 || _error.ToString().Contains("gamma@pc in gamma", StringComparison.Ordinal));
+        Assert.Equal(["beta@pc"], _brokers["beta"].Released);
+        Assert.True(_brokers["gamma"].Released.Count == 1 || _error.ToString().Contains("gamma@pc in gamma", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -348,12 +348,12 @@ public sealed class BrokerCommandTests : IDisposable
         _ = Serve("alpha").Add("orders@pc", running: true);
         var beta = Serve("beta");
         _ = beta.Add("orders@pc", running: true);
-        beta.LosesTheFreeze = true;
+        beta.LosesTheHold = true;
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Released);
         Assert.Contains("Still frozen, or may be: orders@pc in beta.", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -385,7 +385,7 @@ public sealed class BrokerCommandTests : IDisposable
         var exit = await RunAsync("stop", "--safe");
 
         Assert.Equal(exit == 0 ? ["stop"] : [], _entry.Acts);
-        Assert.True(exit == 0 || alpha.Frozen.Count == alpha.Unfrozen.Count);
+        Assert.True(exit == 0 || alpha.Holds.Count == alpha.Released.Count);
     }
 
     [Fact]
@@ -400,7 +400,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Equal(["orders@pc"], alpha.Released);
         Assert.Contains("beta has stopped answering", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("billing@pc", _error.ToString(), StringComparison.Ordinal);
     }
@@ -418,8 +418,8 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(0, await RunAsync(action, "--safe"));
 
         Assert.Equal(acts, string.Join(',', _entry.Acts));
-        Assert.Equal(["billing@pc"], beta.Unfrozen);
-        Assert.Empty(_brokers["alpha"].Unfrozen);
+        Assert.Equal(["billing@pc"], beta.Released);
+        Assert.Empty(_brokers["alpha"].Released);
         Assert.Contains("left alone: beta", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -446,7 +446,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("restart", "--safe"));
 
         Assert.Equal(["stop"], _entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Equal(["orders@pc"], alpha.Released);
         Assert.Contains("Access is denied.", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -459,7 +459,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(0, await RunAsync("restart"));
 
         Assert.Equal(["stop", "start"], _entry.Acts);
-        Assert.Empty(alpha.Frozen);
+        Assert.Empty(alpha.Holds);
     }
 
     [Theory]
@@ -575,7 +575,7 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(69, await RunAsAsync(true, arguments));
         Assert.Empty(_entry.Acts);
-        Assert.Empty(_brokers["alpha"].Frozen);
+        Assert.Empty(_brokers["alpha"].Holds);
     }
 
     [Fact]

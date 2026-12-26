@@ -1072,8 +1072,8 @@ message NodeCommand {
     StartAgent start = 2;
     GiveTurn turn = 3;
 
-    // A person's stop, restart or freeze of an agent this node started (section 11.1), once its current turn is over. Never for
-    // an agent the node did not start.
+    // Stop or restart an agent this node started (section 11.1), once its current turn is over unless `now`. Never for an agent the
+    // node did not start.
     StopAgent stop = 5;
 
     // A person's end of a process left running by a node that is gone (section 11.1): not one this node started, so
@@ -1084,7 +1084,7 @@ message NodeCommand {
     // know that a start it asked for earlier is not still on its way.
     TellPlaces places = 7;
 
-    // Take back what waits for memory for an agent: a stop, a freeze, a retirement or a purge, or a session somebody opened. Ends nothing.
+    // Take back what waits for memory for an agent: a stop, a retirement or a purge, or a session somebody opened. Ends nothing.
     ForgetWaiting forget_waiting = 8;
 
     // Do what waits for memory for this agent now: the person asked for it anyway. Nothing when none waits.
@@ -1092,7 +1092,28 @@ message NodeCommand {
 
     // An agent on this machine asks to start a heavy command. Answered with Nodes.AnswerRoom, whichever way it goes.
     AskRoom ask_room = 10;
+
+    // Whom a person has stopped in this project, whole, sent again whenever it changes. Joined carries the first.
+    StoppedAgents stopped = 11;
+
+    // Let an agent go on that was to be stopped once its turn is over: the person took the stop back. Nothing when it has gone.
+    CarryOn carry_on = 12;
   }
+}
+
+// The node starts none of these for any project, for as long as one broker it has reached says so (section 11.1).
+message StoppedAgents {
+  repeated StoppedAgent agents = 1;
+}
+
+message StoppedAgent {
+  string agent = 1;
+  string identity = 2;             // as StartAgent.identity
+}
+
+message CarryOn {
+  string agent = 1;
+  string identity = 2;             // as StartAgent.identity
 }
 
 message AskRoom {
@@ -1139,7 +1160,7 @@ message StopAgent {
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
   bool restart = 4;              // start it again once it has stopped, reading its launch configuration afresh
-  bool freeze = 5;               // for a freeze: wait for the turn however long it runs, past the node's patience too
+  bool now = 5;                  // do not wait for the turn: end it after the time any process gets to close
 }
 
 message Joined {
@@ -1152,6 +1173,9 @@ message Joined {
   // The identifier of each of those that presented one, by name, so a node can tell an agent whose repository was renamed
   // since it registered from one this machine cannot start (section 4.1.1).
   map<string, string> identities = 3;
+
+  // Whom a person has stopped in this project, before any command to start one.
+  StoppedAgents stopped = 4;
 }
 
 message StartAgent {
@@ -1286,34 +1310,38 @@ service Operators {
   // so a conversation an agent named like a check is not among them.
   rpc RoadmapChecks(RoadmapChecksRequest) returns (RoadmapChecksReply);
 
-  // Causes a launch and never a registration (section 12.3).
+  // Causes a launch and never a registration (section 12.3). It first ends a person's stop, and the hold of a safe restart, whatever
+  // becomes of the launch. Refused while the agent's repository is being moved.
   // Waits a few seconds for the agent's node to say whether its checkout is set up.
   rpc Start(StartRequest) returns (StartReply);
 
-  // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
-  // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node. For Stop, changed is
-  // false when it is not running and no start of it waits for memory: a start that waits is taken back, and changed is true. For
-  // Restart, changed is false when it is not running. One in a turn with no session attached, as one started without Parley's tools is, counts as running until that turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
-  // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
-  // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
-  rpc Stop(StopRequest) returns (DidItReply);
+  // A person's stop (section 14): recorded in this project's store, then the agent's node is asked to end its process, once its current
+  // turn is over however long that runs, or at once with `now`. Until the person starts it nothing does -- not new work, not a
+  // restart of the broker -- and its open work stays open. It is recorded whatever becomes of the process, which `process` says.
+  rpc Stop(StopRequest) returns (StopReply);
+
+  // Ends the agent's process as Stop does and starts it again. changed is false when it is not running. Refused for a stopped agent,
+  // for one open outside Parley and for one whose machine has no node. Waits a few seconds for the node to say whether the agent's
+  // checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Restart(StopRequest) returns (StartReply);
+
+  // Takes a person's stop back for an agent that still works, so that it goes on and is not ended after its turn (section 14). changed is
+  // false when it is not stopped, or has ended already: Start is what brings that one back.
+  rpc CarryOn(AgentRequest) returns (DidItReply);
 
   // End a process left running by a node that is gone (section 11.1). Only for an agent whose process presented a launch
   // token no node now holds; never for one open in somebody's editor, which has no token, and never for a supervised one.
   rpc Kill(StopRequest) returns (DidItReply);
 
-  // A person's freeze on an agent (section 14): recorded in this project's store, then the agent's node is asked to stop it after
-  // its current turn. While frozen nothing starts it -- not new work, not a person's Start or Restart -- and its open work stays
-  // open. Unfreeze clears it, and so does the broker's next start unless the freeze was made with keep_frozen. A freeze is the
-  // person's alone: the Agents service carries neither.
-  rpc Freeze(FreezeRequest) returns (FreezeReply);
-  rpc Unfreeze(AgentRequest) returns (DidItReply);
+  // The safe restart's hold on an agent (section 14): as Stop, but it ends by itself when the broker next starts, and it is not the
+  // person's stop, which it leaves as it is. Release ends it, and lets the agent start for what arrived meanwhile.
+  rpc Hold(AgentRequest) returns (StopReply);
+  rpc Release(AgentRequest) returns (DidItReply);
 
-  // A person's move of an agent's repository to another folder (section 14). Starting one freezes the agent, kept through a start of
-  // this broker, and stops it as a freeze does; registry() says what it waits for and when the folder can be moved. It ends by itself
-  // once the agent's node reads the agent in another folder, or when cancelled, and an unfreeze cancels it. Refused while the node of
-  // the agent's machine has not said where its folder is, and while that folder is missing. The person's alone, as a freeze is.
+  // A person's move of an agent's repository to another folder (section 14). Starting one holds the agent through a start of this
+  // broker, and has it stopped after its turn; registry() says what it waits for and when the folder can be moved. It ends by itself
+  // once the agent's node reads the agent in another folder, or when cancelled. Refused while the node of the agent's machine has not
+  // said where its folder is, and while that folder is missing. The person's alone, as a stop is.
   rpc StartMove(AgentRequest) returns (DidItReply);
   rpc CancelMove(AgentRequest) returns (DidItReply);
 
@@ -1343,21 +1371,14 @@ message AgentRequest {
   string agent = 1;
 }
 
-// A person's freeze of an agent. `keep_frozen` asks that the freeze outlast a start of the broker: without it, a later start (what a
-// logon or a reboot brings) lets the freeze lapse and the agent is started again if it owes work (section 14).
-message FreezeRequest {
-  string agent = 1;
-  bool keep_frozen = 2;
-}
-
 message DidItReply {
   bool changed = 1;
 }
 
-// What a freeze did. `changed` is false when the agent was already frozen. `process` says what became of its process: `stopping`
-// (its node was asked, and waits for the turn), `not_running`, `open_outside` (open in somebody's editor; no node holds it),
-// `left_running` (a node that is gone left it running; only a person's kill ends it) or `no_node`.
-message FreezeReply {
+// What a stop did. `changed` is false when the agent was stopped already. `process` says what became of its process: `stopping`
+// (its node was asked to end it), `not_running`, `open_outside` (open in somebody's editor; no node holds it), `left_running`
+// (a node that is gone left it running; only a person's kill ends it) or `no_node`.
+message StopReply {
   bool changed = 1;
   string process = 2;
 }
@@ -1527,17 +1548,20 @@ message StartRequest {
   string because = 2;              // for whoever reads the node's log
   string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
   bool anyway = 4;                 // only let through what waits for memory, whatever is free. Changed is false when nothing waits
+  bool end_stop_only = 5;          // only end a stop, and start nothing for it: the caller starts the agent in another project next
 }
 
 message StartReply {
   bool changed = 1;                // a node was asked, and did not answer that the setup is wrong
   SetupProblem setup_problem = 2;  // why it was not started, or restarted, read again just now; absent otherwise
   MemoryWait memory_wait = 3;      // the start was taken and waits for memory; absent otherwise
+  bool no_longer_stopped = 4;      // Start ended a stop, whatever became of the launch
 }
 
 message StopRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
+  bool now = 3;                    // Stop and Restart: do not wait for the turn that runs, which is lost
 }
 
 message RegistryReply {
@@ -1595,11 +1619,9 @@ message RegistryRow {
   // node now holds. `open_outside` is also true, since no node can give it a turn, but it was not opened by somebody.
   bool unsupervised = 20;
 
-  // When a person froze the agent in this project (section 14); empty when it is not frozen.
-  string frozen_utc = 21;
-
-  // Whether the person asked that the freeze outlast a start of the broker; false when it is not frozen.
-  bool keep_frozen = 22;
+  // Since when nothing may start the agent in this project, and why (section 14); empty and unspecified when anything may.
+  string held_utc = 21;
+  HoldReason held_for = 22;
 
   // Each background task running, by name, as far as the node listed them (section 11.6): the agent's own words where it
   // gave them, else the runner's. At most 200; `background_tasks` is the count.
@@ -1627,12 +1649,20 @@ message RegistryRow {
   MemoryWait memory_wait = 29;
 }
 
+// Why nothing may start an agent (section 14).
+enum HoldReason {
+  HOLD_REASON_UNSPECIFIED = 0;
+  HOLD_REASON_PERSON = 1;          // the person stopped it, until they start it
+  HOLD_REASON_RESTART = 2;         // the safe restart holds it, until the broker next starts
+  HOLD_REASON_MOVE = 3;            // its repository is being moved, until the move ends
+}
+
 message AgentMove {
   string started_utc = 1;
   string from = 2;                 // the folder it is leaving, one line, at most 400 characters
   MoveStep step = 3;
   string stopped_utc = 4;          // when this broker heard the agent's process go; empty when it did not hear it
-  bool stays_frozen = 5;           // the person had frozen it before, so it is still frozen when the move ends
+  bool stays_stopped = 5;          // the person had stopped it, so it is still stopped when the move ends
 }
 
 enum MoveStep {
@@ -2056,13 +2086,13 @@ enum WakeOutcome {
   // The receiver is open in a session somebody opened outside Parley, with no launch token (section 11.7): nobody
   // was asked, and it reads the message when somebody prompts it there.
   WAKE_OUTCOME_OPEN_OUTSIDE = 6;
-  // A person has frozen the receiver (section 14): nobody was asked to start it, and the work waits until it is unfrozen.
-  WAKE_OUTCOME_FROZEN = 7;
+  // The receiver is stopped (section 14): nobody was asked to start it, and the work waits until the person starts it.
+  WAKE_OUTCOME_STOPPED = 7;
   // The receiver is running only as a process a node that is gone left running (section 11.1): nobody was asked, and it
-  // is started for the message once that process has gone, unless a person ends it with kill or freezes it first.
+  // is started for the message once that process has gone, unless a person ends it with kill or stops the agent first.
   WAKE_OUTCOME_LEFT_RUNNING = 8;
   // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
-  // until the move ends. One the person had frozen before the move is answered as frozen, which the move does not end.
+  // until the move ends. One the person has stopped is answered as stopped, which the move does not end.
   WAKE_OUTCOME_BEING_MOVED = 9;
 }
 

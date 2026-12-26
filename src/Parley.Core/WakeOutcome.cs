@@ -91,19 +91,19 @@ public enum WakeOutcome
     OpenOutside = 5,
 
     /// <summary>
-    /// A person has frozen the recipient (SPEC.md §14): nobody was asked to start it, and the work waits in its mail until it
-    /// is unfrozen.
+    /// The recipient is stopped (SPEC.md §14): nobody was asked to start it, and the work waits in its mail until the person
+    /// starts it.
     /// </summary>
     /// <remarks>
     /// Not <see cref="Unreachable"/>, which says nothing can run it now and the machine may be off: this is a decision a
     /// person made and can reverse, and the work is not lost. Not <see cref="WithThePerson"/> either, since nobody is deciding
     /// the work itself.
     /// </remarks>
-    Frozen = 6,
+    Stopped = 6,
 
     /// <summary>
     /// The recipient is running only as a process a node that is gone left running (SPEC.md §11.1): nobody was asked, and it
-    /// is started for the message once that process has gone, unless a person ends it or freezes it first.
+    /// is started for the message once that process has gone, unless a person ends it or stops the agent first.
     /// </summary>
     /// <remarks>
     /// Not <see cref="OpenOutside"/>, which tells the sender somebody will prompt the agent in an editor. Nobody has a left
@@ -116,6 +116,6 @@ public enum WakeOutcome
     /// A person is moving the recipient's repository to another folder (SPEC.md §14): nobody was asked to start it, and the work
     /// waits in its mail until the move ends.
     /// </summary>
-    /// <remarks>Not <see cref="Frozen"/>, which the person ends by unfreezing it: a move ends by itself, in the new folder.</remarks>
+    /// <remarks>Not <see cref="Stopped"/>, which the person ends by starting it: a move ends by itself, in the new folder.</remarks>
     BeingMoved = 8
 }

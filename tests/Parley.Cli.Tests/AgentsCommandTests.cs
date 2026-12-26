@@ -242,8 +242,6 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Equal(69, await RunAsync(action, AgentsCommand.Everyone));
 
         Assert.Empty(Alpha.Asked);
-        Assert.Empty(Alpha.Frozen);
-        Assert.Empty(Alpha.UnfreezesAsked);
         Assert.Contains("its repository is being moved, so nothing was asked.", _error.ToString(), StringComparison.Ordinal);
     }
 
@@ -256,8 +254,8 @@ public sealed class AgentsCommandTests : IDisposable
 
         Assert.Equal(0, await RunAsync("freeze", AgentsCommand.Everyone));
 
-        Assert.Empty(Alpha.Frozen);
-        Assert.Single(Beta.Frozen);
+        Assert.Empty(Alpha.Stopped);
+        Assert.Single(Beta.Stopped);
         Assert.Contains("In alpha the move of its repository keeps it stopped.", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -304,8 +302,8 @@ public sealed class AgentsCommandTests : IDisposable
 
         Assert.Equal(0, await RunAsync("freeze", "--all"));
 
-        Assert.Equal(["orders@pc"], Alpha.Frozen);
-        Assert.Equal(["shop@pc"], Beta.Frozen);
+        Assert.Equal(["orders@pc"], Alpha.Stopped);
+        Assert.Equal(["shop@pc"], Beta.Stopped);
     }
 
     [Theory]
@@ -449,7 +447,7 @@ public sealed class AgentsCommandTests : IDisposable
             await File.WriteAllTextAsync(_stores + "alpha.db" + StoreFiles.Owner, "pid=1", TestContext.Current.CancellationToken);
 
             Assert.Equal(0, await RunAsync("freeze", "orders"));
-            Assert.Equal(["orders@pc"], Alpha.Frozen);
+            Assert.Equal(["orders@pc"], Alpha.Stopped);
             Assert.DoesNotContain("started a moment ago", _output.ToString(), StringComparison.Ordinal);
         }
         finally
@@ -488,7 +486,7 @@ public sealed class AgentsCommandTests : IDisposable
         _ = Alpha.Add("billing@pc", running: false, frozen: true, identity: Two);
 
         Assert.Equal(0, await RunAsync("unfreeze", "--all"));
-        Assert.Equal(["billing@pc"], Alpha.UnfreezesAsked);
+        Assert.Equal(["start billing@pc"], Alpha.Asked);
         Assert.Contains("orders@pc: it is not frozen.", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -590,7 +588,7 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.DoesNotContain("beta is on another", _error.ToString(), StringComparison.Ordinal);
 
         Assert.Equal(69, await RunAsync("freeze", "orders"));
-        Assert.Single(Alpha.Frozen);
+        Assert.Single(Alpha.Stopped);
         Assert.Contains("Not in gamma, on another broker", _error.ToString(), StringComparison.Ordinal);
     }
 

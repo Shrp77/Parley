@@ -2565,9 +2565,6 @@ internal sealed partial class Shell : Window
     /// <summary>What the row menu offers on an agent that is not frozen, to freeze it, before the name.</summary>
     private const string FreezeThisTitle = "Freeze ";
 
-    /// <summary>What follows the name when the freeze is the one a logon does not lift.</summary>
-    private const string KeepFrozenSuffix = ", and keep it frozen when the broker starts again";
-
     /// <summary>What the row menu offers on a frozen agent, to unfreeze it, before the name.</summary>
     private const string UnfreezeThisTitle = "Unfreeze ";
 
@@ -2662,12 +2659,6 @@ internal sealed partial class Shell : Window
                 else if (freezable.Standing != Standing.Moving)
                 {
                     entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
-
-                    // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
-                    if (!frozen)
-                    {
-                        entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
-                    }
 
                     if (SelectedRecord is { } record && Moves.CannotStart(record) is null)
                     {
@@ -2893,8 +2884,8 @@ internal sealed partial class Shell : Window
                 var client = new BrokerClient(_directory.ClientFor(project));
                 var asked = await BrokerDirectory.ReadAsync(async () =>
                     restart
-                        ? await client.RestartAsync(agent, "a person restarted it from its row", token).ConfigureAwait(false)
-                        : new StartAnswer(await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false)))
+                        ? await client.RestartAsync(agent, "a person restarted it from its row", cancellationToken: token).ConfigureAwait(false)
+                        : new StartAnswer((await client.StopAsync(agent, "a person stopped it from its row", cancellationToken: token).ConfigureAwait(false)).Acted))
                     .ConfigureAwait(false);
 
                 Said = asked.Problem
@@ -2910,14 +2901,13 @@ internal sealed partial class Shell : Window
     }
     /// <summary>Freezes this agent, or unfreezes it, in every project that serves it, once the person has read what it costs.</summary>
     /// <param name="freeze">Whether to freeze it; otherwise unfreeze it.</param>
-    /// <param name="keepFrozen">For a freeze: whether it outlasts a logon, so the person has to unfreeze it themselves.</param>
     /// <returns>When the description is open.</returns>
     /// <remarks>
     /// The deliberate act is choosing the second entry of a menu that describes it, as a stop's is: nothing is destroyed
     /// and unfreezing undoes it, so a typed name would ask more than the act takes. The same implementation the web console
     /// uses (<see cref="AgentFreezing"/>, SPEC.md §10.2 <c>freeze</c>, <c>unfreeze</c>).
     /// </remarks>
-    private Task FreezeSelected(bool freeze, bool keepFrozen = false)
+    private Task FreezeSelected(bool freeze)
     {
         if (App is not { } app
             || Current is not { } project
@@ -2927,7 +2917,7 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var act = (freeze ? FreezeThisTitle : UnfreezeThisTitle) + agent.Value + (freeze && keepFrozen ? KeepFrozenSuffix : string.Empty);
+        var act = (freeze ? FreezeThisTitle : UnfreezeThisTitle) + agent.Value;
         var standing = Agents.SelectedStanding?.Standing;
         var leftRunning = standing is Standing.Left or Standing.FrozenLeft;
         var openOutside = standing is Standing.Outside or Standing.FrozenOutside;
@@ -2947,7 +2937,7 @@ internal sealed partial class Shell : Window
 
             var menu = Prompting.Choose(
                 act,
-                (freeze ? FreezingWords.Freezing(agent.Value, keepFrozen, leftRunning, openOutside) : FreezingWords.Unfreezing(agent.Value))
+                (freeze ? FreezingWords.Freezing(agent.Value, leftRunning, openOutside) : FreezingWords.Unfreezing(agent.Value))
                 + " " + AgentFreezing.Reach(agent, serving, unreachable),
                 [freeze ? KeepItRunning : LeaveItFrozen, act]);
             var opened = Prompting.Open(app, menu);
@@ -2964,7 +2954,7 @@ internal sealed partial class Shell : Window
                 Queue(async inner =>
                 {
                     var done = freeze
-                        ? await AgentFreezing.FreezeAsync(_directory, project.Name.Value, agent, keepFrozen, inner).ConfigureAwait(false)
+                        ? await AgentFreezing.FreezeAsync(_directory, project.Name.Value, agent, inner).ConfigureAwait(false)
                         : await AgentFreezing.UnfreezeAsync(_directory, project.Name.Value, agent, inner).ConfigureAwait(false);
 
                     Said = AgentFreezing.Describe(done);

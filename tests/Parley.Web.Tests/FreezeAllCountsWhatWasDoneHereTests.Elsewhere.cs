@@ -61,7 +61,7 @@ public sealed partial class FreezeAllCountsWhatWasDoneHereTests
 
     private static Wire.RegistryRow Frozen(Wire.RegistryRow row, bool frozen)
     {
-        row.FrozenUtc = frozen
+        row.HeldUtc = frozen
             ? new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture)
             : string.Empty;
 

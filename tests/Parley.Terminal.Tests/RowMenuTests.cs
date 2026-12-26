@@ -161,7 +161,7 @@ public sealed class RowMenuTests
 
         if (frozen)
         {
-            Assert.True((await seated.Operators.FreezeAsync(orders, cancellationToken: Ct)).Changed);
+            Assert.True((await seated.Operators.StopAsync(orders, "a test", cancellationToken: Ct)).Changed);
         }
 
         await seated.Shell.RefreshAsync(Ct);

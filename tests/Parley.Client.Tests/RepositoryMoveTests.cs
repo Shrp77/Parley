@@ -16,7 +16,7 @@ public sealed class RepositoryMoveTests
         new(AgentName.Create(name), "mcp", AgentTier.Full, folder, null, null, false, AgentStatus.Active,
             Presence: AgentPresence.Startable,
             Turns: new TurnStanding(true, working ? Now : null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: setup is null),
-            FrozenUtc: step is null ? null : Now,
+            HeldUtc: step is null ? null : Now,
             Move: step is { } at ? new AgentMove(Now, "C:/src/billing", at, at == MoveStep.Safe ? Now.AddMinutes(17) : null) : null);
 
     private static RepositoryMove One(string[] unread, params AgentRecord[] rows) => Assert.Single(RepositoryMove.Every(
@@ -289,7 +289,7 @@ public sealed class RepositoryMoveTests
         // Review, lens 3 run 4 on fa026562.
         const string Still = "You froze billing in project1 before the move, and it is still frozen there. It works there again once you unfreeze it.";
         var there = Agent(MoveStep.Safe);
-        var move = One([], Agent(MoveStep.Safe), there with { Move = there.Move! with { StaysFrozen = frozen } });
+        var move = One([], Agent(MoveStep.Safe), there with { Move = there.Move! with { StaysStopped = frozen } });
         var done = new RepositoryMoveOutcome(move.Name, [new MovedIn("project0", true, null)]);
         string[] said =
         [
@@ -318,7 +318,7 @@ public sealed class RepositoryMoveTests
 
         // One whose part ended before the others' has no move any more, and is frozen on its row.
         Assert.Equal(
-            ["project1"], One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing") with { FrozenUtc = Now }).FrozenIn);
+            ["project1"], One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing") with { HeldUtc = Now }).FrozenIn);
     }
 
     [Fact]

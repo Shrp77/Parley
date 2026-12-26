@@ -183,11 +183,12 @@ public sealed class SurfaceBoundaryTests
             nameof(OperatorConsole.SetConversationArchivedAsync),
             nameof(OperatorConsole.CountOmittedConversationsAsync),
 
-            // A person's freeze on an agent (§14), and clearing it. An operator operation because an agent able to freeze a peer
-            // would be deciding that nothing starts it, and one able to unfreeze a frozen agent would undo a person's decision:
-            // the authority Principle II says no agent has. Named apart from the facilitator's own `HoldAsync`.
-            nameof(OperatorConsole.FreezeAgentAsync),
-            nameof(OperatorConsole.UnfreezeAgentAsync),
+            // A person's stop of an agent, a safe restart's hold (§14), and ending either. Operator operations because an agent
+            // able to stop a peer would be deciding that nothing starts it, and one able to end a stop would undo a person's
+            // decision: the authority Principle II says no agent has. Named apart from the facilitator's own `HoldAsync`.
+            nameof(OperatorConsole.StopAgentAsync),
+            nameof(OperatorConsole.HoldAgentAsync),
+            nameof(OperatorConsole.LiftAgentAsync),
 
             // §14's purge argument applied to a narrower subject, and it sits beside purge rather
             // than beside force_conclude for that reason: force_conclude ends a discussion and

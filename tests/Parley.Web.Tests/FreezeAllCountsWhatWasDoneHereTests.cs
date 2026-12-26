@@ -72,7 +72,7 @@ public sealed partial class FreezeAllCountsWhatWasDoneHereTests
 
         var after = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
 
-        Assert.Equal(2, console.Broker.Frozen.Count);
+        Assert.Equal(2, console.Broker.Stopped.Count);
         Assert.Contains("2 of 2 agents frozen in 'alpha'.", after, StringComparison.Ordinal);
         Assert.Contains("2 were not frozen in every project that serves them", after, StringComparison.Ordinal);
         Assert.Contains("'orders@test': ", after, StringComparison.Ordinal);
@@ -93,8 +93,8 @@ public sealed partial class FreezeAllCountsWhatWasDoneHereTests
 
         console.Broker.Registry.Add(Row("orders@test"));
         beta.Registry.Add(Row("orders@test"));
-        console.Broker.FreezeProcess = "left_running";
-        beta.FreezeProcess = "stopping";
+        console.Broker.StopProcess = "left_running";
+        beta.StopProcess = "stopping";
 
         if (betaDown)
         {
@@ -126,7 +126,7 @@ public sealed partial class FreezeAllCountsWhatWasDoneHereTests
 
         var after = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
 
-        Assert.Equal(betaDown ? 1 : 2, console.Broker.Frozen.Count + beta.Frozen.Count);
+        Assert.Equal(betaDown ? 1 : 2, console.Broker.Stopped.Count + beta.Stopped.Count);
         Assert.Equal(1, Regex.Count(after, Regex.Escape("so it runs until you end it with Kill")));
     }
 }

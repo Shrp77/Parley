@@ -355,7 +355,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             .OrderByDescending(i => i.Row.Status == AgentStatus.Active)
             .ThenByDescending(i => i.Row.Move is not null)
             .ThenByDescending(i => i.Row.Turns?.RunningSince is not null)
-            .ThenByDescending(i => i.Row.Frozen)
+            .ThenByDescending(i => i.Row.Held)
             .ThenByDescending(i => MemoryHolds.HeldBy(i.Row) is not null)
             .ThenByDescending(i => i.Row is { Connected: true, Turns: { LastEnded: not null, LastPermissionDenials: > 0 } })
             .ThenByDescending(i => i.Row.Connected)
@@ -471,7 +471,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             // Only one that reads frozen, as the screens offer it. A freeze the broker's last start lifted is kept in its store
             // until the start it owes is made, and an unfreeze would spend that start before the agent's node is back to hear it,
             // or beside a session that is still connecting again.
-            if (action == "unfreeze" && !active.Exists(i => i.Row.Frozen))
+            if (action == "unfreeze" && !active.Exists(i => i.Row.Held))
             {
                 return (true, partly ? "it is not frozen in any project that answered." : "it is not frozen.");
             }
@@ -513,7 +513,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (action == "start")
         {
-            if (active.Exists(i => i.Row.Frozen))
+            if (active.Exists(i => i.Row.Held))
             {
                 return (false, "it is frozen, so nothing was asked. Unfreeze it first.");
             }
@@ -582,7 +582,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             return await AskAsync(
                 directory,
                 waits,
-                (broker, at) => broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken),
+                async (broker, at) => (await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken: cancellationToken).ConfigureAwait(false)).Acted,
                 "it waited for memory to start, and that start was taken back.",
                 "it no longer waits for memory, and it is not running.",
                 everyPlace: true).ConfigureAwait(false);
@@ -598,7 +598,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                     : "it is open outside Parley, so only whoever opened it can close it.");
         }
 
-        if (action == "restart" && active.Exists(i => i.Row.Frozen))
+        if (action == "restart" && active.Exists(i => i.Row.Held))
         {
             return (false, "it is frozen, so it stops and is not started again. Unfreeze it first.");
         }
@@ -618,11 +618,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             {
                 if (!restart)
                 {
-                    return await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken)
-                        .ConfigureAwait(false);
+                    return (await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken: cancellationToken)
+                        .ConfigureAwait(false)).Acted;
                 }
 
-                var answer = await broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken)
+                var answer = await broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
 
                 // As for a start: one folder serves every project, so no other broker is asked.

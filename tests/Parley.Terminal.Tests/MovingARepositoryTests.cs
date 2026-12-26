@@ -22,7 +22,7 @@ public sealed class MovingARepositoryTests
         AgentName.Create(Agent), "mcp", AgentTier.Full, "C:/src/billing", null, null, false, AgentStatus.Active,
         Presence: AgentPresence.Startable,
         Turns: new TurnStanding(true, null, DateTimeOffset.UtcNow.AddHours(-1), true, 0, SetupRight: true),
-        FrozenUtc: DateTimeOffset.UtcNow,
+        HeldUtc: DateTimeOffset.UtcNow,
         Move: new AgentMove(DateTimeOffset.UtcNow, "C:/src/billing", step, null));
 
     private static RepositoryMove Move(AgentRecord row) =>
@@ -157,7 +157,7 @@ public sealed class MovingARepositoryTests
                 new Wire.RegistryRow
                 {
                     Name = name, Adapter = "mcp", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active, Workspace = "C:/src/billing",
-                    Presence = Wire.AgentPresence.Startable, TurnsReported = true, FrozenUtc = now, Identity = "0c8f8a5e-7d0e-4c55-9d5c-3a1c5f1f2b11",
+                    Presence = Wire.AgentPresence.Startable, TurnsReported = true, HeldUtc = now, Identity = "0c8f8a5e-7d0e-4c55-9d5c-3a1c5f1f2b11",
                     Move = new Wire.AgentMove { StartedUtc = now, From = "C:/src/billing", Step = Wire.MoveStep.Safe },
                 },
             },
@@ -200,7 +200,7 @@ public sealed class MovingARepositoryTests
     {
         // Review, lenses 1 and 3 run 17 on c2f79bf2: pressed just after the end, it stopped an agent that was done moving.
         var (here, there) = (new Registry { Reply = Safe("billing@test") }, new Registry { Reply = Safe("billing@test") });
-        (there.Reply.Rows[0].Move, there.Reply.Rows[0].FrozenUtc) = (null, string.Empty);
+        (there.Reply.Rows[0].Move, there.Reply.Rows[0].HeldUtc) = (null, string.Empty);
         using var driving = Driving.Open(120, 40);
         using var directory = new BrokerDirectory(
             [
@@ -221,7 +221,7 @@ public sealed class MovingARepositoryTests
         {
             foreach (var row in new[] { here.Reply.Rows[0], there.Reply.Rows[0] })
             {
-                (row.Move, row.FrozenUtc, row.Workspace) = (null, string.Empty, "D:/work/billing");
+                (row.Move, row.HeldUtc, row.Workspace) = (null, string.Empty, "D:/work/billing");
             }
         }
 
@@ -256,7 +256,7 @@ public sealed class MovingARepositoryTests
         driving.Press(Key.L.WithAlt);
         var menu = Assert.IsType<ChoiceDialog>(driving.App.TopRunnableView);
         here.Reply.Rows[0].Move = null;
-        here.Reply.Rows[0].FrozenUtc = string.Empty;
+        here.Reply.Rows[0].HeldUtc = string.Empty;
         await AgentsOnceAsync(shell);
         driving.Row(menu.Choices, "billing");
         driving.Enter();
@@ -342,7 +342,7 @@ public sealed class MovingARepositoryTests
         {
             Name = AgentName.Create("orders@test"),
             Move = null,
-            FrozenUtc = null,
+            HeldUtc = null,
             Turns = new TurnStanding(
                 true, null, DateTimeOffset.UtcNow, true, 0, Setup: SetupProblem.Create(SetupProblemKind.OldFormat, "C:/src/orders/.mcp.json")),
         };
@@ -380,7 +380,7 @@ public sealed class MovingARepositoryTests
         Assert.DoesNotContain(Moves.Act, offered);
         Assert.DoesNotContain(offered, label => label.Contains("reeze", StringComparison.Ordinal));
 
-        var still = Record(MoveStep.Stopping) with { Move = null, FrozenUtc = null };
+        var still = Record(MoveStep.Stopping) with { Move = null, HeldUtc = null };
         seated.Shell.Agents.Moves = [];
         seated.Shell.Agents.Show([still], NodeCatalogue.Empty, null, "alpha");
         Assert.Contains(Moves.Act, Menu(seated));
@@ -402,7 +402,7 @@ public sealed class MovingARepositoryTests
         seated.Focus<AgentsRegion>();
 
         seated.Shell.Agents.Moves = [];
-        seated.Shell.Agents.Show([moving with { Move = null, FrozenUtc = null }], machine.Catalogue, null, "alpha");
+        seated.Shell.Agents.Show([moving with { Move = null, HeldUtc = null }], machine.Catalogue, null, "alpha");
         Assert.Contains(start, Menu(seated, moving.Name.Value));
 
         seated.Shell.Agents.Moves = [Move(moving)];
@@ -427,7 +427,7 @@ public sealed class MovingARepositoryTests
         Assert.Contains("Kill process of " + Agent, Menu(seated));
 
         seated.Shell.Agents.Moves = [Move(running)];
-        seated.Shell.Agents.Show([running with { Move = null, FrozenUtc = null }], NodeCatalogue.Empty, null, "alpha");
+        seated.Shell.Agents.Show([running with { Move = null, HeldUtc = null }], NodeCatalogue.Empty, null, "alpha");
         var offered = Menu(seated);
 
         Assert.Contains("Steps of the move", offered);
@@ -483,7 +483,7 @@ public sealed class MovingARepositoryTests
 
         if (frozenBefore)
         {
-            _ = await seated.Operators.FreezeAsync(AgentName.Create(Agent), keepFrozen: false, Ct);
+            _ = await seated.Operators.StopAsync(AgentName.Create(Agent), "a test", cancellationToken: Ct);
         }
 
         await StartAsync(seated);
@@ -493,7 +493,7 @@ public sealed class MovingARepositoryTests
 
         Assert.Null(seated.Shell.MoveShown);
         Assert.Null((await RowAsync(seated)).Move);
-        Assert.Equal(frozenBefore, (await RowAsync(seated)).Frozen);
+        Assert.Equal(frozenBefore, (await RowAsync(seated)).Held);
         Assert.Contains(frozenBefore ? "and it is still frozen there." : "billing can start again.", seated.Shell.Said, StringComparison.Ordinal);
     }
 

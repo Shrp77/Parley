@@ -15,7 +15,7 @@ public sealed partial class FreezingOnTheWebTests
         var row = Row(Orders);
         row.Presence = Wire.AgentPresence.Running;
         console.Broker.Registry.Add(row);
-        console.Broker.FreezeProcess = "no_node";
+        console.Broker.StopProcess = "no_node";
 
         var after = await ConfirmAsync(console, "freezeall", RoadmapConsole.Project, []);
 

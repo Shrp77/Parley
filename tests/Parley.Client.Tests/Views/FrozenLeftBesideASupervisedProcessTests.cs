@@ -29,7 +29,7 @@ public sealed class FrozenLeftBesideASupervisedProcessTests
     {
         var beside = new AgentRecord(
             AgentName.Create("orders@" + Machine), "claude-code", AgentTier.Pull, null, null, null, true, AgentStatus.Active,
-            Presence: AgentPresence.Running, FrozenUtc: Then, KeepFrozen: kept) with
+            Presence: AgentPresence.Running, HeldUtc: Then, HeldFor: kept ? HoldReason.Person : HoldReason.Restart) with
         {
             Unsupervised = true,
             OpenOutside = false,

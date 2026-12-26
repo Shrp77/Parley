@@ -36,7 +36,7 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
         await first.DisposeAsync();
         await broker.WaitUntilNodeGoneAsync(Here, TimeSpan.FromSeconds(10));
 
-        var frozen = await broker.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+        var frozen = await broker.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
 
         // Its token went with the node, so no node holds the process and it reads as left running (SPEC.md §11.1) until the
         // node announces it again.
@@ -61,7 +61,7 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
 
         Assert.Equal(Agent, stop.Stop.Agent);
         Assert.False(stop.Stop.Restart);
-        Assert.True(stop.Stop.Freeze, "the node takes it for a person's stop, which ends a turn past its time");
+        Assert.False(stop.Stop.Now, "the process would be cut off in the middle of its turn");
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
         await using var agent = await AttachedClient.AttachAsync(
             broker, Agent, cancellationToken: Ct, launchToken: "t-1", processId: 5151);
 
-        var frozen = await broker.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+        var frozen = await broker.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
 
         Assert.Equal("stopping", frozen.Process);
         Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.FromMilliseconds(300)));
@@ -90,7 +90,7 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
     }
 
     [Fact]
-    public async Task A_stop_asked_again_of_a_returning_node_says_only_that_a_person_froze_it()
+    public async Task A_stop_asked_again_of_a_returning_node_says_only_that_it_is_stopped()
     {
         // The node was here at the freeze, then its stream ended: the stop may have gone with it, so it is asked again, and the
         // reason given is not that the freeze was made while the node was away.
@@ -103,8 +103,8 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
         await using var agent = await AttachedClient.AttachAsync(
             broker, Agent, cancellationToken: Ct, launchToken: "t-1", processId: 5151);
 
-        Assert.Equal("stopping", (await broker.ConnectAsOperator().FreezeAsync(
-            new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct)).Process);
+        Assert.Equal("stopping", (await broker.ConnectAsOperator().HoldAsync(
+            new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct)).Process);
 
         await first.DisposeAsync();
         await broker.WaitUntilNodeGoneAsync(Here, TimeSpan.FromSeconds(10));
@@ -118,6 +118,6 @@ public sealed class AFreezeWhileTheNodeIsAwayTests
 
         var stop = Assert.Single(again.Commands, c => c.CommandCase == Wire.NodeCommand.CommandOneofCase.Stop);
 
-        Assert.Equal("a person froze it", stop.Stop.Because);
+        Assert.Equal("it is stopped", stop.Stop.Because);
     }
 }

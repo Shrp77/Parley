@@ -3,17 +3,17 @@
 Each guard is seen to fail before its fix. Each step leaves the build green.
 
 ## Store and wire
-- [ ] T001 Migration 019: `held_utc`, `held_for`, `held_run` (D2). Test every combination of the old columns from a schema 18 store (SC-003).
-- [ ] T002 `AgentRepository`, `AgentRecord`, `MovedFolderRepository`: one reading of why an agent is held.
-- [ ] T003 The proto and `IParleyBrokerClient`: `Stop.now`, `CarryOn`, `Hold`, `Release`, `WAKE_OUTCOME_STOPPED` (D3).
+- [x] T001 Migration 019: `held_utc`, `held_for`, `held_run` (D2). Test every combination of the old columns from a schema 18 store (SC-003).
+- [x] T002 `AgentRepository`, `AgentRecord`, `MovedFolderRepository`: one reading of why an agent is held.
+- [x] T003 The proto and `IParleyBrokerClient`: `Stop.now`, `CarryOn`, `Hold`, `Release`, `WAKE_OUTCOME_STOPPED` (D3).
 
 ## Broker and node
-- [ ] T004 `Stop` records and asks; `Start` clears and starts; both in one place with the rename, purge, retire and move paths.
-- [ ] T005 A stopped agent is started by nothing: message, poll, broker start, node join, memory coming free, a left process going (US2.1).
-- [ ] T006 `CarryOn` to the node (D4), with the race where the turn ends as it arrives.
-- [ ] T007 Cutting one agent off (D5).
-- [ ] T008 The node's union across projects (D6), with a broker that goes away and one that is served elsewhere.
-- [ ] T009 The safe restart on `Hold` and `Release` (FR-005).
+- [x] T004 `Stop` records and asks; `Start` clears and starts; both in one place with the rename, purge, retire and move paths.
+- [x] T005 A stopped agent is started by nothing: message, poll, broker start, node join, memory coming free, a left process going (US2.1).
+- [x] T006 `CarryOn` to the node (D4), with the race where the turn ends as it arrives.
+- [x] T007 Cutting one agent off (D5).
+- [x] T008 The node's union across projects (D6), with a broker that goes away and one that is served elsewhere.
+- [x] T009 The safe restart on `Hold` and `Release` (FR-005).
 
 ## Surfaces
 - [ ] T010 Who is acted on, and the words (D7).

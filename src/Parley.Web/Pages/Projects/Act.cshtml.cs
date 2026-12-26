@@ -88,14 +88,6 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
     /// <summary>The agents typing <c>@</c> offers in a reply to a question asked back, read only for that action.</summary>
     public IReadOnlyList<string> Mentionable { get; private set; } = [];
 
-    /// <summary>Whether a freeze outlasts a logon: the box that says not to unfreeze on logon.</summary>
-    /// <remarks>
-    /// Without it, a start of the broker, which a logon or a reboot brings, lets the freeze lapse and the agent is started if it owes
-    /// work (SPEC.md §14). Posted with the confirmation, never read from the link, so a followed link cannot choose it.
-    /// </remarks>
-    [BindProperty, FromForm]
-    public bool KeepFrozen { get; set; }
-
     /// <summary>Why the person is closing a conversation, when they give a reason.</summary>
     /// <remarks>
     /// Told to every participant holding open work in it (§5.3). Optional, because a close with no reason
@@ -184,7 +176,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
             Offered = roll.Value is not { } rows
                 || rows.Any(row => row.Name == killing && row.Presence == AgentPresence.Running && row.Unsupervised);
-            KillingFrozen = roll.Value?.Any(row => row.Name == killing && row.Frozen) ?? false;
+            KillingFrozen = roll.Value?.Any(row => row.Name == killing && row.Held) ?? false;
         }
 
         // Freezing ends the one process that serves every project the agent is in, so the person is told which they are before
@@ -423,7 +415,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
                 "stop" => StopOne(broker, agent, token),
 
                 "restart" => DescribeRestart(
-                    agent, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
+                    agent, broker.RestartAsync(agent, "a person restarted it from the web UI", cancellationToken: token)),
 
                 "kill" => DescribeKill(agent, broker.KillAsync(agent, "a person ended it from the web UI", token)),
 
@@ -507,12 +499,12 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
     private async Task<string> FreezeOne(ProjectSettings project, AgentName agent, bool freeze, CancellationToken token) =>
         AgentFreezing.Describe(freeze
-            ? await AgentFreezing.FreezeAsync(directory, project.Name.Value, agent, KeepFrozen, token).ConfigureAwait(false)
+            ? await AgentFreezing.FreezeAsync(directory, project.Name.Value, agent, token).ConfigureAwait(false)
             : await AgentFreezing.UnfreezeAsync(directory, project.Name.Value, agent, token).ConfigureAwait(false));
 
     private async Task<string> FreezeEveryone(bool freeze, CancellationToken token)
     {
-        var all = await AgentFreezing.AllAsync(directory, Project ?? string.Empty, freeze, KeepFrozen, token).ConfigureAwait(false);
+        var all = await AgentFreezing.AllAsync(directory, Project ?? string.Empty, freeze, cancellationToken: token).ConfigureAwait(false);
 
         // Said apart from "nothing to do": a person freezing everything before a restart who is told the agents are already frozen
         // goes away, and a broker that could not be read froze nobody.
@@ -548,7 +540,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
             // A freeze that ends no process is said agent by agent: a left process runs on until Kill, an editor's session stays
             // (review, lens 3 run B on fc26cb8a). Counted alone, the person was never told.
             + string.Concat(all.Agents
-                .Where(o => o.Complete && o.Projects.Any(p => p.Process is FreezeProcess.LeftRunning or FreezeProcess.OpenOutside or FreezeProcess.NoNode))
+                .Where(o => o.Complete && o.Projects.Any(p => p.Process is StopProcess.LeftRunning or StopProcess.OpenOutside or StopProcess.NoNode))
                 .Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
             // One process serves every project an agent is in, so the act reached the others too: said by name, so the person
             // knows an agent frozen for another project's sake was released there (review, lens 2 run B on 44c8e1e6).
@@ -586,7 +578,7 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
         var takesBack = await OnlyTakesBackAsync(broker, agent, token).ConfigureAwait(false);
 
         return Parley.Client.Rendering.StoppingWords.Outcome(
-            agent.Value, restart: false, await broker.StopAsync(agent, "a person stopped it from the web UI", token).ConfigureAwait(false), takesBack);
+            agent.Value, restart: false, (await broker.StopAsync(agent, "a person stopped it from the web UI", cancellationToken: token).ConfigureAwait(false)).Acted, takesBack);
     }
 
     private static async Task<string> DescribeRestart(AgentName agent, Task<StartAnswer> asked)

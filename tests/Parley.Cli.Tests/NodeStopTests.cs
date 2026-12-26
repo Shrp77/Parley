@@ -47,14 +47,10 @@ public sealed class NodeStopTests : IDisposable
             await NodeCommand.StopAsync(
                 new Wire.StopAgent { Agent = "docs@alpha", Because = "stuck" }, catalogue, "alpha", residents, said.Writer, Ct);
 
-            await said.UntilAsync("as a person asked");
+            await said.UntilAsync("stopped, as asked. Nothing starts it until that is lifted.");
 
             Assert.False(residents.ContainsKey(identity), "it is still in the table");
             Assert.False(old.IsAlive, "its process is still running");
-            Assert.Contains("next work for it starts it again", said.Text, StringComparison.Ordinal);
-
-            // A freeze sends this same stop, and a frozen agent is started by nothing (review, lens 3 on fc26cb8a).
-            Assert.Contains("unless it is frozen", said.Text, StringComparison.Ordinal);
         }
         finally
         {
@@ -81,7 +77,7 @@ public sealed class NodeStopTests : IDisposable
                 new Wire.StopAgent { Agent = "docs@alpha", Because = "stuck", Restart = true },
                 catalogue, "alpha", residents, said.Writer, Ct);
 
-            await said.UntilAsync("restarted once its turn was over");
+            await said.UntilAsync("restarted, as a person asked");
 
             Assert.True(residents.TryGetValue(identity, out var now), "nothing is running");
             Assert.NotSame(old, now);
@@ -120,7 +116,7 @@ public sealed class NodeStopTests : IDisposable
                 new Wire.StopAgent { Agent = "docs@alpha", Because = "updated", Restart = true },
                 catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
 
-            await said.UntilAsync("restarted once its turn was over");
+            await said.UntilAsync("restarted, as a person asked");
 
             for (var waited = 0; waited < 100 && !File.Exists(evidence); waited++)
             {

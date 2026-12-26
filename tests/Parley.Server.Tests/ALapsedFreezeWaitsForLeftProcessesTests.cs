@@ -72,13 +72,13 @@ public sealed class ALapsedFreezeWaitsForLeftProcessesTests : IDisposable
         await using var left = await AttachedClient.AttachAsync(
             first, Billing, cancellationToken: Ct, launchToken: "from-a-node-that-is-gone", processId: 4242);
 
-        Assert.True((await first.ConnectAsOperator().FreezeAsync(
-            new Wire.FreezeRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
+        Assert.True((await first.ConnectAsOperator().HoldAsync(
+            new Wire.AgentRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
 
         var sent = Assert.Single((await docs.Client.RequestAsync(
             Requests.Open("docs@m1", Billing, "while frozen", "c1"), cancellationToken: Ct)).Outcomes);
 
         Assert.True(sent.Ok);
-        Assert.Equal(Wire.WakeOutcome.Frozen, sent.Wake);
+        Assert.Equal(Wire.WakeOutcome.Stopped, sent.Wake);
     }
 }

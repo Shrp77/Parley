@@ -18,6 +18,21 @@ public sealed class MigrationFifteenTests : IDisposable
 
     private readonly SqliteConnection _connection = ParleyDatabase.OpenInMemory();
 
+    // Undoes what the later migrations made, newest first.
+    private const string BackToFourteen = """
+        ALTER TABLE agents DROP COLUMN held_run;
+        ALTER TABLE agents DROP COLUMN held_for;
+        ALTER TABLE agents DROP COLUMN held_utc;
+        ALTER TABLE agents ADD COLUMN frozen_utc TEXT;
+        ALTER TABLE agents ADD COLUMN frozen_run TEXT;
+        ALTER TABLE agents ADD COLUMN keep_frozen INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE agents ADD COLUMN moving_froze INTEGER;
+        DROP TRIGGER tr_a_closed_exchange_holds_no_steps;
+        DROP TABLE held_steps;
+        DROP TABLE step_notes;
+        PRAGMA user_version = 14;
+        """;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose() => _connection.Dispose();
@@ -43,7 +58,7 @@ public sealed class MigrationFifteenTests : IDisposable
         await PlaceAsync("theirs", "rates.md", Billing);
         Assert.Empty(Participants("handoff"));
 
-        _connection.Execute("DROP TRIGGER tr_a_closed_exchange_holds_no_steps; DROP TABLE held_steps; DROP TABLE step_notes; PRAGMA user_version = 14;");
+        _connection.Execute(BackToFourteen);
         Assert.Equal(SchemaMigrator.LatestVersion - 14, SchemaMigrator.Migrate(_connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));
 
@@ -65,7 +80,7 @@ public sealed class MigrationFifteenTests : IDisposable
             new { When = ExchangeRow.FormatTimestamp(Now) });
         await PlaceAsync("handoff", "spec.md", null);
 
-        _connection.Execute("DROP TRIGGER tr_a_closed_exchange_holds_no_steps; DROP TABLE held_steps; DROP TABLE step_notes; PRAGMA user_version = 14;");
+        _connection.Execute(BackToFourteen);
 
         Assert.Equal(SchemaMigrator.LatestVersion - 14, SchemaMigrator.Migrate(_connection));
         Assert.Equal(SchemaMigrator.LatestVersion, SchemaMigrator.GetUserVersion(_connection));

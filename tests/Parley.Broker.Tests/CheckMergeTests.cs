@@ -277,10 +277,10 @@ public sealed class CheckMergeTests : IDisposable
     }
 
     [Fact]
-    public async Task A_frozen_coordinator_is_still_sent_the_merge_which_waits_for_it()
+    public async Task A_stopped_coordinator_is_still_sent_the_merge_which_waits_for_it()
     {
         await NameAsync(Inventory);
-        Assert.True(await _console.FreezeAgentAsync(Inventory, T0, "11111111-1111-1111-1111-111111111111", false, Ct));
+        Assert.True(await _console.StopAgentAsync(Inventory, T0, Ct));
         var (billing, orders) = await CheckAsync();
         _ = await AnswerAsync(billing, Billing, 4);
 

@@ -29,7 +29,7 @@ public sealed class KillingAFrozenAgentsLeftProcessTests
         Presence = Wire.AgentPresence.Running,
         OpenOutside = true,
         Unsupervised = true,
-        FrozenUtc = frozen
+        HeldUtc = frozen
             ? new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture)
             : string.Empty,
     };

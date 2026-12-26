@@ -86,7 +86,7 @@ public sealed class ALapseAskedAsItsNodeLeavesIsAskedAgainTests : IDisposable
             Assert.True(second.Commands.TryRead(out var command), "the lapse whose asking found no node was not asked for again");
             Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
             Assert.Equal(Orders.Value, command.Start.Agent);
-            Assert.Contains("freeze ended", command.Start.Because, StringComparison.Ordinal);
+            Assert.Contains("stopped being held", command.Start.Because, StringComparison.Ordinal);
         }
         finally
         {
@@ -114,7 +114,7 @@ public sealed class ALapseAskedAsItsNodeLeavesIsAskedAgainTests : IDisposable
                     Billing, Orders, "claude-opus-5", new JsonObject { ["ask"] = "price?" }.ToJsonString(), now, "pricing", ct);
                 Assert.True(sent.Succeeded);
 
-                Assert.Equal(1, await new AgentRepository(connection).FreezeAsync(Orders, now, run: runtime.RunId, cancellationToken: ct));
+                Assert.Equal(1, await new AgentRepository(connection).HoldForRestartAsync(Orders, now, runtime.RunId, ct));
                 return true;
             },
             Ct);

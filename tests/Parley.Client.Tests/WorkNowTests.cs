@@ -28,7 +28,7 @@ public sealed class WorkNowTests
     private static AgentRecord Agent(string name, TurnStanding? turns = null, string adapter = "claude-code",
         AgentStatus status = AgentStatus.Active, DateTimeOffset? frozen = null) =>
         new(AgentName.Create(name), adapter, AgentTier.Full, null, null, null, true, status,
-            Presence: AgentPresence.Running, Turns: turns, FrozenUtc: frozen);
+            Presence: AgentPresence.Running, Turns: turns, HeldUtc: frozen);
 
     private static OwedWork Owed(long exchange, string owner, string conversation, bool collected, int minutesAgo, string ask = "Price the order") =>
         new(exchange, AgentName.Create(owner), conversation, ask, Now.AddMinutes(-minutesAgo), collected);

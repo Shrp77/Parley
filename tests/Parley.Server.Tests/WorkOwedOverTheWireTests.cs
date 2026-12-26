@@ -46,7 +46,7 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
             Assert.True(Assert.Single((await billing.Client.RequestAsync(
                 Requests.Open(billing.Name, inventory.Name, "what does the price table say?"), cancellationToken: Ct)).Outcomes).Ok);
 
-            _ = await first.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = inventory.Name }, cancellationToken: Ct);
+            _ = await first.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = inventory.Name }, cancellationToken: Ct);
 
             Assert.Equal(0, await OwedAsync(billing));
         }
@@ -57,7 +57,7 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
         // A debt collected by a session that has ended is handed over again (§6), so it is mail until collected once more.
         _ = await back.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = back.Name }, cancellationToken: Ct);
 
-        Assert.False(again.Runtime.IsFrozen(Parley.Core.AgentName.Create("inventory@test")), "the fixture's freeze did not lapse");
+        Assert.False(again.Runtime.IsHeld(Parley.Core.AgentName.Create("inventory@test")), "the fixture's freeze did not lapse");
         Assert.Equal(1, await OwedAsync(back));
     }
 
@@ -85,12 +85,12 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
 
         Assert.Equal(1, await OwedAsync(billing));
 
-        _ = await operators.FreezeAsync(new Wire.FreezeRequest { Agent = inventory.Name }, cancellationToken: Ct);
-        Assert.True(broker.Runtime.IsFrozen(Parley.Core.AgentName.Create(inventory.Name)), "the fixture's freeze did not take");
+        _ = await operators.HoldAsync(new Wire.AgentRequest { Agent = inventory.Name }, cancellationToken: Ct);
+        Assert.True(broker.Runtime.IsHeld(Parley.Core.AgentName.Create(inventory.Name)), "the fixture's freeze did not take");
 
         Assert.Equal(0, await OwedAsync(billing));
 
-        _ = await operators.UnfreezeAsync(new Wire.AgentRequest { Agent = inventory.Name }, cancellationToken: Ct);
+        _ = await operators.ReleaseAsync(new Wire.AgentRequest { Agent = inventory.Name }, cancellationToken: Ct);
 
         Assert.Equal(1, await OwedAsync(billing));
     }

@@ -97,7 +97,7 @@ public sealed class WorkToCarryOnTests : IDisposable
 
     private Task FreezeOnTheRowOnlyAsync(AgentName agent) =>
         _connection.ExecuteAsync(
-            "UPDATE agents SET frozen_utc = '2026-01-01T00:00:00.000Z' WHERE name = @Name;", new { Name = agent.Value });
+            "UPDATE agents SET held_utc = '2026-01-01T00:00:00.000Z', held_for = 'owed' WHERE name = @Name;", new { Name = agent.Value });
 
     [Fact]
     public async Task A_freeze_still_on_the_row_but_lapsed_excuses_nothing()

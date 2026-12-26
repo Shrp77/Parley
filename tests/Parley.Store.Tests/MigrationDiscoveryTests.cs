@@ -40,11 +40,11 @@ public sealed class MigrationDiscoveryTests
     /// when a folder was first found missing, and a person's move of it. <c>015</c> makes the person a participant of every
     /// conversation holding a file they placed. <c>016</c> rebuilds <c>exchanges</c> so an agent's own Request to the person
     /// may close <c>accepted</c>, and <c>017</c> rebuilds it so one may close <c>withdrawn</c>. <c>018</c> holds the steps a
-    /// Result hands over in order. **The next change to the
-    /// schema is migration 019**, and this number moving to 19 is how that is noticed.
+    /// Result hands over in order. <c>019</c> puts why an agent is held in one column. **The next change to the
+    /// schema is migration 020**, and this number moving to 20 is how that is noticed.
     /// </para>
     /// </remarks>
-    private const int Expected = 18;
+    private const int Expected = 19;
 
     [Fact]
     public void Every_migration_in_the_folder_is_embedded_and_reachable()

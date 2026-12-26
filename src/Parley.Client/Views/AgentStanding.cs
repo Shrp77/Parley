@@ -206,8 +206,8 @@ public static class Standing
 
                     // A freeze outranks what the turns say, but not what holds the process: "stopping once its turn ends"
                     // is true only of a process a node holds (review, lens 3 run B on d99806d9).
-                    : agent.Frozen && !retired
-                        ? (!running ? (agent.KeepFrozen ? FrozenKept : Frozen)
+                    : agent.Held && !retired
+                        ? (!running ? (agent.Stopped ? FrozenKept : Frozen)
                             : agent.Unsupervised ? FrozenLeft
                             : agent.OpenOutside ? FrozenOutside
                             : Freezing)

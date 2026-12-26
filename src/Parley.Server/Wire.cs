@@ -156,7 +156,7 @@ internal static class Conversions
                 _ => throw new ArgumentOutOfRangeException(nameof(move), move.Step, "Not a defined step."),
             },
             StoppedUtc = move.Stopped is { } stopped ? Stamp(stopped) : string.Empty,
-            StaysFrozen = move.StaysFrozen,
+            StaysStopped = move.StaysStopped,
         };
     }
 
@@ -507,7 +507,7 @@ internal static class Conversions
         Core.WakeOutcome.Unreachable => Wire.WakeOutcome.Unreachable,
         Core.WakeOutcome.WithThePerson => Wire.WakeOutcome.WithThePerson,
         Core.WakeOutcome.OpenOutside => Wire.WakeOutcome.OpenOutside,
-        Core.WakeOutcome.Frozen => Wire.WakeOutcome.Frozen,
+        Core.WakeOutcome.Stopped => Wire.WakeOutcome.Stopped,
         Core.WakeOutcome.LeftRunning => Wire.WakeOutcome.LeftRunning,
         Core.WakeOutcome.BeingMoved => Wire.WakeOutcome.BeingMoved,
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a defined wake outcome.")
@@ -778,8 +778,14 @@ internal static class Conversions
             MemoryWait = record.Turns?.Memory is { } memory ? Out(memory) : null,
             OpenOutside = record.OpenOutside,
             Unsupervised = record.Unsupervised,
-            FrozenUtc = record.FrozenUtc is { } frozenUtc ? Stamp(frozenUtc) : string.Empty,
-            KeepFrozen = record.KeepFrozen,
+            HeldUtc = record.HeldUtc is { } held ? Stamp(held) : string.Empty,
+            HeldFor = record.HeldFor switch
+            {
+                null => Wire.HoldReason.Unspecified,
+                HoldReason.Person => Wire.HoldReason.Person,
+                HoldReason.Restart => Wire.HoldReason.Restart,
+                _ => Wire.HoldReason.Move,
+            },
             Identity = record.Identity.Known ? record.Identity.ToString() : string.Empty,
             Move = record.Move is { } move ? Out(move) : null,
             NotStartedHere = record.NotStartedHere,

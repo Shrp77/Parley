@@ -52,10 +52,6 @@ public sealed class AProcessThatGoesAsItIsAskedForATurnTests
 
         try
         {
-            _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
-
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, (await node.WaitForCommandAsync(Patience)).CommandCase);
-
             clock.Arm();
 
             var sending = docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "as it goes", "c1"), cancellationToken: Ct).ResponseAsync;

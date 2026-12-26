@@ -225,7 +225,7 @@ public sealed record NotWorkingHere(
 
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
-                own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project,
+                own.Held ? null : rows.FirstOrDefault(row => row.Agent.Held).Project,
                 reason == RestReason.Runner ? runnerHeld : null,
                 OwnRequest: owing.OwnRequest)
             {

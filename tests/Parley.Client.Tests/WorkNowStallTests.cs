@@ -33,7 +33,7 @@ public sealed class WorkNowStallTests
         bool unsupervised = false,
         AgentStatus status = AgentStatus.Active) =>
         new(AgentName.Create(name), "claude-code", AgentTier.Full, null, null, null, true, status,
-            Presence: presence, Turns: turns, FrozenUtc: frozen, OpenOutside: outside, Unsupervised: unsupervised);
+            Presence: presence, Turns: turns, HeldUtc: frozen, OpenOutside: outside, Unsupervised: unsupervised);
 
     private static WaitingEdge Edge(string waiter, string waitedOn, long exchange) =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);

@@ -53,7 +53,7 @@ public sealed class KillingAFrozenAgentFromItsRowTests
             cancellationToken: Ct);
 
         Assert.True(await attached.ResponseStream.MoveNext(Ct), "the attach stream said nothing");
-        Assert.True((await seated.Operators.FreezeAsync(orders, cancellationToken: Ct)).Changed);
+        Assert.True((await seated.Operators.StopAsync(orders, "a test", cancellationToken: Ct)).Changed);
 
         await seated.Shell.RefreshAsync(Ct);
         await seated.Shell.Settled;

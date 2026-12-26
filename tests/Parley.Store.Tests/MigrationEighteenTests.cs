@@ -142,7 +142,8 @@ public sealed class MigrationEighteenTests : IDisposable
             Rows("SELECT * FROM exchanges ORDER BY id;"),
             Rows("SELECT * FROM messages ORDER BY id;"),
             Rows("SELECT * FROM conversations ORDER BY id;"),
-            Rows("SELECT * FROM agents ORDER BY name;"),
+            // Without what 019 does to these rows (MigrationNineteenTests).
+            Rows("SELECT name, adapter, tier, status, machine, workspace, identity, owns, connected, asked_utc FROM agents ORDER BY name;"),
             Rows("SELECT name, seq FROM sqlite_sequence ORDER BY name;"));
     }
 

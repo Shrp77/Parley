@@ -87,8 +87,8 @@ namespace Parley.Core;
 /// node now holds. True even when a process the current node started is attached beside it; otherwise
 /// <paramref name="OpenOutside"/> is also true. Observed from the attachments the broker holds; on the operator's registry only.
 /// </param>
-/// <param name="KeepFrozen">Whether the person asked that the freeze outlast a logon (SPEC.md §14); false when it is not frozen.</param>
-/// <param name="FrozenUtc">When a person froze it in this project, or null when it is not frozen (SPEC.md §14).</param>
+/// <param name="HeldUtc">Since when nothing may start it in this project, or null when anything may (SPEC.md §14).</param>
+/// <param name="HeldFor">Why nothing may, or null when anything may.</param>
 /// <param name="Move">A person's move of its repository that stands in this project, or null (SPEC.md §14); on the operator's registry only.</param>
 /// <remarks>
 /// Credentials are deliberately not a field here, and should not become one. The broker
@@ -112,13 +112,16 @@ public sealed record AgentRecord(
     bool OpenOutside = false,
     AgentIdentity Identity = default,
     bool Unsupervised = false,
-    DateTimeOffset? FrozenUtc = null,
-    bool KeepFrozen = false,
+    DateTimeOffset? HeldUtc = null,
+    HoldReason? HeldFor = null,
     AgentMove? Move = null)
 {
-    /// <summary>Whether a person has frozen the agent in this project (SPEC.md §14), so nothing starts it until they unfreeze it or, unless <see cref="KeepFrozen"/>, the broker next starts.</summary>
-    /// <remarks>Derived from <see cref="FrozenUtc"/>, which is the one fact; a flag beside it would be a second one to disagree.</remarks>
-    public bool Frozen => FrozenUtc is not null;
+    /// <summary>Gets whether nothing may start the agent in this project, whatever the reason (SPEC.md §14).</summary>
+    /// <remarks>Derived from <see cref="HeldUtc"/>, which is the one fact; a flag beside it would be a second one to disagree.</remarks>
+    public bool Held => HeldUtc is not null;
+
+    /// <summary>Gets whether the person stopped it: it stays so until they start it (SPEC.md §14).</summary>
+    public bool Stopped => HeldFor is HoldReason.Person;
 
     /// <summary>
     /// Gets whether its machine's node is joined and does not start it for this project, with no session of it attached, so that work here

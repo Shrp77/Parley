@@ -5,14 +5,14 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// What a refused start, stop or restart says of an agent a node that is gone left running (SPEC.md §11.1, §11.7).
+/// What a refused start or restart says of an agent a node that is gone left running (SPEC.md §11.1, §11.7).
 /// </summary>
 /// <remarks>
 /// Review, quality lens (0.62.9): such a process reads as open outside Parley too, so the refusal blamed somebody's editor,
 /// the sentence the spec calls the defect, and named no way out. A process with no token is an editor, and is still said so.
 /// </remarks>
 [Integration]
-public sealed class AStartOrStopOfALeftProcessNamesKillTests
+public sealed class AStartOrRestartOfALeftProcessNamesKillTests
 {
     private const string Agent = "billing@m1";
 
@@ -24,12 +24,10 @@ public sealed class AStartOrStopOfALeftProcessNamesKillTests
 
         var start = await Assert.ThrowsAsync<RpcException>(
             async () => await operators.StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct));
-        var stop = await Assert.ThrowsAsync<RpcException>(
-            async () => await operators.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct));
         var restart = await Assert.ThrowsAsync<RpcException>(
             async () => await operators.RestartAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct));
 
-        return [start, stop, restart];
+        return [start, restart];
     }
 
     [Fact]

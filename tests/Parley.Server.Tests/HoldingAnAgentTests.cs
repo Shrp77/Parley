@@ -21,7 +21,7 @@ namespace Parley.Server.Tests;
 /// </para>
 /// </remarks>
 [Integration]
-public sealed class FreezingAnAgentTests
+public sealed class HoldingAnAgentTests
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
@@ -36,7 +36,7 @@ public sealed class FreezingAnAgentTests
 
     private static Wire.AgentRequest Agent(string name) => new() { Agent = name };
 
-    private static Wire.FreezeRequest Freeze(string name, bool keep = false) => new() { Agent = name, KeepFrozen = keep };
+    
 
     [Fact]
     public async Task Work_for_a_frozen_agent_does_not_start_it_and_the_sender_is_told_why()
@@ -48,7 +48,7 @@ public sealed class FreezingAnAgentTests
 
         await RegisterAndCloseAsync(broker, "orders@alpha", token);
 
-        var frozen = await broker.ConnectAsOperator().FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.True(frozen.Changed);
         Assert.Equal("not_running", frozen.Process);
@@ -58,12 +58,12 @@ public sealed class FreezingAnAgentTests
         var sent = await docs.Client.RequestAsync(
             Requests.Open("docs@alpha", "orders@alpha", "while you are frozen", "c1"), cancellationToken: token);
 
-        Assert.Equal(Wire.WakeOutcome.Frozen, Assert.Single(sent.Outcomes).Wake);
+        Assert.Equal(Wire.WakeOutcome.Stopped, Assert.Single(sent.Outcomes).Wake);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]
-    public async Task A_persons_start_of_a_frozen_agent_is_refused_in_words()
+    public async Task A_persons_start_ends_the_safe_restarts_hold_so_that_one_given_up_on_leaves_nobody_held()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -73,14 +73,11 @@ public sealed class FreezingAnAgentTests
         await RegisterAndCloseAsync(broker, "orders@alpha", token);
 
         var console = broker.ConnectAsOperator();
-        _ = await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        _ = await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
-        var refused = await Assert.ThrowsAsync<RpcException>(async () =>
-            await console.StartAsync(new Wire.StartRequest { Agent = "orders@alpha" }, cancellationToken: token));
-
-        Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
-        Assert.Contains("Unfreeze it first", refused.Status.Detail, StringComparison.Ordinal);
-        Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
+        Assert.True((await console.StartAsync(new Wire.StartRequest { Agent = "orders@alpha" }, cancellationToken: token)).Changed);
+        Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.FromMilliseconds(300), Patience));
+        Assert.False((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
     }
 
     [Fact]
@@ -93,10 +90,10 @@ public sealed class FreezingAnAgentTests
 
         var console = broker.ConnectAsOperator();
 
-        Assert.True((await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token)).Changed);
-        Assert.False((await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token)).Changed);
-        Assert.True((await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
-        Assert.False((await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.False((await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.False((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
     }
 
     [Fact]
@@ -108,17 +105,17 @@ public sealed class FreezingAnAgentTests
         var console = broker.ConnectAsOperator();
 
         var unknown = await Assert.ThrowsAsync<RpcException>(async () =>
-            await console.FreezeAsync(Freeze("ghost@alpha"), cancellationToken: token));
+            await console.HoldAsync(Agent("ghost@alpha"), cancellationToken: token));
 
         Assert.Equal(StatusCode.NotFound, unknown.StatusCode);
 
         var seat = await Assert.ThrowsAsync<RpcException>(async () =>
-            await console.FreezeAsync(Freeze($"human-user@{DeadProject}"), cancellationToken: token));
+            await console.HoldAsync(Agent($"human-user@{DeadProject}"), cancellationToken: token));
 
         Assert.Equal(StatusCode.FailedPrecondition, seat.StatusCode);
 
         var facilitator = await Assert.ThrowsAsync<RpcException>(async () =>
-            await console.FreezeAsync(Freeze($"parley-facilitator@{DeadProject}"), cancellationToken: token));
+            await console.HoldAsync(Agent($"parley-facilitator@{DeadProject}"), cancellationToken: token));
 
         Assert.True(facilitator.StatusCode is StatusCode.InvalidArgument or StatusCode.FailedPrecondition);
     }
@@ -137,7 +134,7 @@ public sealed class FreezingAnAgentTests
         await RegisterAndCloseAsync(broker, "orders@alpha", token);
 
         var console = broker.ConnectAsOperator();
-        _ = await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        _ = await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: token);
         _ = await docs.Client.RequestAsync(
@@ -145,7 +142,7 @@ public sealed class FreezingAnAgentTests
 
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
 
-        _ = await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token);
+        _ = await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.FromMilliseconds(500), Patience));
     }
@@ -180,10 +177,10 @@ public sealed class FreezingAnAgentTests
 
         var console = broker.ConnectAsOperator();
 
-        Assert.True((await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
 
-        Assert.True((await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
 
         Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.FromMilliseconds(500), Patience));
 
@@ -234,12 +231,12 @@ public sealed class FreezingAnAgentTests
 
         var console = broker.ConnectAsOperator();
 
-        Assert.True((await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
 
         // It was open outside Parley until it went, and frozen since: nothing has been asked of the node.
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
 
-        Assert.True((await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
 
         Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.FromMilliseconds(500), Patience));
 
@@ -273,8 +270,8 @@ public sealed class FreezingAnAgentTests
 
         var console = broker.ConnectAsOperator();
 
-        Assert.True((await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token)).Changed);
-        Assert.True((await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
+        Assert.True((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
 
         Assert.Equal(1, await node.CountCommandsAsync(1, TimeSpan.FromMilliseconds(500), Patience));
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, (await node.WaitForCommandAsync(Patience)).CommandCase);
@@ -300,7 +297,7 @@ public sealed class FreezingAnAgentTests
 
         await using var node = await JoinedNodeClient.JoinAsync(broker, "alpha", ["orders"], token);
 
-        var unfrozen = await broker.ConnectAsOperator().UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token);
+        var unfrozen = await broker.ConnectAsOperator().ReleaseAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.False(unfrozen.Changed);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(400)));
@@ -318,8 +315,8 @@ public sealed class FreezingAnAgentTests
         await RegisterAndCloseAsync(broker, "orders@alpha", token);
 
         var console = broker.ConnectAsOperator();
-        _ = await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
-        _ = await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token);
+        _ = await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token);
+        _ = await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
     }
@@ -335,17 +332,17 @@ public sealed class FreezingAnAgentTests
         var console = broker.ConnectAsOperator();
 
         Assert.Empty((await console.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: token)).Rows
-            .Single(r => r.Name == "orders@alpha").FrozenUtc);
+            .Single(r => r.Name == "orders@alpha").HeldUtc);
 
-        _ = await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        _ = await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.NotEmpty((await console.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: token)).Rows
-            .Single(r => r.Name == "orders@alpha").FrozenUtc);
+            .Single(r => r.Name == "orders@alpha").HeldUtc);
 
-        _ = await console.UnfreezeAsync(Agent("orders@alpha"), cancellationToken: token);
+        _ = await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.Empty((await console.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: token)).Rows
-            .Single(r => r.Name == "orders@alpha").FrozenUtc);
+            .Single(r => r.Name == "orders@alpha").HeldUtc);
     }
 
     [Fact]
@@ -361,7 +358,7 @@ public sealed class FreezingAnAgentTests
             Requests.Open("docs@alpha", "orders@alpha", "still open after", "c1"), cancellationToken: token);
 
         var console = broker.ConnectAsOperator();
-        _ = await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        _ = await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         var open = await console.ListConversationsAsync(new Wire.ListConversationsRequest(), cancellationToken: token);
 
@@ -369,10 +366,10 @@ public sealed class FreezingAnAgentTests
     }
 
     [Fact]
-    public async Task A_frozen_agent_that_is_renamed_stays_frozen_under_its_new_name()
+    public async Task A_stopped_agent_that_is_renamed_stays_stopped_under_its_new_name()
     {
-        // The stored freeze goes with the row to the new name. The freeze the broker honours was left under the old one, so the
-        // registry said frozen while new work and a person's start both started the agent (review, lens 2 run 1 on 0.64.3).
+        // The stored stop goes with the row to the new name. The one the broker honours was left under the old one, so the
+        // registry said stopped while new work and a person's start both started the agent (review, lens 2 run 1 on 0.64.3).
         var token = TestContext.Current.CancellationToken;
         var identity = Guid.NewGuid().ToString();
 
@@ -387,7 +384,7 @@ public sealed class FreezingAnAgentTests
         await broker.WaitUntilDetachedAsync("billing@alpha", Patience);
 
         var console = broker.ConnectAsOperator();
-        _ = await console.FreezeAsync(Freeze("billing@alpha", keep: true), cancellationToken: token);
+        _ = await console.StopAsync(new Wire.StopRequest { Agent = "billing@alpha" }, cancellationToken: token);
 
         await using (await AttachedClient.AttachAsync(
             broker, "payments@alpha", workspace: "/work/billing", cancellationToken: token, identity: identity))
@@ -397,20 +394,19 @@ public sealed class FreezingAnAgentTests
         await broker.WaitUntilDetachedAsync("payments@alpha", Patience);
 
         Assert.NotEmpty((await console.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: token)).Rows
-            .Single(r => r.Name == "payments@alpha").FrozenUtc);
+            .Single(r => r.Name == "payments@alpha").HeldUtc);
 
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: token);
 
         var sent = await docs.Client.RequestAsync(
             Requests.Open("docs@alpha", "payments@alpha", "you were renamed while frozen", "c1"), cancellationToken: token);
 
-        Assert.Equal(Wire.WakeOutcome.Frozen, Assert.Single(sent.Outcomes).Wake);
+        Assert.Equal(Wire.WakeOutcome.Stopped, Assert.Single(sent.Outcomes).Wake);
 
-        var refused = await Assert.ThrowsAsync<RpcException>(async () =>
-            await console.StartAsync(new Wire.StartRequest { Agent = "payments@alpha" }, cancellationToken: token));
-
-        Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
+
+        // The node is told by the new name, which is all it could resolve.
+        Assert.Equal("payments@alpha", Assert.Single(node.ToldStopped[^1].Agents).Agent);
     }
 
     [Fact]
@@ -426,7 +422,7 @@ public sealed class FreezingAnAgentTests
         await RegisterAndCloseAsync(broker, "orders@alpha", token);
 
         var console = broker.ConnectAsOperator();
-        _ = await console.FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        _ = await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token);
         _ = await console.RetireAsync(Agent("orders@alpha"), cancellationToken: token);
 
         var purged = await console.PurgeAsync(Agent("orders@alpha"), cancellationToken: token);
@@ -450,7 +446,7 @@ public sealed class FreezingAnAgentTests
         await using var node = await JoinedNodeClient.JoinAsync(broker, "alpha", ["orders"], token);
         await using var editor = await AttachedClient.AttachAsync(broker, "orders@alpha", cancellationToken: token);
 
-        var frozen = await broker.ConnectAsOperator().FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.True(frozen.Changed);
         Assert.Equal("open_outside", frozen.Process);
@@ -469,7 +465,7 @@ public sealed class FreezingAnAgentTests
         await using var left = await AttachedClient.AttachAsync(
             broker, "orders@alpha", cancellationToken: token, launchToken: "from-a-node-that-is-gone", processId: 4242);
 
-        var frozen = await broker.ConnectAsOperator().FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.True(frozen.Changed);
         Assert.Equal("left_running", frozen.Process);
@@ -492,7 +488,7 @@ public sealed class FreezingAnAgentTests
         await node.DisposeAsync();
         await broker.WaitUntilNodeGoneAsync("alpha", Patience);
 
-        var frozen = await broker.ConnectAsOperator().FreezeAsync(Freeze("orders@alpha"), cancellationToken: token);
+        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
         Assert.True(frozen.Changed);
         Assert.Equal("left_running", frozen.Process);

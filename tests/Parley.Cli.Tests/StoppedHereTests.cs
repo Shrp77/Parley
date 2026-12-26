@@ -1,0 +1,59 @@
+using Parley.Core;
+using Xunit;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>That a node keeps an agent stopped while any broker it has reached says so, whatever became of that broker (SPEC.md §11.1).</summary>
+[Unit]
+public sealed class StoppedHereTests
+{
+    private static readonly AgentIdentity Orders = AgentIdentity.Mint();
+    private static readonly AgentIdentity Billing = AgentIdentity.Mint();
+
+    private readonly StoppedHere _here = new();
+
+    [Fact]
+    public void An_agent_is_stopped_in_each_project_whose_broker_last_said_so()
+    {
+        Assert.Empty(_here.In(Orders));
+
+        _ = _here.Say("beta", [Orders]);
+        _ = _here.Say("alpha", [Orders, Billing]);
+        Assert.Equal(["alpha", "beta"], _here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+
+        // The whole list each time: what it leaves out is not stopped there any more.
+        _ = _here.Say("alpha", [Billing]);
+        Assert.Equal(["beta"], _here.In(Orders));
+    }
+
+    [Fact]
+    public void What_was_declined_is_wanted_again_only_when_the_last_project_lets_go()
+    {
+        _ = _here.Say("alpha", [Orders, Billing]);
+        _ = _here.Say("beta", [Orders]);
+        _here.Declined(Orders, () => Task.CompletedTask);
+
+        Assert.Empty(_here.Say("alpha", []));
+        Assert.Null(_here.TakeDeclined(Orders));
+
+        Assert.Equal([Orders], _here.Say("beta", []));
+        Assert.NotNull(_here.TakeDeclined(Orders));
+        Assert.Null(_here.TakeDeclined(Orders));
+    }
+
+    [Fact]
+    public void A_new_stop_undoes_what_was_declined_before_it()
+    {
+        _ = _here.Say("alpha", [Orders]);
+        _here.Declined(Orders, () => Task.CompletedTask);
+
+        // Told again of the same stop, as at every join: nothing is undone.
+        _ = _here.Say("alpha", [Orders]);
+        Assert.Equal([Orders], _here.Say("alpha", []));
+
+        _ = _here.Say("beta", [Orders]);
+        Assert.Empty(_here.Say("beta", []));
+        Assert.Null(_here.TakeDeclined(Orders));
+    }
+}

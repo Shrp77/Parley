@@ -68,7 +68,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         Assert.Equal(Orders, command.Start.Agent);
 
         // Nobody unfroze it: the broker's start lifted the freeze, and the node's log says so (review, lens 1 run 2 on 6fde4ef3).
-        Assert.Contains("freeze ended", command.Start.Because, StringComparison.Ordinal);
+        Assert.Contains("stopped being held", command.Start.Because, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -262,8 +262,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
-            var frozen = await second.ConnectAsOperator().FreezeAsync(
-                new Wire.FreezeRequest { Agent = Orders, KeepFrozen = keep }, cancellationToken: Ct);
+            var frozen = await HoldAsync(second, keep);
 
             Assert.True(frozen.Changed, "a freeze over a lapse was taken for one already made");
             Assert.True(await FrozenAsync(second));
@@ -296,8 +295,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
             await using var node = await JoinedNodeClient.JoinAsync(
                 second, Here, ["orders"], Ct, reportsTurns: true, waitForRestartWake: false);
 
-            Assert.True((await second.ConnectAsOperator().FreezeAsync(
-                new Wire.FreezeRequest { Agent = Orders, KeepFrozen = true }, cancellationToken: Ct)).Changed);
+            Assert.True((await HoldAsync(second, keep: true)).Changed);
 
             await second.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
 
@@ -325,7 +323,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
 
         // Before the lapse's wait is over: there is no freeze to lift (SPEC.md §14), and a start made now would be beside any
         // session that has not attached again yet (exchange #57, review round 8). The join that owes the start makes it.
-        var lifted = await second.ConnectAsOperator().UnfreezeAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
+        var lifted = await second.ConnectAsOperator().ReleaseAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
 
         Assert.False(lifted.Changed);
         Assert.Equal(0, await node.CountCommandsAsync(Briefly));
@@ -346,9 +344,8 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         var row = (await second.ConnectAsOperator().DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows
             .Single(r => r.Name == Orders);
 
-        Assert.Empty(row.FrozenUtc);
-        Assert.False(row.KeepFrozen);
-        Assert.False(second.Runtime.IsFrozen(Parley.Core.AgentName.Create(Orders)));
+        Assert.Empty(row.HeldUtc);
+        Assert.False(second.Runtime.IsHeld(Parley.Core.AgentName.Create(Orders)));
 
         // No node is here, so nothing starts, but it is not refused as frozen.
         var started = await second.ConnectAsOperator().StartAsync(new Wire.StartRequest { Agent = Orders }, cancellationToken: Ct);
@@ -441,8 +438,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
 
         await first.WaitUntilDetachedAsync(Orders, Patience);
 
-        var frozen = await first.ConnectAsOperator().FreezeAsync(
-            new Wire.FreezeRequest { Agent = Orders, KeepFrozen = keep }, cancellationToken: Ct);
+        var frozen = await HoldAsync(first, keep);
 
         Assert.True(frozen.Changed);
 
@@ -456,7 +452,13 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         }
     }
 
+    // The person's stop outlasts a start of the broker, and the safe restart's hold ends with it.
+    private static async Task<Wire.StopReply> HoldAsync(LoopbackBroker broker, bool keep) =>
+        keep
+            ? await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Orders }, cancellationToken: Ct)
+            : await broker.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
+
     private static async Task<bool> FrozenAsync(LoopbackBroker broker) =>
         (await broker.ConnectAsOperator().DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows
-            .Single(r => r.Name == Orders).FrozenUtc.Length > 0;
+            .Single(r => r.Name == Orders).HeldUtc.Length > 0;
 }

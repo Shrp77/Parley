@@ -122,5 +122,6 @@ public sealed class FrozenStandingTests
 
     private static AgentRecord Agent(AgentPresence presence, AgentStatus status, DateTimeOffset? frozen, bool kept) =>
         new(AgentName.Create("orders@" + Machine), "claude-code", AgentTier.Pull, null, null, null,
-            presence == AgentPresence.Running, status, Presence: presence, FrozenUtc: frozen, KeepFrozen: kept);
+            presence == AgentPresence.Running, status, Presence: presence, HeldUtc: frozen,
+            HeldFor: frozen is null ? null : kept ? HoldReason.Person : HoldReason.Restart);
 }

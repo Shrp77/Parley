@@ -118,7 +118,7 @@ public sealed class TheAgentsTabInsideAProjectTests
         using (beta)
         {
             var frozen = Row("orders@test");
-            frozen.FrozenUtc = DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            frozen.HeldUtc = DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             beta.Registry.Add(frozen);
 
             var grid = await client.GetStringAsync(new Uri("/?tab=agents&handler=AgentTable", UriKind.Relative), Ct);

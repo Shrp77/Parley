@@ -30,33 +30,35 @@ public sealed class FreezingFromARowTests
     private const string LeaveItFrozen = "Leave it frozen";
 
     private static readonly string Freeze = "Freeze " + Seated.Orders.Value;
-    private static readonly string FreezeAndKeep = Freeze + ", and keep it frozen when the broker starts again";
     private static readonly string Unfreeze = "Unfreeze " + Seated.Orders.Value;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task An_agent_that_is_not_frozen_is_offered_both_freezes_and_no_unfreeze()
+    public async Task An_agent_that_is_not_frozen_is_offered_one_freeze_and_no_unfreeze()
     {
         await using var seated = await OnAgentsAsync();
 
         var offered = Open(seated, Seated.Orders.Value);
 
-        Assert.Contains(Freeze, offered);
-        Assert.Contains(FreezeAndKeep, offered);
+        Assert.Equal(Freeze, Assert.Single(offered, label => label.StartsWith("Freeze", StringComparison.Ordinal)));
         Assert.DoesNotContain(offered, label => label.StartsWith("Unfreeze", StringComparison.Ordinal));
     }
 
     [Theory]
     [InlineData("billing@test", false, Standing.Frozen)]
     [InlineData("billing@test", true, Standing.FrozenKept)]
-    public async Task A_frozen_agent_is_offered_unfreeze_and_neither_freeze_in_each_way_it_reads_at_rest(
-        string agent, bool kept, string standing)
+    public async Task A_frozen_agent_is_offered_unfreeze_and_no_freeze_in_each_way_it_reads_at_rest(
+        string agent, bool byThePerson, string standing)
     {
         // Nothing is attached, so it reads as stopped; AFrozenRowOffersNeitherStopNorRestartTests has one still finishing its turn.
         await using var seated = await OnAgentsAsync();
+        var name = Parley.Core.AgentName.Create(agent);
 
-        Assert.True((await seated.Operators.FreezeAsync(Parley.Core.AgentName.Create(agent), kept, Ct)).Changed);
+        // By the person until they end it, or by the safe restart until the broker next starts.
+        Assert.True((byThePerson
+            ? await seated.Operators.StopAsync(name, "a test", cancellationToken: Ct)
+            : await seated.Operators.HoldAsync(name, Ct)).Changed);
         await AgainAsync(seated);
 
         var offered = Open(seated, agent);
@@ -76,7 +78,7 @@ public sealed class FreezingFromARowTests
 
         if (frozenFirst)
         {
-            Assert.True((await seated.Operators.FreezeAsync(Seated.Billing, cancellationToken: Ct)).Changed);
+            Assert.True((await seated.Operators.StopAsync(Seated.Billing, "a test", cancellationToken: Ct)).Changed);
         }
 
         Assert.True(await seated.Operators.RetireAsync(Seated.Billing, Ct));
@@ -112,34 +114,30 @@ public sealed class FreezingFromARowTests
         Assert.False(await FrozenAsync(seated.BetaOperators));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Choosing_the_freeze_freezes_it_in_every_project_and_keeps_it_only_when_that_entry_was_chosen(bool keep)
+    [Fact]
+    public async Task Choosing_the_freeze_stops_it_in_every_project_until_the_person_ends_it()
     {
         await using var seated = await OnAgentsAsync(withBeta: true);
-        var act = keep ? FreezeAndKeep : Freeze;
 
-        await ChooseAsync(seated, Seated.Orders.Value, act);
+        await ChooseAsync(seated, Seated.Orders.Value, Freeze);
 
-        var describing = (ChoiceDialog)seated.Session.Find(act);
+        var describing = (ChoiceDialog)seated.Session.Find(Freeze);
 
-        Assert.Equal([KeepItRunning, act], Choices(describing));
-        Assert.StartsWith(Parley.Client.Rendering.FreezingWords.Freezing(Seated.Orders.Value, keep), describing.Described, StringComparison.Ordinal);
+        Assert.Equal([KeepItRunning, Freeze], Choices(describing));
+        Assert.StartsWith(Parley.Client.Rendering.FreezingWords.Freezing(Seated.Orders.Value), describing.Described, StringComparison.Ordinal);
 
-        seated.Session.Row(describing.Choices, act);
+        seated.Session.Row(describing.Choices, Freeze);
         await seated.Session.PressThenSettleAsync(Key.Enter, () => seated.Shell.Settled);
 
         foreach (var project in new[] { seated.Operators, seated.BetaOperators })
         {
             var orders = (await project.RegistryAsync(Ct)).Single(agent => agent.Name == Seated.Orders);
 
-            Assert.True(orders.Frozen, "choosing the freeze did not freeze it in every project");
-            Assert.Equal(keep, orders.KeepFrozen);
+            Assert.True(orders.Stopped, "choosing the freeze did not stop it in every project");
         }
 
         // And nobody else.
-        Assert.False((await seated.Operators.RegistryAsync(Ct)).Single(agent => agent.Name == Seated.Billing).Frozen);
+        Assert.False((await seated.Operators.RegistryAsync(Ct)).Single(agent => agent.Name == Seated.Billing).Held);
     }
 
     [Fact]
@@ -178,8 +176,8 @@ public sealed class FreezingFromARowTests
     {
         await using var seated = await OnAgentsAsync(withBeta: true);
 
-        Assert.True((await seated.Operators.FreezeAsync(Seated.Orders, cancellationToken: Ct)).Changed);
-        Assert.True((await seated.BetaOperators.FreezeAsync(Seated.Orders, cancellationToken: Ct)).Changed);
+        Assert.True((await seated.Operators.StopAsync(Seated.Orders, "a test", cancellationToken: Ct)).Changed);
+        Assert.True((await seated.BetaOperators.StopAsync(Seated.Orders, "a test", cancellationToken: Ct)).Changed);
         await AgainAsync(seated);
 
         await ChooseAsync(seated, Seated.Orders.Value, Unfreeze);
@@ -203,8 +201,8 @@ public sealed class FreezingFromARowTests
     {
         await using var seated = await OnAgentsAsync(withBeta: true);
 
-        Assert.True((await seated.Operators.FreezeAsync(Seated.Orders, keepFrozen: true, Ct)).Changed);
-        Assert.True((await seated.BetaOperators.FreezeAsync(Seated.Orders, keepFrozen: true, Ct)).Changed);
+        Assert.True((await seated.Operators.StopAsync(Seated.Orders, "a test", cancellationToken: Ct)).Changed);
+        Assert.True((await seated.BetaOperators.StopAsync(Seated.Orders, "a test", cancellationToken: Ct)).Changed);
         await AgainAsync(seated);
 
         await ChooseAsync(seated, Seated.Orders.Value, Unfreeze);
@@ -220,7 +218,7 @@ public sealed class FreezingFromARowTests
 
     /// <summary>Whether a project's registry says the fixture's first agent is frozen.</summary>
     private static async Task<bool> FrozenAsync(Parley.Client.BrokerClient project) =>
-        (await project.RegistryAsync(Ct)).Single(agent => agent.Name == Seated.Orders).Frozen;
+        (await project.RegistryAsync(Ct)).Single(agent => agent.Name == Seated.Orders).Held;
 
     /// <summary>The seated fixture, on the project view with the agents pane focused.</summary>
     private static async Task<Seated> OnAgentsAsync(bool withBeta = false)
@@ -257,7 +255,7 @@ public sealed class FreezingFromARowTests
         var offered = Open(seated, row);
         var menu = (ChoiceDialog)seated.Session.Find(row);
 
-        // By its whole label and never by what it contains: the kept freeze's label starts with the plain one's.
+        // By its whole label and never by what it contains, so that no other entry's label can pass for it.
         menu.Choices.SelectedItem = offered.ToList().IndexOf(entry);
         Assert.Equal(entry, menu.Chosen);
 

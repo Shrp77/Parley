@@ -106,13 +106,12 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
 
             if (why == "stopped")
             {
-                // Refused in words, as nothing of it is Parley's to stop, and what it was asked to start is undone all the same.
-                _ = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () =>
-                    await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct));
+                // Nothing of it is Parley's to end, and what it was asked to start is undone all the same.
+                Assert.Equal("open_outside", (await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct)).Process);
             }
             else if (why == "frozen")
             {
-                _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+                _ = await person.HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
             }
         }
 
@@ -133,10 +132,10 @@ public sealed class AStartTakenBackForASessionIsOwedAgainTests
 
         await using (await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct))
         {
-            _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await person.HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
             await WaitsAsync(node, 1);
             Assert.Equal("Start, forget start, forget", await CommandsAsync(node, 3));
-            _ = await person.UnfreezeAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await person.ReleaseAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct);
         }
 
         Assert.EndsWith(", Start", await CommandsAsync(node, 5), StringComparison.Ordinal);

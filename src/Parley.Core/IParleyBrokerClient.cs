@@ -335,38 +335,48 @@ public interface IParleyBrokerClient
     Task<StartAnswer> StartAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
-    /// <summary>Ask the node that started an agent to stop it once its current turn is over (SPEC.md §11.1).</summary>
+    /// <summary>Stop an agent in this project, for as long as the person likes: nothing starts it until they do (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="now">
+    /// Whether to end its process without waiting for the turn it is in, which is lost. Left false, the turn is waited for however
+    /// long it runs. Asked again with true, a stop that waits stops waiting.
+    /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether there was anything to stop: its node was asked to end a process, or a start that waited for memory was taken
-    /// back. False when nothing is running under the name and nothing waits. One in a turn with no session attached runs until that
-    /// turn ends.</returns>
+    /// <returns>Whether it was not stopped before, and what became of its process.</returns>
     /// <remarks>
     /// <para>
-    /// <b>It ends a process, not the agent.</b> What it owes stays owed, and the next work for it starts it again, as any
-    /// agent is started: only a freeze or retirement keeps one from being started. What the process had learned is lost, which is the cost a person
-    /// is told before doing it.
+    /// Recorded first, then the agent's node is asked to end its process, so a turn that ends and a message that arrives in
+    /// between both find the stop. It closes, moves and answers nothing: what the agent owes stays owed.
     /// </para>
     /// <para>
-    /// Refused for an agent open outside Parley, which belongs to whoever opened it, and for one whose machine has no
-    /// node joined, since then nothing holds its process.
+    /// This stops it in one project's store. An agent whose repository is enrolled in several projects is stopped in each by a
+    /// surface, through <c>AgentFreezing</c>.
     /// </para>
     /// </remarks>
-    Task<bool> StopAsync(
-        AgentName agent, string because, CancellationToken cancellationToken = default);
+    Task<StopResult> StopAsync(
+        AgentName agent, string because, bool now = false, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node that started an agent to stop it once its turn is over and start it again.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>
+    /// <param name="now">Whether to end its process without waiting for the turn it is in, which is lost.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Whether its node was asked, which it is not when nothing runs under the name (a start's to fix), and why its
     /// setup stopped it, when that did.</returns>
     /// <remarks>
-    /// The new process reads its launch configuration afresh. Refused where <see cref="StopAsync"/> is.
+    /// The new process reads its launch configuration afresh. Refused for a stopped agent, for one open outside Parley, which belongs
+    /// to whoever opened it, and for one whose machine has no node joined, since then nothing holds its process.
     /// </remarks>
     Task<StartAnswer> RestartAsync(
-        AgentName agent, string because, CancellationToken cancellationToken = default);
+        AgentName agent, string because, bool now = false, CancellationToken cancellationToken = default);
+
+    /// <summary>Take a person's stop back for an agent that still works, so that it goes on (SPEC.md §14).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>False when it is not stopped or has ended already, which only <see cref="StartAsync"/> brings back.</returns>
+    /// <remarks>One whose turn ends as this arrives is started again if work or mail waits for it.</remarks>
+    Task<bool> CarryOnAsync(AgentName agent, CancellationToken cancellationToken = default);
 
     /// <summary>Ask the node on an agent's machine to end a process a node that is gone left running (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>
@@ -388,40 +398,26 @@ public interface IParleyBrokerClient
     Task<bool> KillAsync(
         AgentName agent, string because, CancellationToken cancellationToken = default);
 
-    /// <summary>Freeze an agent in this project: nothing starts it until a person unfreezes it, or the broker next starts unless the freeze is kept (SPEC.md §10.2 <c>freeze</c>, §14).</summary>
-    /// <param name="agent">The agent.</param>
-    /// <param name="keepFrozen">
-    /// Whether the freeze outlasts a start of the broker. Without it a later start, which is what a logon or a reboot brings,
-    /// lets the freeze lapse and the agent is started again if it owes work.
-    /// </param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether it was newly frozen, and what became of its process.</returns>
-    /// <remarks>
-    /// <para>
-    /// Recorded first, then the agent's node is asked to stop it once its turn is over, so a turn that ends and a message that
-    /// arrives in between both find the freeze. It closes, moves and answers nothing.
-    /// </para>
-    /// <para>
-    /// This freezes it in one project's store. An agent whose repository is enrolled in several projects is frozen in each by a
-    /// surface, through <c>AgentFreezing</c>.
-    /// </para>
-    /// </remarks>
-    Task<FreezeResult> FreezeAsync(AgentName agent, bool keepFrozen = false, CancellationToken cancellationToken = default);
-
-    /// <summary>Clear an agent's freeze (SPEC.md §10.2 <c>unfreeze</c>).</summary>
+    /// <summary>Hold an agent for the safe restart of the broker: as a stop, but it ends when the broker next starts (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns><see langword="true"/> if it was frozen. It is then asked to start, as after a restart, if it owes work.</returns>
-    Task<bool> UnfreezeAsync(AgentName agent, CancellationToken cancellationToken = default);
+    /// <returns>Whether nothing held it before, and what became of its process. A person's stop is left as it is.</returns>
+    Task<StopResult> HoldAsync(AgentName agent, CancellationToken cancellationToken = default);
 
-    /// <summary>Starts a person's move of an agent's repository: freezes it, has it stopped once its turn ends, and watches for it elsewhere (SPEC.md §14).</summary>
+    /// <summary>End the safe restart's hold on an agent, and no other (SPEC.md §14).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns><see langword="true"/> if it was held for a restart. It is then asked to start if work or mail waits for it.</returns>
+    Task<bool> ReleaseAsync(AgentName agent, CancellationToken cancellationToken = default);
+
+    /// <summary>Starts a person's move of an agent's repository: holds it, has it stopped once its turn ends, and watches for it elsewhere (SPEC.md §14).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Whether it was started; false when one stands already.</returns>
     /// <remarks>The registry says what it waits for, and when the folder can be moved. It ends by itself once the agent is enrolled from another folder.</remarks>
     Task<bool> StartMoveAsync(AgentName agent, CancellationToken cancellationToken = default);
 
-    /// <summary>Cancels a move, and lifts the freeze it made.</summary>
+    /// <summary>Cancels a move, and ends the hold it made. A person's stop stays.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Whether one stood.</returns>

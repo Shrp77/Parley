@@ -72,7 +72,7 @@ public sealed class ALapseNobodyCouldBeAskedForStaysStoredTests : IDisposable
             Assert.False(first.Commands.TryRead(out var early), $"nothing could have been asked, but {early} was");
 
             var stored = await runtime.UseConnectionAsync(
-                async (connection, _, ct) => await new AgentRepository(connection).LapsedAsync(runtime.RunId, ct),
+                async (connection, _, ct) => await new AgentRepository(connection).OwedAsync(runtime.RunId, ct),
                 Ct);
 
             Assert.Equal([Orders], stored);
@@ -122,7 +122,7 @@ public sealed class ALapseNobodyCouldBeAskedForStaysStoredTests : IDisposable
                     Billing, Orders, "claude-opus-5", new JsonObject { ["ask"] = "price?" }.ToJsonString(), now, "pricing", ct);
                 Assert.True(sent.Succeeded);
 
-                Assert.Equal(1, await new AgentRepository(connection).FreezeAsync(Orders, now, run: runtime.RunId, cancellationToken: ct));
+                Assert.Equal(1, await new AgentRepository(connection).HoldForRestartAsync(Orders, now, runtime.RunId, ct));
                 return true;
             },
             Ct);

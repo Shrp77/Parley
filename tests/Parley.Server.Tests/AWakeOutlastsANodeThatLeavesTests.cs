@@ -115,13 +115,13 @@ public sealed class AWakeOutlastsANodeThatLeavesTests : IDisposable
 
         await first.WaitUntilDetachedAsync(Billing, Patience);
 
-        Assert.True((await first.ConnectAsOperator().FreezeAsync(
-            new Wire.FreezeRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
+        Assert.True((await first.ConnectAsOperator().HoldAsync(
+            new Wire.AgentRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
 
         var sent = Assert.Single((await docs.Client.RequestAsync(
             Requests.Open("docs@m1", Billing, "while frozen", "c1"), cancellationToken: Ct)).Outcomes);
 
         Assert.True(sent.Ok);
-        Assert.Equal(Wire.WakeOutcome.Frozen, sent.Wake);
+        Assert.Equal(Wire.WakeOutcome.Stopped, sent.Wake);
     }
 }

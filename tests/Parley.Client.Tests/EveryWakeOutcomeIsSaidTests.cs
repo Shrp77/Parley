@@ -28,7 +28,7 @@ public sealed class EveryWakeOutcomeIsSaidTests
     [Fact]
     public void A_frozen_receiver_is_said_to_be_frozen_and_kept_in_front_of_the_person()
     {
-        var said = SeatVoice.Waking(Wire.WakeOutcome.Frozen, Orders);
+        var said = SeatVoice.Waking(Wire.WakeOutcome.Stopped, Orders);
 
         Assert.Contains("frozen", said, StringComparison.Ordinal);
         Assert.Contains("unfreeze", said, StringComparison.Ordinal);
@@ -54,7 +54,7 @@ public sealed class EveryWakeOutcomeIsSaidTests
             3,
             3,
             stopped: false,
-            new Dictionary<Wire.WakeOutcome, int> { [Wire.WakeOutcome.Started] = 1, [Wire.WakeOutcome.Frozen] = 2 },
+            new Dictionary<Wire.WakeOutcome, int> { [Wire.WakeOutcome.Started] = 1, [Wire.WakeOutcome.Stopped] = 2 },
             [],
             []);
 

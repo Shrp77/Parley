@@ -57,7 +57,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
             if (frozen)
             {
-                row.FrozenUtc = Utc(now.AddMinutes(-30));
+                row.HeldUtc = Utc(now.AddMinutes(-30));
             }
 
             broker.Registry.Add(row);
@@ -265,7 +265,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         // A third project's project.json is broken, so the console lists shop and warehouse only; orders may be frozen there.
         using var console = new TwoProjectConsole { ManifestProblem = "projects holds something that is not a usable project, and it was left out" };
         var key = Script(console, Wire.AgentPresence.Startable);
-        console.Warehouse.Registry[0].FrozenUtc = "";
+        console.Warehouse.Registry[0].HeldUtc = "";
 
         const string Why = "A project, or more than one, could not be listed, so a freeze there is not known. See its page";
         var (menu, listed) = AgentMenus(await GraphAsync(console, filter), key);
@@ -280,7 +280,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         // Listed in full, the same agent is offered its start.
         using var whole = new TwoProjectConsole();
         var wholeKey = Script(whole, Wire.AgentPresence.Startable);
-        whole.Warehouse.Registry[0].FrozenUtc = "";
+        whole.Warehouse.Registry[0].HeldUtc = "";
 
         Assert.Contains("action=start", AgentMenus(await GraphAsync(whole, filter), wholeKey).Menu, StringComparison.Ordinal);
     }
@@ -439,7 +439,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         if (backlogOwner == "frozen")
         {
-            billing.FrozenUtc = Utc(now.AddMinutes(-30));
+            billing.HeldUtc = Utc(now.AddMinutes(-30));
         }
 
         broker.Registry.Add(billing);
@@ -563,7 +563,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
 
         if (other == "frozen")
         {
-            billing.FrozenUtc = Utc(now.AddMinutes(-30));
+            billing.HeldUtc = Utc(now.AddMinutes(-30));
         }
 
         broker.Registry.Add(billing);
@@ -600,7 +600,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
         var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
-        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        stock.HeldUtc = Utc(now.AddMinutes(-30));
         console.Shop.Registry.Add(stock);
         console.Shop.Registry.Add(Row("billing@pc", now, Wire.AgentPresence.Running, working: true));
 
@@ -648,7 +648,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         console.Shop.Edges.Add(new Wire.WaitingEdge { Waiter = "NOT A NAME" + (char)0x202E, WaitedOn = "orders@pc", ExchangeId = 3 });
 
         var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
-        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        stock.HeldUtc = Utc(now.AddMinutes(-30));
         console.Warehouse.Registry.Add(stock);
         Owe(console.Warehouse, 7, "billing@pc", "stock@pc", "restock", now.AddMinutes(-20));
 
@@ -732,7 +732,7 @@ public sealed class AnAgentsActsAreDecidedAcrossProjectsTests
         console.Shop.Reads.Add(new Wire.HistoryReadRow { Reader = "orders@pc", ExchangeId = 5, CreatedUtc = "not a time", Count = 1 });
 
         var stock = Row("stock@pc", now, Wire.AgentPresence.Running);
-        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        stock.HeldUtc = Utc(now.AddMinutes(-30));
         console.Warehouse.Registry.Add(stock);
         Owe(console.Warehouse, 7, "billing@pc", "stock@pc", "restock", now.AddMinutes(-20));
 

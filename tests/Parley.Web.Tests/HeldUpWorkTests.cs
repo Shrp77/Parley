@@ -76,7 +76,7 @@ public sealed class HeldUpWorkTests
         Owes(console.Shop, 81, 8, "orders@pc", "billing@pc", "refunds", "Check the refund total", now.AddMinutes(-5), delivered: true);
 
         var stock = Row("stock@pc", Wire.AgentPresence.Running, now);
-        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        stock.HeldUtc = Utc(now.AddMinutes(-30));
         console.Warehouse.Registry.Add(stock);
         Owes(console.Warehouse, 71, 7, "human-user@warehouse", "stock@pc", "price-feed", "Find out why the feed was late", now.AddHours(-5), delivered: false);
     }
@@ -186,7 +186,7 @@ public sealed class HeldUpWorkTests
         here.Identity = identity;
         var there = Row("orders@pc", Wire.AgentPresence.Startable, now);
         there.Identity = identity;
-        there.FrozenUtc = Utc(now.AddMinutes(-30));
+        there.HeldUtc = Utc(now.AddMinutes(-30));
         console.Shop.Registry.Add(here);
         console.Warehouse.Registry.Add(there);
         Owes(console.Shop, 51, 5, "billing@pc", "orders@pc", "returns", "Refund order 1042 to store credit", now.AddMinutes(-50), delivered: true);

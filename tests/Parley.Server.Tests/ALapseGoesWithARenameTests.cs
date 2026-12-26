@@ -62,8 +62,8 @@ public sealed class ALapseGoesWithARenameTests : IDisposable
 
             await first.WaitUntilDetachedAsync(Orders, Patience);
 
-            Assert.True((await first.ConnectAsOperator().FreezeAsync(
-                new Wire.FreezeRequest { Agent = Orders }, cancellationToken: Ct)).Changed);
+            Assert.True((await first.ConnectAsOperator().HoldAsync(
+                new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct)).Changed);
 
             _ = await billing.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Billing }, cancellationToken: Ct);
             Assert.True((await billing.Client.ResultAsync(Requests.Result(Billing, exchange), cancellationToken: Ct)).Ok);
@@ -91,6 +91,6 @@ public sealed class ALapseGoesWithARenameTests : IDisposable
 
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
         Assert.Equal(Sales, command.Start.Agent);
-        Assert.Contains("freeze ended", command.Start.Because, StringComparison.Ordinal);
+        Assert.Contains("stopped being held", command.Start.Because, StringComparison.Ordinal);
     }
 }

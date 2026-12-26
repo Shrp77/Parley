@@ -17,10 +17,8 @@ public sealed class AFrozenRowOffersNeitherStopNorRestartTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_frozen_agent_whose_node_holds_its_process_is_offered_neither(bool kept)
+    [Fact]
+    public async Task A_frozen_agent_whose_node_holds_its_process_is_offered_neither()
     {
         await using var seated = await Seated.OpenAsync(Ct);
         using var channel = Grpc.Net.Client.GrpcChannel.ForAddress(seated.Address);
@@ -56,7 +54,7 @@ public sealed class AFrozenRowOffersNeitherStopNorRestartTests
             cancellationToken: Ct);
 
         Assert.True(await attached.ResponseStream.MoveNext(Ct), "the attach stream said nothing");
-        Assert.True((await seated.Operators.FreezeAsync(orders, kept, Ct)).Changed);
+        Assert.True((await seated.Operators.StopAsync(orders, "a test", now: false, Ct)).Changed);
 
         await seated.Shell.RefreshAsync(Ct);
         await seated.Shell.Settled;

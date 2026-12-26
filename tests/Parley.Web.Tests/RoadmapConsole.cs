@@ -167,14 +167,8 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>When set, a kill is refused <c>FAILED_PRECONDITION</c> with this sentence, as the broker refuses one it will not send.</summary>
     public string? KillRefusal { get; set; }
 
-    /// <summary>Every freeze of an agent a person asked for, with whether it was to outlast a start of the broker.</summary>
-    public List<Wire.FreezeRequest> Frozen { get; } = [];
-
-    /// <summary>Every unfreeze of an agent a person asked for.</summary>
-    public List<Wire.AgentRequest> Unfrozen { get; } = [];
-
-    /// <summary>What a freeze says became of the agent's process, in the wire's words; <c>not_running</c> by default.</summary>
-    public string FreezeProcess { get; set; } = "not_running";
+    /// <summary>What a stop says became of the agent's process, in the wire's words; <c>not_running</c> by default.</summary>
+    public string StopProcess { get; set; } = "not_running";
 
     /// <summary>When set, the proposals read is not implemented, as a broker older than roadmaps would answer.</summary>
     public bool Old { get; set; }
@@ -489,11 +483,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/AbandonSpinOff" => Taken(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Start" => AskedToStart(Wire.StartRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/ForceConclude" => AskedToEnd(Wire.ForceConcludeRequest.Parser.ParseFrom(payload)),
-                "/parley.v1.Operators/Stop" => Asked(Stopped, Wire.StopRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/Stop" => AskedToStop(Wire.StopRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Restart" => Asked(Restarted, Wire.StopRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Kill" => Asked(Killed, Wire.StopRequest.Parser.ParseFrom(payload)),
-                "/parley.v1.Operators/Freeze" => AskedToFreeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
-                "/parley.v1.Operators/Unfreeze" => AskedToUnfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Coordinator" => new Wire.CoordinatorReply { Agent = Coordinator },
                 "/parley.v1.Operators/SetCoordinator" => Named(Wire.SetCoordinatorRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/BeginRoadmapCheck" => Begun(Wire.BeginRoadmapCheckRequest.Parser.ParseFrom(payload)),
@@ -579,21 +571,25 @@ public sealed class RoadmapBroker : HttpMessageHandler
 
         return StartAnswerLost
             ? throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.DeadlineExceeded, string.Empty))
-            : new Wire.StartReply { Changed = StartAccepted };
+            : new Wire.StartReply
+            {
+                Changed = StartAccepted && !asked.EndStopOnly,
+                NoLongerStopped = Registry.Any(row => row.Name == asked.Agent && row.HeldUtc.Length > 0),
+            };
     }
 
-    private Wire.FreezeReply AskedToFreeze(Wire.FreezeRequest asked)
+    private Wire.StopReply AskedToStop(Wire.StopRequest asked)
     {
-        Frozen.Add(asked);
+        Stopped.Add(asked);
 
-        return new Wire.FreezeReply { Changed = true, Process = FreezeProcess };
-    }
+        // The registry says so from here on, as the broker's does: a start is asked only of a project that says stopped.
+        if (Registry.FirstOrDefault(row => row.Name == asked.Agent && row.HeldUtc.Length == 0) is { } running)
+        {
+            running.HeldUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+            running.HeldFor = Wire.HoldReason.Person;
+        }
 
-    private Wire.DidItReply AskedToUnfreeze(Wire.AgentRequest asked)
-    {
-        Unfrozen.Add(asked);
-
-        return new Wire.DidItReply { Changed = true };
+        return new Wire.StopReply { Changed = true, Process = StopProcess };
     }
 
     private Wire.SetCoordinatorReply Named(Wire.SetCoordinatorRequest asked)

@@ -91,14 +91,6 @@ else
             </p>
         }
 
-        @if (Model.Verb is "freeze" or "freezeall")
-        {
-            @* The choice that makes a freeze outlast a logon. Unchecked, the next start of the broker lifts it. *@
-            <p>
-                <label><input type="checkbox" name="KeepFrozen" value="true" /> Do not unfreeze on logon: keep @(Model.Verb == "freezeall" ? "them" : "it") frozen until I unfreeze @(Model.Verb == "freezeall" ? "them" : "it") myself.</label>
-            </p>
-        }
-
         @if (Model.Verb == "forceconclude")
         {
             <p>

@@ -27,7 +27,7 @@ namespace Parley.Cli.Tests;
 /// </remarks>
 [Integration]
 [Slow]
-public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
+public sealed partial class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 {
     private const string Agent = "docs@alpha";
 
@@ -62,8 +62,8 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             Assert.True(now.IsAlive, "the restarted process is not running");
             Assert.False(old.IsAlive, "the old process is still running");
             Assert.Single(residents);
-            Assert.Contains("restarted once its turn was over, as a person asked", said.Text, StringComparison.Ordinal);
-            Assert.DoesNotContain("stopped once its turn was over", said.Text, StringComparison.Ordinal);
+            Assert.Contains("restarted, as a person asked", said.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("stopped, as asked", said.Text, StringComparison.Ordinal);
         }
         finally
         {
@@ -84,7 +84,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         {
             Assert.False(old.IsAlive, "the old process is still running");
             Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
-            Assert.Contains("stopped once its turn was over, as a person asked", said.Text, StringComparison.Ordinal);
+            Assert.Contains("stopped, as asked", said.Text, StringComparison.Ordinal);
         }
         finally
         {
@@ -119,7 +119,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
                 residents.TryGetValue(identity, out var restarted) && restarted.IsAlive && !ReferenceEquals(restarted, old),
                 $"nothing new is running. The node said: {said.Text}");
             Assert.Single(residents);
-            Assert.Contains("restarted once its turn was over, as a person asked", said.Text, StringComparison.Ordinal);
+            Assert.Contains("restarted, as a person asked", said.Text, StringComparison.Ordinal);
         }
         finally
         {
@@ -127,10 +127,8 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_stop_or_a_freeze_asked_while_a_moved_agent_waits_to_be_replaced_leaves_nothing_running(bool freeze)
+    [Fact]
+    public async Task A_stop_asked_while_a_moved_agent_waits_to_be_replaced_leaves_nothing_running()
     {
         var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
         var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
@@ -142,11 +140,11 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
             await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Freeze = freeze },
+                new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" },
                 catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
 
             _ = await turn;
-            await said.UntilAsync("stopped once its turn was over");
+            await said.UntilAsync("stopped, as asked");
             await Task.Delay(1000, Ct);
 
             Assert.False(old.IsAlive);
@@ -159,10 +157,8 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
     }
 
     // The start is a turn given to a process the restart ends, so once the restart is undone nothing is coming for it.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_project_whose_start_waited_on_a_restart_is_told_that_a_stop_undid_both(bool freeze)
+    [Fact]
+    public async Task A_project_whose_start_waited_on_a_restart_is_told_that_a_stop_undid_both()
     {
         var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
         var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Restart = true };
@@ -179,13 +175,13 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
                 catalogue, "beta", residents, said.Writer, Ct, beta);
             Assert.Empty(toBeta.Setups);
 
-            (stop.Restart, stop.Freeze) = (false, freeze);
+            stop.Restart = false;
             await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct);
 
             Assert.False(Assert.Single(toBeta.Setups).Starting);
 
             _ = await turn;
-            await said.UntilAsync("stopped once its turn was over");
+            await said.UntilAsync("stopped, as asked");
             await Task.Delay(1000, Ct);
             Assert.False(old.IsAlive);
             Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
@@ -198,13 +194,12 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
     // Not told, its broker took the start as still coming and asked for no other for two minutes, whatever arrived there.
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task The_other_project_is_told_that_the_start_it_asked_for_was_undone_by_a_stop(bool freeze, bool stoppedBefore)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_other_project_is_told_that_the_start_it_asked_for_was_undone_by_a_stop(bool stoppedBefore)
     {
         var (catalogue, identity, residents, _, turn, said) = await HoldingATurnAsync();
-        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Freeze = freeze };
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
         var registry = await MoveAsync(identity);
         var (toAlpha, toBeta) = (new SetupsSaid(), new SetupsSaid());
 
@@ -312,7 +307,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             Assert.False(Assert.Single(toBeta.Setups).Starting);
             Assert.False(Assert.Single(toGamma.Setups).Starting);
 
-            await said.UntilAsync("stopped once its turn was over");
+            await said.UntilAsync("stopped, as asked");
             await Task.Delay(1000, Ct);
             Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
         }
@@ -362,7 +357,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
                 await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
 
                 Assert.False(Assert.Single(toBeta.Setups).Starting);
-                await said.UntilAsync("stopped once its turn was over");
+                await said.UntilAsync("stopped, as asked");
                 await Task.Delay(1000, Ct);
                 Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
             }
@@ -479,29 +474,29 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_moved_agent_nobody_asks_for_stays_stopped_when_it_was_frozen_meanwhile(bool frozenFirst)
+    public async Task A_moved_agent_nobody_asks_for_stays_stopped_when_a_person_stopped_it_meanwhile(bool stoppedFirst)
     {
         var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
-        var freeze = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Freeze = true };
+        var stop = new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
         var registry = await MoveAsync(identity);
 
         try
         {
-            if (!frozenFirst)
+            if (!stoppedFirst)
             {
                 await LookAsync();
             }
 
-            await NodeCommand.StopAsync(freeze, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
+            await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
             await LookAsync();
 
             _ = await turn;
-            await said.UntilAsync("stopped once its turn was over");
+            await said.UntilAsync("stopped, as asked");
             await LookAsync();
             await Task.Delay(1000, Ct);
 
             Assert.False(old.IsAlive);
-            Assert.True(residents.IsEmpty, $"something was started after the freeze. The node said: {said.Text}");
+            Assert.True(residents.IsEmpty, $"something was started after the stop. The node said: {said.Text}");
         }
         finally
         {
@@ -838,10 +833,9 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
     // A start is asked after one project's stop, whose node loop then ends and takes that stop with it.
     [Theory]
-    [InlineData(null)]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_start_kept_past_a_dropped_stop_is_made_unless_a_person_stops_or_freezes_the_agent_again(bool? freeze)
+    public async Task A_start_kept_past_a_dropped_stop_is_made_unless_a_person_stops_the_agent_again(bool again)
     {
         var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
         var start = new Wire.StartAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked" };
@@ -855,17 +849,16 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
             await first.CancelAsync();
 
-            if (freeze is { } again)
+            if (again)
             {
                 // Once the ended loop's stop has been dropped, or just before: the person's word is the last either way.
                 await Task.Delay(500, Ct);
-                stop.Freeze = again;
                 await NodeCommand.StopAsync(stop, catalogue, "alpha", residents, said.Writer, Ct, catalogueFile: registry);
             }
 
             _ = await turn;
 
-            if (freeze is null)
+            if (!again)
             {
                 await UntilAsync(() => residents.TryGetValue(identity, out var now) && !ReferenceEquals(now, old));
                 Assert.True(residents.TryGetValue(identity, out var replacement), said.Text);
@@ -873,7 +866,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             }
             else
             {
-                await said.UntilAsync("stopped once its turn was over");
+                await said.UntilAsync("stopped, as asked");
                 await Task.Delay(1000, Ct);
                 Assert.True(residents.IsEmpty, $"something was started after the person's word. The node said: {said.Text}");
             }
@@ -886,10 +879,9 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
     // Given to the process as a turn, the start would be lost with it when it ends.
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public async Task A_start_asked_after_a_stop_or_a_freeze_that_still_waits_is_made(bool freeze, bool theStopIsDropped)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_start_asked_after_a_stop_that_still_waits_is_made(bool theStopIsDropped)
     {
         var (catalogue, identity, residents, old, turn, said) = await HoldingATurnAsync();
 
@@ -897,7 +889,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         {
             using var first = new CancellationTokenSource();
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "asked", Freeze = freeze }, catalogue, "alpha", residents, said.Writer, first.Token);
+                new Wire.StopAgent { Agent = Agent, Because = "asked" }, catalogue, "alpha", residents, said.Writer, first.Token);
             await NodeCommand.StartAsync(
                 new Wire.StartAgent { Agent = Agent, Because = "asked" }, catalogue, "alpha", residents, said.Writer, Ct);
 
@@ -963,11 +955,11 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             _ = await turn;
 
             await UntilAsync(() => !old.IsAlive && residents.IsEmpty
-                && said.Text.Contains("stopped once its turn was over", StringComparison.Ordinal));
+                && said.Text.Contains("stopped, as asked", StringComparison.Ordinal));
 
             Assert.False(old.IsAlive, $"the old process still runs. The node said: {said.Text}");
             Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
-            Assert.Contains("stopped once its turn was over, as a person asked", said.Text, StringComparison.Ordinal);
+            Assert.Contains("stopped, as asked", said.Text, StringComparison.Ordinal);
         }
         finally
         {
@@ -993,9 +985,9 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
             _ = await turn;
 
-            await second.UntilAsync("restarted once its turn was over, as a person asked");
+            await second.UntilAsync("restarted, as a person asked");
 
-            Assert.DoesNotContain("once its turn was over", first.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain(", as ", first.Text, StringComparison.Ordinal);
         }
         finally
         {
@@ -1028,7 +1020,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
             _ = await turn;
 
-            await said.UntilAsync("stopped once its turn was over, as a person asked");
+            await said.UntilAsync("stopped, as asked");
             await UntilAsync(() => !old.IsAlive && residents.IsEmpty);
 
             Assert.False(old.IsAlive, $"the old process still runs. The node said: {said.Text}");
@@ -1040,9 +1032,11 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    // A freeze waits for a turn however long it runs, so without this a stuck agent somebody froze could not be ended.
-    [Fact]
-    public async Task A_stop_ends_an_agent_that_a_freeze_still_waits_for_past_its_turns_time()
+    // A stop lets a turn finish however long it runs, so without this a stuck agent could not be ended (SPEC.md §11.1).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_that_would_not_wait_ends_an_agent_a_stop_still_waits_for_past_its_turns_time(bool restart)
     {
         var (catalogue, _, residents, old, turn, said) = await HoldingATurnAsync(seconds: 60, patience: TimeSpan.FromSeconds(1));
 
@@ -1051,18 +1045,20 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
             Assert.True((await turn).TimedOut);
 
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "frozen", Freeze = true }, catalogue, "alpha", residents, said.Writer, Ct);
+                new Wire.StopAgent { Agent = Agent, Because = "asked", Restart = restart }, catalogue, "alpha", residents, said.Writer, Ct);
 
             // Past the ten seconds a node gives an agent it has told to end, so one wrongly told is gone by now.
             await Task.Delay(TimeSpan.FromSeconds(13), Ct);
 
-            Assert.True(old.IsAlive, $"the freeze ended a working agent. The node said: {said.Text}");
-            Assert.DoesNotContain("stopped once its turn was over", said.Text, StringComparison.Ordinal);
+            Assert.True(old.IsAlive, $"the stop ended a working agent. The node said: {said.Text}");
+            Assert.DoesNotContain(", as ", said.Text, StringComparison.Ordinal);
 
+            var since = System.Diagnostics.Stopwatch.StartNew();
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "stuck" }, catalogue, "alpha", residents, said.Writer, Ct);
+                new Wire.StopAgent { Agent = Agent, Because = "stuck", Now = true }, catalogue, "alpha", residents, said.Writer, Ct);
 
-            await said.UntilAsync("stopped once its turn was over, as a person asked");
+            await UntilAsync(() => residents.IsEmpty && !old.IsAlive);
+            Assert.True(since.Elapsed < TimeSpan.FromSeconds(14), $"it took {since.Elapsed}. The node said: {said.Text}");
 
             Assert.Equal(0, old.ResultsGiven);
             Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
@@ -1073,27 +1069,27 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
         }
     }
 
-    // Review, round 15 lens 3 on 8dcb7895: a person stops a stuck agent and freezes it so that nothing starts it again, and the
-    // freeze took the stop's place and waited for a turn that never ends.
+    // The person has given the turn up, so a later word that would wait does not wait for it.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_freeze_asked_after_a_stop_or_a_restart_still_ends_a_turn_past_its_time(bool restart)
+    public async Task A_stop_that_waits_asked_after_one_that_would_not_still_cuts_the_turn_off(bool restart)
     {
-        var (catalogue, _, residents, old, turn, said) = await HoldingATurnAsync(seconds: 60, patience: TimeSpan.FromSeconds(3));
+        var (catalogue, _, residents, old, turn, said) = await HoldingATurnAsync(seconds: 60, patience: TimeSpan.FromSeconds(50));
 
         try
         {
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "stuck", Restart = restart }, catalogue, "alpha", residents, said.Writer, Ct);
+                new Wire.StopAgent { Agent = Agent, Because = "stuck", Restart = restart, Now = true },
+                catalogue, "alpha", residents, said.Writer, Ct);
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = Agent, Because = "frozen", Freeze = true }, catalogue, "alpha", residents, said.Writer, Ct);
+                new Wire.StopAgent { Agent = Agent, Because = "asked" }, catalogue, "alpha", residents, said.Writer, Ct);
 
-            Assert.True((await turn).TimedOut);
+            await UntilAsync(() => residents.IsEmpty && !old.IsAlive);
 
-            await said.UntilAsync("stopped once its turn was over, as a person asked");
-
+            Assert.False((await turn).Succeeded);
             Assert.Equal(0, old.ResultsGiven);
+            Assert.False(old.IsAlive);
             Assert.True(residents.IsEmpty, $"something is running. The node said: {said.Text}");
         }
         finally
@@ -1174,7 +1170,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
 
         Assert.True(finished.Succeeded, finished.Describe());
 
-        await said.UntilAsync("once its turn was over");
+        await said.UntilAsync(", as ");
 
         // Long enough for an ending that was not dropped to have been done as well.
         await Task.Delay(TimeSpan.FromSeconds(3), Ct);
@@ -1285,7 +1281,7 @@ public sealed class TheLastEndingAskedIsTheOneDoneTests : IDisposable
                   "name": "{{role}}",
                   "command": {{System.Text.Json.JsonSerializer.Serialize(command)}},
                   "workspace": {{System.Text.Json.JsonSerializer.Serialize(_workspace)}},
-                  "projects": { "alpha": {} }
+                  "projects": { "alpha": {}, "beta": {}, "gamma": {} }
                 }
               }
             }

@@ -148,7 +148,7 @@ public sealed record RepositoryMove(
             Agent = WorkNow.Key(rows[0].Agent),
             NotIn = notIn,
             Unread = unread,
-            FrozenIn = [.. rows.Where(row => row.Agent.Move?.StaysFrozen ?? row.Agent.Frozen).Select(row => row.Project)],
+            FrozenIn = [.. rows.Where(row => row.Agent.Move?.StaysStopped ?? row.Agent.Held).Select(row => row.Project)],
             InATurn = rows.Any(row => row.Agent.Turns?.RunningSince is not null),
         };
     }

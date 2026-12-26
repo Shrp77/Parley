@@ -101,7 +101,7 @@ public sealed class ALapseWhoseWakeFailsIsAskedAgainTests : IDisposable
                     Billing, Orders, "claude-opus-5", new JsonObject { ["ask"] = "price?" }.ToJsonString(), now, "pricing", ct);
                 Assert.True(sent.Succeeded);
 
-                Assert.Equal(1, await new AgentRepository(connection).FreezeAsync(Orders, now, run: runtime.RunId, cancellationToken: ct));
+                Assert.Equal(1, await new AgentRepository(connection).HoldForRestartAsync(Orders, now, runtime.RunId, ct));
                 return true;
             },
             Ct);

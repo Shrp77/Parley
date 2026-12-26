@@ -239,27 +239,34 @@ public sealed class OperatorConsole
     public Task<MergeAttempt> MergeCheckNowAsync(string conversationId, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
         _merger.MergeNowAsync(conversationId, nowUtc, cancellationToken);
 
-    /// <summary>Freezes an agent: nothing starts it until a person unfreezes it, or the broker next starts unless the freeze is kept (§10.2, §14).</summary>
-    /// <param name="agent">The agent to freeze.</param>
-    /// <param name="nowUtc">When it was frozen.</param>
-    /// <param name="run">The run of the broker freezing it, kept with the freeze so a later start can tell it is an earlier run's.</param>
-    /// <param name="keepFrozen">Whether the freeze outlasts a start of the broker.</param>
+    /// <summary>Records that a person stopped an agent: nothing starts it until they do (§10.2, §14).</summary>
+    /// <param name="agent">The agent to stop.</param>
+    /// <param name="nowUtc">When it was stopped.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns><see langword="true"/> if it was not frozen before.</returns>
+    /// <returns><see langword="true"/> if the person had not stopped it before.</returns>
     /// <remarks>
     /// Closes, moves and answers nothing: what the agent owes stays open. Refused for the person's seat and the
-    /// facilitator by storage, so the count is zero for them. Freezing ends no process here; the runtime asks the node.
+    /// facilitator by storage, so the count is zero for them. It ends no process here; the runtime asks the node.
     /// </remarks>
-    public async Task<bool> FreezeAgentAsync(
-        AgentName agent, DateTimeOffset nowUtc, string run, bool keepFrozen, CancellationToken cancellationToken = default) =>
-        await _agents.FreezeAsync(agent, nowUtc, run, keepFrozen, cancellationToken).ConfigureAwait(false) > 0;
+    public async Task<bool> StopAgentAsync(AgentName agent, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+        await _agents.StopAsync(agent, nowUtc, cancellationToken).ConfigureAwait(false) > 0;
 
-    /// <summary>Clears an agent's freeze (§10.2).</summary>
-    /// <param name="agent">The agent to unfreeze.</param>
+    /// <summary>Records that the safe restart holds an agent, until the broker next starts (§14).</summary>
+    /// <param name="agent">The agent to hold.</param>
+    /// <param name="nowUtc">When it was held.</param>
+    /// <param name="run">The run of the broker holding it.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns><see langword="true"/> if it was frozen.</returns>
-    public async Task<bool> UnfreezeAgentAsync(AgentName agent, CancellationToken cancellationToken = default) =>
-        await _agents.UnfreezeAsync(agent, cancellationToken).ConfigureAwait(false) > 0;
+    /// <returns><see langword="true"/> if nothing held it before.</returns>
+    public async Task<bool> HoldAgentAsync(AgentName agent, DateTimeOffset nowUtc, string run, CancellationToken cancellationToken = default) =>
+        await _agents.HoldForRestartAsync(agent, nowUtc, run, cancellationToken).ConfigureAwait(false) > 0;
+
+    /// <summary>Ends a person's stop, or a safe restart's hold (§14).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="reason">Which of the two.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns><see langword="true"/> if that is what held it.</returns>
+    public async Task<bool> LiftAgentAsync(AgentName agent, HoldReason reason, CancellationToken cancellationToken = default) =>
+        await _agents.LiftAsync(agent, reason, cancellationToken).ConfigureAwait(false) > 0;
 
     /// <summary>Records that a person accepted a statement of what an agent owns (§10.2).</summary>
     /// <param name="agent">Whose line it is.</param>

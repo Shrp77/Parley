@@ -208,7 +208,7 @@ internal sealed class MemoryGate
         }
     }
 
-    /// <summary>Takes an agent's waiting work out, as a stop or a freeze of it does.</summary>
+    /// <summary>Takes an agent's waiting work out, as a stop of it does.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="project">The project that asked, or null.</param>
     /// <param name="startOnly">Whether a command it waits to run stays: a session a person opened may still run one.</param>

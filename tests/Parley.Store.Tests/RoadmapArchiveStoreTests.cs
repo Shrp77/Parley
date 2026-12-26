@@ -245,10 +245,15 @@ public sealed class RoadmapArchiveStoreTests : IDisposable
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"""
+                ALTER TABLE agents DROP COLUMN held_run;
+                ALTER TABLE agents DROP COLUMN held_for;
+                ALTER TABLE agents DROP COLUMN held_utc;
+                ALTER TABLE agents ADD COLUMN frozen_utc TEXT;
+                ALTER TABLE agents ADD COLUMN frozen_run TEXT;
+                ALTER TABLE agents ADD COLUMN keep_frozen INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE agents DROP COLUMN folder_missing_path;
                 ALTER TABLE agents DROP COLUMN folder_missing_utc;
                 ALTER TABLE agents DROP COLUMN moving_from;
-                ALTER TABLE agents DROP COLUMN moving_froze;
                 ALTER TABLE agents DROP COLUMN moving_utc;
                 DROP TRIGGER tr_a_deleted_roadmap_is_not_reused;
                 DROP TABLE deleted_roadmaps;

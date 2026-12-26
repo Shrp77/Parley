@@ -579,7 +579,7 @@ internal sealed class BrokerCommand(
             // then not know to unfreeze.
             cancellationToken.ThrowIfCancellationRequested();
 
-            var all = await AgentFreezing.AllAsync(directory, project, freeze: true, cancellationToken: CancellationToken.None)
+            var all = await AgentFreezing.AllAsync(directory, project, freeze: true, forRestart: true, CancellationToken.None)
                 .ConfigureAwait(false);
 
             frozen.AddRange(all.Agents);
@@ -662,7 +662,7 @@ internal sealed class BrokerCommand(
                         waiting[agent.Name] = Named(agent);
                     }
 
-                    frozen.UnionWith(heard.Registry.Where(a => a.Frozen).Select(a => a.Name));
+                    frozen.UnionWith(heard.Registry.Where(a => a.Held).Select(a => a.Name));
                     outside.AddRange(heard.Registry.Where(a => a.Status == AgentStatus.Active && a.Connected && a.OpenOutside).Select(a => a.Name));
                 }
             }
@@ -730,7 +730,7 @@ internal sealed class BrokerCommand(
 
     private static string Named(AgentRecord agent) =>
         agent.Name.Value
-        + (agent.Frozen ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
+        + (agent.Held ? string.Empty : " (not frozen: somebody unfroze it, or it joined since)")
         + Background(agent.Turns?.BackgroundTasks ?? 0);
 
     private static string Background(int tasks) => tasks switch

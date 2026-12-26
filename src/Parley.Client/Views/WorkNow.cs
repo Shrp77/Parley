@@ -848,7 +848,7 @@ public static class WorkNow
     /// (no row open outside Parley or left running), which is asked first, and a retired row is never among the rows
     /// (<see cref="Counts"/>).</remarks>
     private static bool Held(AgentRecord agent) =>
-        agent.Presence == AgentPresence.Running && !agent.Frozen;
+        agent.Presence == AgentPresence.Running && !agent.Held;
 
     /// <summary>Whether this row's broker could ask its node for a start: no process is connected and its machine's node can
     /// start one. Narrower than the agent's page, which offers Start to a stranded agent too.</summary>
@@ -895,9 +895,9 @@ public static class WorkNow
             .OrderBy(r => string.Equals(r.Project, home, StringComparison.Ordinal) ? 0 : drawn.Contains(r.Project) ? 1 : 2)
             .ThenBy(r => r.Project, StringComparer.Ordinal)
             .ToList();
-        var posts = ordered.Select(r => new AgentPost(r.Project, r.Agent.Name.Value, r.Agent.Frozen)).ToList();
+        var posts = ordered.Select(r => new AgentPost(r.Project, r.Agent.Name.Value, r.Agent.Held)).ToList();
 
-        var frozen = rows.Any(r => r.Agent.Frozen);
+        var frozen = rows.Any(r => r.Agent.Held);
         var nodeless = rows.Any(r => r.Agent.OpenOutside || r.Agent.Unsupervised);
         var running = rows.Any(r => r.Agent.Presence == AgentPresence.Running);
 
@@ -913,7 +913,7 @@ public static class WorkNow
         // What every row alone allows; then nothing of it while a freeze somewhere is not known.
         var mayStart = stalled && !frozen && !nodeless && !running ? First(CanAsk) : null;
         var held = nodeless ? null : First(Held);
-        var stop = held ?? (nodeless ? null : First(agent => (agent.FinishingUnattached && !agent.Frozen) || (MemoryHolds.HeldBy(agent) is not null && !agent.OpenOutside)));
+        var stop = held ?? (nodeless ? null : First(agent => (agent.FinishingUnattached && !agent.Held) || (MemoryHolds.HeldBy(agent) is not null && !agent.OpenOutside)));
         var mayRestart = frozen ? null : held;
         var mayTurn = stalled && !frozen && !nodeless && !runnerHeld ? First(Held) : null;
         var withheld = !known && (mayStart is not null || mayRestart is not null);
@@ -1065,7 +1065,7 @@ public static class WorkNow
             return new AgentStall(owes, "its repository is being moved", Activities.NotRunningMark, Alarm: false, partial);
         }
 
-        var frozen = rows.Any(r => r.Agent.Frozen) ? "frozen, " : "";
+        var frozen = rows.Any(r => r.Agent.Held) ? "frozen, " : "";
 
         if (rows.Any(r => r.Agent.Unsupervised))
         {

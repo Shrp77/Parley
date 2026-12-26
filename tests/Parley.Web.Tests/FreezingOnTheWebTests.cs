@@ -9,17 +9,12 @@ namespace Parley.Web.Tests;
 
 /// <summary>
 /// Freezing and unfreezing from the web console: what the agent's page offers, and what each confirmation asks the broker
-/// for (SPEC.md §10.2 <c>freeze</c>, <c>unfreeze</c>; §14).
+/// for (SPEC.md §10.2 <c>stop</c>, <c>start</c>; §14).
 /// </summary>
 /// <remarks>
-/// <para>
 /// <b>Every act posts the real form to the real page and reads what the broker was asked.</b> The four arms differ by a
 /// flag, so one swapped for another still answers and still says something happened: only the broker's record tells them
 /// apart.
-/// </para>
-/// <para>
-/// The box that keeps a freeze after a logon is read from the posted form alone, so a followed link cannot choose it.
-/// </para>
 /// </remarks>
 [Integration]
 public sealed partial class FreezingOnTheWebTests
@@ -30,30 +25,27 @@ public sealed partial class FreezingOnTheWebTests
     private const string Person = PersonSeat.Role + "@" + RoadmapConsole.Project;
     private const string Facilitator = Facilitation.Role + "@" + RoadmapConsole.Project;
 
-    private const string FreezePath = "/parley.v1.Operators/Freeze";
-    private const string UnfreezePath = "/parley.v1.Operators/Unfreeze";
+    private const string FreezePath = "/parley.v1.Operators/Stop";
+    private const string UnfreezePath = "/parley.v1.Operators/Start";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)""")]
     private static partial Regex Token();
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Confirming_a_freeze_asks_the_broker_to_freeze_that_agent_kept_only_when_the_box_is_ticked(bool ticked)
+    [Fact]
+    public async Task Confirming_a_freeze_asks_the_broker_to_stop_that_agent_and_starts_nobody()
     {
         using var console = new RoadmapConsole();
         console.Broker.Registry.Add(Row(Orders));
         console.Broker.Registry.Add(Row(Billing));
 
-        var after = await ConfirmAsync(console, "freeze", Orders, ticked ? [new("KeepFrozen", "true")] : []);
+        var after = await ConfirmAsync(console, "freeze", Orders, []);
 
-        var asked = Assert.Single(console.Broker.Frozen);
+        var asked = Assert.Single(console.Broker.Stopped);
 
         Assert.Equal(Orders, asked.Agent);
-        Assert.Equal(ticked, asked.KeepFrozen);
-        Assert.Empty(console.Broker.Unfrozen);
+        Assert.Empty(console.Broker.Started);
         Assert.Equal(0, Asked(console, UnfreezePath));
         Assert.Contains($"{RoadmapConsole.Project}: changed", after, StringComparison.Ordinal);
     }
@@ -65,30 +57,25 @@ public sealed partial class FreezingOnTheWebTests
         console.Broker.Registry.Add(Row(Orders, frozen: true));
         console.Broker.Registry.Add(Row(Billing, frozen: true));
 
-        // The box is not on this form. One posted anyway must not turn the act into a freeze.
-        var after = await ConfirmAsync(console, "unfreeze", Orders, [new("KeepFrozen", "true")]);
+        var after = await ConfirmAsync(console, "unfreeze", Orders, []);
 
-        Assert.Equal(Orders, Assert.Single(console.Broker.Unfrozen).Agent);
-        Assert.Empty(console.Broker.Frozen);
+        Assert.Equal(Orders, Assert.Single(console.Broker.Started).Agent);
+        Assert.Empty(console.Broker.Stopped);
         Assert.Equal(0, Asked(console, FreezePath));
         Assert.Contains($"{RoadmapConsole.Project}: changed", after, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Confirming_a_freeze_of_the_project_freezes_each_agent_that_can_be_and_is_not_and_unfreezes_nobody(bool ticked)
+    [Fact]
+    public async Task Confirming_a_freeze_of_the_project_freezes_each_agent_that_can_be_and_is_not_and_unfreezes_nobody()
     {
         using var console = Everyone();
 
-        var after = await ConfirmAsync(
-            console, "freezeall", RoadmapConsole.Project, ticked ? [new("KeepFrozen", "true")] : []);
+        var after = await ConfirmAsync(console, "freezeall", RoadmapConsole.Project, []);
 
-        var asked = Assert.Single(console.Broker.Frozen);
+        var asked = Assert.Single(console.Broker.Stopped);
 
         Assert.Equal(Orders, asked.Agent);
-        Assert.Equal(ticked, asked.KeepFrozen);
-        Assert.Empty(console.Broker.Unfrozen);
+        Assert.Empty(console.Broker.Started);
         Assert.Equal(0, Asked(console, UnfreezePath));
         Assert.Contains("1 of 1 agent frozen", after, StringComparison.Ordinal);
     }
@@ -98,10 +85,10 @@ public sealed partial class FreezingOnTheWebTests
     {
         using var console = Everyone();
 
-        var after = await ConfirmAsync(console, "unfreezeall", RoadmapConsole.Project, [new("KeepFrozen", "true")]);
+        var after = await ConfirmAsync(console, "unfreezeall", RoadmapConsole.Project, []);
 
-        Assert.Equal(Billing, Assert.Single(console.Broker.Unfrozen).Agent);
-        Assert.Empty(console.Broker.Frozen);
+        Assert.Equal(Billing, Assert.Single(console.Broker.Started).Agent);
+        Assert.Empty(console.Broker.Stopped);
         Assert.Equal(0, Asked(console, FreezePath));
         Assert.Contains("1 of 1 agent unfrozen", after, StringComparison.Ordinal);
     }
@@ -120,13 +107,13 @@ public sealed partial class FreezingOnTheWebTests
         Assert.Contains(said, after, StringComparison.Ordinal);
         Assert.Contains("could not be read", after, StringComparison.Ordinal);
         Assert.DoesNotContain("Nothing to", after, StringComparison.Ordinal);
-        Assert.Empty(console.Broker.Frozen);
-        Assert.Empty(console.Broker.Unfrozen);
+        Assert.Empty(console.Broker.Stopped);
+        Assert.Empty(console.Broker.Started);
     }
 
     [Theory]
-    [InlineData("freezeall", "Operators/Freeze", "0 of 1 agent frozen")]
-    [InlineData("unfreezeall", "Operators/Unfreeze", "0 of 1 agent unfrozen")]
+    [InlineData("freezeall", "Operators/Stop", "0 of 1 agent frozen")]
+    [InlineData("unfreezeall", "Operators/Start", "0 of 1 agent unfrozen")]
     public async Task Agents_the_broker_would_not_freeze_are_counted_as_not_done(string action, string failsOn, string said)
     {
         // The count was of what was tried, so two refusals read "2 agents frozen".
@@ -140,19 +127,6 @@ public sealed partial class FreezingOnTheWebTests
         // Named, so two agents that failed alike do not read as one sentence said twice.
         Assert.Contains(action == "freezeall" ? $"'{Orders}': " : $"'{Billing}': ", after, StringComparison.Ordinal);
         Assert.Contains("not done", after, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("freeze", Orders)]
-    [InlineData("freezeall", RoadmapConsole.Project)]
-    public async Task Keeping_a_freeze_is_read_from_the_posted_form_and_never_from_the_link(string action, string subject)
-    {
-        using var console = Everyone();
-
-        // The link says to keep it and the form says nothing: a followed link must not choose for the person.
-        _ = await ConfirmAsync(console, action, subject, [], query: "&KeepFrozen=true");
-
-        Assert.False(Assert.Single(console.Broker.Frozen).KeepFrozen);
     }
 
     [Theory]
@@ -226,11 +200,11 @@ public sealed partial class FreezingOnTheWebTests
         // with every one read as "not running", or the sentences emptied, every test passed.
         using var console = new RoadmapConsole();
         console.Broker.Registry.Add(Row(Orders));
-        console.Broker.FreezeProcess = process;
+        console.Broker.StopProcess = process;
 
         var after = await ConfirmAsync(console, "freeze", Orders, []);
 
-        Assert.Single(console.Broker.Frozen);
+        Assert.Single(console.Broker.Stopped);
         Assert.Contains(RoadmapConsole.Project + said, after, StringComparison.Ordinal);
     }
 
@@ -258,7 +232,7 @@ public sealed partial class FreezingOnTheWebTests
             Adapter = adapter,
             Tier = Wire.AgentTier.Full,
             Status = status,
-            FrozenUtc = frozen
+            HeldUtc = frozen
             ? new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture)
             : string.Empty,
         };
@@ -349,7 +323,7 @@ public sealed partial class FreezingOnTheWebTests
         row.OpenOutside = true;
         row.Unsupervised = process == "left_running";
         console.Broker.Registry.Add(row);
-        console.Broker.FreezeProcess = process;
+        console.Broker.StopProcess = process;
 
         using var client = console.CreateClient();
         var before = WebUtility.HtmlDecode(await client.GetStringAsync(Address("freezeall", RoadmapConsole.Project, string.Empty), Ct));

@@ -84,7 +84,7 @@ public sealed class WaitingForMemoryReportingTests
     }
 
     [Fact]
-    public async Task Start_anyway_asks_only_while_something_waits_and_never_for_a_frozen_agent()
+    public async Task Start_anyway_asks_only_while_something_waits_and_starts_a_stopped_agent_as_any_start_does()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisteredAsync(broker);
@@ -97,9 +97,9 @@ public sealed class WaitingForMemoryReportingTests
         await SayAsync(node, 1, Waits());
         Assert.True((await person.StartAsync(anyway, cancellationToken: Ct)).Changed);
 
-        _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
-        var refused = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () => await person.StartAsync(anyway, cancellationToken: Ct));
-        Assert.Contains("frozen", refused.Status.Detail, StringComparison.Ordinal);
+        // Its stop took back what waited, so there is a start to make and nothing to let through.
+        _ = await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
+        Assert.True((await person.StartAsync(anyway, cancellationToken: Ct)).NoLongerStopped);
     }
 
     [Theory]
@@ -117,7 +117,7 @@ public sealed class WaitingForMemoryReportingTests
         _ = act switch
         {
             "stop" => (object)await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct),
-            "freeze" => await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct),
+            "freeze" => await person.HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
             _ => await person.RetireAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
         };
 

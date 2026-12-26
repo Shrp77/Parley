@@ -29,7 +29,7 @@ public sealed class RunnerHoldsTests
         string adapter = "claude-code",
         AgentIdentity identity = default) =>
         new(AgentName.Create(name), adapter, AgentTier.Full, null, null, null, true, status,
-            Presence: presence, Turns: turns, FrozenUtc: frozen, Identity: identity);
+            Presence: presence, Turns: turns, HeldUtc: frozen, Identity: identity);
 
     private static WaitingEdge Edge(string waiter, string waitedOn, long exchange) =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);

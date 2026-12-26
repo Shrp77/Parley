@@ -276,10 +276,59 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         var agent = Acted(request.Agent);
 
+        var registry = await Console((console, _, ct) => console.DescribeRegistryAsync(ct), context)
+            .ConfigureAwait(false);
+
+        if (registry.FirstOrDefault(row => row.Name == agent) is { Status: AgentStatus.Retired })
+        {
+            return new Wire.StartReply { Changed = false };
+        }
+
+        // SPEC.md §14: a move ends by itself or by a cancel, never by a start in the folder being moved.
+        if (_runtime.Move(agent) is not null)
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it. Finish the move, or cancel it first."));
+        }
+
+        // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,
+        // so it reads as not running and a second process would start beside it (SPEC.md §11.7).
+        if (!request.Anyway && request.BrokerRun.Length > 0 && !string.Equals(request.BrokerRun, _runtime.RunId, StringComparison.Ordinal))
+        {
+            throw new RpcException(new Status(
+                StatusCode.FailedPrecondition,
+                "The broker started again meanwhile, so nothing was asked. Look again in a few seconds, and then start it."));
+        }
+
+        RefuseWhileClosing();
+
+        // **What the person asked for first, whatever becomes of the launch**: from here on it may be started again (SPEC.md §14).
+        var lifted = await LiftAsync(agent, HoldReason.Person, context).ConfigureAwait(false)
+            || await LiftAsync(agent, HoldReason.Restart, context).ConfigureAwait(false);
+
+        if (request.EndStopOnly)
+        {
+            if (lifted)
+            {
+                await _runtime.LiftedAsync(agent, spared: false).ConfigureAwait(false);
+            }
+
+            return new Wire.StartReply { Changed = lifted, NoLongerStopped = lifted };
+        }
+
         // A second process in one checkout is two models editing it (SPEC.md §11.7). Letting through what waits starts none beside
         // it: a start that waited was taken back when the session attached, so only a command of its own can be waiting.
         if (!request.Anyway && _runtime.OpenOutside(agent))
         {
+            if (lifted)
+            {
+                // The session goes on, and the next work for the agent starts it once that session has closed.
+                await _runtime.LiftedAsync(agent, spared: false).ConfigureAwait(false);
+
+                return new Wire.StartReply { Changed = true, NoLongerStopped = true };
+            }
+
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 _runtime.Unsupervised(agent)
@@ -289,39 +338,12 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                       "another would put two models in one checkout. Close that session first, or prompt it there."));
         }
 
-        var registry = await Console((console, _, ct) => console.DescribeRegistryAsync(ct), context)
-            .ConfigureAwait(false);
-
-        if (registry.FirstOrDefault(row => row.Name == agent) is { Status: AgentStatus.Retired })
-        {
-            return new Wire.StartReply { Changed = false };
-        }
-
-        // SPEC.md §14: nothing starts a frozen agent, a person's Start included. Said, not silently declined.
-        if (_runtime.IsFrozen(agent))
-        {
-            throw new RpcException(new Status(
-                StatusCode.FailedPrecondition,
-                _runtime.Move(agent) is null
-                    ? $"'{agent.Value}' is frozen, so nothing starts it. Unfreeze it first."
-                    : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it. Finish the move, or cancel it first."));
-        }
-
         // Only what waits is let through: where nothing does any more, its work has gone on and needs no second start.
-        if (request.Anyway)
+        if (request.Anyway && !lifted)
         {
             RefuseWhileClosing();
 
             return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
-        }
-
-        // Asked by whoever read another run's registry: an agent that outlived that broker may not have attached to this one yet,
-        // so it reads as not running and a second process would start beside it (SPEC.md §11.7).
-        if (request.BrokerRun.Length > 0 && !string.Equals(request.BrokerRun, _runtime.RunId, StringComparison.Ordinal))
-        {
-            throw new RpcException(new Status(
-                StatusCode.FailedPrecondition,
-                "The broker started again meanwhile, so nothing was asked. Look again in a few seconds, and then start it."));
         }
 
         // Last, because the sessions read above are dropped as the broker stops.
@@ -333,9 +355,15 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 context.CancellationToken)
             .ConfigureAwait(false);
 
+        if (lifted)
+        {
+            await _runtime.SettleLiftAsync(agent, started).ConfigureAwait(false);
+        }
+
         return new Wire.StartReply
         {
             Changed = started && setup is null,
+            NoLongerStopped = lifted,
             SetupProblem = setup is null ? null : Conversions.Out(setup),
             MemoryWait = started && setup is null && _runtime.MemoryWait(agent) is { } wait ? Conversions.Out(wait) : null,
         };
@@ -343,29 +371,163 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The node waits for the current turn to end, so this says only that it was asked (SPEC.md §11.1). The agent is
-    /// started again by the next work for it, as any agent is: a freeze or retirement, not this, keeps one out.
+    /// Recorded before the node is asked, so a turn that ends and a message that arrives in between both find the stop
+    /// (SPEC.md §14). Asked again, with <c>now</c> or without, it is sent to the node again: the last way asked is how it ends.
     /// </remarks>
-    public override async Task<Wire.DidItReply> Stop(Wire.StopRequest request, ServerCallContext context) =>
-        new() { Changed = (await StopOrRestart(request, context, restart: false).ConfigureAwait(false)).Changed };
+    public override Task<Wire.StopReply> Stop(Wire.StopRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return HoldAsync(
+            request.Agent,
+            HoldReason.Person,
+            (console, agent, now, ct) => console.StopAgentAsync(agent, now, ct),
+            string.IsNullOrWhiteSpace(request.Because) ? "a person stopped it" : request.Because,
+            request.Now,
+            context);
+    }
+
+    /// <inheritdoc/>
+    public override Task<Wire.StopReply> Hold(Wire.AgentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return HoldAsync(
+            request.Agent,
+            HoldReason.Restart,
+            (console, agent, now, ct) => console.HoldAgentAsync(agent, now, _runtime.RunId, ct),
+            "the broker is about to be restarted",
+            now: false,
+            context);
+    }
+
+    private async Task<Wire.StopReply> HoldAsync(
+        string named,
+        HoldReason reason,
+        Func<OperatorConsole, AgentName, DateTimeOffset, CancellationToken, Task<bool>> record,
+        string because,
+        bool now,
+        ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(named);
+        var registry = await Console((console, _, ct) => console.DescribeRegistryAsync(ct), context).ConfigureAwait(false);
+
+        if (registry.All(row => row.Name != agent))
+        {
+            throw new RpcException(new Status(
+                StatusCode.NotFound, $"Nothing has registered under '{agent.Value}', so there is nothing to stop."));
+        }
+
+        // Marked only when a row took the hold: one held already is marked already, and a row that went between the look
+        // and the write (a purge) must not leave its name held with nothing stored to lift. Marked inside the same turn at the
+        // store as the write, so a stop and a start that cross cannot leave the store saying one thing and the broker another.
+        var changed = await Console(
+            async (console, at, ct) =>
+            {
+                var took = await record(console, agent, at, ct).ConfigureAwait(false);
+
+                if (took)
+                {
+                    _runtime.MarkHeld(agent, reason);
+                }
+
+                return took;
+            },
+            context).ConfigureAwait(false);
+
+        // Lifted meanwhile by a call that crossed this one: the process is left to it.
+        if (!_runtime.IsHeld(agent))
+        {
+            return new Wire.StopReply { Changed = changed, Process = "not_running" };
+        }
+
+        // A process a node that is gone left is not somebody's editor: said apart, so the person is told only Kill ends it.
+        var process = _runtime.RequestStop(agent, restart: false, because, now) switch
+        {
+            StopOutcome.Sent => "stopping",
+            StopOutcome.OpenOutside when _runtime.Unsupervised(agent) => "left_running",
+            StopOutcome.OpenOutside => "open_outside",
+            StopOutcome.NoNode => "no_node",
+            _ => "not_running"
+        };
+
+        return new Wire.StopReply { Changed = changed, Process = process };
+    }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The same as <see cref="Stop"/>, then started again with its launch configuration read afresh. An agent that is
-    /// not running is not started by this: that is <see cref="Start"/>.
+    /// Then the agent is asked to start if it owes open work, as after a restart, or if anything arrived for it while it was
+    /// held, whose wake was declined (SPEC.md §14); one with nothing to do stays as it is until work arrives.
     /// </remarks>
-    public override Task<Wire.StartReply> Restart(Wire.StopRequest request, ServerCallContext context) =>
-        StopOrRestart(request, context, restart: true);
-
-    private void RefuseWhileClosing()
+    public override async Task<Wire.DidItReply> Release(Wire.AgentRequest request, ServerCallContext context)
     {
-        if (_runtime.Closing)
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(request.Agent);
+        var changed = await LiftAsync(agent, HoldReason.Restart, context).ConfigureAwait(false);
+
+        if (changed)
         {
-            throw new RpcException(new Status(StatusCode.Unavailable, "This broker is stopping."));
+            await _runtime.LiftedAsync(agent, spared: false).ConfigureAwait(false);
         }
+
+        return new Wire.DidItReply { Changed = changed };
     }
 
-    private async Task<Wire.StartReply> StopOrRestart(Wire.StopRequest request, ServerCallContext context, bool restart)
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <b>The last word on whether it still works is its node's</b>: the turn may end as this arrives. The node then says that it stopped it,
+    /// and the agent is started again if anything waits for it, since it is no longer stopped.
+    /// </remarks>
+    public override async Task<Wire.DidItReply> CarryOn(Wire.AgentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var agent = Acted(request.Agent);
+
+        // One that has ended stays stopped: only Start brings it back.
+        if (_runtime.SessionsFor(agent) == 0 && _runtime.TurnRunningSince(agent) is null)
+        {
+            return new Wire.DidItReply { Changed = false };
+        }
+
+        var changed = await LiftAsync(agent, HoldReason.Person, context).ConfigureAwait(false);
+
+        // While its repository is moved it is still to be stopped, for that.
+        if (changed && !_runtime.IsHeld(agent))
+        {
+            _runtime.TellCarryOn(agent);
+            await _runtime.LiftedAsync(agent, spared: false).ConfigureAwait(false);
+        }
+
+        return new Wire.DidItReply { Changed = changed };
+    }
+
+    // Lifted in the same turn at the store as the write, for the reason HoldAsync marks there.
+    private Task<bool> LiftAsync(AgentName agent, HoldReason reason, ServerCallContext context) =>
+        Console(
+            async (console, _, ct) =>
+            {
+                // A hold that is over is no hold, though it stays stored until the start it owes has been asked for (SPEC.md §14).
+                // Lifted here, it would spend that start beside a process that has not attached again yet.
+                if (_runtime.HeldFor(agent) != reason || !await console.LiftAgentAsync(agent, reason, ct).ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                _runtime.MarkHeld(agent, _runtime.Move(agent) is null ? null : HoldReason.Move);
+
+                return true;
+            },
+            context);
+
+    /// <inheritdoc/>
+    /// <remarks>An agent that is not running is not started by this: that is <see cref="Start"/>.</remarks>
+    public override async Task<Wire.StartReply> Restart(Wire.StopRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
@@ -373,23 +535,19 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var agent = Acted(request.Agent);
         var because = string.IsNullOrWhiteSpace(request.Because) ? "the person asked for it" : request.Because;
 
-        // SPEC.md §14: nothing starts a frozen agent, and a restart starts it again. A stop is let through:
-        // the freeze waits for the turn however long it runs, and a person's stop does not (§11.1).
-        if (restart && _runtime.IsFrozen(agent))
+        // SPEC.md §14: nothing starts a held agent, and a restart starts it again.
+        if (_runtime.HeldFor(agent) is { } held)
         {
             throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
-                _runtime.Move(agent) is null
-                    ? $"'{agent.Value}' is frozen, so nothing starts it again. Unfreeze it first."
-                    : $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it again. Finish the move, or cancel it first."));
+                held is HoldReason.Move || _runtime.Move(agent) is not null
+                    ? $"'{agent.Value}' is stopped while its repository is moved, so nothing starts it again. Finish the move, or cancel it first."
+                    : held is HoldReason.Person
+                        ? $"'{agent.Value}' is stopped, so there is nothing to restart. Start it instead."
+                        : $"'{agent.Value}' is held while the broker is about to be restarted. Restart it after that, or start it."));
         }
 
-        // Nothing of it runs, but a stop still takes back a start that waits for memory, and that is something done.
-        var waited = !restart && _runtime.MemoryWait(agent) is not null;
-
-        var (asked, setup) = restart
-            ? await _runtime.RestartForPersonAsync(agent, because, context.CancellationToken).ConfigureAwait(false)
-            : (_runtime.RequestStop(agent, restart: false, because), null);
+        var (asked, setup) = await _runtime.RestartForPersonAsync(agent, because, request.Now, context.CancellationToken).ConfigureAwait(false);
 
         // Said, not silently left undone (SPEC.md §11.6).
         if (setup is not null)
@@ -400,7 +558,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         return asked switch
         {
             StopOutcome.Sent => new Wire.StartReply { Changed = true },
-            StopOutcome.NotRunning => new Wire.StartReply { Changed = waited },
+            StopOutcome.NotRunning => new Wire.StartReply { Changed = false },
             StopOutcome.OpenOutside => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 // SPEC.md §11.7: a process a node started and a node that is gone still owns is not somebody's editor, and
@@ -415,6 +573,14 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 $"No node on '{agent.Machine}' can stop '{agent.Value}': its node is not connected, or does not list it "
                 + "among what it can start. Run `parley up` on that machine, or restart the broker there.")),
         };
+    }
+
+    private void RefuseWhileClosing()
+    {
+        if (_runtime.Closing)
+        {
+            throw new RpcException(new Status(StatusCode.Unavailable, "This broker is stopping."));
+        }
     }
 
     /// <inheritdoc/>
@@ -446,97 +612,6 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 $"No node is joined for '{agent.Machine}', so nothing there can end the process of '{agent.Value}'. Run "
                 + "`parley up` on that machine, or restart the broker there.")),
         };
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Recorded before the node is asked, so a turn that ends and a message that arrives in between both find the freeze
-    /// (SPEC.md §14). The process is ended by the existing stop, which waits for the turn and never ends one a node did not start.
-    /// </remarks>
-    public override async Task<Wire.FreezeReply> Freeze(Wire.FreezeRequest request, ServerCallContext context)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(context);
-
-        var agent = Acted(request.Agent);
-        var registry = await Console((console, _, ct) => console.DescribeRegistryAsync(ct), context).ConfigureAwait(false);
-
-        if (registry.All(row => row.Name != agent))
-        {
-            throw new RpcException(new Status(
-                StatusCode.NotFound, $"Nothing has registered under '{agent.Value}', so there is nothing to freeze."));
-        }
-
-        // Marked only when a row took the freeze: one already frozen is marked already, and a row that went between the look
-        // and the write (a purge) must not leave its name frozen with nothing stored to lift. Marked inside the same turn at the
-        // store as the write, so a freeze and an unfreeze that cross cannot leave the store saying one thing and the broker another.
-        var changed = await Console(
-            async (console, now, ct) =>
-            {
-                var took = await console.FreezeAgentAsync(agent, now, _runtime.RunId, request.KeepFrozen, ct).ConfigureAwait(false);
-
-                if (took)
-                {
-                    _runtime.MarkFrozen(agent, true);
-                }
-
-                return took;
-            },
-            context).ConfigureAwait(false);
-
-        // A process a node that is gone left is not somebody's editor: said apart, so the person is told only Kill ends it
-        // (review, lens 3 run 2 on 6fde4ef3).
-        var process = _runtime.RequestStop(agent, restart: false, "a person froze it", freeze: true) switch
-        {
-            StopOutcome.Sent => "stopping",
-            StopOutcome.OpenOutside when _runtime.Unsupervised(agent) => "left_running",
-            StopOutcome.OpenOutside => "open_outside",
-            StopOutcome.NoNode => "no_node",
-            _ => "not_running"
-        };
-
-        return new Wire.FreezeReply { Changed = changed, Process = process };
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
-    /// Then the agent is asked to start if it owes open work, as after a restart, or if anything arrived for it while it was
-    /// frozen, whose wake was declined (SPEC.md §14); one with nothing to do stays as it is until work arrives.
-    /// </remarks>
-    public override async Task<Wire.DidItReply> Unfreeze(Wire.AgentRequest request, ServerCallContext context)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(context);
-
-        var agent = Acted(request.Agent);
-        var spared = false;
-
-        // Cleared in the same turn at the store as the write, for the reason Freeze marks there.
-        var changed = await Console(
-            async (console, _, ct) =>
-            {
-                // A freeze that lapsed as this broker started is no freeze, though it stays stored until the start it owes has been
-                // asked for (SPEC.md §14). Clearing it here would spend that start beside a process that has not attached again yet.
-                if (!_runtime.IsFrozen(agent))
-                {
-                    return false;
-                }
-
-                var lifted = await console.UnfreezeAgentAsync(agent, ct).ConfigureAwait(false);
-
-                _runtime.MarkFrozen(agent, false);
-                spared = _runtime.ForgetMove(agent);
-
-                return lifted;
-            },
-            context).ConfigureAwait(false);
-
-        if (changed)
-        {
-            await _runtime.UnfrozenAsync(agent, spared).ConfigureAwait(false);
-        }
-
-        return new Wire.DidItReply { Changed = changed };
     }
 
     /// <inheritdoc/>
@@ -615,7 +690,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             _runtime.ForgetProblem(agent);
             _runtime.ForgetWaiting(agent);
 
-            // Nothing is left to move: its freeze goes too, so that a reinstated agent is not found frozen by a move nobody sees.
+            // Nothing is left to move: its hold goes too, so that a reinstated agent is not found held by a move nobody sees.
             _ = await _runtime.EndMoveAsync(agent, "it was retired").ConfigureAwait(false);
         }
 
@@ -789,15 +864,15 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         var outcome = await Console((console, _, ct) => console.PurgeAsync(agent, ct), context).ConfigureAwait(false);
 
-        // A freeze is a column of the row. When the row has gone the freeze has gone, and an agent registered later under the
-        // same name must not find itself frozen with nothing on any surface to unfreeze.
+        // A hold is a column of the row. When the row has gone the hold has gone, and an agent registered later under the
+        // same name must not find itself held with nothing on any surface to lift.
         // Not cancelled, like the folders below: the rows have gone whatever the caller does since.
         var remains = await _runtime.UseConnectionAsync(
             (connection, _, ct) => new OperatorConsole(connection).DescribeRegistryAsync(ct), CancellationToken.None).ConfigureAwait(false);
 
         if (remains.All(row => row.Name != agent))
         {
-            _runtime.MarkFrozen(agent, false);
+            _runtime.MarkHeld(agent, null);
 
             // Nor why it could not work, which would otherwise be shown for a new agent of that name.
             _runtime.ForgetProblem(agent);
@@ -863,10 +938,10 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             OpenOutside = _runtime.OpenOutside(row.Name),
             Unsupervised = _runtime.Unsupervised(row.Name),
 
-            // **Frozen as the broker honours it** (SPEC.md §14): a freeze that lapsed at this start stays stored until the
-            // start it owes has been asked for, and it is not a freeze meanwhile, so it is not shown as one.
-            FrozenUtc = _runtime.IsFrozen(row.Name) ? row.FrozenUtc : null,
-            KeepFrozen = _runtime.IsFrozen(row.Name) && row.KeepFrozen,
+            // **Held as the broker honours it** (SPEC.md §14): a hold that lapsed at this start stays stored until the
+            // start it owes has been asked for, and it is not a hold meanwhile, so it is not shown as one.
+            HeldUtc = _runtime.IsHeld(row.Name) ? row.HeldUtc : null,
+            HeldFor = _runtime.HeldFor(row.Name),
             Move = _runtime.Move(row.Name),
             NotStartedHere = _runtime.NotStartedHere(row.Name),
 

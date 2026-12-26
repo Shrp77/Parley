@@ -30,7 +30,7 @@ public sealed class SetupHoldsTests
         AgentIdentity identity = default,
         bool read = true) =>
         new(AgentName.Create(name), "mcp", AgentTier.Full, null, null, null, presence == AgentPresence.Running, status,
-            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: read && setup is null), FrozenUtc: frozen, Identity: identity);
+            Presence: presence, Turns: new TurnStanding(true, null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: read && setup is null), HeldUtc: frozen, Identity: identity);
 
     private static WaitingEdge Edge(string waitedOn, long exchange, string waiter = "human-user@shop") =>
         new(AgentName.Create(waiter), AgentName.Create(waitedOn), exchange);

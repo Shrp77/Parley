@@ -29,7 +29,7 @@ public sealed partial class FreezingEveryoneWhenAllAreFrozenTests
             console.Broker.Registry.Add(new Wire.RegistryRow
             {
                 Name = agent, Adapter = "claude-code", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active,
-                FrozenUtc = DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", CultureInfo.InvariantCulture),
+                HeldUtc = DateTimeOffset.UtcNow.AddMinutes(-5).ToString("O", CultureInfo.InvariantCulture),
             });
         }
 
@@ -43,7 +43,7 @@ public sealed partial class FreezingEveryoneWhenAllAreFrozenTests
 
         var after = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(ct));
 
-        Assert.Empty(console.Broker.Frozen);
+        Assert.Empty(console.Broker.Stopped);
         Assert.Contains($"Nothing to freeze: every agent in '{RoadmapConsole.Project}' is already frozen", after, StringComparison.Ordinal);
         Assert.DoesNotContain("no agent in", after, StringComparison.Ordinal);
     }

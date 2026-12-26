@@ -137,7 +137,7 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         var now = DateTimeOffset.UtcNow;
         var identity = AgentIdentity.Mint().ToString();
         var frozen = Row("billing@pc", identity, now, running: true);
-        frozen.FrozenUtc = Utc(now.AddMinutes(-5));
+        frozen.HeldUtc = Utc(now.AddMinutes(-5));
         console.Shop.Registry.Add(frozen);
         console.Warehouse.Registry.Add(Row("billing@pc", identity, now, running: false));
 
@@ -180,7 +180,7 @@ public sealed class TheGraphReadsAnAgentsWorkInEveryProjectTests
         var there = Row("billing@pc", identity, now, running: false);
         there.Presence = Wire.AgentPresence.Startable;
         there.Connected = false;
-        there.FrozenUtc = Utc(now.AddMinutes(-5));
+        there.HeldUtc = Utc(now.AddMinutes(-5));
         console.Shop.Registry.Add(here);
         console.Warehouse.Registry.Add(there);
         Owes(console.Shop, "billing@pc", "Price the new range", now);

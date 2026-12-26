@@ -285,8 +285,6 @@ public sealed class ScriptedExport : HttpMessageHandler
                 "/parley.v1.Operators/Start" => Asked(Wire.StartRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 "/parley.v1.Operators/StartMove" => RepositoryMove("start", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 "/parley.v1.Operators/CancelMove" => RepositoryMove("cancel", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
-                "/parley.v1.Operators/Freeze" => RepositoryMove("freeze", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
-                "/parley.v1.Operators/Unfreeze" => RepositoryMove("unfreeze", Wire.AgentRequest.Parser.ParseFrom(sent.AsSpan(5))),
                 _ => null
             };
         }

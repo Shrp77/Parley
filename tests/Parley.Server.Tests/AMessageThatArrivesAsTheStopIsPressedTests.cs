@@ -220,7 +220,7 @@ public sealed class AMessageThatArrivesAsTheStopIsPressedTests
         {
             if (phase.CurrentPhaseNumber % 2 == 1)
             {
-                broker.Runtime.MarkFrozen(agent, frozen: false);
+                broker.Runtime.MarkHeld(agent, null);
                 broker.Runtime.Collected(agent);
             }
         });
@@ -247,8 +247,8 @@ public sealed class AMessageThatArrivesAsTheStopIsPressedTests
         {
             new(() => Race(round =>
             {
-                broker.Runtime.MarkFrozen(agent, frozen: true);
-                _ = broker.Runtime.RequestStop(agent, restart: false, round, freeze: true);
+                broker.Runtime.MarkHeld(agent, HoldReason.Person);
+                _ = broker.Runtime.RequestStop(agent, restart: false, round);
             })),
             new(() => Race(round => _ = broker.Runtime.RequestAttentionForMail(agent, round))),
         };

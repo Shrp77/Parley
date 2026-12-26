@@ -22,7 +22,7 @@ public sealed class NotWorkingHereTests
         TurnStanding? turns, AgentPresence presence = AgentPresence.Running, string name = "billing@server-b",
         bool outside = false, bool left = false, bool frozen = false) =>
         new(AgentName.Create(name), "mcp", AgentTier.Pull, null, null, null, true, AgentStatus.Active, Presence: presence, Turns: turns,
-            OpenOutside: outside, Identity: Identity, Unsupervised: left, FrozenUtc: frozen ? Now.AddHours(-1) : null);
+            OpenOutside: outside, Identity: Identity, Unsupervised: left, HeldUtc: frozen ? Now.AddHours(-1) : null);
 
     private static Message Sent(long id, long exchange, AgentName from, AgentName to, DateTimeOffset? delivered) =>
         new(id, exchange, MessageType.Request, from, to, "", """{"ask":"Pay refunds as store credit."}""", "refunds", Read.AddMinutes(-1), delivered);
@@ -127,7 +127,7 @@ public sealed class NotWorkingHereTests
 
         // At work or frozen says that instead.
         Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));
-        Assert.Null(MemoryHolds.HeldBy(row with { FrozenUtc = Now }));
+        Assert.Null(MemoryHolds.HeldBy(row with { HeldUtc = Now }));
     }
 
     [Fact]

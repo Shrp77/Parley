@@ -58,7 +58,7 @@ public sealed class ALapseFollowsARenameInsideTheWaitTests : IDisposable
             }
 
             await first.WaitUntilDetachedAsync(Orders, Patience);
-            Assert.True((await first.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Orders }, cancellationToken: Ct)).Changed);
+            Assert.True((await first.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct)).Changed);
             _ = await billing.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Billing }, cancellationToken: Ct);
             Assert.True((await billing.Client.ResultAsync(Requests.Result(Billing, exchange), cancellationToken: Ct)).Ok);
         }

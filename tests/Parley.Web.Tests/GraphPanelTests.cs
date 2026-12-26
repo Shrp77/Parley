@@ -110,26 +110,19 @@ public sealed class GraphPanelTests
     }
 
     [Fact]
-    public async Task Freezing_offers_the_choice_to_keep_it_frozen_after_a_logon_and_unfreezing_does_not()
+    public async Task Freezing_lasts_until_the_person_ends_it_and_offers_no_choice_about_it()
     {
         using var console = new DeadBrokerConsole();
         using var client = console.CreateStubbornClient();
 
-        var one = await client.GetStringAsync(
-            new Uri($"/Projects/Act?project={DeadBrokerConsole.Project}&action=freeze&subject=orders%40test", UriKind.Relative), Ct);
-        var all = await client.GetStringAsync(
-            new Uri($"/Projects/Act?project={DeadBrokerConsole.Project}&action=freezeall&subject={DeadBrokerConsole.Project}", UriKind.Relative), Ct);
-        var unfreeze = await client.GetStringAsync(
-            new Uri($"/Projects/Act?project={DeadBrokerConsole.Project}&action=unfreeze&subject=orders%40test", UriKind.Relative), Ct);
+        foreach (var act in new[] { "freeze&subject=orders%40test", "freezeall&subject=" + DeadBrokerConsole.Project })
+        {
+            var page = await client.GetStringAsync(new Uri($"/Projects/Act?project={DeadBrokerConsole.Project}&action={act}", UriKind.Relative), Ct);
 
-        Assert.Contains("name=\"KeepFrozen\"", one, StringComparison.Ordinal);
-        Assert.Contains("Do not unfreeze on logon", one, StringComparison.Ordinal);
-        Assert.Contains("name=\"KeepFrozen\"", all, StringComparison.Ordinal);
-        Assert.DoesNotContain("name=\"KeepFrozen\"", unfreeze, StringComparison.Ordinal);
-
-        // Unchecked by default: the person chooses to keep a freeze, never the other way round.
-        Assert.DoesNotMatch("<input[^>]*name=\"KeepFrozen\"[^>]*checked", one);
-        Assert.Contains("unfreezes it", one, StringComparison.Ordinal);
+            Assert.DoesNotContain("type=\"checkbox\"", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("logon", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("broker next starts", page, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -145,7 +138,7 @@ public sealed class GraphPanelTests
         var unfreezeAll = await client.GetStringAsync(
             new Uri($"/Projects/Act?project={DeadBrokerConsole.Project}&action=unfreezeall&subject={DeadBrokerConsole.Project}", UriKind.Relative), Ct);
 
-        Assert.Contains("can be started again", unfreeze, StringComparison.Ordinal);
+        Assert.Contains("is started now", unfreeze, StringComparison.Ordinal);
         Assert.Contains("may stop work for other projects too", freezeAll, StringComparison.Ordinal);
         Assert.Contains("frozen agent", unfreezeAll,StringComparison.Ordinal);
     }

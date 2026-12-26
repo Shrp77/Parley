@@ -111,7 +111,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
                 // Nobody told Parley: the agent is stopped for another reason, and its folder goes while nothing runs.
                 foreach (var broker in _brokers)
                 {
-                    _ = await new BrokerClient(broker.Operators).StopAsync(Billing, "a test stops it", Ct);
+                    _ = await new BrokerClient(broker.Operators).StopAsync(Billing, "a test stops it", cancellationToken: Ct);
                 }
 
                 await UntilAsync(() => Task.FromResult(!first.IsAlive), "it was never stopped");
@@ -121,7 +121,9 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
 
             if (!toldFirst)
             {
-                // A start has the node look at once, where by itself it looks every 30 seconds (AMissingFolderHoldsItsAgentTests).
+                // A start has the node look at once, where by itself it looks every 30 seconds (AMissingFolderHoldsItsAgentTests). The
+                // stop is ended in the other project first, as the surfaces do it: one that still says stopped starts nothing here.
+                Assert.True(await new BrokerClient(_brokers[1].Operators).EndStopAsync(Billing, Ct));
                 var asked = await new BrokerClient(_brokers[0].Operators).StartAsync(Billing, "a test asks it to start", cancellationToken: Ct);
 
                 Assert.Equal(SetupProblemKind.FolderMissing, asked.Setup?.Kind);
@@ -133,7 +135,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
 
             Assert.Equal(New, (await StartedAsync(except: first)).Workspace);
             await EverywhereAsync(
-                row => row is { Move: null, Frozen: false, Status: AgentStatus.Active, Turns.Setup: null }
+                row => row is { Move: null, Held: false, Status: AgentStatus.Active, Turns.Setup: null }
                     && WorkspacePath.SameRepository(row.Workspace!, New),
                 "a project did not follow it to its new folder");
         }
@@ -163,6 +165,89 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
             }
 
             stopping.Dispose();
+        }
+    }
+
+    /// <summary>Here because it takes the same two brokers, node loops and process (SPEC.md §11.1).</summary>
+    /// <param name="beforeTheyJoin">Whether the stop is told at the join, or to a node that is there already.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Stopped_in_one_project_it_is_started_by_neither_until_the_person_starts_it(bool beforeTheyJoin)
+    {
+        await LayAsync();
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        GrpcChannel[] channels = [.. _brokers.Select(broker => GrpcChannel.ForAddress(broker.Address))];
+        var beta = new BrokerClient(_brokers[1].Operators);
+
+        if (beforeTheyJoin)
+        {
+            Assert.True((await beta.StopAsync(Billing, "a test stops it", cancellationToken: Ct)).Changed);
+        }
+
+        // Beta's node first and joined, so that its word is there before alpha asks for anything.
+        List<Task<int>> nodes = [];
+
+        try
+        {
+            foreach (var at in new[] { 1, 0 })
+            {
+                nodes.Add(NodeCommand.RunAsync(
+                    channels[at], _brokers[at].Address, Registry, _output, at == 0 ? "alpha" : "beta", _residents, stopping.Token));
+                await UntilAsync(() => Task.FromResult(_brokers[at].Runtime.Nodes.Contains(NodeCatalogue.Machine)), "a node never joined");
+            }
+
+            if (!beforeTheyJoin)
+            {
+                Assert.True((await beta.StopAsync(Billing, "a test stops it", cancellationToken: Ct)).Changed);
+            }
+
+            await UntilAsync(
+                () =>
+                {
+                    // Until one is declined: the word that beta gives may still be on its way at the first.
+                    _ = _brokers[0].Runtime.RequestAttention(Billing, "mail");
+
+                    lock (_output)
+                    {
+                        return Task.FromResult(_said.ToString().Contains("not started, because the person stopped it in beta", StringComparison.Ordinal));
+                    }
+                },
+                "alpha's start was never declined");
+
+            await UntilAsync(() => Task.FromResult(!_residents.Values.Any(one => one.IsAlive)), "it runs though it is stopped");
+            await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+            Assert.DoesNotContain(_residents.Values, one => one.IsAlive);
+
+            // Ended in beta alone, and alpha's own work is what starts it.
+            Assert.True(await beta.EndStopAsync(Billing, Ct));
+            _ = await StartedAsync(except: null);
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+
+            foreach (var node in nodes)
+            {
+                try
+                {
+                    _ = await node;
+                }
+                catch (Exception ex) when (ex is OperationCanceledException || ex is RpcException { StatusCode: StatusCode.Cancelled })
+                {
+                }
+            }
+
+            foreach (var resident in _residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+
+            foreach (var channel in channels)
+            {
+                channel.Dispose();
+            }
         }
     }
 
@@ -210,7 +295,7 @@ public sealed class ARepositoryIsMovedForRealTests : IAsyncDisposable
             await UntilAsync(async () => (await RowAsync()).Move is not { Step: MoveStep.Safe }, "the broker never saw the connection go");
             await UntilAsync(async () => (await RowAsync()).Move is { Step: MoveStep.Safe }, "the move did not outlast the connection");
 
-            Assert.True((await RowAsync()).Frozen);
+            Assert.True((await RowAsync()).Held);
             Assert.DoesNotContain(_residents.Values, resident => resident.IsAlive);
         }
         finally

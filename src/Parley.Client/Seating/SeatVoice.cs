@@ -161,7 +161,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         Wire.WakeOutcome.Unreachable => "Cannot be started now; reads it when it next runs",
         Wire.WakeOutcome.OpenOutside => "Open outside Parley; reads it when prompted there",
         Wire.WakeOutcome.WithThePerson => "With the person",
-        Wire.WakeOutcome.Frozen => "Frozen; reads it when unfrozen",
+        Wire.WakeOutcome.Stopped => "Frozen; reads it when unfrozen",
         Wire.WakeOutcome.BeingMoved => "Being moved; reads it when the move is over",
         Wire.WakeOutcome.LeftRunning => "Left running; started for it once that process ends",
         _ => "Not reported",
@@ -375,7 +375,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         }
 
         // SPEC.md §14: frozen by the person, so nothing starts them until they are unfrozen.
-        if (counted.GetValueOrDefault(Wire.WakeOutcome.Frozen) is > 0 and var frozen)
+        if (counted.GetValueOrDefault(Wire.WakeOutcome.Stopped) is > 0 and var frozen)
         {
             parts.Add($"{frozen} frozen, reading it once unfrozen");
         }
@@ -599,7 +599,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
 
         // SPEC.md §5, §14: the person froze it, so no answer comes until they unfreeze it. Said, never "not reported", and
         // kept in front of them rather than put out of the way (review, lens 3 run B on 5de89187).
-        Wire.WakeOutcome.Frozen => $"{to.Value}{FrozenByYou}; it reads this once you unfreeze it.",
+        Wire.WakeOutcome.Stopped => $"{to.Value}{FrozenByYou}; it reads this once you unfreeze it.",
         Wire.WakeOutcome.BeingMoved => $"{to.Value}{MovedByYou}; it reads this once the move is over.",
         _ => $"What became of {to.Value} was not reported.",
     };

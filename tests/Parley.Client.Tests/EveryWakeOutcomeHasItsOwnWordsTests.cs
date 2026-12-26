@@ -66,7 +66,7 @@ public sealed class EveryWakeOutcomeHasItsOwnWordsTests
             3,
             3,
             stopped: false,
-            new Dictionary<Wire.WakeOutcome, int> { [Wire.WakeOutcome.Started] = 1, [Wire.WakeOutcome.Frozen] = 2 },
+            new Dictionary<Wire.WakeOutcome, int> { [Wire.WakeOutcome.Started] = 1, [Wire.WakeOutcome.Stopped] = 2 },
             [],
             []);
 
