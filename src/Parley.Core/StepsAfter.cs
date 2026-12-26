@@ -24,7 +24,7 @@ public sealed record StepsAfter(
 {
     /// <summary>Gets how many more were not handed over than <see cref="NotHandedOver"/> lists.</summary>
     /// <value>
-    /// Above zero only in the reply to a message that ended several exchanges, and beside a message so long that the two do not
+    /// Above zero only in the reply to a message that ended several exchanges, and beside a message so long, with the list of the agent's own Requests beside it, that they do not
     /// fit one collection (<see cref="StepLines"/>).
     /// </value>
     public int LeftOut { get; init; }

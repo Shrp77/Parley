@@ -233,7 +233,7 @@ public sealed class StepsInOrderTests : IDisposable
         // Said without claiming more: what they waited for may have been done, and may have been another exchange.
         Assert.Contains(
             $"steps `orders@test` had put in order when a message in exchange {exchange} ended what they waited for. "
-            + "The person was not asked for any under not_handed_over.",
+            + "None under not_handed_over was put to the person from here; another exchange may ask for one.",
             read.HeldStepsEnvelope,
             StringComparison.Ordinal);
         Assert.Contains($"{{\"not_handed_over\":[\"{Second}\",\"{Third}\"]}}", read.HeldStepsEnvelope, StringComparison.Ordinal);

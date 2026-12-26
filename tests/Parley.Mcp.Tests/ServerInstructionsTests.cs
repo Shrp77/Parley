@@ -176,7 +176,7 @@ public sealed class ServerInstructionsTests : IDisposable
 
         // Owner, 2026-12-25, exchange #385: a person merges a link on sight, so a link means "merge this now".
         Assert.Contains(
-            "Give a pull request's full URL only if they can merge now; else name it and what it waits for.",
+            "Give a pull request's full URL only if they can merge now, or in todos_in_order; else name it and what it waits for.",
             said,
             StringComparison.Ordinal);
 

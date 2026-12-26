@@ -142,6 +142,44 @@ public sealed class TwoQuestionsThatStartAlikeTests
         }
     }
 
+    /// <summary>
+    /// The words that say what an outcome does to the steps after it are drawn to their end on a narrow screen too, where they
+    /// wrap onto more rows than the form guessed before it knew its width.
+    /// </summary>
+    [Theory]
+    [InlineData(50)]
+    [InlineData(60)]
+    [InlineData(69)]
+    public async Task What_an_outcome_does_to_the_steps_is_drawn_whole_on_a_narrow_screen(int width)
+    {
+        await using var seated = await Seated.OpenAsync(Ct, width: width);
+        var asked = await seated.AsksAsync(seated.Person, Seated.Orders, "fix the rounding", Seated.Conversation, Ct);
+        var question = await seated.AsksAsync(Seated.Orders, seated.Person, "Merge orders PR #9", Seated.Conversation, Ct);
+        await seated.ResultsWithTodosAsync(
+            Seated.Orders, asked, ["Merge orders PR #9", "Merge orders PR #10", "Tell the shops"], Ct, inOrder: true);
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, Seated.Conversation);
+        await seated.Shell.Settled;
+        await seated.Shell.SendResult();
+
+        var chooser = (ChoiceDialog)seated.Session.Find(Participation.ResultTitle);
+        seated.Session.Row(chooser.Choices, Numbered(question));
+        chooser.Choices.InvokeCommand(Command.Accept);
+        await seated.Shell.Settled;
+        seated.Session.App.LayoutAndDraw(true);
+
+        var form = Assert.IsType<FormDialog>(seated.Session.App.TopRunnableView);
+        var label = form.SubViews.OfType<global::Terminal.Gui.Views.Label>().First();
+
+        Assert.True(
+            label.Viewport.Height >= Prompting.WrappedRows(label.Text, label.Viewport.Width),
+            $"{label.Viewport.Height} rows of {label.Viewport.Width} for: {label.Text}");
+        Assert.Equal(label.Frame.Bottom, form.Field(0).Frame.Y);
+
+        form.Finish(taken: false);
+        await seated.Shell.Settled;
+    }
+
     private static string Numbered(long exchange) =>
         "#" + exchange.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ";
 }

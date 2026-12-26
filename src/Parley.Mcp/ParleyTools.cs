@@ -323,7 +323,9 @@ public sealed class ParleyTools
         long[]? settles = null,
         [Description(
             "Optional. Only on a request you sent to the person (human-user) that they replied on: close it with this " +
-            "note as your last word. Not with settles.")]
+            "note as your last word. Not with settles. Where steps are held under it, this says it was done and opens the next one. If " +
+            "their reply means it will not be done, say so with parley_clarify, then take it back with another and withdraw: the " +
+            "steps end with it, and you are told which.")]
         bool accept_reply = false,
         [Description(
             "Optional. Only on a request or a to-do you sent to the person (human-user) that they have not replied on: take " +
@@ -498,8 +500,8 @@ public sealed class ParleyTools
         [Description(
             "Optional. Things only the person (human-user) can do, and can do now, one short line each, verb first, for example " +
             "\"Merge https://example.com/billing/pull/152\". Each opens its own exchange waiting on the person, in this conversation, until they " +
-            "mark it done, close it or answer it. A merge that has to wait is named in text without a link, with what it waits " +
-            "for, and is a todo when it can happen. At most 10, each one line of at most 300 characters. A command to type goes in a " +
+            "mark it done, close it or answer it. A merge that waits for anything but the todo before it is named in text without a " +
+            "link, with what it waits for, and is a todo when it can happen. At most 10, each one line of at most 300 characters. A command to type goes in a " +
             "code block in text, and its todo says where to find it: a todo is one line and holds no block. One that cannot be opened is " +
             "named in the reply with not_opened and why; your Result is sent either way.")]
         string[]? todos = null,
@@ -508,7 +510,8 @@ public sealed class ParleyTools
             "put to the person. The rest are shown under it with nothing to press, and each opens by itself when the one " +
             "before it is done, so a pull request's address may stand in one. Use it only for steps that wait for " +
             "nothing but the person's step before. A step that waits on anything else too, such as another agent, a build or a " +
-            "review, is not a todo yet. If a step ends any other way than done, you are told which were not handed over.")]
+            "review, is not a todo yet. If a step ends any other way than done, you are told which were not handed over. " +
+            "More than 10 steps: send the first 10, and the rest only when the last of those is done.")]
         bool todos_in_order = false,
         [Description(ProjectArgument)] string? project = null,
         CancellationToken cancellationToken = default)
@@ -545,7 +548,7 @@ public sealed class ParleyTools
             }
 
             // Checked here as the broker checks it, so a bad line is refused before anything is sent and says which.
-            if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem))
+            if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem, todosInOrder))
             {
                 return Malformed(todoProblem!);
             }
@@ -576,7 +579,7 @@ public sealed class ParleyTools
                 ?? (sent.Reply!.Ok
                     ? Noted(
                         sent.Characters,
-                        WithTodos(WithSettled(new JsonObject { ["ok"] = true, ["closed"] = true }, sent.Reply), sent.Reply))
+                        WithTodos(WithSettled(new JsonObject { ["ok"] = true, ["closed"] = true }, sent.Reply), sent.Reply, todosInOrder))
                     : Refusal(sent.Reply)));
         }
         catch (RpcException failure)
@@ -675,14 +678,15 @@ public sealed class ParleyTools
 
     /// <summary>What an agent is told beside steps of its own that were not handed over (SPEC.md §5.3).</summary>
     internal const string NotHandedOver =
-        "These steps were held for later, and the person was not asked for them. Check which still make sense, and hand them " +
-        "over again: in todos of your next parley_result, or as a parley_request to the person.";
+        "These steps, in this order, were held for later and not put to the person from here. Check which still make sense, and " +
+        "leave out any that another request of yours already asks for. Hand over the rest in order, after next_opened and all held " +
+        "under it if it is named: " + ResultTodos.RestInOrder;
 
     /// <summary>What an agent is told of steps a reply counted and did not list, where nothing lists them any more (SPEC.md §5.3).</summary>
     internal const string MoreCannotBeRead =
         "more_not_handed_over counts the rest, which did not fit this reply and cannot be read back.";
 
-    /// <summary>The same beside a message too long to carry them, whose exchange still gives them.</summary>
+    /// <summary>The same beside a message too long, with what is listed beside it, to carry them, whose exchange still gives them.</summary>
     internal const string MoreCanBeRead =
         "more_not_handed_over counts the rest, which did not fit beside this message: parley_read_exchange on its exchange lists them all.";
 
@@ -759,12 +763,13 @@ public sealed class ParleyTools
     /// <summary>Adds what a Result handed the person to do to its confirmation (SPEC.md §5.3).</summary>
     /// <param name="confirmation">The confirmation.</param>
     /// <param name="reply">The broker's reply.</param>
+    /// <param name="inOrder">Whether they are steps, so nothing said of one not opened puts two to the person at once.</param>
     /// <returns>The confirmation.</returns>
     /// <remarks>
     /// The exchanges are said so the agent can name them, and what happens next is said so it does not chase them: the
     /// person's answer arrives in its inbox like any Result.
     /// </remarks>
-    private static JsonObject WithTodos(JsonObject confirmation, Wire.SayReply reply)
+    private static JsonObject WithTodos(JsonObject confirmation, Wire.SayReply reply, bool inOrder)
     {
         if (reply.Todos.Count == 0)
         {
@@ -798,14 +803,16 @@ public sealed class ParleyTools
             + "or answer it, their Result arrives in your inbox with the to-do attached. One marked already_open was already "
             + "waiting on them, so it was not opened again. An entry with not_opened instead is not waiting on them, and says "
             + "why: you_are_retired, conversation_closed, too_many_open (a cap on open requests between two, which no deployment sets today) or "
-            + "refused; send what the person must still do as a parley_request when you can.";
+            + (inOrder
+                ? $"refused. Keep the order: hand it over only when no step before it is open, {ResultTodos.RestInOrder}"
+                : "refused; send what the person must still do as a parley_request when you can.");
 
         if (reply.Todos.Any(t => t.Held || t.NotOpened == ResultTodos.TooManyHeld))
         {
             confirmation["held_note"] =
                 "The person is not asked yet for an entry with held_under. They see it under that exchange, and it opens by itself when "
                 + "everything before it is done. If a step before it ends any other way, you are told which were not handed over. One "
-                + $"with not_opened {ResultTodos.TooManyHeld} is not held: one exchange holds at most {ResultTodos.MostHeld}.";
+                + $"with not_opened {ResultTodos.TooManyHeld} is not held: one exchange holds at most {ResultTodos.MostHeld}, and it comes after all of them.";
         }
 
         return WithStillWaiting(confirmation, reply.StillWaiting);

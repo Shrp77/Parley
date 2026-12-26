@@ -1084,7 +1084,7 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   agent is told which steps were not handed over, in its own words: beside the message that says how the exchange ended,
   or in the reply when the agent ended it itself. A reply can be lost with its connection, and the act cannot be repeated, so
   the broker keeps the same list with the message that ended it, and `read_exchange` gives it for the exchange that message is
-  in. The agent checks which still make sense and hands those over again. The same is
+  in. The agent checks which still make sense and hands those over again, in order (below). The same is
   told of a next step that cannot be opened, for instance because the agent was retired, with those after it; the ending it
   waited for still counts. When the next was opened, or was open already, the same place names its exchange.
 - **Steps never take a reply past its bound**, in any script: they are measured as JSON writes them, where a letter outside
@@ -1095,8 +1095,8 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
     read back: the broker keeps them, and `read_exchange` lists only as many.
   - `inbox` counts what was not handed over toward what one collection carries (§10.1), whole: a message whose steps do not
     fit waits for the next collection, and where the oldest message that is not a debt (§7.3) does not fit beside the first
-    because of its steps, it comes alone. A message too long to share a collection with its own steps comes with those that
-    fit, and `read_exchange` lists them all. The steps under the agent's own Requests take the room the messages leave, at most 40,000 characters.
+    because of its steps, it comes alone. Where a message, with the list of the agent's own Requests beside it (§5.6), is too
+    long to share a collection with its own steps, it comes with those that fit, and `read_exchange` lists them all. The steps under the agent's own Requests take the room the messages leave, at most 40,000 characters.
   - `read_exchange` gives at most 40,000 characters of steps, on the first page. Where they and the first message do not fit one page
     together, the steps have that page to themselves and the messages follow (§10.1).
 - **A step the person is already asked for is not asked for twice.** Where the first or the next is identical to a Request this
@@ -1104,6 +1104,10 @@ exchange the Result closes and in the same transaction: an ordinary Request, owe
   it holds already is not held again. One exchange holds at most 20; a line past that is named in the reply with
   `too_many_held`, or told as not handed over. Behind a first line that cannot be opened nothing is held, and each line is
   named with the same word as the first.
+- **Steps past a limit wait too.** Where more steps come than one Result or one exchange takes, or steps were not handed over,
+  every text the agent reads says to hand the rest over later and never while a step before them is open. A Result closes its
+  exchange, so by then the agent may owe none. If it owes one, they go in its `todos`, in order. If it owes none, it sends the
+  person the next as a Request (§5.1), and each one after it when the one before is done, because Requests carry no order.
 - **A held step is shown where the one it waits for is, and is not to be acted on yet.** Every surface that lists the to-do
   shows its held steps under it, in order, *Next* and then *Then*, with nothing to press. In a list, at most three and a count of
   the rest; on the message, all. An address in one is drawn as its last two path parts (`pull/155`) and is no link, so nobody
@@ -1288,7 +1292,9 @@ the person's reply brings about. One the person has not replied to is withdrawn 
 answered with a Result. The facilitator never accepts. `settles` is not given with it. Each of these is refused whole, with
 nothing stored. A to-do is an agent's Request to the person, so a to-do the person replied on may be accepted. When it was
 the last thing the person owed or was owed in the conversation, that is their yes to a poll waiting on them, as Mark done
-is (§5.0, owner, exchange #383): their reply finished it. A closing note on an ordinary question to the person votes nothing.
+is (§5.0, owner, exchange #383): their reply finished it. Where steps are held under it, the closing note says the step was
+done and opens the next (§5.3). An agent whose person replied that it will not be done says so with a Clarify and then withdraws it,
+which ends the steps with it, and it is told to. A closing note on an ordinary question to the person votes nothing.
 
 **An agent may withdraw its own Request to the person while they have not replied.** The person often does what was asked and
 never says so, or something else makes it moot, and the Request goes on waiting on them. Only the agent knows what its Request
@@ -1807,7 +1813,9 @@ new Request is frequently reshaped by the work already owed. **Debts are taken i
 senders**, each sender's oldest first, and **every collection also carries the oldest message that
 is not a debt**: one collection carries a bounded amount (§10.1), so in plain age order one sender
 writing fast enough would hold every other sender's Requests, and every Result, out of every
-collection. A caller that asks for fewer messages at once is given that many and the oldest
+collection. Where that message tells of steps that were not handed over, and they do not fit beside the first debt, it comes
+alone and ahead of the debts, which the next collection brings (§5.3): cutting the steps would lose them, and leaving the message for later could
+leave it for ever. A caller that asks for fewer messages at once is given that many and the oldest
 message that is not a debt as well.
 
 **A refusal returns work, never a retry instruction.** Telling a model to try again later

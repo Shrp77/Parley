@@ -240,8 +240,8 @@ public static class TrustEnvelope
         var what = ended
             ? $"This is what became of steps `{from}` had put in order when a message in exchange {exchangeId} ended what they waited for."
               + (next is null ? string.Empty : $" next_opened is the one the person was then asked for, or had been already, as exchange {next}.")
-              + " The person was not asked for any under not_handed_over."
-            : $"These are the steps `{from}` ordered behind exchange {exchangeId}. The person has not been asked for them yet.";
+              + " None under not_handed_over was put to the person from here; another exchange may ask for one."
+            : $"These are the steps `{from}` ordered behind exchange {exchangeId}. None has been put to the person from here yet.";
 
         return Recorded(
             leftOut > 0 ? $"{what} {leftOut} more are not listed here, and cannot be read back." : what,

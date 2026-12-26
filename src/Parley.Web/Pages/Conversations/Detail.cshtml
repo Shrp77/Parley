@@ -2145,6 +2145,8 @@ else
 
             window.parleyReplySteps();
             outcome.addEventListener("change", window.parleyReplySteps);
+            // The entry it reads was replaced, and may hold other steps now, or be gone.
+            document.addEventListener("parley:followed", window.parleyReplySteps);
 
             // Back to the agents that were chosen, which the reply only stood in front of.
             function clear() { field.value = ""; bar.hidden = true; outcome.value = ""; outcome.hidden = true; window.parleyTree.refresh(); }

@@ -262,7 +262,8 @@ public sealed partial class TheToLineTests
             main,
             "window.parleyReplySteps = function () { var button = field.value && document.querySelector('button.reply-to[data-exchange=\"' + CSS.escape(field.value) + '\"]'); "
             + "steps.textContent = (button && button.getAttribute(\"data-steps-\" + outcome.options[outcome.selectedIndex].getAttribute(\"data-steps\"))) || \"\"; "
-            + "steps.hidden = !steps.textContent; }; window.parleyReplySteps(); outcome.addEventListener(\"change\", window.parleyReplySteps);",
+            + "steps.hidden = !steps.textContent; }; window.parleyReplySteps(); outcome.addEventListener(\"change\", window.parleyReplySteps); "
+            + "document.addEventListener(\"parley:followed\", window.parleyReplySteps);",
             "the reply box does not say what the choice selected does to the steps after it");
         ScriptSource.Once(main, "outcome.value = \"\"; window.parleyReplySteps();", "a reply chosen says nothing of its steps");
         ScriptSource.Once(main, "outcome.value = snap.outcome; window.parleyReplySteps();", "an unsent reply put back says nothing of its steps");

@@ -524,7 +524,7 @@ public sealed class Broker
         ArgumentException.ThrowIfNullOrEmpty(payloadJson);
         RequireUnambiguousNames(payloadJson);
 
-        if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem))
+        if (!ResultTodos.TryRead(todos, out var lines, out var todoProblem, todosInOrder))
         {
             throw new ArgumentException($"{todoProblem} Nothing was sent. See SPEC.md §5.3.", nameof(todos));
         }
@@ -1849,7 +1849,8 @@ public sealed class Broker
                 continue;
             }
 
-            // Only one that comes alone can still be too large, by its own length. Its steps give way then, and are counted:
+            // Only one that comes alone can still be too large, by its own length with the list of the agent's own Requests beside
+            // it. Its steps give way then, and are counted:
             // `read_exchange` gives them whole, on a page of their own where they need it.
             if (one.Steps is { } ended && size + WaitingLists.SizeOf(list) is var whole && whole > MessageCharactersPerCollection)
             {

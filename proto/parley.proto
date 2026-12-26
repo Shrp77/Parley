@@ -321,7 +321,7 @@ message StepsAfter {
   int64 exchange_id = 1;         // the exchange that ended
   int64 next_exchange = 2;       // the next step's own exchange, waiting on the person; 0 when none was opened
   string next_line = 3;          // that step; empty when none was opened
-  repeated string not_handed_over = 4;  // in their order; the person was not asked for them
+  repeated string not_handed_over = 4;  // in their order; not put to the person from there
   int32 left_out = 5;            // how many more were not handed over: one reply carries about 40,000 characters of steps
 }
 

@@ -48,8 +48,9 @@ namespace Parley.Mcp;
 /// <b>How to write to the person comes straight after those</b> (the owner, exchange #58). The exchange form was once near the
 /// end, past the cut, so no agent was told it and the numbers they wrote opened nothing. Commands are held to blocks of what is
 /// run together (the owner, exchange #71), because a person pastes a whole block, and runs past a result they had to judge. A pull
-/// request's link is for one that can be merged right then (the owner, exchange #385): a person merges a link on sight. What comes last here (roadmaps,
-/// background work, files, several projects) is said again by the tools it concerns, which a client shows whole, and an
+/// request's link is for one that can be merged right then (the owner, exchange #385): a person merges a link on sight.
+/// A step held in order may carry one too, because no surface makes it a link before its turn (SPEC.md §5.3). What comes last here
+/// (roadmaps, background work, files, several projects) is said again by the tools it concerns, which a client shows whole, and an
 /// agent whose message is too long is told so when it sends it.
 /// </para>
 /// </remarks>
@@ -81,10 +82,11 @@ public static class ParleyInstructions
           "blocked" and blocker "permission" naming the same.
         - When you write to the person:
           - Start with the local date and time (not in a todo), then the answer, in plain words: what was
-            done, what was not, and what you need from them.
+            done, what was not, what you need.
           - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
-            in messages to agents too, which they also read.
-          - Give a pull request's full URL only if they can merge now; else name it and what it waits for.
+            to agents too, as they read those.
+          - Give a pull request's full URL only if they can merge now, or in
+            todos_in_order; else name it and what it waits for.
           - Put commands to type in a terminal in a code block, with only those run together in one block. If a
             result must be checked before the next, give each its own block, and say after it what to check.
         - When the person must act, put each act in parley_result's todos, one short line each, or a
