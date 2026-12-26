@@ -2063,8 +2063,8 @@ form.dropping { outline: 2px dashed var(--accent); outline-offset: -4px; }
 /* Filtering the transcript. Hidden rather than removed, so following can replace the transcript and the
    choice is simply applied again. */
 .filtered-out { display: none !important; }
-/* Being worked on, as the server draws it for a page with no script. */
-.only-worked > .transcript > li:not(.worked-on), .only-worked .tick:not(.worked-on) { display: none; }
+/* Being worked on, as the server draws it for a page with no script. The message a link asks for is shown all the same. */
+.only-worked > .transcript > li:not(.worked-on, :target, :has(:target)), .only-worked .tick:not(.worked-on) { display: none; }
 .nothing-shown { margin: 1.5rem 0; color: var(--md-sys-color-on-surface-variant); }
 
 .filter {

@@ -122,6 +122,10 @@ public sealed class DetailModel(
         if (_sending)
         {
             Response.Headers[SendHeader] = SendState;
+
+            // What was just sent has no strip yet, so the filter would hide it, and the person could think it did not go and send it
+            // again (feature 076).
+            Working &= SendState == "none";
         }
     }
 
@@ -137,6 +141,10 @@ public sealed class DetailModel(
         Says is null && SendProblem is null && Sent.Count > 0 ? "all"
         : Sent.Any(result => result.Outcome.StartsWith("Sent.", StringComparison.Ordinal)) ? "some"
         : "none";
+
+    /// <summary>Whether this page answers a send that somebody took.</summary>
+    /// <remarks>The page's filter is remembered by the browser, so its script is told: it must not hide what was just sent.</remarks>
+    public bool JustSent => _sending && SendState != "none";
 
     /// <summary>The composer's draft key, so the browser drops what it kept once a send went to everybody.</summary>
     /// <remarks>The composer keeps its draft until the server says the words went (<c>data-draft-until-sent</c>).</remarks>

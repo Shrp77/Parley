@@ -308,6 +308,7 @@ public static class ConsoleHost
     /// <para>
     /// <b>What the framed page's script reads is drawn as the frame was</b>, or its links would lose <c>embed</c> at the first
     /// read. The browser says <c>empty</c> for a script's read, never for a page it opens, and only the Follow handler counts.
+    /// It must be the one handler named: two joined, one of them empty, read as <c>Follow</c> while the whole page is drawn.
     /// </para>
     /// </remarks>
     internal static bool Embedded(HttpContext context)
@@ -320,7 +321,8 @@ public static class ConsoleHost
             && context.Request.Path.StartsWithSegments("/Conversations/Detail", StringComparison.OrdinalIgnoreCase)
             && (string.Equals(kind, "iframe", StringComparison.Ordinal)
                 || (string.Equals(kind, "empty", StringComparison.Ordinal)
-                    && string.Equals(context.Request.Query["handler"], "Follow", StringComparison.OrdinalIgnoreCase)));
+                    && context.Request.Query["handler"] is { Count: 1 } handler
+                    && string.Equals(handler[0], "Follow", StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>The brand images, the fonts and the stylesheets, and the names they are reached by.</summary>

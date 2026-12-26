@@ -216,6 +216,8 @@
                whole conversation is on the page. Hidden until the script has built it, so with no script the page is
                the whole transcript and no control that does nothing. *@
             <div class="filter" id="filter" role="group" aria-label="Show only some of the conversation" hidden
+                 data-working="@(Model.Working ? "true" : "false")"
+                 data-just-sent="@(Model.JustSent ? "true" : "false")"
                  data-human="@(Model.Participants.Where(p => p.Role == "human-user").Select(p => p.Value).FirstOrDefault() ?? Model.Seat?.Name.Value)">
                 <span class="filter-title">Show</span>
                 <label class="only-me"><input type="checkbox" id="only-me" /> Only between me and an agent</label>
@@ -277,6 +279,7 @@ else
    rule 7 refusal any other participant faces. When the broker cannot be reached as you, the first
    sentence in the panel says so. *@
 <form method="post" id="composer" class="composer" enctype="multipart/form-data" data-draft-until-sent
+      action="@(Model.Working ? Model.ShowPath(working: false) : null)" asp-antiforgery="true"
       data-keep-open="@(Model.SendProblem is { Length: > 0 } || (Model.Sent.Count > 0 && !Model.SentAsAsked) || Model.ReplyTo is not null || !string.IsNullOrEmpty(Model.Says) ? "true" : "false")"
       aria-label="Send to agents in this conversation">
     @* Hidden or not is remembered in this browser, and set before the form is drawn so a hidden one does not flash open.
@@ -361,6 +364,13 @@ else
         @outcomes(null)
     }
 
+    @if (Model.Working)
+    {
+        @* A send that goes shows everything again, its address too, so it is posted to that one. This is the choice it was sent
+           under, which a refused send keeps. *@
+        <input type="hidden" name="@nameof(Model.Working)" id="sent-while-working" value="true" />
+    }
+
     <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
         "Says",
         Model.Says,
@@ -431,7 +441,7 @@ else
 </form>
 
 @* Submitted by Ask which are still open, at the foot of what waits on the person, which sits in the followed region. *@
-<form method="post" id="still-open" asp-page-handler="StillOpen" asp-route-project="@Model.Project" asp-route-id="@Model.Id" hidden>
+<form method="post" id="still-open" asp-page-handler="StillOpen" asp-route-project="@Model.Project" asp-route-id="@Model.Id" asp-route-working="@(Model.Working ? "true" : null)" hidden>
     <input type="hidden" name="Pressed" value="StillOpen" />
 </form>
 
@@ -854,6 +864,91 @@ else
             return url;
         };
 
+        // Where the reader is, for whatever changes the page under them: following it, and choosing what of it to show.
+        window.parleyReading = (function () {
+            // Where the conversation stops being seen, at the foot of the window.
+            function edge() {
+                var composer = document.getElementById("composer");
+
+                return composer ? Math.min(window.innerHeight, composer.getBoundingClientRect().top) : window.innerHeight;
+            }
+
+            // The entries in view and where each is, what is being read first.
+            //
+            // **What is being read is the first entry that starts on screen.** A strip grows at an entry's foot (feature 076), so
+            // holding the entry whose foot is all that shows would move the one below it, which is the one being read. An entry
+            // that takes up more than half of the room is itself what is being read, though the next one starts below it. On
+            // screen is below what is pinned over the top, which a jump clears by one rem (scroll-margin-top).
+            function entries() {
+                var turns = document.querySelectorAll("#followed li.turn[id]:not(.filtered-out)");
+                var through = null;
+                var starts = [];
+
+                if (!turns.length) { return starts; }
+
+                var clear = parseFloat(getComputedStyle(turns[0]).scrollMarginTop) - parseFloat(getComputedStyle(document.documentElement).fontSize);
+                var foot = edge();
+
+                for (var i = 0; i < turns.length; i++) {
+                    var box = turns[i].getBoundingClientRect();
+                    var entry = { id: turns[i].id, top: box.top };
+
+                    if (box.bottom <= clear) { continue; }
+                    if (box.top < clear) { through = entry; continue; }
+                    // With nothing else in view, the next one below is the nearest there is.
+                    if (box.top >= foot && (through || starts.length)) { break; }
+
+                    starts.push(entry);
+                }
+
+                if (!through) { return starts; }
+
+                return starts.length && starts[0].top <= (clear + foot) / 2 ? starts.concat(through) : [through].concat(starts);
+            }
+
+            // Puts an entry back where it was on screen. One a filter has hidden has no place on the page.
+            function put(entry) {
+                var again = document.getElementById(entry.id);
+
+                if (!again || !again.offsetParent) { return false; }
+
+                window.scrollTo({ top: window.scrollY + again.getBoundingClientRect().top - entry.top, left: 0, behavior: "instant" });
+
+                return true;
+            }
+
+            // Whatever changed the page, what the reader was looking at stays where it was: the first of `held` that is still
+            // shown. With none of them shown, the page goes to the next one after them that is, or to the end.
+            function back(held) {
+                if (held.some(put)) { return; }
+
+                var was = held.map(function (entry) { return document.getElementById(entry.id); }).filter(Boolean)[0];
+                var next = was && [].find.call(document.querySelectorAll("#followed li.turn[id]:not(.filtered-out)"), function (turn) {
+                    return was.compareDocumentPosition(turn) & Node.DOCUMENT_POSITION_FOLLOWING;
+                });
+
+                if (next) {
+                    next.scrollIntoView({ block: "start", behavior: "instant" });
+                } else {
+                    window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: "instant" });
+                }
+            }
+
+            return { edge: edge, entries: entries, back: back };
+        })();
+
+        // Where the keyboard's place goes when what had it is gone: the bar's link, or with no bar the message box around it. The
+        // form, never its text box, which would open a phone's keyboard.
+        window.parleyFocus = (function () {
+            function takes(el) { el.tabIndex = -1; return el; }
+
+            function besideTheBox() {
+                return document.querySelector("#followed-work .work-bar:not([hidden]) a") || takes(document.getElementById("composer"));
+            }
+
+            return { takes: takes, besideTheBox: besideTheBox };
+        })();
+
         // Following the conversation, the way the terminal's open transcript does. Progressive
         // enhancement: with no script the page is the conversation as it was when it was read, and
         // says when that was.
@@ -891,17 +986,10 @@ else
                 return turns.length ? turns[turns.length - 1] : null;
             }
 
-            // Where the conversation stops being seen, at the foot of the window.
-            function edge() {
-                var composer = document.getElementById("composer");
-
-                return composer ? Math.min(window.innerHeight, composer.getBoundingClientRect().top) : window.innerHeight;
-            }
-
             function atBottom() {
                 var last = newest();
 
-                return !last || last.getBoundingClientRect().bottom <= edge() + 8;
+                return !last || last.getBoundingClientRect().bottom <= window.parleyReading.edge() + 8;
             }
 
             // **Instant, never animated.** The stylesheet smooths scrolling for the reader's own jumps, and a smoothed
@@ -914,32 +1002,6 @@ else
                 // All the way down, not to the end of the newest message: the composer is pinned over the bottom of the
                 // window, so stopping at the message leaves the entry box out of view.
                 jump(document.documentElement.scrollHeight);
-            }
-
-            // **What is being read is the first entry that starts on screen.** A strip grows at an entry's foot (feature 076), so
-            // holding the entry whose foot is all that shows would move the one below it, which is the one being read. An entry
-            // that takes up more than half of the room is itself what is being read, though the next one starts below it. On
-            // screen is below what is pinned over the top, which a jump clears by one rem (scroll-margin-top).
-            function anchor() {
-                var turns = region.querySelectorAll("li.turn[id]:not(.filtered-out)");
-                var through = null;
-
-                if (!turns.length) { return null; }
-
-                var clear = parseFloat(getComputedStyle(turns[0]).scrollMarginTop) - parseFloat(getComputedStyle(document.documentElement).fontSize);
-                var half = (clear + edge()) / 2;
-
-                for (var i = 0; i < turns.length; i++) {
-                    var box = turns[i].getBoundingClientRect();
-
-                    if (box.bottom <= clear) { continue; }
-
-                    if (box.top >= clear) { return through && box.top > half ? through : { id: turns[i].id, top: box.top }; }
-
-                    through = { id: turns[i].id, top: box.top };
-                }
-
-                return through;
             }
 
             // **Following has a limit.** A reader at the end of the page is always followed. A reader whose newest message
@@ -1010,34 +1072,44 @@ else
                 });
             }
 
+            var takesFocus = window.parleyFocus.takes;
+            var besideTheBox = window.parleyFocus.besideTheBox;
+
             // The keyboard's place in an agent's row, or in the bar above the message box, which are both drawn again under it.
-            // What had it may be gone (an agent that stops lists no helpers), and then the row itself takes it. Start it keeps its own.
+            // What had it may be gone. Then the row takes it (an agent that stops lists no helpers), or the entry the row was
+            // in, or, where that is not shown, the bar. A link is the same one only if it goes to the same place.
             function focusHeld() {
                 var at = document.activeElement;
                 var row = at && at.closest ? at.closest("[data-work]") : null;
+                var entry = at && at.closest ? at.closest("li.turn[id]") : null;
 
-                if (work && work.contains(at)) { return function () { return work.querySelector(".work-bar:not([hidden]) a"); }; }
+                if (work && work.contains(at)) { return besideTheBox; }
 
-                if (!row || !region.contains(row) || at.hasAttribute("data-start")) { return null; }
-
-                var agent = row.getAttribute("data-work");
-                var place = [].indexOf.call(row.querySelectorAll("summary, a"), at);
+                // The entry itself, when it took the focus at an earlier read.
+                if (!entry || !region.contains(entry) || (!row && at !== entry)) { return null; }
 
                 return function () {
-                    var again = document.getElementById("work-" + agent);
-                    var same = again && again.querySelectorAll("summary, a")[place];
+                    var again = row && document.getElementById(row.id);
 
-                    if (same && same.tagName === at.tagName) { return same; }
-                    if (again) { again.tabIndex = -1; }
+                    if (again && again.offsetParent) {
+                        // Start it keeps its own.
+                        if (at.hasAttribute("data-start")) { return null; }
 
-                    return again;
+                        return [].find.call(again.querySelectorAll("summary, a"), function (el) {
+                            return el.tagName === at.tagName && el.getAttribute("href") === at.getAttribute("href");
+                        }) || takesFocus(again);
+                    }
+
+                    var turn = document.getElementById(entry.id);
+
+                    return turn && turn.offsetParent ? takesFocus(turn) : work ? besideTheBox() : null;
                 };
             }
 
             function apply(fresh, freshSide, freshWork) {
                 var bottom = atBottom();
                 var end = pageEnd();
-                var held = anchor();
+                var held = window.parleyReading.entries();
                 var kept = window.parleyTree ? window.parleyTree.snapshot() : null;
                 var were = opened();
                 var focused = focusHeld();
@@ -1069,17 +1141,30 @@ else
                 if (bottom && (end || !farther())) {
                     arrived.hidden = true;
                     tail();
-                } else if (held && held.id) {
+                } else if (held.length) {
                     if (bottom) { arrived.hidden = false; }
 
-                    var again = document.getElementById(held.id);
-
-                    // Not one the filter has just hidden, which has no place on the page.
-                    if (again && again.offsetParent) { jump(window.scrollY + again.getBoundingClientRect().top - held.top); }
+                    // The filter may have hidden what was being read: a Request that finished has no strip any more.
+                    window.parleyReading.back(held);
                 }
             }
 
             function next() { window.setTimeout(function () { read(true); }, every); }
+
+            // **A refresh waits for a jump to land.** A link to a message, a Find step and Back glide there, and putting the
+            // reader back ends a glide wherever it has got to, so a refresh in the middle of one left them short of the message.
+            // Whatever can start a glide opens a moment in which one is expected, and each step the page takes in that moment
+            // opens another. No position is kept, so a jump that is broken off, or that has nowhere to go, leaves nothing behind.
+            var rest = 200;
+            var stillBy = 0;
+
+            ["click", "hashchange", "popstate"].forEach(function (starts) {
+                window.addEventListener(starts, function () { stillBy = performance.now() + rest; }, true);
+            });
+
+            window.addEventListener("scroll", function () {
+                if (performance.now() < stillBy) { stillBy = performance.now() + rest; }
+            }, { passive: true });
 
             var reading = false;
 
@@ -1088,6 +1173,8 @@ else
             function read(chained) {
                 // A tab nobody is looking at asks nobody anything; it reads again when it is shown.
                 if (document.hidden || reading) { if (chained) { next(); } return; }
+
+                var wait = 0;
 
                 reading = true;
 
@@ -1105,7 +1192,9 @@ else
                         if (uncertain) { uncertain.hidden = true; }
 
                         if (fresh.getAttribute("data-seen") !== region.getAttribute("data-seen")) {
-                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
+                            wait = stillBy - performance.now();
+
+                            if (wait <= 0) { apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work")); }
                         }
                     })
                     .catch(function () {
@@ -1115,7 +1204,9 @@ else
                     })
                     .then(function () {
                         reading = false;
-                        if (chained) { next(); }
+
+                        // Read again rather than kept, so a read asked for meanwhile is not turned away.
+                        if (wait > 0) { window.setTimeout(function () { read(chained); }, wait); } else if (chained) { next(); }
                     });
             }
 
@@ -1166,11 +1257,8 @@ else
 
             var kept = take();
 
-            function stay() {
-                var again = document.getElementById(kept.id);
-
-                if (again) { jump(window.scrollY + again.getBoundingClientRect().top - kept.top); }
-            }
+            // The filter may hide the entry pressed, which is then no place to stay at.
+            function stay() { window.parleyReading.back([kept]); }
 
             if (kept) {
                 stay();
@@ -1396,7 +1484,7 @@ else
             var thread = [];
 
             // Sending is a full page load, which would otherwise throw the choice away at exactly the moment
-            // somebody is watching for the answer. Kept for this conversation and this tab only; where storage
+            // somebody is watching for the answer. Kept for this conversation in this browser; where storage
             // is refused the filter simply starts clear, as it did.
             var params = new URLSearchParams(window.location.search);
             var memory = "parley-filter:" + params.get("project") + "/" + params.get("id");
@@ -1418,7 +1506,8 @@ else
 
             // Being worked on is kept by the address alone, through a reload and what the page posts: remembered for a later
             // visit, it would hide a new question to the person.
-            if (params.get("working") === "true") { working.checked = true; }
+            // The server reads the address, and the page takes its word, so the two cannot read it differently.
+            working.checked = bar.getAttribute("data-working") === "true";
 
             bar.hidden = false;
 
@@ -1482,9 +1571,10 @@ else
                 var rail = document.querySelector(".timeline");
                 var shown = 0;
                 var total = 0;
-                // Whether what follows a turn goes with it. Notes and files say nothing of who works on a Request, so under that filter none does.
-                var alone = working.checked && thread.length === 0;
-                var lastTurn = !alone;
+                // Whether Being worked on is in force: a thread is shown whole, whatever is ticked. Notes and files say nothing
+                // of who works on a Request, so while it is, none is shown.
+                var onlyWork = working.checked && thread.length === 0;
+                var lastTurn = !onlyWork;
                 var day = null;
                 var dayHasOne = false;
 
@@ -1495,6 +1585,9 @@ else
                 if (conversation) { conversation.classList.remove("only-worked"); }
 
                 items.forEach(function (li) {
+                    // The person's message on its way, or not sent, is shown whatever is chosen, and is not yet one of the messages.
+                    if (li.hasAttribute("data-pending")) { return; }
+
                     if (li.classList.contains("day")) {
                         closeDay();
                         day = li;
@@ -1507,7 +1600,7 @@ else
 
                         var kept = keeps(li, picked);
 
-                        lastTurn = kept && !alone;
+                        lastTurn = kept && !onlyWork;
                         li.classList.toggle("filtered-out", !kept);
 
                         if (kept) { shown++; dayHasOne = true; }
@@ -1536,7 +1629,7 @@ else
 
                 // While a thread is shown the filter is not in force, so the bar names who is at work.
                 document.querySelectorAll("[data-work-bar]").forEach(function (b) {
-                    b.hidden = (b.getAttribute("data-work-bar") === "working") !== alone;
+                    b.hidden = (b.getAttribute("data-work-bar") === "working") !== onlyWork;
                 });
 
                 // The way out is on the message being read, since the panel holding the filter may be closed.
@@ -1560,56 +1653,90 @@ else
                 document.dispatchEvent(new CustomEvent("parley:filtered"));
             }
 
-            only.addEventListener("change", run);
+            only.addEventListener("change", function () { choose(function () { }); });
 
             // The address says it too, so a reload, or the address given to somebody, shows the same. The rest is kept as it is:
             // the message it names, and what the page behind Back is.
             function addressed() {
                 var url = new URL(location.href);
+                var carried = document.getElementById("sent-while-working");
 
-                if ((url.searchParams.get("working") === "true") === working.checked) { return; }
+                // What a send posts beside an address without it (the composer's form).
+                if (carried) { carried.value = working.checked ? "true" : "false"; }
 
-                if (working.checked) { url.searchParams.set("working", "true"); } else { url.searchParams.delete("working"); }
+                // In any case, since the server reads the key that way.
+                Array.from(url.searchParams.keys())
+                    .filter(function (key) { return key.toLowerCase() === "working"; })
+                    .forEach(function (key) { url.searchParams.delete(key); });
 
-                history.replaceState(history.state, "", url);
+                if (working.checked) { url.searchParams.set("working", "true"); }
+
+                if (url.href !== location.href) { history.replaceState(history.state, "", url); }
             }
 
-            // What the reader is looking at stays where it is when it is still shown. When it is not, the page goes to the end,
-            // where the newest of what is shown is.
-            function workOnly(on) {
-                var held = null;
-                var turns = document.querySelectorAll("#followed li.turn:not(.filtered-out)");
+            // A message the person's choice has just hidden is no longer what the address names. Left there, a link to it would do
+            // nothing, since the address would not change, and a reload would show everything to reach it.
+            function unname() {
+                var named = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 
-                for (var i = 0; i < turns.length && !held; i++) {
-                    var box = turns[i].getBoundingClientRect();
+                if (named && named.closest(".filtered-out")) { history.replaceState(history.state, "", location.pathname + location.search); }
+            }
 
-                    if (box.bottom > 0) { held = { turn: turns[i], top: box.top }; }
+            // Whether the last choice was made with a phone's sheet out (Find holds the filter there), which has an entry of the
+            // history to itself: the entry under it still says what was chosen before.
+            var overSheet = false;
+
+            function onSheet() { return !!(history.state && history.state.parleySheet); }
+
+            // Whatever is chosen, what the reader is looking at stays where it is on screen, `first` before the rest when they
+            // pressed something on it.
+            function choose(set, first) {
+                var held = window.parleyReading.entries();
+
+                if (first) { held.unshift({ id: first.id, top: first.getBoundingClientRect().top }); }
+
+                set();
+                run();
+                unname();
+                addressed();
+                overSheet = onSheet();
+                window.parleyReading.back(held);
+            }
+
+            // **The filter, the address and the history agree after every move.** Back and Forward show what the entry they land on
+            // says, so Back from a link that showed everything returns to only the work. Closing a sheet is a move too, but not one
+            // back to an earlier choice: what was chosen in it stands, and the entry is put right. Every address here was written
+            // by addressed(), so this is not a second reading of what the server reads.
+            window.addEventListener("popstate", function () {
+                var asked = new URLSearchParams(location.search).get("working") === "true";
+
+                if (!overSheet && !onSheet() && asked !== working.checked) {
+                    thread = [];
+                    working.checked = asked;
+                    run();
                 }
 
-                working.checked = on;
-                run();
                 addressed();
+            });
 
-                if (!held) { return; }
+            working.addEventListener("change", function () { choose(function () { }); });
 
-                window.scrollTo({
-                    top: held.turn.classList.contains("filtered-out")
-                        ? document.documentElement.scrollHeight
-                        : window.scrollY + held.turn.getBoundingClientRect().top - held.top,
-                    left: 0,
-                    behavior: "instant"
+            function everything() {
+                choose(function () {
+                    thread = [];
+                    only.checked = false;
+                    working.checked = false;
+                    chosen = {};
+                    menu.querySelectorAll("input").forEach(function (i) { i.checked = false; });
                 });
             }
 
-            working.addEventListener("change", function () { workOnly(working.checked); });
-
-            function everything() {
-                thread = [];
-                only.checked = false;
-                chosen = {};
-                menu.querySelectorAll("input").forEach(function (i) { i.checked = false; });
-                workOnly(false);
-            }
+            // What the person has just sent is never hidden, or it would look unsent: Being worked on goes off, since it has no strip
+            // yet, and any other choice that would hide it. A choice that shows it stays. `detail` stands for the message, which the
+            // page does not hold yet. The one who sent it scrolls to it.
+            document.addEventListener("parley:sent", function (e) {
+                if (working.checked || !keeps(e.detail, wanted())) { everything(); }
+            });
 
             // The bar's links, delegated because the bar is replaced as the conversation is followed. One opened in a new tab is
             // left to the browser. The keyboard's place goes to the link that takes the pressed one's.
@@ -1620,16 +1747,17 @@ else
 
                 e.preventDefault();
 
-                if (link.getAttribute("data-work-show") === "true") { thread = []; workOnly(true); } else { everything(); }
+                if (link.getAttribute("data-work-show") === "true") {
+                    choose(function () { thread = []; working.checked = true; });
+                } else {
+                    everything();
+                }
 
-                var other = document.querySelector(".work-bar:not([hidden]) a");
-
-                if (other) { other.focus({ preventScroll: true }); }
+                window.parleyFocus.besideTheBox().focus({ preventScroll: true });
             });
 
             menu.addEventListener("change", function (e) {
-                chosen[e.target.value] = e.target.checked;
-                run();
+                choose(function () { chosen[e.target.value] = e.target.checked; });
             });
 
             // Delegated, because the transcript is replaced as it is followed. The reader stays on the message they pressed.
@@ -1638,12 +1766,9 @@ else
 
                 if (!button) { return; }
 
-                var turn = button.closest("li.turn");
-
-                thread = thread.length > 0 ? [] : (button.getAttribute("data-exchanges") || "").split(" ");
-                run();
-
-                if (turn) { turn.scrollIntoView({ block: "center", behavior: "instant" }); }
+                choose(function () {
+                    thread = thread.length > 0 ? [] : (button.getAttribute("data-exchanges") || "").split(" ");
+                }, button.closest("li.turn[id]"));
             });
 
             clear.addEventListener("click", everything);
@@ -1658,6 +1783,14 @@ else
             document.addEventListener("parley:followed", run);
             run();
             addressed();
+
+            // The page that answers a send (one with files, which goes as a plain post) starts with the choice remembered here,
+            // which may hide what was sent.
+            if (bar.getAttribute("data-just-sent") === "true") {
+                var mine = [].filter.call(document.querySelectorAll("#followed li.turn[id]"), function (t) { return t.getAttribute("data-agent") === human; }).pop();
+
+                if (mine && mine.classList.contains("filtered-out")) { everything(); }
+            }
         })();
 
         // Find within the conversation. It marks whole messages and their ticks, and marks the
@@ -2148,6 +2281,18 @@ else
                 return said.join(" ");
             }
 
+            // Somebody has it, or may have, so the page must show it: no filter hides it, and the end of the page is in view. The
+            // filter judges it as the entry it will be.
+            function showSent(p) {
+                var entry = document.createElement("li");
+
+                entry.setAttribute("data-agent", person);
+                entry.setAttribute("data-to", p.snap.replyTo ? p.snap.to : p.snap.targets.join(" "));
+                entry.setAttribute("data-exchanges", p.snap.replyTo);
+                document.dispatchEvent(new CustomEvent("parley:sent", { detail: entry }));
+                end();
+            }
+
             function send(p) {
                 p.state = "sending";
                 p.before = ids();
@@ -2162,6 +2307,7 @@ else
                         if (went === "all") {
                             if (draft && window.parleyDraftSent) { window.parleyDraftSent(draft); }
                             p.state = "landed";
+                            showSent(p);
                             if (window.parleyFollowNow) { window.parleyFollowNow(); }
                             return null;
                         }
@@ -2173,6 +2319,7 @@ else
                                 ? "Some of them have it; the console did not say why the others do not."
                                 : "The console did not say why. Nothing was delivered.");
                             draw(p);
+                            if (went === "some") { showSent(p); }
                             end();
                             if (went === "some" && window.parleyFollowNow) { window.parleyFollowNow(); }
                         });
@@ -2186,6 +2333,8 @@ else
                                 ? "The console refused this page (" + failure.status + "). Nothing was delivered. Press Edit, copy your words, then reload the page and send them again."
                                 : "The console failed while it took this (" + failure.status + "). Look for your message above before you press Retry: it may have gone.";
                         draw(p);
+                        // They are told to look for it, so nothing may hide it.
+                        if (failure.status >= 500) { showSent(p); }
                         end();
                     });
             }
@@ -2827,6 +2976,14 @@ else
                     if (to) { landOn(to); }
                 }, 0);
             }
+
+            // A message jumped to inside the sheet and then hidden by a choice made there is not landed on: going to it would
+            // show everything again.
+            document.addEventListener("parley:filtered", function () {
+                var at = landed ? document.getElementById(landed.slice(1)) : null;
+
+                if (at && at.closest(".filtered-out")) { landed = null; }
+            });
 
             // A load of this entry (a reload, or coming back to it from another page) keeps the history's state but opens
             // no sheet, so a mark on it comes off.

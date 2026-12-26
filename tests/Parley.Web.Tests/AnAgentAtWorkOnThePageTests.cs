@@ -266,6 +266,10 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         Assert.True(Bar(only, "all").Hidden);
         Assert.Equal(("Showing only requests being worked on or stopped Show everything", false), Bar(only, "working"));
 
+        // Asking which are still open leaves the choice as it is, with no script too.
+        Assert.Matches("""<form method="post" id="still-open"[^>]*working=true""", only);
+        Assert.DoesNotMatch("""<form method="post" id="still-open"[^>]*working=true""", all);
+
         // What a following page asks for keeps the choice, or its first read would undo it.
         Assert.Contains("&amp;working=true&amp;handler=Follow\"", only, StringComparison.Ordinal);
         Assert.Contains("only-worked", await client.GetStringAsync(new Uri(Page + "&working=true&handler=Follow", UriKind.Relative), Ct), StringComparison.Ordinal);
@@ -358,6 +362,26 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         // Only a frame, and what it follows, drops the console's own frame: never a link the person opens.
         Assert.DoesNotContain("embed=1", BarMarkup(await AskedForAsAsync(follow, "document"), "all"), StringComparison.Ordinal);
         Assert.DoesNotContain("embed=1", BarMarkup(await AskedForAsAsync(Page + "&embed=1", "empty"), "all"), StringComparison.Ordinal);
+
+        // Two handlers, one of them empty, read as Follow once joined, and the whole page is drawn.
+        Assert.DoesNotContain("embed=1", BarMarkup(await AskedForAsAsync(Page + "&embed=1&handler=&handler=Follow", "empty"), "all"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("&working=true", "true")]
+    [InlineData("&Working=TRUE", "true")]
+    [InlineData("&working=false", "false")]
+    [InlineData("&working=1", "false")]
+    [InlineData("", "false")]
+    public async Task The_script_is_told_how_the_server_read_the_address(string query, string shown)
+    {
+        using var console = Asked(Row(Orders));
+        using var client = console.CreateClient();
+
+        var page = await client.GetStringAsync(new Uri(Page + query, UriKind.Relative), Ct);
+
+        Assert.Contains($"data-working=\"{shown}\"", page, StringComparison.Ordinal);
+        Assert.Equal(shown == "true", page.Contains("<div class=\"conversation only-worked\">", StringComparison.Ordinal));
     }
 
     [Fact]
