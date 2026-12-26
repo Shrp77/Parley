@@ -16,7 +16,7 @@ client launches, does not have them compiled into it. A test checks that against
 ## Most operator actions are on a screen
 
 Five acts on an agent can be undone, and are on the command line: `parley agents start`, `stop`, `restart`,
-`freeze` and `unfreeze`. The person types them in a window of their own; an agent Parley started is
+`freeze` and `unfreeze`. A sixth, `start-anyway`, lets one go that waits for memory. The person types them in a window of their own; an agent Parley started is
 refused them. The other actions that change agents' work are not there. A person does them in
 one of two places:
 

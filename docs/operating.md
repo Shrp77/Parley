@@ -820,7 +820,14 @@ test runs ends, the fourth starts by itself.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.
 - **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
   yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
-  above half the computer's memory counts as half. On Linux, add `Environment=PARLEY_HOLD_BELOW_GB=8` to Parley's service with `systemctl --user edit parley-broker`. On Windows:
+  above half the computer's memory counts as half. On Linux, run `systemctl --user edit parley-broker`, add these two lines, and save:
+
+  ```
+  [Service]
+  Environment=PARLEY_HOLD_BELOW_GB=8
+  ```
+
+  On Windows:
 
   ```
   setx PARLEY_HOLD_BELOW_GB 8
