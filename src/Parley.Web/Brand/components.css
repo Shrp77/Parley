@@ -2905,14 +2905,6 @@ table.registry { display: table; width: 100%; }
 .bg-description { margin: 0.2rem 0 0.2rem; }
 .bg-pages { display: flex; gap: 1rem; margin-top: 0.5rem; }
 
-/* On a phone the bar's count takes its own line and the three buttons share the next. */
-@media (max-width: 37.49rem) {
-    .pick-bar .pick-count { flex-basis: 100%; }
-    .pick-bar button { flex: 1 1 auto; }
-    .pick-acts { flex: 1 1 100%; }
-    .pick-rule { display: none; }
-}
-
 /* ---- Appearance on the Settings page (feature 042, the person's layout sample) ------------------------------------------
    Each choice is a card with its name centered, side by side where the window allows; theme and density are tiles with a
    small picture of what each does, and the palette a list that opens from its current choice, each drawn as its colors. */
@@ -2994,6 +2986,43 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 .pick-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .pick-bar .pick-act { --md-btn-container: var(--md-sys-color-surface-container-lowest); --md-btn-content: var(--md-sys-color-primary); }
 .pick-rule { width: 1px; height: 1.75rem; background: var(--md-sys-color-outline-variant); }
+.pick-others { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pick-bar .pick-more { display: none; }
+/* The count and Clear on one line and the buttons under it, where they do not fit on one. */
+.pick-bar.pick-away :is(.pick-count, [data-pick-clear]) { order: -1; }
+.pick-bar.pick-away .pick-count { flex: 1 1 60%; }
+@media (max-width: 64rem) {
+    .pick-bar :is(.pick-count, [data-pick-clear]) { order: -1; }
+    .pick-bar .pick-count { flex: 1 1 60%; }
+    .pick-bar { gap: 0.5rem 0.4rem; }
+    .pick-acts, .pick-others { gap: 0.4rem; }
+    .pick-bar button { padding: 0 0.8rem; }
+}
+@media (hover: none), (max-width: 64rem) {
+    .pick-bar button { min-height: 3rem; }
+    .dgrid-head:has(.pick-cell) { min-height: 3rem; box-sizing: border-box; }
+    /* The box stays its size and is pressed anywhere in 48 px about it, with no row made higher. */
+    .pick-cell label { position: relative; display: inline-flex; }
+    .pick-cell label::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 3rem; height: 3rem; transform: translate(-50%, -50%); }
+}
+@media (min-width: 37.5rem) and (max-width: 64rem) { .pick-others .icon { display: none; } }
+/* On a phone it stays above the bottom navigation while the list scrolls under it. */
+@media (max-width: 37.49rem) {
+    .pick-bar { position: fixed; left: 0; right: 0; bottom: var(--bar-h); z-index: 20; padding: 0.25rem 0.75rem 0.6rem; border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) 0 0; box-shadow: var(--md-sys-elevation-3); }
+    .pick-bar .pick-count { flex-basis: 50%; padding-left: 0.35rem; }
+    .pick-rule { display: none; }
+    .pick-acts { flex: 1 1 calc(100% - 3.5rem); flex-wrap: nowrap; min-width: 0; }
+    .pick-bar .pick-act { flex: 1 1 auto; padding: 0 0.5rem; }
+    .pick-bar .pick-more:not([hidden]) { display: inline-flex; flex: none; width: 3rem; padding: 0; }
+    /* With no script nothing opens the menu, so its two buttons are in the bar. */
+    .pick-more[hidden] ~ .pick-others { flex: 1 1 100%; }
+    .pick-more:not([hidden]) ~ .pick-others { position: absolute; right: 0.75rem; bottom: 4.1rem; flex-direction: column; gap: 0; min-width: 15rem; padding: 0.5rem 0; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
+    .pick-more[aria-expanded="false"]:not([hidden]) ~ .pick-others { display: none; }
+    .pick-more:not([hidden]) ~ .pick-others button { --md-btn-container: transparent; --md-btn-content: var(--md-sys-color-on-surface); justify-content: flex-start; gap: 0.75rem; padding: 0 1rem; border-radius: 0; box-shadow: none; }
+    body:has(.pick-bar:not([hidden])) .page { padding-bottom: calc(var(--bar-h) + 8.5rem); }
+    .act-question .dialog-actions { flex-direction: column-reverse; align-items: stretch; }
+}
+@media (hover: none), (max-width: 64rem) { .act-question .dialog-actions > * { min-height: 3rem; } }
 .act-icon { width: 1.25rem; height: 1.25rem; flex: none; fill: currentColor; }
 /* What a start, a stop or a restart would do (feature 079): the same markup in the dialog and on its own page. */
 .act-dialog { width: min(35rem, 94vw); max-height: 94dvh; overflow: auto; box-sizing: border-box; }

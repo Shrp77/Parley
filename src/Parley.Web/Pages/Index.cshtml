@@ -199,8 +199,12 @@
                 <button type="submit" form="agent-pick" formaction="/Projects/ActMany" name="act" value="restart" class="tonal pick-act" data-act="restart"><partial name="_ActIcon" model='"restart"' /> <span>Restart<span data-act-count></span></span></button>
             </div>
             <span class="pick-rule" aria-hidden="true"></span>
+            @* A phone has room for the three acts alone: the other two are a menu above these dots, which its script puts there. *@
+            <button type="button" class="quiet pick-more" data-pick-more aria-expanded="false" aria-controls="pick-others" aria-label="More for the ticked agents" title="More" hidden><partial name="_ActIcon" model='"more"' /></button>
+            <div class="pick-others" id="pick-others">
             <button type="submit" form="agent-pick" formaction="/Projects/IncludeMany" class="tonal"><span class="icon" aria-hidden="true">add</span> Add to project</button>
             <button type="submit" form="agent-pick" formaction="/Conversations/Start" class="tonal"><span class="icon" aria-hidden="true">chat_bubble</span> Start a conversation</button>
+            </div>
             <button type="reset" form="agent-pick" class="quiet" data-pick-clear>Clear</button>
         </div>
 
@@ -223,7 +227,7 @@
         <section class="view-card dgrid" data-load="agents" data-coordinated="@(Model.InProject is null ? null : "")" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
-                    <span role="columnheader" class="pick-cell"><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></span>
+                    <span role="columnheader" class="pick-cell"><label><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></label></span>
                     <span role="columnheader">Agent</span>
                     <span role="columnheader">Machine</span>
                     <span role="columnheader">Projects</span>
@@ -566,6 +570,23 @@
             var pickForm = document.getElementById('agent-pick');
             if (all) { all.hidden = false; }
 
+            // The menu above the bar on a phone. A button in it leaves the page, so what closes it is a press outside or Escape.
+            var more = bar ? bar.querySelector('[data-pick-more]') : null;
+            var closeMore = function () { if (more) { more.setAttribute('aria-expanded', 'false'); } };
+            if (more) {
+                more.hidden = false;
+                more.addEventListener('click', function () {
+                    more.setAttribute('aria-expanded', more.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+                });
+                document.addEventListener('click', function (e) { if (!more.contains(e.target)) { closeMore(); } });
+                bar.addEventListener('keydown', function (e) {
+                    if (e.key !== 'Escape' || more.getAttribute('aria-expanded') !== 'true') { return; }
+                    e.stopPropagation();
+                    closeMore();
+                    more.focus();
+                });
+            }
+
             var acts = bar ? Array.prototype.slice.call(bar.querySelectorAll('[data-act]')) : [];
 
             var picks = function () {
@@ -588,6 +609,8 @@
                 var away = picked.size - n;
                 if (bar) { bar.hidden = n === 0; }
                 // Only the ticked rows shown are sent, so only they are counted; the rest are said apart.
+                if (bar) { bar.classList.toggle('pick-away', away > 0); }
+                if (n === 0) { closeMore(); }
                 if (said) { said.textContent = n + ' selected' + (away > 0 ? ' (' + away + ' more kept, not shown now)' : ''); }
                 // Each button says how many of the ticked agents it reaches, and one that reaches none cannot be pressed. By the
                 // rows as last read: the page that answers looks again.

@@ -106,7 +106,7 @@
             </span>
             @* The state as a mark in a badge, its words beside it. On a phone the words are the badge's tooltip, and the row
                opens to say the state in words. *@
-            <span role="cell" class="state-cell"><span class="state-mark @AgentStateMark.Tint(mark)" title="@words" aria-hidden="true">@mark</span><span class="state-words">@(setup is null ? words : "held up")</span></span>
+            <span role="cell" class="state-cell"><span class="state-mark @(best.Now.AsAsked ? "" : AgentStateMark.Tint(mark))" title="@words" aria-hidden="true">@mark</span><span class="state-words">@(setup is null ? words : "held up")</span></span>
             @if (Model.CoordinatorOf is { } project)
             {
                 Coordinator(who, line.Rows.FirstOrDefault(row => string.Equals(row.Project, project, StringComparison.Ordinal)), project);

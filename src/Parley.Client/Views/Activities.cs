@@ -75,7 +75,8 @@ public sealed record Activity(
 /// The mark that stands for what it is doing, whether or not <paramref name="Words"/> begins with it: the web console's
 /// agents list draws the mark alone where the words do not fit (feature 042), so a state is never told by its wording.
 /// </param>
-public sealed record AgentNow(string Words, int Rank, bool Working = false, string Mark = Activities.NotRunningMark);
+/// <param name="AsAsked">Whether it is stopped because the person stopped it, which is no trouble to draw their eye to.</param>
+public sealed record AgentNow(string Words, int Rank, bool Working = false, string Mark = Activities.NotRunningMark, bool AsAsked = false);
 
 /// <summary>
 /// Derives what each participant in a conversation is doing, and how both surfaces say it.
@@ -299,7 +300,7 @@ public static class Activities
         {
             return turns is { Reported: true, RunningSince: { } ending }
                 ? new AgentNow($"{WorkingMark} stopping, {For(ending, now)}", 0, Working: true, Mark: WorkingMark)
-                : new AgentNow($"{StoppedMark} stopped", 1, Mark: StoppedMark);
+                : new AgentNow($"{StoppedMark} stopped", 1, Mark: StoppedMark, AsAsked: true);
         }
 
         if (!turns.Reported)

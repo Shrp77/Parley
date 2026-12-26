@@ -74,6 +74,9 @@ public sealed partial class StopNoticesTests
 
         var said = await GetAsync(client, List);
 
+        // Stopped as asked is no trouble, so its mark is not drawn in the alarm's color.
+        Assert.DoesNotContain("state-stopped", said, StringComparison.Ordinal);
+
         Assert.Contains("data-stop-notice=\"stopped\"", said, StringComparison.Ordinal);
         Assert.Contains("2 agents are stopped", said, StringComparison.Ordinal);
         Assert.Contains("billing and orders. 3 messages wait for them.", said, StringComparison.Ordinal);

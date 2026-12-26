@@ -63,6 +63,7 @@ public sealed class AgentNowTests
 
         Assert.Equal(words, now.Words);
         Assert.Equal(rank, now.Rank);
+        Assert.Equal(words == "■ stopped", now.AsAsked);
 
         // Held for a restart of Parley: nobody stopped it, and it is not said that somebody did.
         Assert.DoesNotContain("stop", Activities.Now(stopped with { HeldFor = HoldReason.Restart }, Now).Words, StringComparison.Ordinal);

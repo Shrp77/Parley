@@ -105,6 +105,13 @@ public sealed partial class TickingAgentsOnAllAgentsTests : IDisposable
         Assert.Contains("<button type=\"reset\" form=\"agent-pick\"", page, StringComparison.Ordinal);
         Assert.Contains("data-pick-all", page, StringComparison.Ordinal);
 
+        // On a phone the last two are a menu above the dots its script shows (FR-010); with no script the dots stay hidden and
+        // both are in the bar. Each box is in a label, whose finger-sized area is the stylesheet's.
+        Assert.Matches("(?s)<button type=\"button\"[^>]*data-pick-more aria-expanded=\"false\" aria-controls=\"pick-others\"[^>]*hidden>.*<div class=\"pick-others\" id=\"pick-others\">.*IncludeMany.*Conversations/Start.*</div>\\s*<button type=\"reset\"", page);
+        Assert.Contains("<label><input type=\"checkbox\" data-pick-all", page, StringComparison.Ordinal);
+        var css = await client.GetStringAsync(new Uri("/brand/components.css", UriKind.Relative), Ct);
+        Assert.Matches(@"(?s)@media \(hover: none\), \(max-width: 64rem\) \{\s*\.pick-bar button \{ min-height: 3rem; \}.*?\.dgrid-head:has\(\.pick-cell\) \{ min-height: 3rem;.*?\.pick-cell label::after \{[^}]*width: 3rem; height: 3rem;", css);
+
         // The card that listed this machine's agents apart is gone: they are rows of the grid.
         Assert.DoesNotContain("machine-agents", page, StringComparison.Ordinal);
     }
