@@ -21,8 +21,8 @@ namespace Parley.Cli;
 /// then every other agent held for the same reason is restarted.
 /// </para>
 /// <para>
-/// <b>Only a process this node still runs is tried.</b> A freeze and a person's stop both end the process, so neither needs
-/// a rule here: a stopped agent has no process to try, and is started by what starts it on any other day.
+/// <b>Only a process this node still runs is tried.</b> A person's stop ends the process, so it needs no rule
+/// here: a stopped agent has no process to try.
 /// </para>
 /// </remarks>
 internal sealed class RunnerWaits(

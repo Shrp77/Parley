@@ -15,7 +15,7 @@ namespace Parley.Cli.Tests;
 
 /// <summary>
 /// Starts a person asks for reach a node through a real broker, wait while memory is low, leave the queue when the agent is
-/// stopped or frozen, and are made when there is room.
+/// stopped, and are made when there is room.
 /// </summary>
 [Integration]
 [Slow]

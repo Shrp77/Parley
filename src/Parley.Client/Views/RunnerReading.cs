@@ -10,7 +10,7 @@ namespace Parley.Client.Views;
 /// in that project.</param>
 public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<string> Working, bool Complete)
 {
-    /// <summary>Gets the projects that could not be read, with <see cref="AgentFreezing.Unlisted"/> first when one could not even be listed.</summary>
+    /// <summary>Gets the projects that could not be read, with <see cref="AgentProjects.Unlisted"/> first when one could not even be listed.</summary>
     public IReadOnlyList<string> Unread { get; init; } = [];
 
     /// <summary>Gets every project that was listed, read or not.</summary>
@@ -21,7 +21,7 @@ public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<stri
     /// <returns>True when nothing in this read speaks for it.</returns>
     public bool MissedOut(string project) =>
         Unread.Contains(project, StringComparer.Ordinal)
-        || (Unread.Contains(AgentFreezing.Unlisted, StringComparer.Ordinal) && !Listed.Contains(project, StringComparer.Ordinal));
+        || (Unread.Contains(AgentProjects.Unlisted, StringComparer.Ordinal) && !Listed.Contains(project, StringComparer.Ordinal));
 
     /// <summary>Gets every agent, as the projects that were read have it.</summary>
     public IReadOnlyList<AgentEverywhere> Agents { get; init; } = [];
@@ -129,7 +129,7 @@ public static class RunnerReading
         var projects = read.Select(one => (one.Project, one.Agents, one.Waiting)).ToList();
         IReadOnlyList<string> unread =
         [
-            .. unlisted is { Length: > 0 } ? [AgentFreezing.Unlisted] : Array.Empty<string>(),
+            .. unlisted is { Length: > 0 } ? [AgentProjects.Unlisted] : Array.Empty<string>(),
             .. reads.Where(one => !one.Read).Select(one => one.Project),
         ];
 

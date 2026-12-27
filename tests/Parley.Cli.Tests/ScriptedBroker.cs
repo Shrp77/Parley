@@ -54,7 +54,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     public string Process { get; set; } = "stopping";
 
-    public Wire.RegistryRow Add(string agent, bool running, bool frozen = false, string identity = "")
+    public Wire.RegistryRow Add(string agent, bool running, bool stopped = false, string identity = "")
     {
         var row = new Wire.RegistryRow
         {
@@ -65,8 +65,8 @@ internal sealed class ScriptedBroker : HttpMessageHandler
             Connected = running,
             Presence = running ? Wire.AgentPresence.Running : Wire.AgentPresence.Startable,
             Identity = identity,
-            HeldUtc = frozen ? Since : string.Empty,
-            HeldFor = frozen ? Wire.HoldReason.Person : Wire.HoldReason.Unspecified,
+            HeldUtc = stopped ? Since : string.Empty,
+            HeldFor = stopped ? Wire.HoldReason.Person : Wire.HoldReason.Unspecified,
         };
 
         Rows.Add(row);

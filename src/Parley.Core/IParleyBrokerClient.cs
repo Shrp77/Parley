@@ -351,7 +351,7 @@ public interface IParleyBrokerClient
     /// </para>
     /// <para>
     /// This stops it in one project's store. An agent whose repository is enrolled in several projects is stopped in each by a
-    /// surface, through <c>AgentFreezing</c>.
+    /// surface, through <c>AgentActing</c>.
     /// </para>
     /// </remarks>
     Task<StopResult> StopAsync(

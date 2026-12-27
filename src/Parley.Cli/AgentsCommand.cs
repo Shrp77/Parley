@@ -1,5 +1,4 @@
 using System.Globalization;
-using Grpc.Core;
 using Parley.Client;
 using Parley.Client.Views;
 using Parley.Configuration;
@@ -7,7 +6,7 @@ using Parley.Core;
 
 namespace Parley.Cli;
 
-/// <summary>Lists this machine's deployment's agents in every project at once, and starts, stops, restarts, freezes and unfreezes them.</summary>
+/// <summary>Lists this machine's deployment's agents in every project at once, and starts, stops and restarts them.</summary>
 /// <param name="open">Opens the projects to ask.</param>
 /// <param name="catalogue">This machine's Agents registry, which says what it can start.</param>
 /// <param name="output">Where to report.</param>
@@ -15,20 +14,20 @@ namespace Parley.Cli;
 /// <param name="settling">How long after a broker starts an act waits; <see cref="Settling"/> but in a test.</param>
 /// <remarks>
 /// <para>
-/// <b>Only acts that can be undone</b> (the owner, exchange #57; SPEC.md §10.2). A stop waits for the turn, and what an agent owes
-/// stays owed. Retiring, purging and killing lose something, so a person reads what first, on a screen.
+/// <b>Only acts that can be undone</b> (the owner, exchange #57; SPEC.md §10.2), and the same three as on every screen: what each
+/// reaches is <see cref="AgentActs"/>'s rule, and <see cref="AgentActing"/> does it. Here a stop and a restart always wait for the
+/// turn, since nobody is asked. Retiring, purging and killing lose something, so a person reads what first, on a screen.
 /// </para>
 /// <para>
 /// <b>An agent is one thing here, whatever each project calls it.</b> One process serves every project it is in, so it is
-/// listed once, found by its identity as a freeze finds it (SPEC.md §4.1.1), and asked through one project: the next only when
-/// that one did not pass it on, and never after a start was refused, whose reason is as true there.
+/// listed once and found by its identity (SPEC.md §4.1.1).
 /// </para>
 /// <para>
 /// <b>Every name is resolved before anything is asked</b>, so a misspelt second name does not leave the first one stopped.
 /// </para>
 /// <para>
 /// <b>It reads the projects this machine holds.</b> One an agent here is in by address is another broker's, and that machine's
-/// to list; it is named rather than passed over, because a freeze that misses it leaves work there able to start the agent.
+/// to list; it is named rather than passed over, because an agent stopped there stays stopped whatever is typed here.
 /// </para>
 /// </remarks>
 internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue catalogue, TextWriter output, TextWriter error, TimeSpan? settling = null)
@@ -37,7 +36,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     internal const string Everyone = "--all";
 
     /// <summary>How the command is typed.</summary>
-    internal const string Grammar = "parley agents [list] | start | stop | restart | freeze | unfreeze | start-anyway <agent>... | --all";
+    internal const string Grammar = "parley agents [list] | start | stop | restart | start-anyway <agent>... | --all";
 
     /// <summary>How long after a broker takes its store the agents that outlived the last one may still be connecting again.</summary>
     /// <remarks>
@@ -50,7 +49,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     private const int Usage = 64;          // EX_USAGE
     private const int Unavailable = 69;    // EX_UNAVAILABLE
 
-    private static readonly string[] Acts = ["start", LetThrough, "stop", "restart", "freeze", "unfreeze"];
+    private static readonly string[] Acts = ["start", LetThrough, "stop", "restart"];
 
     /// <summary>Lets through a start or turn that waits for memory.</summary>
     private const string LetThrough = "start-anyway";
@@ -70,6 +69,13 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         ArgumentNullException.ThrowIfNull(arguments);
 
         var action = arguments.Count == 0 ? "list" : arguments[0];
+
+        if (InsteadOf(action) is { } instead)
+        {
+            await error.WriteLineAsync(instead).ConfigureAwait(false);
+
+            return Usage;
+        }
 
         // A list typed with commas, as PowerShell's own lists are, names the same agents.
         var named = arguments.Skip(1)
@@ -98,9 +104,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         using var directory = open();
 
-        // A freeze is recorded whoever is running, and stops one that attaches later (SPEC.md §14); waiting would let the broker's
-        // own wakes go first.
-        var settles = action is not ("list" or "freeze");
+        // A stop is recorded whoever is running, and ends one that attaches later (SPEC.md §14); waiting would let the broker's own
+        // wakes go first.
+        var settles = action is not ("list" or "stop");
 
         var (agents, unreachable) = !settles
             ? await ReadAsync(directory, cancellationToken).ConfigureAwait(false)
@@ -181,41 +187,41 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
             return all ? 0 : Unavailable;
         }
 
-        foreach (var agent in chosen.Distinct())
+        // Started again since it was read, so what was read no longer says who is running.
+        if (settles && StillSettling(here) > TimeSpan.Zero)
         {
-            // Started again since it was read, so what was read no longer says who is running.
-            if (settles && StillSettling(here) > TimeSpan.Zero)
+            await error.WriteLineAsync("A project's broker started meanwhile, so nothing was asked. Type the command again.").ConfigureAwait(false);
+
+            return Unavailable;
+        }
+
+        chosen = [.. chosen.Distinct()];
+        all &= action == LetThrough
+            ? await LetThroughAsync(directory, chosen, everyone, cancellationToken).ConfigureAwait(false)
+            : await ActAsync(directory, Enum.Parse<AgentAct>(action, ignoreCase: true), chosen, everyone, cancellationToken).ConfigureAwait(false);
+
+        foreach (var agent in action == "start" ? chosen.Where(agent => !agent.Retired) : [])
+        {
+            if (Elsewhere(here, agent) is { Count: > 0 } away)
             {
-                await error.WriteLineAsync(
-                    $"{agent.Name}: a project's broker started meanwhile, so nothing more was asked. Type the command again.").ConfigureAwait(false);
-
-                return Unavailable;
+                await output.WriteLineAsync(
+                    $"{agent.Name} is also in {string.Join(", ", away)}, on another broker. If you stopped it there, it stays stopped until you start it there.")
+                    .ConfigureAwait(false);
             }
-
-            // Lines that go under the answer, a command to copy among them: the answer itself is held to one.
-            List<string> under = [];
-            var (did, said) = await ActAsync(directory, action, agent, everyone, unreachable.Count > 0, under, cancellationToken).ConfigureAwait(false);
-
-            if (action is "freeze" or "unfreeze" && !agent.Retired && Elsewhere(here, agent) is { Count: > 0 } missed)
-            {
-                // Lifting one where it was made is all an unfreeze is asked for; a freeze that misses a project does not hold.
-                did &= action == "unfreeze";
-                said += $" Not in {string.Join(", ", missed)}, on another broker: "
-                    + (action == "freeze" ? "work from there can still start it." : "any freeze made there stands.");
-            }
-
-            await (did ? output : error).WriteLineAsync($"{agent.Name}: {Inert.Line(said)}").ConfigureAwait(false);
-
-            foreach (var line in under)
-            {
-                await (did ? output : error).WriteLineAsync(line).ConfigureAwait(false);
-            }
-
-            all &= did;
         }
 
         return all ? 0 : Unavailable;
     }
+
+    /// <summary>What to type in place of two verbs there are no longer, or null for any other.</summary>
+    /// <param name="verb">What was typed.</param>
+    /// <returns>The sentence.</returns>
+    internal static string? InsteadOf(string verb) => verb switch
+    {
+        "freeze" => "'freeze' is not a command here. Use `parley agents stop <agent>`: it stays stopped until you start it.",
+        "unfreeze" => "'unfreeze' is not a command here. Use `parley agents start <agent>`.",
+        _ => null,
+    };
 
     // An agent renamed on this machine keeps its older name at a broker until it attaches (SPEC.md §4.1.1), so its new name is
     // looked up here and the checkout found by its identifier. A name a broker has means that agent, as it always did.
@@ -259,7 +265,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         // The wait-for graph the screens count from: one edge for each open exchange, on whoever holds the next word, whether
         // or not its message has been collected. The count an agent is told of its own work leaves the uncollected out, and
-        // one that is stopped or frozen is the one with those.
+        // one that is stopped is the one with those.
         var waiting = new Dictionary<string, IReadOnlyList<WaitingEdge>>(StringComparer.Ordinal);
 
         foreach (var at in agents.SelectMany(a => a.In).Select(i => i.At).DistinctBy(at => at.Name.Value))
@@ -325,7 +331,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
                     : string.Empty)
                 + (away.Count > 0
                     ? $"{Environment.NewLine}{move.Role} is also in {string.Join(", ", away)}, on another broker: work from there can still start it. "
-                        + "Freeze it there before you move the folder."
+                        + "Stop it there before you move the folder."
                     : string.Empty)).ConfigureAwait(false);
         }
 
@@ -347,7 +353,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
     }
 
     // One process serves every project, so the project where most is going on says what it is doing: a turn outranks being
-    // attached, a freeze outranks a start that waits for memory, that outranks being at rest, and a turn stopped on a refused
+    // attached, a stop outranks a start that waits for memory, that outranks being at rest, and a turn stopped on a refused
     // permission outranks one that ended well.
     private string StandingOf(Agent agent)
     {
@@ -439,202 +445,104 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
     }
 
-    private static async Task<(bool Did, string Said)> ActAsync(
-        BrokerDirectory directory, string action, Agent agent, bool everyone, bool partly, List<string> under, CancellationToken cancellationToken)
+    // What was done goes to the output and what was not to the error, each in the words every surface uses.
+    private async Task<bool> ActAsync(
+        BrokerDirectory directory, AgentAct act, IReadOnlyList<Agent> chosen, bool everyone, CancellationToken cancellationToken)
     {
-        if (agent.Retired)
-        {
-            return (false, "it is retired, so nothing was asked. Reinstate it in the terminal or the web console first.");
-        }
-
-        var active = agent.In.Where(i => i.Row.Status == AgentStatus.Active).ToList();
-        var first = active[0];
-
-        // A move keeps it stopped until it ends. An unfreeze would end that too, and start it in a folder the person may be moving.
-        if (action != "stop" && active.Exists(i => i.Row.Move is not null))
-        {
-            // Everyone is frozen in a project the move has not reached, as Freeze all has it: its work could start the agent.
-            if (action == "freeze" && everyone && active.Exists(i => i.Row.Move is null))
-            {
-                var there = await AgentFreezing.FreezeAmongAllAsync(directory, first.Project, first.Row.Name, cancellationToken).ConfigureAwait(false);
-                var moving = string.Join(", ", active.Where(i => i.Row.Move is not null).Select(i => i.Project));
-
-                return (there.Complete, AgentFreezing.Describe(there).Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal)
-                    + $" In {moving} the move of its repository keeps it stopped.");
-            }
-
-            return (false, "its repository is being moved, so nothing was asked. Finish the move, or cancel it in the terminal or the web console.");
-        }
-
-        if (action is "freeze" or "unfreeze")
-        {
-            // Only one that reads frozen, as the screens offer it. A freeze the broker's last start lifted is kept in its store
-            // until the start it owes is made, and an unfreeze would spend that start before the agent's node is back to hear it,
-            // or beside a session that is still connecting again.
-            if (action == "unfreeze" && !active.Exists(i => i.Row.Held))
-            {
-                return (true, partly ? "it is not frozen in any project that answered." : "it is not frozen.");
-            }
-
-            var outcome = action == "freeze"
-                ? await AgentFreezing.FreezeAsync(directory, first.Project, first.Row.Name, cancellationToken: cancellationToken).ConfigureAwait(false)
-                : await AgentFreezing.UnfreezeAsync(directory, first.Project, first.Row.Name, cancellationToken).ConfigureAwait(false);
-
-            return (outcome.Complete, AgentFreezing.Describe(outcome).Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal));
-        }
-
-        var running = active.Where(i => i.Row.Connected).ToList();
-        var held = running.Where(i => !i.Row.OpenOutside).ToList();
-
-        // Reads as not running, but its node holds it in a turn and may start it again after (SPEC.md §10.2).
-        if (action == "stop" && running.Count == 0)
-        {
-            held = [.. active.Where(i => i.Row.FinishingUnattached)];
-        }
-
-        const string LeftRunning = "a node that is gone left it running, so only Kill ends it, in the terminal or the web console.";
-        const string NoNode = "nothing was asked: no node on its machine is running.";
-
-        if (action == LetThrough)
-        {
-            var let = active.Where(i => MemoryHolds.AnyFor(i.Row) is not null).ToList();
-
-            return let.Count == 0
-                ? (everyone, "it does not wait for memory, so nothing was asked.")
-                : await AskAsync(
-                    directory,
-                    let,
-                    (broker, at) => broker.StartAnywayAsync(at.Row.Name, "a person asked from the command line", cancellationToken),
-                    "it was let through, though its machine is short of memory.",
-                    "it no longer waits for memory, so nothing was asked.",
-                    refusalStands: true,
-                    everyPlace: true).ConfigureAwait(false);
-        }
-
-        if (action == "start")
-        {
-            if (active.Exists(i => i.Row.Held))
-            {
-                return (false, "it is frozen, so nothing was asked. Unfreeze it first.");
-            }
-
-            SetupHold? unready = null;
-            MemoryWait? waiting = null;
-
-            Func<BrokerClient, Placed, Task<bool>> start = async (broker, at) =>
-            {
-                var answer = await broker.StartAsync(at.Row.Name, "a person asked from the command line", at.Run, cancellationToken)
-                    .ConfigureAwait(false);
-
-                // Its checkout stopped it (feature 065), which is as true of every project: one folder serves them all, so no
-                // other broker is asked.
-                unready = answer.Setup is { } setup ? SetupHolds.Of(at.Row.Name, setup, owes: 0) : null;
-                waiting = answer.Memory;
-
-                return answer.Asked || unready is not null;
-            };
-
-            if (running.Count == 0)
-            {
-                var asked = await AskAsync(directory, active, start, "its node was asked to start it.", NoNode, refusalStands: true).ConfigureAwait(false);
-
-                return unready is not null ? (false, NotStarted(unready, under))
-                    : waiting is { } wait && asked.Did
-                        ? (true, $"it is {MemoryHolds.State(wait)}. {MemoryHolds.Amounts(wait)} {MemoryHolds.Next} To let it go on now, run `parley agents {LetThrough}` with its name.")
-                    : asked;
-            }
-
-            if (held.Count == 0)
-            {
-                return running.Exists(i => i.Row.Unsupervised)
-                    ? (false, LeftRunning)
-                    : (true, "it is already running, open outside Parley, so whoever opened it gives it its turns.");
-            }
-
-            // One still finishing the turn a stop waits for reads as running, and nothing here tells it apart, so a running
-            // agent that is named is asked, as the screens ask it. The broker makes that start once the process has gone,
-            // unless another turn began first, which answers it (SPEC.md §11.1), so it is not promised. For everyone it would
-            // buy a turn from each agent that is simply running, so it is said instead.
-            //
-            // One whose runner cannot take turns is asked too, since a stop may be waiting for it and nothing here shows one,
-            // but the person is told what a turn comes to until Claude works (FR-009), rather than promised one.
-            var why = held.Select(i => RunnerHolds.HeldBy(i.Row)).FirstOrDefault(problem => problem is not null);
-
-            return everyone
-                ? (true, "it is already running. If you have just stopped it, start it by name.")
-                : await AskAsync(
-                    directory,
-                    held,
-                    start,
-                    why is null
-                        ? "it is still running, so its node was asked to give it a turn. If you have just stopped it, look again "
-                          + "with `parley agents` once its turn is over, and start it again if it has stopped."
-                        : $"it is running but cannot take turns ({RunnerHolds.Reason(why.Kind)}). Its node was asked, which "
-                          + "starts it again if you have just stopped it; until Claude works, a turn stops the same way.",
-                    NoNode,
-                    refusalStands: true).ConfigureAwait(false);
-        }
-
-        // One whose start waits for memory runs nothing yet, and would start after the person said stop.
-        if (action == "stop" && running.Count == 0 && held.Count == 0
-            && active.Where(i => MemoryHolds.HeldBy(i.Row) is not null).ToList() is { Count: > 0 } waits)
-        {
-            return await AskAsync(
-                directory,
-                waits,
-                async (broker, at) => (await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken: cancellationToken).ConfigureAwait(false)).Acted,
-                "it waited for memory to start, and that start was taken back.",
-                "it no longer waits for memory, and it is not running.",
-                everyPlace: true).ConfigureAwait(false);
-        }
-
-        if (held.Count == 0)
-        {
-            // Everyone is whoever this applies to: one already at rest is as a stop wants it, and is not somebody to start.
-            return running.Count == 0
-                ? (action == "stop" || everyone, action == "stop" ? "it is not running." : "it is not running, so there is nothing to restart.")
-                : (false, running.Exists(i => i.Row.Unsupervised)
-                    ? LeftRunning
-                    : "it is open outside Parley, so only whoever opened it can close it.");
-        }
-
-        if (action == "restart" && active.Exists(i => i.Row.Held))
-        {
-            return (false, "it is frozen, so it stops and is not started again. Unfreeze it first.");
-        }
-
-        var restart = action == "restart";
-
-        string? unmade = null;
-
-        // A start that waits for memory is one project's own, so a stop takes back each: the rest would start it again.
-        List<Placed> waitsToo = restart ? [] : [.. active.Where(i => MemoryHolds.HeldBy(i.Row) is not null)];
-
-        // Until one broker has asked: each asks the same node about the same process.
-        var ended = await AskAsync(
+        var outcome = await AgentActing.DoAsync(
             directory,
-            [.. held, .. waitsToo.Where(i => !held.Contains(i))],
-            async (broker, at) =>
+            act,
+            [.. chosen.Select(agent => agent.Everywhere)],
+            $"a person asked for a {act.ToString().ToLowerInvariant()} on the command line",
+            readFrom: chosen.SelectMany(agent => agent.In).DistinctBy(at => at.Project).ToDictionary(at => at.Project, at => at.Run, StringComparer.Ordinal),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        ActOutcome Only(IEnumerable<ActedOn> done, IEnumerable<LeftAlone> left) => outcome with { Done = [.. done], Left = [.. left] };
+
+        // One whose checkout is not set up has steps of its own, a command to copy among them.
+        var unready = outcome.Done.Where(done => Answer(done)?.Setup is not null).ToList();
+        var whole = outcome.Done.Except(unready).Where(done => Only([done], []).Complete).ToList();
+        var not = outcome.Done.Except(unready).Except(whole).ToList();
+        var fine = outcome.Left.Where(left => AsWanted(act, left.Agent, everyone)).ToList();
+        var left = outcome.Left.Except(fine).ToList();
+
+        if (whole.Count + fine.Count > 0)
+        {
+            await output.WriteLineAsync(Inert.Line(Only(whole, fine).Says())).ConfigureAwait(false);
+        }
+
+        foreach (var done in whole)
+        {
+            if (Answer(done)?.Memory is { } wait)
             {
-                if (!restart)
-                {
-                    return (await broker.StopAsync(at.Row.Name, "a person stopped it from the command line", cancellationToken: cancellationToken)
-                        .ConfigureAwait(false)).Acted;
-                }
-
-                var answer = await broker.RestartAsync(at.Row.Name, "a person restarted it from the command line", cancellationToken: cancellationToken)
+                await output.WriteLineAsync(
+                    $"{done.On.Agent.Name.Role}: {MemoryHolds.Amounts(wait)} {MemoryHolds.Next} To let it go on now, run `parley agents {LetThrough}` with its name.")
                     .ConfigureAwait(false);
+            }
+        }
 
-                // As for a start: one folder serves every project, so no other broker is asked.
-                unmade = answer.Setup is { } setup ? SetupHolds.NotRestarted(at.Row.Name, setup) : null;
+        if (not.Count + left.Count > 0)
+        {
+            await error.WriteLineAsync(Inert.Line(Only(not, left).Says())).ConfigureAwait(false);
+        }
 
-                return answer.Asked || unmade is not null;
-            },
-            $"its node was asked to {action} it once its current turn is over.",
-            "nothing was asked: it stopped running meanwhile.",
-            everyPlace: waitsToo.Count > 0).ConfigureAwait(false);
+        foreach (var done in unready)
+        {
+            var (agent, setup) = (done.On.Agent.Name, Answer(done)!.Setup!);
 
-        return unmade is null ? ended : (false, unmade);
+            await error.WriteLineAsync(act == AgentAct.Start
+                ? $"{agent.Value}: {NotStarted(SetupHolds.Of(agent, setup, owes: 0))}"
+                : $"{agent.Value}: {SetupHolds.NotRestarted(agent, setup)}").ConfigureAwait(false);
+        }
+
+        return not.Count + left.Count + unready.Count == 0;
+    }
+
+    private static StartAnswer? Answer(ActedOn done) => done.In.Select(at => at.Start).FirstOrDefault(start => start is not null);
+
+    // Left alone because it is as the act wants it already; for everyone, also because the act is not for one like it.
+    private static bool AsWanted(AgentAct act, AgentEverywhere agent, bool everyone) =>
+        !agent.Moving && !agent.Left
+        && ((act == AgentAct.Stop && agent.Stopped)
+            || (act == AgentAct.Start && !agent.Stopping && (agent.HeldByANode || agent.Outside))
+            || (everyone && !agent.Away && !(act == AgentAct.Start && agent.Stopping)));
+
+    // Lets through each start or turn that waits for memory: every project holds its own, so each is asked, and one that could not be
+    // is named, because what waits there still does.
+    private async Task<bool> LetThroughAsync(
+        BrokerDirectory directory, IReadOnlyList<Agent> chosen, bool everyone, CancellationToken cancellationToken)
+    {
+        var all = true;
+
+        foreach (var agent in chosen)
+        {
+            var waits = agent.In.Where(i => i.Row.Status == AgentStatus.Active && MemoryHolds.AnyFor(i.Row) is not null).ToList();
+            var went = false;
+            string? problem = null;
+
+            foreach (var at in waits)
+            {
+                var asked = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(at.At)).StartAnywayAsync(
+                    at.Row.Name, "a person asked from the command line", cancellationToken)).ConfigureAwait(false);
+
+                went |= asked is { Reachable: true, Value: true };
+
+                if (asked.Problem?.Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal) is { } lost)
+                {
+                    problem ??= $"{at.Project} could not be asked, so what waits there still does: {lost}";
+                }
+            }
+
+            var did = problem is null && (went || (everyone && waits.Count == 0));
+            var said = waits.Count == 0 ? "it does not wait for memory, so nothing was asked."
+                : went ? "it was let through, though its machine is short of memory."
+                : problem is null ? "it no longer waits for memory, so nothing was asked." : string.Empty;
+
+            await (did ? output : error).WriteLineAsync($"{agent.Name}: {Inert.Line($"{said} {problem}".Trim())}").ConfigureAwait(false);
+            all &= did;
+        }
+
+        return all;
     }
 
     // What a person runs, on a line of its own so it can be copied, after what is wrong, the file named, and the
@@ -662,74 +570,12 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         return command is null ? first : $"{first}{Environment.NewLine}    {command}";
     }
 
-    private static string NotStarted(SetupHold hold, List<string> under)
-    {
-        var how = HowTo(hold).Split(Environment.NewLine);
-
-        under.AddRange(how[1..]);
-        under.Add(SetupHolds.Mends(hold.Kind)
+    private static string NotStarted(SetupHold hold) => string.Join(
+        Environment.NewLine,
+        $"it was not started: {SetupHolds.Reason(hold.Kind)}. No turn was used. {HowTo(hold)}",
+        SetupHolds.Mends(hold.Kind)
             ? "That puts it right and starts it. Nothing it owes is lost."
             : "Parley starts it for what is waiting once that is right. Nothing it owes is lost.");
-
-        return $"it was not started: {SetupHolds.Reason(hold.Kind)}. No turn was used. {how[0]}";
-    }
-
-    // Asks each project until one says yes, which is enough for the one process they share, or every project where each holds
-    // something of its own. Then one that could not be asked is named, because what it holds still stands.
-    private static async Task<(bool Did, string Said)> AskAsync(
-        BrokerDirectory directory,
-        IReadOnlyList<Placed> places,
-        Func<BrokerClient, Placed, Task<bool>> ask,
-        string asked,
-        string notAsked,
-        bool refusalStands = false,
-        bool everyPlace = false)
-    {
-        var did = false;
-        string? problem = null;
-        string? refused = null;
-
-        foreach (var at in places)
-        {
-            var done = await BrokerDirectory.ReadAsync(async () =>
-            {
-                try
-                {
-                    return await ask(new BrokerClient(directory.ClientFor(at.At)), at).ConfigureAwait(false);
-                }
-                catch (RpcException refusal) when (refusalStands && refusal.StatusCode == StatusCode.FailedPrecondition)
-                {
-                    refused = refusal.Status.Detail;
-
-                    return false;
-                }
-            }).ConfigureAwait(false);
-
-            // A broker refuses a start because the agent is frozen or open outside Parley, or because it is not the run that was
-            // read. Each is as true of the next project, whose broker may not have heard yet.
-            if (refused is not null)
-            {
-                return (false, refused);
-            }
-
-            if (done is { Reachable: true, Value: true })
-            {
-                if (!everyPlace)
-                {
-                    return (true, asked);
-                }
-
-                did = true;
-            }
-
-            if (done.Problem?.Replace(BrokerDirectory.OfThePage, string.Empty, StringComparison.Ordinal) is { } lost)
-            {
-                problem ??= everyPlace ? $"{at.At.Name.Value} could not be asked, so what waits there still does: {lost}" : lost;
-            }
-        }
-
-        return did ? (problem is null, problem is null ? asked : $"{asked} {problem}") : (false, problem ?? notAsked);
-    }
 
     private static async Task<(IReadOnlyList<Agent> Agents, IReadOnlyList<(string Project, string Problem)> Unreachable)> ReadAsync(
         BrokerDirectory directory, CancellationToken cancellationToken)
@@ -740,7 +586,7 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         if (unread is { Length: > 0 })
         {
-            unreachable.Add((AgentFreezing.Unlisted, unread));
+            unreachable.Add((AgentProjects.Unlisted, unread));
         }
 
         foreach (var project in projects)
@@ -781,6 +627,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         public string Name => (In.FirstOrDefault(i => i.Row.Status == AgentStatus.Active) ?? In[0]).Row.Name.Value;
 
         public bool Retired => In.All(i => i.Row.Status == AgentStatus.Retired);
+
+        // As every surface acts on it: where it is active, under each project's own name for it.
+        public AgentEverywhere Everywhere => new(
+            (In.FirstOrDefault(i => i.Row.Status == AgentStatus.Active) ?? In[0]).Row.Name,
+            [.. In.Where(i => i.Row.Status == AgentStatus.Active).Select(i => new AgentIn(i.Project, i.Row))]) { Retired = Retired };
 
         public bool IsCalled(string name) =>
             In.Any(i => string.Equals(i.Row.Name.Value, name, StringComparison.Ordinal)

@@ -248,7 +248,7 @@ public sealed class RepositoryMoveTests
             Since(One(["alpha"], Agent(MoveStep.Safe))), StringComparison.Ordinal);
         Assert.EndsWith(
             "by itself once a project can be read. If that takes long, a project’s file on this computer may be damaged.",
-            Since(One([AgentFreezing.Unlisted], Agent(MoveStep.Safe))), StringComparison.Ordinal);
+            Since(One([AgentProjects.Unlisted], Agent(MoveStep.Safe))), StringComparison.Ordinal);
         Assert.EndsWith("This changes by itself.", Since(One([], Agent(MoveStep.Stopping))), StringComparison.Ordinal);
         Assert.Empty(Since(One([], Agent(MoveStep.Safe))));
     }
@@ -274,7 +274,7 @@ public sealed class RepositoryMoveTests
     {
         // Review, lens 2 run 4 on fa026562: a project whose file is half written was left out of the list, and so counted as read.
         var shown = One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe));
-        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = [AgentFreezing.Unlisted], Listed = ["project0"] };
+        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = [AgentProjects.Unlisted], Listed = ["project0"] };
 
         Assert.Equal(MoveWait.Unread, Assert.Single(RunnerReading.KeptMoves(read, [shown])).Wait);
         Assert.Empty(RunnerReading.KeptMoves(read with { Listed = ["project0", "project1"] }, [shown]));

@@ -174,8 +174,8 @@ public static class Moves
                 MoveWait.OpenOutside => "This changes by itself once the session is closed.",
                 MoveWait.LeftRunning => "This changes by itself once that process has ended.",
                 MoveWait.NoNode => $"This changes by itself once {move.Machine} is connected.",
-                MoveWait.Unread => $"This changes by itself once {AgentFreezing.Named(move.Unread)} can be read. If that takes long, "
-                    + (move.Unread.Contains(AgentFreezing.Unlisted, StringComparer.Ordinal)
+                MoveWait.Unread => $"This changes by itself once {AgentProjects.Named(move.Unread)} can be read. If that takes long, "
+                    + (move.Unread.Contains(AgentProjects.Unlisted, StringComparer.Ordinal)
                         ? "a project’s file on this computer may be damaged."
                         : "make sure that Parley’s broker is running there."),
                 _ => "This changes by itself.",
@@ -293,7 +293,7 @@ public static class Moves
                 MoveWait.LeftRunning => "a process of it is still running",
                 MoveWait.NoNode => $"{move.Machine} is not connected",
                 MoveWait.NotEverywhere => $"the move has not started in {RunnerHolds.Names(move.NotIn)}",
-                _ => $"{AgentFreezing.Named(move.Unread)} can’t be read just now",
+                _ => $"{AgentProjects.Named(move.Unread)} can’t be read just now",
             },
         };
 

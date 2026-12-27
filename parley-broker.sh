@@ -14,15 +14,15 @@
 #   ./parley-broker.sh --log [--lines <n>]  the last lines of its log, 40 unless you say
 #
 # Without --safe, a stop or restart of the broker names who is working and asks first, since they would be cut off.
-# --safe freezes every agent so that no new work starts it, waits for each turn under way to end, and only then
-# stops the broker. The next start unfreezes them. Ctrl+C while it waits leaves the broker running and unfreezes
-# them at once.
+# --safe holds every agent so that no new work starts it, waits for each turn under way to end, and only then
+# stops the broker. The next start lets them go. Ctrl+C while it waits leaves the broker running and lets them go
+# at once.
 #
 # Agents. Name them after the choice, or say --all; the broker is left running. A stop or a restart waits
-# for the turn under way, up to 20 minutes.
+# for the turn under way, however long it takes. A stopped agent stays stopped until you start it.
 #
 #   ./parley-broker.sh --list                          every agent, what it is doing, and what waits on it
-#   ./parley-broker.sh --restart orders billing        the same for --start, --stop, --freeze and --unfreeze
+#   ./parley-broker.sh --restart orders billing        the same for --start and --stop
 set -euo pipefail
 
 action=""
@@ -33,13 +33,13 @@ rest=()
 
 say_usage() {
     echo "Say what to do: --start, --stop [--safe], --restart [--safe], --status or --log [--lines <count>] for the broker;" >&2
-    echo "--list, or --start, --stop, --restart, --freeze or --unfreeze with agent names or --all, for agents." >&2
+    echo "--list, or --start, --stop or --restart with agent names or --all, for agents." >&2
     exit 64
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --start|--stop|--restart|--freeze|--unfreeze|--list|--status|--log)
+        --start|--stop|--restart|--list|--status|--log)
             [ -z "$action" ] || say_usage
             action="${1#--}"
             ;;
@@ -61,7 +61,6 @@ done
 [ -z "$lines" ] || [ "$action" = "log" ] || say_usage
 
 case "$action" in
-    freeze|unfreeze) agents="yes" ;;
     list|status|log) [ -z "$agents" ] || say_usage ;;
 esac
 
@@ -72,7 +71,7 @@ if [ -n "$safe" ]; then
     esac
 
     if [ -n "$agents" ]; then
-        echo "--safe is only for the broker. Stopping or restarting an agent already waits for its turn, up to 20 minutes: leave out --safe." >&2
+        echo "--safe is only for the broker. Stopping or restarting an agent already waits for its turn: leave out --safe." >&2
         exit 64
     fi
 

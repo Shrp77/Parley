@@ -198,7 +198,7 @@ public sealed class NodeStopTests : IDisposable
         // The stop had closed the agent's input and the process had not exited yet, so the node still counted it as running
         // and gave the start to it as a turn. The turn came back "process died", the stop started nothing, and the broker,
         // told the agent was started, held every later wake for two minutes (review, lens 1 on 0.64.5). This is the start an
-        // unfreeze asks for when the frozen agent's process detaches, and any message that arrives just after a person's stop.
+        // start asks for when the stopped agent's process detaches, and any message that arrives just after a person's stop.
         var (catalogue, identity, command) = Catalogued("docs", lingers);
         var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
         var old = ResidentAgent.Start(
@@ -209,7 +209,7 @@ public sealed class NodeStopTests : IDisposable
         try
         {
             await NodeCommand.StopAsync(
-                new Wire.StopAgent { Agent = "docs@alpha", Because = "frozen" }, catalogue, "alpha", residents, said.Writer, Ct);
+                new Wire.StopAgent { Agent = "docs@alpha", Because = "stopped" }, catalogue, "alpha", residents, said.Writer, Ct);
 
             // Not before the stop has closed its input: until then it is simply running, and a start is a turn.
             var deadline = DateTime.UtcNow.AddSeconds(20);
@@ -222,7 +222,7 @@ public sealed class NodeStopTests : IDisposable
             Assert.True(old.IsStopping, "the stop never began");
 
             await NodeCommand.StartAsync(
-                new Wire.StartAgent { Agent = "docs@alpha", Because = "unfrozen" }, catalogue, "alpha", residents, said.Writer, Ct);
+                new Wire.StartAgent { Agent = "docs@alpha", Because = "started" }, catalogue, "alpha", residents, said.Writer, Ct);
 
             deadline = DateTime.UtcNow.AddSeconds(30);
 

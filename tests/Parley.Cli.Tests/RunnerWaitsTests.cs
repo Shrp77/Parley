@@ -443,7 +443,7 @@ public sealed class RunnerWaitsTests
     [Fact]
     public void An_agent_whose_process_has_gone_is_left_alone()
     {
-        // As a person's stop or freeze leaves it.
+        // As a person's stop leaves it.
         var stopped = Agent();
         _ = Fails(stopped);
         _ = _processes.Remove(stopped);

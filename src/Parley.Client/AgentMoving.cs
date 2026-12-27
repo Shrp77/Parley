@@ -40,8 +40,8 @@ public sealed record MoveReach(AgentRecord Agent, IReadOnlyList<string> Projects
 
 /// <summary>Starts and cancels a move of an agent's repository in every project that lists the agent (SPEC.md §14).</summary>
 /// <remarks>
-/// The surface loops, not the broker, for the reasons <see cref="AgentFreezing"/> gives, whose reading of which projects serve the
-/// agent this uses: a folder free in one project's eyes is not free while another's work can start the agent in it.
+/// The surface loops, not the broker, for the reason <see cref="RestartHold"/> gives, over the projects <see cref="AgentProjects"/>
+/// finds: a folder free in one project's eyes is not free while another's work can start the agent in it.
 /// </remarks>
 public static class AgentMoving
 {
@@ -77,7 +77,7 @@ public static class AgentMoving
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(agent);
 
-        var (listing, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent.Name, cancellationToken).ConfigureAwait(false);
+        var (listing, unreachable) = await AgentProjects.ServedByAsync(directory, project, agent.Name, cancellationToken).ConfigureAwait(false);
         var serving = WhereStarted(listing);
         var owes = await Task.WhenAll(serving.Select(async at => directory.Find(at.Project) is not { } settings
             ? 0
@@ -91,7 +91,7 @@ public static class AgentMoving
             [.. unreachable.Select(one => one.Project).Order(StringComparer.Ordinal)],
             owes.Sum())
         {
-            StoppedIn = [.. serving.Where(at => at.Frozen).Select(at => at.Project).Order(StringComparer.Ordinal)],
+            StoppedIn = [.. serving.Where(at => at.Held).Select(at => at.Project).Order(StringComparer.Ordinal)],
         };
     }
 
@@ -109,7 +109,7 @@ public static class AgentMoving
     {
         ArgumentNullException.ThrowIfNull(directory);
 
-        var (serving, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
+        var (serving, unreachable) = await AgentProjects.ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
         var done = unreachable.Select(one => new MovedIn(one.Project, false, one.Problem)).ToList();
 
         foreach (var (name, named) in among?.Invoke(serving) ?? serving)

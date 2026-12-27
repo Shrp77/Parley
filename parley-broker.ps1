@@ -13,18 +13,12 @@
     Start the broker, or the agents named.
 
 .PARAMETER Stop
-    Stop the broker, and the web console with it. It still starts when you next log in. Or stop the agents named.
+    Stop the broker, and the web console with it. It still starts when you next log in. Or stop the agents named: each
+    finishes its turn first, and stays stopped until you start it.
     Without -Safe, stopping or restarting the broker names who is working and asks first, since they would be cut off.
 
 .PARAMETER Restart
     Stop the broker and start it again, or the agents named.
-
-.PARAMETER Freeze
-    Freeze the agents named: each finishes its turn, stops, and is not started by new work until you unfreeze it or
-    the broker next starts.
-
-.PARAMETER Unfreeze
-    Unfreeze the agents named.
 
 .PARAMETER Agent
     The agents to act on, separated by commas: a role, or role@machine where two agents share the role.
@@ -33,10 +27,10 @@
     Every agent, in place of names.
 
 .PARAMETER Safe
-    With -Stop or -Restart of the broker: freeze every agent so that no new work starts it, wait for each turn under
-    way to end, and only then stop the broker. The next start of the broker unfreezes them. Ctrl+C while it waits
-    leaves the broker running and unfreezes them at once. Not taken with names: stopping or restarting an agent already
-    waits for its turn, up to 20 minutes.
+    With -Stop or -Restart of the broker: hold every agent so that no new work starts it, wait for each turn under
+    way to end, and only then stop the broker. The next start of the broker lets them go. Ctrl+C while it waits
+    leaves the broker running and lets them go at once. Not taken with names: stopping or restarting an agent already
+    waits for its turn, however long it takes.
 
 .PARAMETER List
     List every agent, what it is doing, and how many exchanges wait on its next word.
@@ -61,8 +55,6 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'Start')] [switch] $Start,
     [Parameter(Mandatory, ParameterSetName = 'Stop')] [switch] $Stop,
     [Parameter(Mandatory, ParameterSetName = 'Restart')] [switch] $Restart,
-    [Parameter(Mandatory, ParameterSetName = 'Freeze')] [switch] $Freeze,
-    [Parameter(Mandatory, ParameterSetName = 'Unfreeze')] [switch] $Unfreeze,
     [Parameter(Mandatory, ParameterSetName = 'List')] [switch] $List,
     [Parameter(Mandatory, ParameterSetName = 'Status')] [switch] $Status,
     [Parameter(Mandatory, ParameterSetName = 'Log')] [switch] $Log,
@@ -70,15 +62,11 @@ param(
     [Parameter(Position = 0, ParameterSetName = 'Start')]
     [Parameter(Position = 0, ParameterSetName = 'Stop')]
     [Parameter(Position = 0, ParameterSetName = 'Restart')]
-    [Parameter(Position = 0, ParameterSetName = 'Freeze')]
-    [Parameter(Position = 0, ParameterSetName = 'Unfreeze')]
     [string[]] $Agent = @(),
 
     [Parameter(ParameterSetName = 'Start')]
     [Parameter(ParameterSetName = 'Stop')]
     [Parameter(ParameterSetName = 'Restart')]
-    [Parameter(ParameterSetName = 'Freeze')]
-    [Parameter(ParameterSetName = 'Unfreeze')]
     [switch] $All,
 
     [Parameter(ParameterSetName = 'Stop')]
@@ -95,15 +83,15 @@ $action = $PSCmdlet.ParameterSetName.ToLowerInvariant()
 
 if ($action -eq 'none') {
     Write-Host 'Say what to do: -Start, -Stop [-Safe], -Restart [-Safe], -Status or -Log [-Lines <count>] for the broker;'
-    Write-Host '-List, or -Start, -Stop, -Restart, -Freeze or -Unfreeze with agent names or -All, for agents.'
+    Write-Host '-List, or -Start, -Stop or -Restart with agent names or -All, for agents.'
     exit 64
 }
 
 # Asked for by being given at all: -Agent $null or an empty list must not turn into the broker.
-$agents = $PSBoundParameters.ContainsKey('Agent') -or $PSBoundParameters.ContainsKey('All') -or $action -in 'freeze', 'unfreeze'
+$agents = $PSBoundParameters.ContainsKey('Agent') -or $PSBoundParameters.ContainsKey('All')
 
 if ($agents -and $Safe) {
-    Write-Host '-Safe is only for the broker. Stopping or restarting an agent already waits for its turn, up to 20 minutes: leave out -Safe.'
+    Write-Host '-Safe is only for the broker. Stopping or restarting an agent already waits for its turn: leave out -Safe.'
     exit 64
 }
 
@@ -129,6 +117,6 @@ else {
     if ($PSBoundParameters.ContainsKey('Lines')) { $arguments += '--lines', "$Lines" }
 }
 
-# Not piped or captured: PowerShell ends a piped program at Ctrl+C, and this one has agents to unfreeze first.
+# Not piped or captured: PowerShell ends a piped program at Ctrl+C, and this one has agents to let go first.
 & $tool.Source @arguments
 exit $LASTEXITCODE

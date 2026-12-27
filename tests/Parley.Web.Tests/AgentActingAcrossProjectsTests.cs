@@ -9,7 +9,7 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>That one act reaches the agents a person chose in every project that serves them, starts each once, and says what was not done.</summary>
-/// <remarks>Several projects, each answered by a script of its own that records what it was asked, as <see cref="AgentFreezingAcrossProjectsTests"/>.</remarks>
+/// <remarks>Several projects, each answered by a script of its own that records what it was asked.</remarks>
 [Integration]
 public sealed class AgentActingAcrossProjectsTests
 {
@@ -170,8 +170,34 @@ public sealed class AgentActingAcrossProjectsTests
         Assert.Equal("orders had stopped already. Press Start for it.", done.Says());
     }
 
+    [Fact]
+    public async Task An_agent_is_its_repository_whatever_each_project_calls_it()
+    {
+        // Matched by name, a stop in one project once stopped an unrelated agent in another and missed the same one under another name
+        // (SPEC.md §4.1.1; review, lens 2 run A on 5de89187).
+        using var shop = new Deployment("alpha", "beta");
+        shop["alpha"].Registry.Add(Known("inv", "6f0c3a52-8f4e-4f7b-9d7a-0a1b2c3d4e51"));
+        shop["alpha"].Registry.Add(Known("orders", "6f0c3a52-8f4e-4f7b-9d7a-0a1b2c3d4e52"));
+        shop["beta"].Registry.Add(Known("stock", "6f0c3a52-8f4e-4f7b-9d7a-0a1b2c3d4e51"));
+        shop["beta"].Registry.Add(Known("orders", "6f0c3a52-8f4e-4f7b-9d7a-0a1b2c3d4e53"));
+
+        _ = await AgentActing.DoAsync(shop.Directory, AgentAct.Stop, ["inv@test", "orders@test"], "a test", "alpha", cancellationToken: Ct);
+
+        Assert.Equal(["inv@test", "orders@test"], shop["alpha"].Stopped.Select(asked => asked.Agent).Order(StringComparer.Ordinal));
+        Assert.Equal(["stock@test"], shop["beta"].Stopped.Select(asked => asked.Agent));
+
+        static Wire.RegistryRow Known(string role, string identity)
+        {
+            var row = Row(role);
+
+            row.Identity = identity;
+
+            return row;
+        }
+    }
+
     /// <summary>Several projects, each answered by a script of its own.</summary>
-    private sealed class Deployment : IDisposable
+    internal sealed class Deployment : IDisposable
     {
         private readonly Dictionary<string, RoadmapBroker> _brokers = new(StringComparer.Ordinal);
 

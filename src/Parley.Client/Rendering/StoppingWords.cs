@@ -1,53 +1,11 @@
 using Parley.Client.Views;
-using Parley.Core;
 
 namespace Parley.Client.Rendering;
 
-/// <summary>Stopping and restarting an agent, in the words both surfaces use (SPEC.md §11.1).</summary>
-/// <remarks>
-/// One place, so the terminal and the web console describe the same act the same way. What a person is deciding is the
-/// loss of what the process had learned, so that is said first; what is not lost (the work it owes) is said second,
-/// because "stop" reads as "stop the work".
-/// </remarks>
+/// <summary>Ending a process that a node that is gone left running, in the words both surfaces use (SPEC.md §11.1).</summary>
+/// <remarks>A stop, a start and a restart are said by <see cref="AgentActs"/> and <see cref="AgentActing"/>.</remarks>
 public static class StoppingWords
 {
-    /// <summary>What happens to work and learning, said with both acts.</summary>
-    public const string WhatItKeeps =
-        "What it owes stays owed, and its conversations are untouched. What the running session had learned is lost.";
-
-    /// <summary>Whether a stop only takes back a start: nothing of the agent runs, and its start waits for memory (SPEC.md §10.2).</summary>
-    /// <param name="agent">The agent, or null when it could not be read.</param>
-    /// <returns>True when nothing that runs is ended, so no words of a turn or a session are true of it.</returns>
-    public static bool OnlyTakesBack(AgentRecord? agent) =>
-        agent is { Presence: not AgentPresence.Running, FinishingUnattached: false } && MemoryHolds.HeldBy(agent) is not null;
-
-    /// <summary>Describes a stop before the person confirms it.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <param name="onlyTakesBack">Whether it is <see cref="OnlyTakesBack"/>.</param>
-    /// <returns>The description.</returns>
-    public static string Stopping(string agent, bool onlyTakesBack = false) => onlyTakesBack
-        ? $"'{agent}' is not running: its start waits for memory. This takes that start back. What it owes stays owed, and "
-          + StaysStopped
-        : $"'{agent}' is stopped once its current turn is over. " + EveryProject + " " + WhatItKeeps + " After that, " + StaysStopped;
-
-    private const string StaysStopped = "nothing starts it until you do.";
-
-    /// <summary>Describes a restart before the person confirms it.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <returns>The description.</returns>
-    public static string Restarting(string agent) =>
-        $"'{agent}' is stopped once its current turn is over, and started again, reading this machine's Agents registry "
-        + "afresh. " + EveryProject + " " + WhatItKeeps;
-
-    /// <summary>That the one process is every project's, said before a stop or a restart is confirmed.</summary>
-    /// <remarks>
-    /// <b>One process serves every project the agent is in on its machine</b> (SPEC.md §4.1.2, §11.6), so stopping it for
-    /// one project's sake stops its work in the others too. Said first, because the person acting in one project may not
-    /// know the agent is in another.
-    /// </remarks>
-    public const string EveryProject =
-        "One process serves every project it is in on its machine, so this ends it in all of them.";
-
     /// <summary>What ending a process a node that is gone left running does, said before it is done (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent's name.</param>
     /// <param name="stopped">Whether the person stopped it, so nothing starts it again after this.</param>
@@ -95,20 +53,4 @@ public static class StoppingWords
     public const string LeftRunning =
         "A node that is gone started this process, so Parley cannot give it a turn or stop it, and it will not be started "
         + "again while it runs. Nobody opened it in an editor.";
-
-    /// <summary>What a stop or restart came to.</summary>
-    /// <param name="agent">The agent.</param>
-    /// <param name="restart">Whether it was a restart.</param>
-    /// <param name="asked">Whether its node was asked.</param>
-    /// <param name="onlyTakesBack">Whether it was <see cref="OnlyTakesBack"/>.</param>
-    /// <returns>The sentence.</returns>
-    /// <remarks>
-    /// Says the node was asked, never that the agent has stopped: the node waits for the turn, and a screen must not
-    /// predict what happens after it.
-    /// </remarks>
-    public static string Outcome(string agent, bool restart, bool asked, bool onlyTakesBack = false) =>
-        asked && onlyTakesBack ? $"The start of {agent} that waited for memory was taken back."
-            : asked
-            ? $"Asked {agent}'s node to {(restart ? "restart" : "stop")} it once its current turn is over."
-            : $"Nothing was asked: {agent} is not running" + (restart ? ", so start it instead." : ".");
 }

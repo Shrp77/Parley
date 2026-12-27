@@ -137,6 +137,9 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every stop a person asked for.</summary>
     public List<Wire.StopRequest> Stopped { get; } = [];
 
+    /// <summary>Every agent held for a restart of Parley.</summary>
+    public List<string> Holds { get; } = [];
+
     /// <summary>The starts a person asked for.</summary>
     public List<Wire.StartRequest> Started { get; } = [];
 
@@ -495,6 +498,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/AbandonSpinOff" => Taken(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Start" => AskedToStart(Wire.StartRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/ForceConclude" => AskedToEnd(Wire.ForceConcludeRequest.Parser.ParseFrom(payload)),
+                "/parley.v1.Operators/Hold" => AskedToHold(Wire.AgentRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Stop" => AskedToStop(Wire.StopRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/CarryOn" => AskedToCarryOn(Wire.AgentRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Restart" => Asked(Restarted, Wire.StopRequest.Parser.ParseFrom(payload)),
@@ -613,6 +617,13 @@ public sealed class RoadmapBroker : HttpMessageHandler
         Order.Add("carry on");
 
         return new Wire.DidItReply { Changed = !EndedAlready && NoLongerHeld(asked.Agent) };
+    }
+
+    private Wire.StopReply AskedToHold(Wire.AgentRequest asked)
+    {
+        Holds.Add(asked.Agent);
+
+        return new Wire.StopReply { Changed = Registry.Any(row => row.Name == asked.Agent && row.HeldUtc.Length == 0), Process = StopProcess };
     }
 
     private Wire.StopReply AskedToStop(Wire.StopRequest asked)

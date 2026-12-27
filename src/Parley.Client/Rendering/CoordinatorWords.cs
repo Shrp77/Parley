@@ -4,7 +4,7 @@ namespace Parley.Client.Rendering;
 
 /// <summary>What a project's coordinator is and what a roadmap check's merge does, in the words both surfaces use (SPEC.md §5.7).</summary>
 /// <remarks>
-/// One place, as <see cref="FreezingWords"/> is, so the web console and the terminal cannot describe the same act differently.
+/// One place, as <see cref="StoppingWords"/> is, so the web console and the terminal cannot describe the same act differently.
 /// Short sentences in ordinary words: the person reads these before agreeing.
 /// </remarks>
 public static class CoordinatorWords

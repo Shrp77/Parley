@@ -6,7 +6,7 @@ namespace Parley.Client;
 
 /// <summary>Every agent of every project, as one look read them.</summary>
 /// <param name="Agents">The agents.</param>
-/// <param name="Unread">The projects that could not be read, with why; one that could not be listed is <see cref="AgentFreezing.Unlisted"/>.</param>
+/// <param name="Unread">The projects that could not be read, with why; one that could not be listed is <see cref="AgentProjects.Unlisted"/>.</param>
 public sealed record AgentsRead(IReadOnlyList<AgentEverywhere> Agents, IReadOnlyList<(string Project, string Problem)> Unread);
 
 /// <summary>What an act did to one agent in one project.</summary>
@@ -123,7 +123,7 @@ public sealed record ActOutcome(
 
         if (Unread.Count > 0)
         {
-            var projects = AgentFreezing.Named([.. Unread.Select(one => one.Project)]);
+            var projects = AgentProjects.Named([.. Unread.Select(one => one.Project)]);
 
             said.Add($"{char.ToUpperInvariant(projects[0])}{projects[1..]} could not be asked."
                 + (Act == AgentAct.Start ? " An agent that is stopped there stays stopped until you press Start again." : string.Empty));
@@ -229,7 +229,7 @@ public static class AgentActing
 
         if (look.Problem is { Length: > 0 } unlisted)
         {
-            unread.Insert(0, (AgentFreezing.Unlisted, unlisted));
+            unread.Insert(0, (AgentProjects.Unlisted, unlisted));
         }
 
         return new AgentsRead(
@@ -294,15 +294,43 @@ public static class AgentActing
     {
         var read = await ReadAsync(directory, project, cancellationToken).ConfigureAwait(false);
         var (agents, missing) = Named(read, names, project);
+        var outcome = await DoAsync(directory, act, agents, because, project, now, cutOff, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return outcome with { Unread = read.Unread, Missing = missing };
+    }
+
+    /// <summary>Does one act to agents that have just been read.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="act">The act.</param>
+    /// <param name="agents">The agents, as every project has them.</param>
+    /// <param name="because">Why, for whoever reads the nodes' logs.</param>
+    /// <param name="project">The project they were chosen in, or null when it was all of them.</param>
+    /// <param name="now">Whether to cut off those at work.</param>
+    /// <param name="cutOff">Whether agents whose stop waits for their turn are reached too.</param>
+    /// <param name="readFrom">The run of each project's broker that was read, so that a start never reaches a later one, where an agent that
+    /// outlived the last has not attached yet; null to ask whichever answers.</param>
+    /// <param name="cancellationToken">Cancels the calls.</param>
+    /// <returns>What was done.</returns>
+    public static async Task<ActOutcome> DoAsync(
+        BrokerDirectory directory,
+        AgentAct act,
+        IReadOnlyList<AgentEverywhere> agents,
+        string because,
+        string? project = null,
+        bool now = false,
+        bool cutOff = false,
+        IReadOnlyDictionary<string, string>? readFrom = null,
+        CancellationToken cancellationToken = default)
+    {
         var plan = AgentActs.Plan(act, agents, DateTimeOffset.UtcNow, project, cutOff);
         var done = await Task.WhenAll(plan.Who.Select(async on => new ActedOn(on, act switch
         {
             AgentAct.Stop => await StopAsync(directory, on.Agent, because, now, cancellationToken).ConfigureAwait(false),
-            AgentAct.Start => await StartAsync(directory, on.Agent, because, project, cancellationToken).ConfigureAwait(false),
+            AgentAct.Start => await StartAsync(directory, on.Agent, because, project, readFrom, cancellationToken).ConfigureAwait(false),
             _ => await RestartAsync(directory, on.Agent, because, now, cancellationToken).ConfigureAwait(false),
         }))).ConfigureAwait(false);
 
-        return new ActOutcome(act, now, done, plan.Left, read.Unread, missing);
+        return new ActOutcome(act, now, done, plan.Left, [], []);
     }
 
     /// <summary>Takes a stop back for the agents that still work, and for no other.</summary>
@@ -352,7 +380,7 @@ public static class AgentActing
             (await broker.StopAsync(named, because, now, token).ConfigureAwait(false)).Acted))).ConfigureAwait(false);
 
     private static async Task<IReadOnlyList<ActedIn>> StartAsync(
-        BrokerDirectory directory, AgentEverywhere agent, string because, string? project, CancellationToken token)
+        BrokerDirectory directory, AgentEverywhere agent, string because, string? project, IReadOnlyDictionary<string, string>? readFrom, CancellationToken token)
     {
         // Once, and in one project: each asked to start it would buy a turn. Where most waits for it, so that turn finds it.
         var target = agent.In
@@ -369,7 +397,8 @@ public static class AgentActing
             .Select(at => AskAsync(directory, at, async (broker, named) => await broker.EndStopAsync(named, token).ConfigureAwait(false))))
             .ConfigureAwait(false);
 
-        return [.. ended, await StartInAsync(directory, target, (broker, named) => broker.StartAsync(named, because, token)).ConfigureAwait(false)];
+        return [.. ended, await StartInAsync(directory, target, (broker, named) =>
+            broker.StartAsync(named, because, readFrom?.GetValueOrDefault(target.Project) ?? string.Empty, token)).ConfigureAwait(false)];
     }
 
     private static async Task<IReadOnlyList<ActedIn>> RestartAsync(

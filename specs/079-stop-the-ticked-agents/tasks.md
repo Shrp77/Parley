@@ -22,7 +22,7 @@ Each guard is seen to fail before its fix. Each step leaves the build green.
 - [x] T013 One agent's page, the graph's menus, the held-up card, the row; Freeze gone.
 - [x] T014 Phone and tablet, 44 px targets, measured in a browser (FR-010, SC-004).
 - [x] T015 The terminal: ticks, the menu, the question.
-- [ ] T016 The command line and `parley-broker.ps1`.
+- [x] T016 The command line and `parley-broker.ps1`.
 
 ## Documents and release
 - [ ] T017 SPEC.md 9, 10.2, 11 and 14; docs, surfaces, the operator skill, the hooks' words. No *freeze* left (FR-011).
