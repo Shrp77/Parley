@@ -67,6 +67,19 @@ public sealed partial class StopNoticesTests
         WebUtility.HtmlDecode(await client.GetStringAsync(new Uri(path, UriKind.Relative), Ct));
 
     [Fact]
+    public async Task Letting_them_carry_on_from_a_projects_page_says_which_project()
+    {
+        // Without it another repository's agent of the same name lost its stop too (review, round 2 lens 2 on 4ab24880).
+        using var console = With(Row(Orders, works: true));
+        using var client = Browser(console);
+
+        var page = await GetAsync(client, "/?tab=agents&project=" + RoadmapConsole.Project);
+        var form = page[page.IndexOf("id=\"act-carry\"", StringComparison.Ordinal)..];
+
+        Assert.Contains($"name=\"within\" value=\"{RoadmapConsole.Project}\"", form[..form.IndexOf("</form>", StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_agents_list_says_who_is_stopped_and_ticks_them()
     {
         using var console = With(Row(Orders, waits: 2), Row(Billing, waits: 1), Row("returns@test", stopped: false));

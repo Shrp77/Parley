@@ -57,6 +57,7 @@
         @* Who is stopping or stopped, from the read the list below is drawn from; the page's script fills it with the list. *@
         <div class="stop-slot" data-stop-slot>@if (Model.Table is { } drawn) {<partial name="_StopNotice" model="drawn.Stops" />}</div>
         <form id="@StopShown.CarryOnForm" method="post" asp-page="/Projects/ActMany" asp-page-handler="CarryOn" hidden>
+            <input type="hidden" name="within" value="@Model.InProject?.Name.Value" />
             <input type="hidden" name="back" value="@Model.Here" />
         </form>
     }

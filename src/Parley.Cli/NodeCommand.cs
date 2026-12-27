@@ -371,7 +371,7 @@ public static class NodeCommand
                                         .ToList())
                                     .ConfigureAwait(false);
 
-                                await AnnounceSetupsAsync(residents, named, request.Machine, joined)
+                                await AnnounceSetupsAsync(residents, named, project, request.Machine, joined)
                                     .ConfigureAwait(false);
                                 places.Joined = true;
                                 await TellPlacesAsync(places, await ReadNowAsync().ConfigureAwait(false), residents, string.Empty, cancellationToken)
@@ -2347,17 +2347,17 @@ public static class NodeCommand
 
         foreach (var identity in here.Say(project ?? string.Empty, named))
         {
-            _ = Observed(AgainAsync(identity));
+            _ = Observed(AgainAsync(here, identity, cancellationToken));
         }
+    }
 
-        async Task AgainAsync(AgentIdentity identity)
+    private static async Task AgainAsync(StoppedHere here, AgentIdentity identity, CancellationToken cancellationToken)
+    {
+        await Task.Delay(DeclinedWaits, cancellationToken).ConfigureAwait(false);
+
+        if (here.TakeDeclined(identity) is { } ask)
         {
-            await Task.Delay(DeclinedWaits, cancellationToken).ConfigureAwait(false);
-
-            if (here.TakeDeclined(identity) is { } ask)
-            {
-                await ask().ConfigureAwait(false);
-            }
+            await ask().ConfigureAwait(false);
         }
     }
 
@@ -2398,13 +2398,20 @@ public static class NodeCommand
         AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because)
     {
         // Through the queue for memory like any start (SPEC.md §11.6): asked straight, it came up while the person was told that it waits.
-        Stops.GetOrCreateValue(residents).Declined(identity, asker.Project, () => MemoryGate.For(residents).PassAsync(
+        var here = Stops.GetOrCreateValue(residents);
+        var letGo = here.Declined(identity, asker.Project, () => MemoryGate.For(residents).PassAsync(
             asker.Agent.Value, asker.Project, person: false,
             () => StartAsync(
                 new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
                 asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile),
             (wait, sequence) => asker.Reporter?.MemoryAsync(asker.Agent.Value, wait, sequence) ?? Task.CompletedTask,
             asker.Output, asker.Token));
+
+        // The last stop ended between the look at it and this, and found nothing kept to ask for again.
+        if (letGo)
+        {
+            _ = Observed(AgainAsync(here, identity, asker.Token));
+        }
 
         if (asker.Reporter is not null)
         {
@@ -2529,16 +2536,23 @@ public static class NodeCommand
     private static async Task AnnounceSetupsAsync(
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         IReadOnlyDictionary<AgentIdentity, string> named,
+        string? project,
         string machine,
         TurnReporter joined)
     {
         var setups = SetupsOf(residents);
+        var stops = Stops.GetOrCreateValue(residents);
 
         foreach (var (identity, role) in named)
         {
-            if (setups.Standing(identity) is { } standing && AgentName.TryJoin(role, machine, out var agent))
+            // A broker that started again, or that this node was away from, may not know that a start is kept, and somebody may have
+            // opened the agent meanwhile.
+            var kept = stops.Keeps(identity, project);
+            var standing = setups.Standing(identity) ?? (kept ? new SetupStanding(null, BackgroundSnapshot.NextSequence(), Starting: false) : null);
+
+            if (standing is not null && AgentName.TryJoin(role, machine, out var agent))
             {
-                await joined.SetupAsync(agent, identity, standing).ConfigureAwait(false);
+                await joined.SetupAsync(agent, identity, standing, kept).ConfigureAwait(false);
             }
         }
     }

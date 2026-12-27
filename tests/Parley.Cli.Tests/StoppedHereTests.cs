@@ -32,7 +32,7 @@ public sealed class StoppedHereTests
     {
         _ = _here.Say("alpha", [Orders, Billing]);
         _ = _here.Say("beta", [Orders]);
-        _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
 
         Assert.Empty(_here.Say("alpha", []));
         Assert.Null(_here.TakeDeclined(Orders));
@@ -49,7 +49,7 @@ public sealed class StoppedHereTests
     public void What_was_declined_goes_when_it_is_not_wanted_any_more(string project, bool whoeverAsked, bool gone)
     {
         _ = _here.Say("alpha", [Orders]);
-        _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
 
         Assert.Equal(gone, _here.ForgetDeclined(Orders, project, whoeverAsked));
 
@@ -58,10 +58,37 @@ public sealed class StoppedHereTests
     }
 
     [Fact]
+    public void One_declined_as_the_last_stop_ended_is_said_to_need_asking_again()
+    {
+        // The end of the stop found nothing kept, so nothing asked for it (review, round 2 lens 2 on 4ab24880).
+        _ = _here.Say("alpha", [Orders]);
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask));
+
+        _ = _here.Say("alpha", []);
+        Assert.True(_here.Declined(Orders, "beta", () => Task.CompletedTask));
+    }
+
+    [Fact]
+    public void What_one_project_asked_stays_when_another_no_longer_wants_its_own()
+    {
+        _ = _here.Say("alpha", [Orders]);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "gamma", () => Task.CompletedTask);
+
+        Assert.True(_here.ForgetDeclined(Orders, "gamma", whoeverAsked: false));
+        Assert.True(_here.Keeps(Orders, "alpha"));
+        Assert.False(_here.Keeps(Orders, "gamma"));
+
+        _ = _here.Say("alpha", []);
+        Assert.NotNull(_here.TakeDeclined(Orders));
+        Assert.False(_here.Keeps(Orders, "alpha"));
+    }
+
+    [Fact]
     public void A_new_stop_undoes_what_was_declined_before_it()
     {
         _ = _here.Say("alpha", [Orders]);
-        _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
 
         // Told again of the same stop, as at every join: nothing is undone.
         _ = _here.Say("alpha", [Orders]);

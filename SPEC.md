@@ -4653,7 +4653,7 @@ only what the brokers it has reached say, so work from one of those can start an
 A project the agent has been taken out of on this machine does not count, because nothing there could end the stop, and a broker names no
 agent that is retired there, for the same reason; one that is reinstated is stopped again. The last start or turn
 the node declined is kept, and asked again once no project says stopped, unless the person's own start came first. The node says that it
-keeps one, and the broker takes it back when somebody opens the agent, as a start that waits for memory; made in the end, it waits for memory like any other (§11.6).
+keeps one, as it declines it and at each join, and the broker takes it back when somebody opens the agent, as a start that waits for memory; made in the end, it waits for memory like any other (§11.6).
 A person who wants an agent out for good retires it (§14).
 
 **A turn asked of a process that ends before taking it is not lost.** A start the node is asked

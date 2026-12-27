@@ -17,7 +17,7 @@ internal sealed class StoppedHere
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, HashSet<AgentIdentity>> _said = new(StringComparer.Ordinal);
-    private readonly Dictionary<AgentIdentity, (string? Project, Func<Task> Ask)> _declined = [];
+    private readonly Dictionary<AgentIdentity, List<(string? Project, Func<Task> Ask)>> _declined = [];
 
     /// <summary>Takes a broker's whole list in place of its last one.</summary>
     /// <param name="project">The project that broker serves, or empty for a node that serves whatever it is asked.</param>
@@ -53,26 +53,35 @@ internal sealed class StoppedHere
         }
     }
 
-    /// <summary>Keeps the last start or turn that was declined for an agent, for when it is stopped nowhere any more.</summary>
+    /// <summary>Keeps the last start or turn that each project asked of an agent and was declined, for when it is stopped nowhere any more.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="project">The project that asked, or null for a node that serves whatever it is asked.</param>
     /// <param name="ask">Asks for it again.</param>
-    public void Declined(AgentIdentity agent, string? project, Func<Task> ask)
+    /// <returns>Whether the last stop ended as this was being declined, so that no word to come asks for it again.</returns>
+    public bool Declined(AgentIdentity agent, string? project, Func<Task> ask)
     {
         lock (_lock)
         {
-            _declined[agent] = (project, ask);
+            if (!_declined.TryGetValue(agent, out var kept))
+            {
+                _declined[agent] = kept = [];
+            }
+
+            _ = kept.RemoveAll(one => string.Equals(one.Project, project, StringComparison.Ordinal));
+            kept.Add((project, ask));
+
+            return !Saying(agent).Any();
         }
     }
 
     /// <summary>Takes what was declined for an agent: it is asked again now, or one asked since has taken its place.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>What asks for it, or null when nothing is kept or the agent is stopped again.</returns>
+    /// <returns>What asks for the last of it, whose turn serves every project, or null when nothing is kept or the agent is stopped again.</returns>
     public Func<Task>? TakeDeclined(AgentIdentity agent)
     {
         lock (_lock)
         {
-            return !Saying(agent).Any() && _declined.Remove(agent, out var kept) ? kept.Ask : null;
+            return !Saying(agent).Any() && _declined.Remove(agent, out var kept) ? kept[^1].Ask : null;
         }
     }
 
@@ -85,9 +94,25 @@ internal sealed class StoppedHere
     {
         lock (_lock)
         {
-            return _declined.TryGetValue(agent, out var kept)
-                && (whoeverAsked || string.Equals(kept.Project, project, StringComparison.Ordinal))
-                && _declined.Remove(agent);
+            if (!_declined.TryGetValue(agent, out var kept)
+                || kept.RemoveAll(one => whoeverAsked || string.Equals(one.Project, project, StringComparison.Ordinal)) == 0)
+            {
+                return false;
+            }
+
+            return kept.Count > 0 || _declined.Remove(agent);
+        }
+    }
+
+    /// <summary>Whether something that a project asked of an agent is kept.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>True while it is.</returns>
+    public bool Keeps(AgentIdentity agent, string? project)
+    {
+        lock (_lock)
+        {
+            return _declined.TryGetValue(agent, out var kept) && kept.Any(one => string.Equals(one.Project, project, StringComparison.Ordinal));
         }
     }
 
