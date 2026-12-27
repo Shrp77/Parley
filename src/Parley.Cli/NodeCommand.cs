@@ -395,6 +395,12 @@ public static class NodeCommand
                             case Wire.NodeCommand.CommandOneofCase.Start:
                                 var toStart = command.Start;
 
+                                // The person's own takes the place of one put off by the stop it ends, though it may wait for memory itself.
+                                if (toStart.Person)
+                                {
+                                    ReplaceDeclined(toStart, catalogue, project, residents);
+                                }
+
                                 await MemoryGate.For(residents).PassAsync(
                                     toStart.Agent, project, toStart.Person,
                                     () => StartAsync(toStart, catalogue, project, residents, output,
@@ -2391,9 +2397,14 @@ public static class NodeCommand
     private static async Task DeclineAsync(
         AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because)
     {
-        Stops.GetOrCreateValue(residents).Declined(identity, asker.Project, () => StartAsync(
-            new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
-            asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile));
+        // Through the queue for memory like any start (SPEC.md §11.6): asked straight, it came up while the person was told that it waits.
+        Stops.GetOrCreateValue(residents).Declined(identity, asker.Project, () => MemoryGate.For(residents).PassAsync(
+            asker.Agent.Value, asker.Project, person: false,
+            () => StartAsync(
+                new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
+                asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile),
+            (wait, sequence) => asker.Reporter?.MemoryAsync(asker.Agent.Value, wait, sequence) ?? Task.CompletedTask,
+            asker.Output, asker.Token));
 
         if (asker.Reporter is not null)
         {
@@ -2401,6 +2412,22 @@ public static class NodeCommand
                 ?? new SetupStanding(null, BackgroundSnapshot.NextSequence(), Starting: false);
 
             await asker.Reporter.SetupAsync(asker.Agent, identity, standing, kept: true).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Lets go of a start kept while its agent was stopped, where the person's own start is asked and nothing says stopped any more.</summary>
+    /// <param name="start">The person's start.</param>
+    /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
+    /// <param name="project">The project that asked, or null for a node that serves whatever it is asked.</param>
+    /// <param name="residents">The agents running here.</param>
+    internal static void ReplaceDeclined(
+        Wire.StartAgent start, NodeCatalogue catalogue, string? project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+    {
+        if (Stops.TryGetValue(residents, out var here)
+            && AgentName.TryCreate(start.Agent, out var agent)
+            && Resolve(catalogue, project, agent, start.Identity, out var identity, out _))
+        {
+            _ = here.TakeDeclined(identity);
         }
     }
 

@@ -81,6 +81,40 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
         }
     }
 
+    [Theory]
+    [InlineData(false, 1)] // it waits like any start, and is not made
+    [InlineData(true, 0)] // the person's own start came first, and itself waits: nothing else does
+    public async Task A_start_kept_while_it_was_stopped_passes_no_queue_for_memory(bool personFirst, int waits)
+    {
+        // It came up two seconds after the person was told that the agent waits (review, lens 1 run 1 on ff24de61).
+        var (catalogue, identity, _) = Catalogued("docs", seconds: 0);
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var said = new Said();
+        var gate = MemoryGate.For(residents);
+        gate.Read = static () => new MachineMemory(1L << 30, 64L << 30);
+
+        try
+        {
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            await NodeCommand.StartAsync(StartOf(identity), catalogue, "alpha", residents, said.Writer, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+
+            if (personFirst)
+            {
+                NodeCommand.ReplaceDeclined(StartOf(identity), catalogue, "alpha", residents);
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(4), Ct);
+
+            Assert.Empty(residents);
+            Assert.Equal(waits, gate.Waiting.Count);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
     [Fact]
     public async Task What_was_asked_before_the_person_stopped_it_again_is_not_made_when_that_stop_ends()
     {
