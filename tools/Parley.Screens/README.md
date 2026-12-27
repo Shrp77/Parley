@@ -117,7 +117,7 @@ then lists steps in order. Each step is one act a broker understands:
 | `stop` | The person stops an agent, until they start it | `agent` |
 | `collect` | An agent collects what waits for it, so its messages are read | `agent` |
 | `move` | The person starts a move of an agent's repository; each agent's folder is `C:/src/<role>` | `agent` |
-| `turn` | The node reports a turn | `agent`, `phase` (`working`, `ended`, `background`, `signed-out`, `not-set-up` with the file as `name`, or `folder-missing` with the folder as `name`); `tasks` for background, and `labels`, the runner's label for each task, which get the ids `t1`, `t2` and on |
+| `turn` | The node reports a turn | `agent`, `phase` (`working`, `ended`, `background`, `signed-out`, `not-set-up` with the file as `name`, `folder-missing` with the folder as `name`, or `waiting-for-memory` with `freeGb` and `needsGb`); `tasks` for background, and `labels`, the runner's label for each task, which get the ids `t1`, `t2` and on |
 | `describe` | An agent says what one of its background tasks is doing | `agent`, `task` (its id), `name`; `text` (a description) and `link` optional |
 | `leave` | An agent's connection closes | `agent` |
 | `spinoff` | The person spins a new conversation off another | `conversation` (the one it came from), `name` (the new one, which must not exist yet) |

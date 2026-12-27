@@ -1,0 +1,27 @@
+// Feature 078: an agent whose start waits because its computer is short of memory. Every name and fact here is invented.
+// orders and billing are at work; inventory has a request waiting and is held until there is room.
+{
+  "project": "shop",
+  "machine": "devbox",
+  "description": "The online shop: checkout, billing and stock.",
+  "agents": [
+    { "role": "orders", "owns": "Order flow and pricing rules for checkout.", "started": "node", "model": "claude-opus-5-6" },
+    { "role": "billing", "owns": "Invoices, tax, refunds and the payment provider integration.", "started": "node", "model": "claude-opus-5-6" },
+    { "role": "inventory", "owns": "Stock levels and the supplier price feed.", "started": "node", "model": "claude-opus-5-6" },
+    { "role": "website", "owns": "The storefront pages.", "started": "node", "model": "claude-opus-5-6" }
+  ],
+  "steps": [
+    { "do": "request", "from": "person", "to": "orders", "conversation": "checkout-repricing",
+      "text": "Can checkout re-price a basket when the supplier feed changes mid-session?" },
+    { "do": "collect", "agent": "orders" },
+    { "do": "turn", "agent": "orders", "phase": "working" },
+    { "do": "request", "from": "person", "to": "billing", "conversation": "returns",
+      "text": "Refund order 1042 to store credit, as decided for expired cards." },
+    { "do": "collect", "agent": "billing" },
+    { "do": "turn", "agent": "billing", "phase": "working" },
+    { "do": "request", "from": "person", "to": "inventory", "conversation": "price-feed",
+      "text": "The supplier price feed was a day late twice this week. Can you find out why?" },
+    { "do": "leave", "agent": "inventory" },
+    { "do": "turn", "agent": "inventory", "phase": "waiting-for-memory", "freeGb": 2.0, "needsGb": 8.0 }
+  ]
+}

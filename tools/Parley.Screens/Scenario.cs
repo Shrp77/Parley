@@ -319,7 +319,8 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="Title">A roadmap's title.</param>
 /// <param name="Items">A roadmap's items, one line each.</param>
 /// <param name="Phase">A turn's phase: <c>working</c>, <c>ended</c>, <c>background</c>, or <c>signed-out</c> for a turn
-/// that failed because Claude is signed out on the machine, with <see cref="Text"/> as the runner's words.</param>
+/// that failed because Claude is signed out on the machine, with <see cref="Text"/> as the runner's words, or
+/// <c>waiting-for-memory</c> for a start or turn the node holds until the machine has room.</param>
 /// <param name="Tasks">How many background tasks, for the background phase.</param>
 /// <param name="Labels">The runner's label for each background task, for the background phase; the tasks are given the ids
 /// <c>t1</c>, <c>t2</c> and on, which a describe step names.</param>
@@ -333,6 +334,8 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// reply (<c>withdraw</c>, feature 074).</param>
 /// <param name="InOrder">On a result, whether its to-dos are steps in order, so only the first is opened
 /// (<c>todos_in_order</c>, feature 075).</param>
+/// <param name="FreeGb">How much memory the machine has left, in GB, for the waiting-for-memory phase.</param>
+/// <param name="NeedsGb">How much must be free before the agent goes on, in GB, for the waiting-for-memory phase.</param>
 /// <param name="Label">A name later steps and shots use for what a request or a proposal made.</param>
 /// <param name="Expect">
 /// The exchange number a request must get. Set it only where a shot or the site's words name the number: the run stops
@@ -368,7 +371,9 @@ internal sealed record ScenarioStep(
     IReadOnlyList<string>? Todos = null,
     bool Accept = false,
     bool Withdraw = false,
-    bool InOrder = false)
+    bool InOrder = false,
+    double FreeGb = 0,
+    double NeedsGb = 0)
 {
     /// <summary>Says which members this kind of step needs and does not have.</summary>
     /// <returns>One line per missing member.</returns>
@@ -386,8 +391,9 @@ internal sealed record ScenarioStep(
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
             StepKind.Stop or StepKind.Collect or StepKind.Leave or StepKind.Move => [Need(Agent, "agent")],
-            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" or "folder-missing" ? null
-                                  : "phase must be working, ended, background, signed-out, not-set-up or folder-missing",
+            StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" or "folder-missing" or "waiting-for-memory" ? null
+                                  : "phase must be working, ended, background, signed-out, not-set-up, folder-missing or waiting-for-memory",
+                              Phase is "waiting-for-memory" && !(FreeGb > 0 && NeedsGb > FreeGb) ? "waiting-for-memory needs freeGb, and a needsGb above it" : null,
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],
             StepKind.Describe => [Need(Agent, "agent"), Need(Task, "task"), Need(Name, "name")],
             StepKind.Coordinate => [Need(Agent, "agent")],
