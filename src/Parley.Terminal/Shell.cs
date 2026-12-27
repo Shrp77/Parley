@@ -2654,7 +2654,6 @@ internal sealed partial class Shell : Window
             {
                 entries.Add((MemoryHolds.Act, StartSelectedAnyway));
             }
-
             else if (everywhere is { Stopped: false } && AgentActs.Reaches(AgentAct.Start, everywhere))
             {
                 entries.Add((StartThisTitle, () => StartThem([everywhere])));

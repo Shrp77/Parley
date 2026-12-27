@@ -330,6 +330,7 @@ public static class NodeCommand
                                 refusals = 0;
 
                                 // Before anything it asks for, and before a start another project's loop makes meanwhile.
+                                Stops.GetOrCreateValue(residents).Speaks(project ?? string.Empty, cancellationToken);
                                 TakeStopped(command.Joined.Stopped, catalogue, project, residents);
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
@@ -2346,6 +2347,21 @@ public static class NodeCommand
         foreach (var identity in here.Say(project ?? string.Empty, named))
         {
             _ = Observed(AgainAsync(here, identity));
+        }
+    }
+
+    /// <summary>Lets go of what a project said of whom the person has stopped, once it is no longer on this machine (SPEC.md §11.1).</summary>
+    /// <param name="project">The project, whose loop has ended.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <remarks>Never for one that is only away: a stop ends by a word, and never by silence.</remarks>
+    internal static void ForgetProject(string project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+    {
+        if (Stops.TryGetValue(residents, out var here))
+        {
+            foreach (var identity in here.Forget(project))
+            {
+                _ = Observed(AgainAsync(here, identity));
+            }
         }
     }
 

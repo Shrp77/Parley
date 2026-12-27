@@ -168,6 +168,7 @@ public sealed class ManifestWatchTests : IDisposable
 
         var manifest = new List<ProjectSettings> { orders, billing };
         var changed = false;
+        var gone = new System.Collections.Concurrent.ConcurrentQueue<string>();
 
         var output = new StringWriter();
 
@@ -189,6 +190,7 @@ public sealed class ManifestWatchTests : IDisposable
 
                 return manifest;
             },
+            gone: gone.Enqueue,
             cancellationToken: stopping.Token);
 
         try
@@ -224,6 +226,9 @@ public sealed class ManifestWatchTests : IDisposable
 
         // Stopping is not deleting. The store is exactly where it was.
         Assert.True(File.Exists(billing.Store), "removal deleted the store");
+
+        // And the node lets go of whom it had stopped.
+        Assert.Equal(["billing"], gone);
     }
 
     [Fact]

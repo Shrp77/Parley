@@ -82,6 +82,33 @@ public static class MachineNode
         return reached;
     }
 
+    /// <summary>What reads the projects this machine describes, as <see cref="RunAsync"/> looks at them again.</summary>
+    /// <param name="root">The machine's root, or null.</param>
+    /// <returns>A function giving them.</returns>
+    /// <remarks>
+    /// <b>The last read that left nothing out stands until the next one</b>, as for a served root (<c>ServeCommand.Rereader</c>): a
+    /// project.json being written is briefly unreadable, and that must not be taken for its project being removed.
+    /// </remarks>
+    internal static Func<IReadOnlyList<ProjectSettings>> Described(string? root)
+    {
+        IReadOnlyList<ProjectSettings>? whole = null;
+
+        return () =>
+        {
+            if (root is null || !ProjectManifest.TryRead(root, out var described, out var leftOut))
+            {
+                return whole ?? [];
+            }
+
+            if (leftOut is { Length: > 0 })
+            {
+                return whole ?? described;
+            }
+
+            return whole = described;
+        };
+    }
+
     /// <summary>Runs a loop for each project this machine's registry includes an agent in, until stopped.</summary>
     /// <param name="catalogueFile">This machine's Agents registry.</param>
     /// <param name="local">Reads the projects this machine describes, again at every look.</param>
@@ -153,13 +180,15 @@ public static class MachineNode
         var running = new Dictionary<string, Joined>(StringComparer.Ordinal);
         var ended = new Dictionary<string, string>(StringComparer.Ordinal);
         var said = new HashSet<string>(StringComparer.Ordinal);
+        var joinedOnce = new HashSet<string>(StringComparer.Ordinal);
         var code = 0;
 
         try
         {
             while (true)
             {
-                var wanted = Projects(catalogue, local())
+                var reached = Projects(catalogue, local());
+                var wanted = reached
                     .Where(reach => !onlyByAddress || reach.ByAddress)
                     .ToList();
 
@@ -198,6 +227,15 @@ public static class MachineNode
                     running.Remove(project);
                 }
 
+                // No longer on this machine, and not only away: whom it said was stopped there can be started nowhere else otherwise.
+                foreach (var project in joinedOnce
+                    .Where(project => !reached.Any(reach => reach.Project == project && (reach.Endpoint is not null || reach.ByAddress)))
+                    .ToList())
+                {
+                    NodeCommand.ForgetProject(project, residents);
+                    _ = joinedOnce.Remove(project);
+                }
+
                 foreach (var (project, endpoint) in joinable)
                 {
                     if (running.ContainsKey(project)
@@ -207,6 +245,7 @@ public static class MachineNode
                     }
 
                     ended.Remove(project);
+                    _ = joinedOnce.Add(project);
                     running[project] = Joined.Start(
                         project, endpoint, catalogueFile, output, residents, keepTrying, cancellationToken);
                 }
@@ -348,6 +387,8 @@ public static class MachineNode
             }
             finally
             {
+                // Ended, whichever way, for whatever still holds its token.
+                await Stopping.CancelAsync().ConfigureAwait(false);
                 Stopping.Dispose();
             }
         }

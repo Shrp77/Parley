@@ -161,6 +161,84 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_agent_stopped_in_a_project_then_removed_from_this_machine_can_be_started_in_another()
+    {
+        // The stop recorded there could be ended by nobody, and Start in the other project said that it had started the agent
+        // (review, round 4 lens 1).
+        _ = await CheckoutAsync(new JsonObject
+        {
+            ["alpha"] = new JsonObject(),
+            ["beta"] = new JsonObject { ["broker"] = _beta.Address },
+        });
+
+        foreach (var broker in new[] { _alpha, _beta })
+        {
+            _ = await broker.Runtime.UseConnectionAsync(
+                (connection, _, token) => new AgentRepository(connection).RegisterIfAbsentAsync(
+                    new AgentRecord(
+                        Billing, "claude-code", AgentTier.Full, Path.Combine(_root, "billing"), null, null, false, AgentStatus.Active),
+                    token),
+                Ct);
+        }
+
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        IReadOnlyList<ProjectSettings> described = [Alpha];
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var node = MachineNode.RunAsync(
+            Registry, () => Volatile.Read(ref described), TextWriter.Null, residents: residents, keepTrying: true,
+            cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(200));
+
+        try
+        {
+            await UntilAsync(
+                () => _alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine) && _beta.Runtime.Nodes.Contains(NodeCatalogue.Machine),
+                "the one node did not join both brokers");
+
+            _ = await new BrokerClient(_alpha.Operators).StopAsync(Billing, "a test", cancellationToken: Ct);
+            await Task.Delay(500, Ct);
+
+            // Stopped in alpha, so beta's start is not made.
+            var beta = new BrokerClient(_beta.Operators);
+            _ = await beta.StartAsync(Billing, "a test", Ct);
+            await Task.Delay(1000, Ct);
+            Assert.Empty(residents);
+
+            Volatile.Write(ref described, []);
+            await UntilAsync(() => !_alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine), "alpha, removed, was still joined");
+
+            _ = await beta.StartAsync(Billing, "a test", Ct);
+            await UntilAsync(() => residents.Values.Any(resident => resident.IsAlive), "it was still held by a project that is gone");
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            _ = await node;
+
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_project_whose_file_is_being_written_is_not_taken_for_one_that_was_removed()
+    {
+        ProjectManifest.Write(_root, [Alpha with { Store = Path.Combine(_root, "alpha.db") }]);
+        var read = MachineNode.Described(_root);
+        Assert.Equal("alpha", Assert.Single(read()).Name.Value);
+
+        var file = Assert.Single(Directory.GetFiles(_root, "project.json", SearchOption.AllDirectories));
+        var whole = await File.ReadAllTextAsync(file, Ct);
+        await File.WriteAllTextAsync(file, whole[..(whole.Length / 2)], Ct);
+        Assert.Equal("alpha", Assert.Single(read()).Name.Value);
+
+        File.Delete(file);
+        Assert.Empty(read());
+    }
+
+    [Fact]
     public async Task A_project_included_while_it_runs_is_joined_and_one_withdrawn_is_left()
     {
         _ = await CheckoutAsync(new JsonObject { ["alpha"] = new JsonObject() });

@@ -358,7 +358,7 @@ public static class AgentActing
                 .ConfigureAwait(false);
 
             return (Agent: agent, On: on, Problems: others.Append(on).Where(one => one.Problem is not null)
-                .Select(one => $"{agent.Name.Role} is still stopped in {one.Project}: {one.Problem}").ToList());
+                .Select(one => $"{agent.Name.Role} is still stopped in {one.Project}: {HistoryText.Neutralised(one.Problem!)}").ToList());
         })).ConfigureAwait(false);
 
         problems.AddRange(tried.SelectMany(one => one.Problems));

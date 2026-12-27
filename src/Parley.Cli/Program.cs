@@ -112,8 +112,9 @@ const string Help = """
       parley agents start-anyway <agent>...            start one that waits because this machine is
                                                        short of memory, without waiting any longer
       parley repair [<agent>...]                       put an agent's setup right when Parley refuses
-                                                       it, by its name, and start it. With no name,
-                                                       lists this machine's agents to choose from
+                                                       it, by its name, and start it unless you
+                                                       stopped it. With no name, lists this
+                                                       machine's agents to choose from
 
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
@@ -928,7 +929,7 @@ if (verb == "serve" && rest.Length == 0)
         Task<int> HostingByAddress(TextWriter reporting, CancellationToken stopping) =>
             MachineNode.RunAsync(
                 Path.GetFullPath(machineCatalogue),
-                () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+                MachineNode.Described(manifestPath),
                 reporting,
                 onlyByAddress: true,
                 residents: residents,
@@ -1292,6 +1293,7 @@ if (verb == "serve" && rest.Length == 0)
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
             running: () => NodeCommand.Hosted(residents),
+            gone: project => NodeCommand.ForgetProject(project, residents),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1684,7 +1686,7 @@ if (verb == "up" && rest.Length == 0
 
     return await NodeHereAsync((report, token) => MachineNode.RunAsync(
             Path.GetFullPath(registryFile),
-            () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+            MachineNode.Described(manifestPath),
             report,
             residents: null,
             keepTrying: keepTrying,

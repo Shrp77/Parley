@@ -59,6 +59,23 @@ public sealed class StoppedHereTests
         Assert.Equal(["alpha"], asked);
     }
 
+    [Fact]
+    public async Task The_word_of_a_project_no_longer_on_this_machine_goes_and_never_while_a_loop_brings_it()
+    {
+        // Nothing could end a stop recorded there, so the agent started nowhere until Parley did (review, round 4 lens 1).
+        using var loop = new CancellationTokenSource();
+        _here.Speaks("alpha", loop.Token);
+        _ = _here.Say("alpha", [Orders]);
+        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+
+        Assert.Empty(_here.Forget("alpha"));
+        Assert.Equal(["alpha"], _here.In(Orders));
+
+        await loop.CancelAsync();
+        Assert.Equal([Orders], _here.Forget("alpha"));
+        Assert.Empty(_here.In(Orders));
+    }
+
     [Theory]
     [InlineData("alpha", false, true)]
     [InlineData("beta", false, false)] // retired in beta alone: what alpha asked for is still wanted
