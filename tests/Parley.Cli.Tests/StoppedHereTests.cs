@@ -32,7 +32,7 @@ public sealed class StoppedHereTests
     {
         _ = _here.Say("alpha", [Orders, Billing]);
         _ = _here.Say("beta", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
 
         Assert.Empty(_here.Say("alpha", []));
         Assert.Null(_here.TakeDeclined(Orders));
@@ -42,6 +42,23 @@ public sealed class StoppedHereTests
         Assert.Null(_here.TakeDeclined(Orders));
     }
 
+    [Fact]
+    public async Task What_a_project_still_here_asked_is_made_though_the_last_to_ask_has_gone()
+    {
+        // Only the last was asked for again, by a loop that had ended, and every other project's went with it (review, round 3).
+        using var gone = new CancellationTokenSource();
+        var asked = new List<string>();
+
+        _ = _here.Say("beta", [Orders]);
+        _ = _here.Declined(Orders, "alpha", () => { asked.Add("alpha"); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "gamma", () => { asked.Add("gamma"); return Task.CompletedTask; }, gone.Token);
+        await gone.CancelAsync();
+
+        Assert.Equal([Orders], _here.Say("beta", []));
+        await _here.TakeDeclined(Orders)!();
+        Assert.Equal(["alpha"], asked);
+    }
+
     [Theory]
     [InlineData("alpha", false, true)]
     [InlineData("beta", false, false)] // retired in beta alone: what alpha asked for is still wanted
@@ -49,7 +66,7 @@ public sealed class StoppedHereTests
     public void What_was_declined_goes_when_it_is_not_wanted_any_more(string project, bool whoeverAsked, bool gone)
     {
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
 
         Assert.Equal(gone, _here.ForgetDeclined(Orders, project, whoeverAsked));
 
@@ -62,18 +79,18 @@ public sealed class StoppedHereTests
     {
         // The end of the stop found nothing kept, so nothing asked for it (review, round 2 lens 2 on 4ab24880).
         _ = _here.Say("alpha", [Orders]);
-        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask));
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken));
 
         _ = _here.Say("alpha", []);
-        Assert.True(_here.Declined(Orders, "beta", () => Task.CompletedTask));
+        Assert.True(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void What_one_project_asked_stays_when_another_no_longer_wants_its_own()
     {
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
-        _ = _here.Declined(Orders, "gamma", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "gamma", () => Task.CompletedTask, TestContext.Current.CancellationToken);
 
         Assert.True(_here.ForgetDeclined(Orders, "gamma", whoeverAsked: false));
         Assert.True(_here.Keeps(Orders, "alpha"));
@@ -88,7 +105,7 @@ public sealed class StoppedHereTests
     public void A_new_stop_undoes_what_was_declined_before_it()
     {
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
 
         // Told again of the same stop, as at every join: nothing is undone.
         _ = _here.Say("alpha", [Orders]);

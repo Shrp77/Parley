@@ -3594,6 +3594,7 @@ internal sealed partial class Shell : Window
                 // is started through that one, which is the only node that names it.
                 (asked, agent, token) => StartAnswerAsync(asked, agent, "it was just added", token),
                 RegisteredIn,
+                StoppedIn,
                 Queue,
                 AddedAsync,
                 _lastAdded,
@@ -4455,6 +4456,12 @@ internal sealed partial class Shell : Window
             (await new BrokerClient(_directory.ClientFor(project))
                 .RegistryAsync(cancellationToken).ConfigureAwait(false))
             .Any(row => row.Name == agent));
+
+    /// <summary>Whether the person has stopped an agent, as a project's registry says.</summary>
+    private Task<ProjectRead<bool>> StoppedIn(ProjectSettings project, AgentName agent, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(async () =>
+            (await new BrokerClient(_directory.ClientFor(project)).RegistryAsync(cancellationToken).ConfigureAwait(false))
+            .Any(row => row.Name == agent && row.Stopped));
 
     /// <summary>The repository this session last added, or null when it has added none.</summary>
     /// <remarks>

@@ -2404,7 +2404,7 @@ public static class NodeCommand
                 new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
                 asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile),
             (wait, sequence) => asker.Reporter?.MemoryAsync(asker.Agent.Value, wait, sequence) ?? Task.CompletedTask,
-            asker.Output, asker.Token));
+            asker.Output, asker.Token), asker.Token);
 
         // The last stop ended between the look at it and this, and found nothing kept to ask for again.
         if (letGo)

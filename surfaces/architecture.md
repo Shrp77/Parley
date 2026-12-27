@@ -97,7 +97,7 @@ what was done, what was not and which project could not be asked. A surface choo
 broker (the owner, exchange #411).
 
 `parley repair [<agent>...]` (the owner, 2026-12-18) puts an enrolled agent's `.mcp.json` right by the agent's name, then starts
-it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only
+it unless the person stopped it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only
 an old file names is left out, and a file that says it is another agent is left for the person. An agent Parley started is refused it.
 
 - Destructive acts need a description plus a deliberate act, usually a typed name. Retiring,

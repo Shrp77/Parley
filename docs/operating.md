@@ -887,7 +887,7 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
    ```
 
 The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in. If you had stopped the agent
-before the move, or stop it during the move, it is still stopped afterwards, until you start it.
+before the move, it is still stopped afterwards, until you start it.
 
 - There is no hurry. The move stays as it is for days, and when the machine or the broker restarts.
 - **Cancel the move** puts the agent back as it was, at any step. If you have already moved the folder, put it back first.
@@ -1338,7 +1338,8 @@ parley enroll --move [--apply]                   bring this machine's repositori
                                                  the Agents registry up to date (see Upgrading)
 parley enroll <folder> --move [--name <role>]    the same for one checkout. --name keeps that
               [--apply]                          name when its old entries named it differently
-parley repair [<agent>...]                       put an agent's setup right and start it. With no
+parley repair [<agent>...]                       put an agent's setup right and start it, unless
+                                                 you stopped it: then it stays stopped. With no
                                                  name, choose from a list
 ```
 
@@ -1346,7 +1347,7 @@ parley repair [<agent>...]                       put an agent's setup right and 
 `.mcp.json` went back to the old format, or is missing. `parley repair` lists this machine's agents
 and marks the ones that need it; type a number or a name. Parley already knows the folder and the
 projects, so you type neither. It puts that file right, keeps the agent's projects as they are, and
-starts the agent. Anything it takes out of the file is named. If Claude Code had approved the old
+starts the agent. An agent you stopped stays stopped until you start it. Anything it takes out of the file is named. If Claude Code had approved the old
 entries, the approval is carried to the new one, in `.claude/settings.local.json` and your
 `~/.claude.json` ([what that means for open sessions](launch-configuration.md#upgrading-from-an-older-build)).
 "needs you" in the list means it cannot be put right for you, and says what to do. If the repository keeps `.mcp.json` in git, commit it afterwards: until then a

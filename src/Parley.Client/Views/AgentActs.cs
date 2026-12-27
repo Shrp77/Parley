@@ -330,7 +330,7 @@ public static class AgentActs
 
         if (agent.Left)
         {
-            return $"{name} was left running by a node that is gone. End it with Kill process, on its own page.";
+            return $"{name} was left running by a node that is gone. End it with Kill process.";
         }
 
         if (act == AgentAct.Stop && agent.Stopped && !(cutOff && agent.Stopping))

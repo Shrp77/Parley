@@ -17,7 +17,7 @@ internal sealed class StoppedHere
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, HashSet<AgentIdentity>> _said = new(StringComparer.Ordinal);
-    private readonly Dictionary<AgentIdentity, List<(string? Project, Func<Task> Ask)>> _declined = [];
+    private readonly Dictionary<AgentIdentity, List<(string? Project, Func<Task> Ask, CancellationToken Until)>> _declined = [];
 
     /// <summary>Takes a broker's whole list in place of its last one.</summary>
     /// <param name="project">The project that broker serves, or empty for a node that serves whatever it is asked.</param>
@@ -57,8 +57,9 @@ internal sealed class StoppedHere
     /// <param name="agent">The agent.</param>
     /// <param name="project">The project that asked, or null for a node that serves whatever it is asked.</param>
     /// <param name="ask">Asks for it again.</param>
+    /// <param name="until">Ends with the loop of the project that asked, after which it can ask for nothing.</param>
     /// <returns>Whether the last stop ended as this was being declined, so that no word to come asks for it again.</returns>
-    public bool Declined(AgentIdentity agent, string? project, Func<Task> ask)
+    public bool Declined(AgentIdentity agent, string? project, Func<Task> ask, CancellationToken until)
     {
         lock (_lock)
         {
@@ -68,7 +69,7 @@ internal sealed class StoppedHere
             }
 
             _ = kept.RemoveAll(one => string.Equals(one.Project, project, StringComparison.Ordinal));
-            kept.Add((project, ask));
+            kept.Add((project, ask, until));
 
             return !Saying(agent).Any();
         }
@@ -76,12 +77,12 @@ internal sealed class StoppedHere
 
     /// <summary>Takes what was declined for an agent: it is asked again now, or one asked since has taken its place.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>What asks for the last of it, whose turn serves every project, or null when nothing is kept or the agent is stopped again.</returns>
+    /// <returns>What asks for the last of it that a project still here asked, whose turn serves every project, or null when there is none or the agent is stopped again.</returns>
     public Func<Task>? TakeDeclined(AgentIdentity agent)
     {
         lock (_lock)
         {
-            return !Saying(agent).Any() && _declined.Remove(agent, out var kept) ? kept[^1].Ask : null;
+            return !Saying(agent).Any() && _declined.Remove(agent, out var kept) ? kept.FindLast(static one => !one.Until.IsCancellationRequested).Ask : null;
         }
     }
 

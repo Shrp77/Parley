@@ -1262,6 +1262,14 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             _retired[registration.Name.Value] = true;
         }
 
+        // First, since the node is told below who is stopped, and finds the agent by it when it knows only the older name.
+        _identities[registration.Name] = registration.Identity;
+
+        if (_startKept.TryRemove(holder.Name.Value, out _))
+        {
+            _startKept[registration.Name.Value] = true;
+        }
+
         // The stored hold went with the row to the new name, so the hold the broker honours goes with it. Left under the old
         // name, the registry would say held while new work and a person's start still started the agent.
         if (_held.TryRemove(holder.Name.Value, out var reason))

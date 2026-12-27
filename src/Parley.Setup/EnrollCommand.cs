@@ -30,6 +30,9 @@ namespace Parley.Setup;
 /// </remarks>
 public static class EnrollCommand
 {
+    /// <summary>What is said of an agent that an act other than the person's own start found stopped, and left so (SPEC.md §14).</summary>
+    public const string LeftStopped = "You stopped it, so it was not started, and it stays stopped until you start it.";
+
     private const int Usage = 64;          // EX_USAGE
     private const int Config = 78;         // EX_CONFIG
     private const int IoError = 74;        // EX_IOERR

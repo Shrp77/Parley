@@ -33,6 +33,8 @@ public sealed class AgentsCommandTests : IDisposable
 
     private AgentIdentity _checkout;
 
+    private bool _keepsStops;
+
     private TimeSpan _settling = AgentsCommand.Settling;
 
     // A folder nobody makes, so no store has an owner file unless a test writes one. A bare name is read from the folder the tests
@@ -52,7 +54,7 @@ public sealed class AgentsCommandTests : IDisposable
             _catalogue,
             _output,
             _error,
-            _settling) { Checkout = _checkout }.RunAsync(
+            _settling) { Checkout = _checkout, KeepsStops = _keepsStops }.RunAsync(
                 [.. arguments.Where(a => a != AgentsCommand.Everyone)],
                 arguments.Contains(AgentsCommand.Everyone),
                 agent,
@@ -75,6 +77,25 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Contains("working", line, StringComparison.Ordinal);
         Assert.Contains("  3  ", line, StringComparison.Ordinal);
         Assert.Contains("alpha, beta as shop@pc", line, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_start_that_follows_a_repair_leaves_an_agent_the_person_stopped_stopped(bool stopped)
+    {
+        // `parley repair` started it beside the person who had stopped it to work there, and said nothing (review, round 3 lens 3).
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        var there = Beta.Add("shop@pc", running: false, stopped: stopped, identity: One);
+        _keepsStops = true;
+
+        Assert.Equal(0, await RunAsync("start", "orders@pc"));
+
+        Assert.Equal(stopped, there.HeldFor is Wire.HoldReason.Person);
+        Assert.Equal(stopped, _output.ToString().Contains(
+            "orders@pc: You stopped it, so it was not started, and it stays stopped until you start it.", StringComparison.Ordinal));
+        Assert.Equal(!stopped, _output.ToString().Contains("Started", StringComparison.Ordinal));
+        Assert.Equal(string.Empty, _error.ToString());
     }
 
     [Fact]

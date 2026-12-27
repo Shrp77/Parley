@@ -65,7 +65,7 @@ internal static class Registering
     internal static readonly TimeSpan CatchUp = TimeSpan.FromSeconds(15);
 
     /// <summary>What is said of an agent the person stopped, which enrolling again leaves stopped (SPEC.md §14).</summary>
-    internal const string StaysStopped = "written. You stopped it, so it was not started, and it stays stopped until you start it.";
+    internal const string StaysStopped = "written. " + EnrollCommand.LeftStopped;
 
     /// <summary>What is said of an agent while the node has not yet taken its start.</summary>
     /// <remarks>

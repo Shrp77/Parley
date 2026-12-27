@@ -3,6 +3,7 @@ using Parley.Client;
 using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
+using Parley.Setup;
 
 namespace Parley.Cli;
 
@@ -56,6 +57,9 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
     /// <summary>The one checkout an act is for, when the caller knows it and not only a name.</summary>
     internal AgentIdentity Checkout { get; init; }
+
+    /// <summary>Whether a start is not the person's own word but follows from something else they asked, so it ends no stop (SPEC.md §14).</summary>
+    internal bool KeepsStops { get; init; }
 
     /// <summary>Does what the command line asked.</summary>
     /// <param name="arguments">What followed <c>parley agents</c>.</param>
@@ -196,6 +200,18 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
         }
 
         chosen = [.. chosen.Distinct()];
+
+        foreach (var agent in KeepsStops && action == "start" ? chosen.Where(agent => agent.Everywhere.Stopped).ToList() : [])
+        {
+            _ = chosen.Remove(agent);
+            await output.WriteLineAsync($"{agent.Name}: {EnrollCommand.LeftStopped}").ConfigureAwait(false);
+        }
+
+        if (chosen.Count == 0)
+        {
+            return all ? 0 : Unavailable;
+        }
+
         all &= action == LetThrough
             ? await LetThroughAsync(directory, chosen, everyone, cancellationToken).ConfigureAwait(false)
             : await ActAsync(directory, Enum.Parse<AgentAct>(action, ignoreCase: true), chosen, everyone, cancellationToken).ConfigureAwait(false);

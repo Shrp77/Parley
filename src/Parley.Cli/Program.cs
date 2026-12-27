@@ -1579,19 +1579,21 @@ if (verb == "repair")
             {
                 // A session already running reads its setup again every few seconds, and a turn given before it does is
                 // refused as the last one was.
-                await Console.Out.WriteLineAsync("Waiting a few seconds for the new setup to be read, then starting.")
+                await Console.Out.WriteLineAsync("Waiting a few seconds for the new setup to be read.")
                     .ConfigureAwait(false);
                 await Task.Delay(AgentsCommand.Settling, token).ConfigureAwait(false);
 
                 var notStarted = new List<string>();
 
-                // One at a time: the command does nothing for anyone when one name is not at a broker.
+                // One at a time: the command does nothing for anyone when one name is not at a broker. The person asked for the setup
+                // to be put right, so one they stopped stays stopped.
                 foreach (var name in names)
                 {
                     if (await new AgentsCommand(
                                 () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), enrolled, Console.Out, Console.Error)
                             {
                                 Checkout = enrolled.TryResolve(name, project: null, out var repaired, out _) ? repaired : default,
+                                KeepsStops = true,
                             }
                             .RunAsync(["start", $"{name}@{NodeCatalogue.Machine}"], everyone: false, launchedByParley: false, token)
                             .ConfigureAwait(false) != 0)
