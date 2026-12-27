@@ -337,7 +337,7 @@ public sealed class RunnerHoldsTests
 
         Assert.Equal(Standing.Working, rows.Single(r => r.Name == "billing@devbox").Standing);
         Assert.False(rows.Single(r => r.Name == "billing@devbox").Held);
-        Assert.Equal(Standing.Freezing, rows.Single(r => r.Name == "orders@devbox").Standing);
+        Assert.Equal(Standing.Stopped, rows.Single(r => r.Name == "orders@devbox").Standing);
         Assert.False(rows.Single(r => r.Name == "orders@devbox").Held);
     }
 

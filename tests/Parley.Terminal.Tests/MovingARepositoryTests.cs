@@ -42,12 +42,12 @@ public sealed class MovingARepositoryTests
         var region = new AgentsRegion();
 
         Assert.Equal(
-            ["moving", $"  {Agent}  — don’t move its folder yet: waiting for it to stop · owes 1"], Drawn(region, Record(MoveStep.Stopping)));
+            ["moving", $"  [ ] {Agent}  — don’t move its folder yet: waiting for it to stop · owes 1"], Drawn(region, Record(MoveStep.Stopping)));
         Assert.Equal(
             [
                 "It is safe to move billing’s folder now. Steps of the move (Alt+l)",
                 "moving",
-                $"  {Agent}  — safe to move its folder now · owes 1",
+                $"  [ ] {Agent}  — safe to move its folder now · owes 1",
             ],
             Drawn(region, Record(MoveStep.Safe)));
         Assert.Equal(Agent, region.Selected?.Name);
@@ -378,7 +378,7 @@ public sealed class MovingARepositoryTests
 
         Assert.Contains(MoveView.Heading, offered);
         Assert.DoesNotContain(Moves.Act, offered);
-        Assert.DoesNotContain(offered, label => label.Contains("reeze", StringComparison.Ordinal));
+        Assert.DoesNotContain(offered, label => label is Shell.StartThisTitle or Shell.StopThisTitle or Shell.RestartThisTitle);
 
         var still = Record(MoveStep.Stopping) with { Move = null, HeldUtc = null };
         seated.Shell.Agents.Moves = [];
@@ -396,11 +396,13 @@ public sealed class MovingARepositoryTests
         using var machine = Catalogued.Offering("billing");
         await using var seated = await Seated.OpenAsync(Ct);
         var moving = Record(MoveStep.Safe) with { Name = AgentName.Create("billing@" + NodeCatalogue.Machine) };
-        var start = "Start " + moving.Name.Value;
+        const string start = Shell.StartThisTitle;
 
         await Walking.GoAsync(seated.Shell, Viewing.Project);
         seated.Focus<AgentsRegion>();
 
+        // As this row says it, not as the project's own broker did.
+        seated.Shell.Agents.Everywhere = [];
         seated.Shell.Agents.Moves = [];
         seated.Shell.Agents.Show([moving with { Move = null, HeldUtc = null }], machine.Catalogue, null, "alpha");
         Assert.Contains(start, Menu(seated, moving.Name.Value));
@@ -431,7 +433,7 @@ public sealed class MovingARepositoryTests
         var offered = Menu(seated);
 
         Assert.Contains("Steps of the move", offered);
-        Assert.DoesNotContain(offered, act => act.StartsWith("Restart ", StringComparison.Ordinal) || act.StartsWith("Kill ", StringComparison.Ordinal));
+        Assert.DoesNotContain(offered, act => act == Shell.RestartThisTitle || act.StartsWith("Kill ", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -474,14 +476,14 @@ public sealed class MovingARepositoryTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Cancelling_from_the_steps_lifts_the_stop_the_move_made_and_no_other(bool frozenBefore)
+    public async Task Cancelling_from_the_steps_lifts_the_stop_the_move_made_and_no_other(bool stoppedBefore)
     {
         await using var seated = await Seated.OpenAsync(Ct);
         using var channel = GrpcChannel.ForAddress(seated.Address);
         var node = new Wire.Nodes.NodesClient(channel);
         using var joined = await JoinAsync(node);
 
-        if (frozenBefore)
+        if (stoppedBefore)
         {
             _ = await seated.Operators.StopAsync(AgentName.Create(Agent), "a test", cancellationToken: Ct);
         }
@@ -493,8 +495,8 @@ public sealed class MovingARepositoryTests
 
         Assert.Null(seated.Shell.MoveShown);
         Assert.Null((await RowAsync(seated)).Move);
-        Assert.Equal(frozenBefore, (await RowAsync(seated)).Held);
-        Assert.Contains(frozenBefore ? "and it is still frozen there." : "billing can start again.", seated.Shell.Said, StringComparison.Ordinal);
+        Assert.Equal(stoppedBefore, (await RowAsync(seated)).Held);
+        Assert.Contains(stoppedBefore ? "and it stays stopped until you start it." : "billing can start again.", seated.Shell.Said, StringComparison.Ordinal);
     }
 
     private static async Task<AgentRecord> RowAsync(Seated seated) =>

@@ -75,35 +75,14 @@ public static class Standing
     /// <summary>A person retired it.</summary>
     public const string Retired = "retired";
 
-    /// <summary>
-    /// A person has frozen it and its process has ended (SPEC.md §14): nothing starts it until they unfreeze it or the broker
-    /// next starts, which a logon brings.
-    /// </summary>
-    public const string Frozen = "frozen by you; nothing starts it until you unfreeze it or the broker next starts";
+    /// <summary>The person stopped it and it is in no turn: nothing starts it until they do (SPEC.md §14).</summary>
+    public const string Stopped = "stopped by you";
 
-    /// <summary>As <see cref="Frozen"/>, and the person asked that a logon not lift it (SPEC.md §14).</summary>
-    public const string FrozenKept = "frozen by you, and stays frozen when the broker starts again; nothing starts it until you unfreeze it";
+    /// <summary>The person stopped it while it worked: its node ends it when the turn is over (SPEC.md §14).</summary>
+    public const string Stopping = "stopping when the turn ends";
 
-    /// <summary>A person has frozen it and its process has not ended yet: its node waits for the turn (SPEC.md §14).</summary>
-    public const string Freezing = "frozen by you, stopping once its turn ends";
-
-    /// <summary>
-    /// A person has frozen it and a process a node that is gone left is still running: nothing holds that process to stop it,
-    /// so only a person's Kill ends it (SPEC.md §11.1, §14).
-    /// </summary>
-    public const string FrozenLeft = "frozen by you; left running by a node that is gone, so only Kill ends it";
-
-    /// <summary>A person has frozen it and a session opened outside Parley is still attached, which Parley cannot end (§11.7).</summary>
-    public const string FrozenOutside = "frozen by you; open outside Parley, so Parley cannot end it";
-
-    /// <summary>A person is moving its repository, so it is frozen until that is over (SPEC.md §14).</summary>
+    /// <summary>A person is moving its repository, so nothing starts it until that is over (SPEC.md §14).</summary>
     public const string Moving = Moves.State;
-
-    /// <summary>Whether a standing phrase says the agent is frozen, in any of its ways. One being moved is: the move is a freeze.</summary>
-    /// <param name="standing">The phrase.</param>
-    /// <returns><see langword="true"/> for a frozen agent.</returns>
-    public static bool IsFrozen(string standing) =>
-        standing is Frozen or FrozenKept or Freezing or FrozenLeft or FrozenOutside or Moving;
 
     /// <summary>A turn is running for it now (SPEC.md §11.6).</summary>
     public const string Working = "working";
@@ -203,16 +182,11 @@ public static class Standing
             // peer asking them needs.
             var standing = seat ? (agent.Presence == AgentPresence.Here ? Here : Away)
                     : agent.Move is not null && !retired ? Moving
-
-                    // A freeze outranks what the turns say, but not what holds the process: "stopping once its turn ends"
-                    // is true only of a process a node holds (review, lens 3 run B on d99806d9).
-                    : agent.Held && !retired
-                        ? (!running ? (agent.Stopped ? FrozenKept : Frozen)
-                            : agent.Unsupervised ? FrozenLeft
-                            : agent.OpenOutside ? FrozenOutside
-                            : Freezing)
                     : agent.Unsupervised && !retired ? Left
                     : agent.OpenOutside && !retired ? Outside
+
+                    // A stop outranks what the turns say, but not what holds the process: one left running or open in an editor goes on.
+                    : agent.Stopped && !retired ? (agent.Turns?.RunningSince is null ? Stopped : Stopping)
                     : !retired && FromTurns(agent, running) is { } turn ? turn
                     : Phrase(retired, running, agent.Presence, startable, everRun: true);
 

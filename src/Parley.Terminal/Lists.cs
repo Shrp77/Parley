@@ -151,7 +151,7 @@ internal sealed class GuardedList : ListView
     /// </para>
     /// <para>
     /// <b>The direction comes from the move itself.</b> Settling always downwards would push Up
-    /// straight back off a heading, and the surface would look frozen. A key hook cannot supply the
+    /// straight back off a heading, and the surface would look stuck. A key hook cannot supply the
     /// direction: <see cref="View.OnKeyDown"/> is a <i>pre-process</i> hook, raised before the cursor
     /// has moved. Neither <c>NewKeyDownEvent</c> nor <c>ListView.MoveUp</c> is virtual, so there is no
     /// seam around the move.

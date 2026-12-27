@@ -71,7 +71,7 @@ internal static class Starting
 
     /// <summary>A start's answer as whether its node was asked. One its checkout stopped (feature 065) is a problem, as a broker
     /// that did not answer is: nothing started, and the words say why and what to do, since the steps open
-    /// only from a banner, and an agent nothing has registered, or one frozen elsewhere, has none.</summary>
+    /// only from a banner, and an agent nothing has registered, or one stopped elsewhere, has none.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="answer">What came back.</param>
     /// <returns>The answer.</returns>

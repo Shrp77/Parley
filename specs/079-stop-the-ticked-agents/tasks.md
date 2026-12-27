@@ -21,7 +21,7 @@ Each guard is seen to fail before its fix. Each step leaves the build green.
 - [x] T012 The notices: stopping, stopped, other pages, a conversation (US3).
 - [x] T013 One agent's page, the graph's menus, the held-up card, the row; Freeze gone.
 - [x] T014 Phone and tablet, 44 px targets, measured in a browser (FR-010, SC-004).
-- [ ] T015 The terminal: ticks, the menu, the question.
+- [x] T015 The terminal: ticks, the menu, the question.
 - [ ] T016 The command line and `parley-broker.ps1`.
 
 ## Documents and release

@@ -126,7 +126,7 @@ public sealed class AnAgentInTwoProjectsCanBeStartedTests : IDisposable
         session.App.LayoutAndDraw(true);
 
         var rows = Drawn.Rows(shell.Agents.List);
-        var at = rows.FindIndex(row => string.Equals(row.Trim(), Orders.Value, StringComparison.Ordinal));
+        var at = rows.FindIndex(row => string.Equals(row.Trim(), "[ ] " + Orders.Value, StringComparison.Ordinal));
 
         Assert.True(at > 0, $"no row for {Orders.Value} was drawn:\n{string.Join('\n', rows)}");
 
@@ -139,10 +139,10 @@ public sealed class AnAgentInTwoProjectsCanBeStartedTests : IDisposable
         session.Row(shell.Agents.List, Orders.Value);
         session.Enter();
 
-        var menu = (ChoiceDialog)session.Find(Orders.Value);
+        var menu = (ChoiceDialog)session.Find(Parley.Client.Views.AgentActs.Called(shell.Agents.SelectedEverywhere!, Parley.Core.MachineName.Current));
         var offered = menu.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
 
-        Assert.Contains("Start " + Orders.Value, offered);
+        Assert.Contains(Shell.StartThisTitle, offered);
     }
 
     /// <summary>A checkout, whose launch file says only which agent it is.</summary>

@@ -70,6 +70,16 @@ public sealed record AgentEverywhere(AgentName Name, IReadOnlyList<AgentIn> In)
     /// <summary>Gets whether it was stopped and nothing of it runs.</summary>
     public bool AtRest => Stopped && !Moving && !Left && !Outside && WorkingSince is null;
 
+    /// <summary>Whether a project's row is of this agent.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>True when it is, whatever that project calls it.</returns>
+    public bool Is(AgentRecord row)
+    {
+        var key = WorkNow.Key(row);
+
+        return In.Any(at => WorkNow.Key(at.Agent) == key);
+    }
+
     /// <summary>Makes one entry of every agent the rows are of.</summary>
     /// <param name="rows">Every project's rows.</param>
     /// <param name="shownIn">The project whose name for an agent is used, or null for the first that lists it.</param>
@@ -115,7 +125,12 @@ public enum ActMark
 /// <param name="Mark">Its mark.</param>
 /// <param name="Says">What happens to it, as sentences.</param>
 /// <param name="Short">The same for the terminal's one line, in small letters.</param>
-public sealed record ActOn(AgentEverywhere Agent, ActMark Mark, string Says, string Short);
+public sealed record ActOn(AgentEverywhere Agent, ActMark Mark, string Says, string Short)
+{
+    /// <summary>Gets the other projects it works in, as the end of a sentence about it, or null when there are none.</summary>
+    /// <remarks>For a surface that draws <see cref="Short"/>, which has no room for it; <see cref="Says"/> holds it already.</remarks>
+    public string? Also { get; init; }
+}
 
 /// <summary>An agent the act leaves alone, and why.</summary>
 /// <param name="Agent">The agent.</param>
@@ -218,7 +233,7 @@ public static class AgentActs
             }
             else
             {
-                who.Add(On(act, agent, now, project));
+                who.Add(On(act, agent, now, project) with { Also = Also(act, agent, project) });
             }
         }
 
@@ -264,7 +279,10 @@ public static class AgentActs
         return Joined([.. agents.Select(agent => roles.Contains(agent.Name.Role) ? agent.Name.Value : agent.Name.Role)]);
     }
 
-    internal static string Joined(IReadOnlyList<string> names) => names.Count switch
+    /// <summary>Joins names in a sentence, as <see cref="Names"/> does.</summary>
+    /// <param name="names">The names.</param>
+    /// <returns>The words.</returns>
+    public static string Joined(IReadOnlyList<string> names) => names.Count switch
     {
         0 => string.Empty,
         1 => names[0],
@@ -362,16 +380,22 @@ public static class AgentActs
         };
     }
 
+    // One process serves every project, so an act in one ends its work in the others.
+    private static string? Also(AgentAct act, AgentEverywhere agent, string? project)
+    {
+        List<string> others = project is null || act == AgentAct.Start ? [] : [.. agent.In
+            .Select(at => at.Project)
+            .Where(at => !string.Equals(at, project, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)];
+
+        return others.Count == 0 ? null
+            : $"also works in {Joined(others)}, and {(act == AgentAct.Restart ? "restarts" : "stops")} there too";
+    }
+
     private static ActOn On(AgentAct act, AgentEverywhere agent, DateTimeOffset now, string? project)
     {
         var verb = act == AgentAct.Restart ? "Restarts" : "Stops";
-        var others = project is null ? [] : agent.In
-            .Select(at => at.Project)
-            .Where(at => !string.Equals(at, project, StringComparison.Ordinal))
-            .Order(StringComparer.Ordinal)
-            .ToList();
-        var also = others.Count == 0 ? string.Empty
-            : $" · also works in {Joined(others)}, and {verb.ToLowerInvariant()} there too";
+        var also = Also(act, agent, project) is { } others ? " · " + others : string.Empty;
         var tasks = agent.Background switch
         {
             0 => string.Empty,
@@ -504,6 +528,17 @@ public sealed record StopNotice(IReadOnlyList<AgentEverywhere> Stopping, IReadOn
 
         return Stopped.Count == 0 ? null
             : $"{StoppedTitle}. {AgentActs.Waiting(Messages, Stopped.Count)}".TrimEnd() + $" To start {(Stopped.Count == 1 ? "it" : "them")}: Enter";
+    }
+
+    /// <summary>How long a stopping agent has worked, and when it stops.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="now">Now.</param>
+    /// <returns><c>Working for 14 minutes. It stops when its turn ends.</c></returns>
+    public static string Ending(AgentEverywhere agent, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+
+        return $"Working for {WorkNow.Waited(agent.WorkingSince ?? now, now)}. It stops when its turn ends.";
     }
 
     /// <summary>When the person stopped an agent, and what waits for it.</summary>

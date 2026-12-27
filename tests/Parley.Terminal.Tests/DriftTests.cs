@@ -80,8 +80,7 @@ public sealed class DriftTests
         var commands = Text("src", "Parley.Cli");
 
         var orphaned = Operations()
-            .Where(name => !NotOfferedYet.Contains(name)
-                        && !OfTheSafeRestart.Contains(name)
+            .Where(name => !OfTheSafeRestart.Contains(name)
                         && !Binds(console, name)
                         && !Binds(terminal, name)
                         && !Binds(commands, name))
@@ -101,33 +100,21 @@ public sealed class DriftTests
     {
         ["ReadSharedFileAsync"] = "OpenPlacedAsync",
 
-        // A stop is ended in every project, and the agent started in the last (SPEC.md §11.1): AgentFreezing does both.
-        ["EndStopAsync"] = "UnfreezeAsync",
+        // A stop, its end and a restart reach every project that serves the agent (SPEC.md §14): AgentActing does them all.
+        ["StopAsync"] = "DoAsync",
+        ["EndStopAsync"] = "DoAsync",
+        ["RestartAsync"] = "DoAsync",
     };
 
     /// <summary>What only the command line does: the safe restart holds every agent and lets go of them (SPEC.md §14).</summary>
     private static readonly HashSet<string> OfTheSafeRestart = new(StringComparer.Ordinal) { "HoldAsync", "ReleaseAsync" };
 
-    /// <summary>What the broker and the node do already and no surface offers yet: feature 079, tasks T011, T015 and T016.</summary>
-    private static readonly HashSet<string> NotOfferedYet = new(StringComparer.Ordinal) { "CarryOnAsync" };
-
     private static bool Binds(string source, string name) =>
         Calls(source, name) || (ReachedThrough.TryGetValue(name, out var shared) && Calls(source, shared));
 
     [Fact]
-    public void What_is_said_to_be_offered_by_no_surface_yet_is_offered_by_none()
-    {
-        // So that the entry goes with the change that offers it.
-        foreach (var surface in new[] { "Parley.Web", "Parley.Terminal" })
-        {
-            var source = Text("src", surface);
-
-            Assert.DoesNotContain(NotOfferedYet, name => Calls(source, name));
-        }
-
-        Assert.Subset(Operations().ToHashSet(StringComparer.Ordinal), NotOfferedYet);
+    public void What_is_said_to_be_the_safe_restarts_alone_is_something_the_client_offers() =>
         Assert.Subset(Operations().ToHashSet(StringComparer.Ordinal), OfTheSafeRestart);
-    }
 
     [Fact]
     public void Every_operation_is_bound_by_both_surfaces()
@@ -137,7 +124,7 @@ public sealed class DriftTests
         var terminal = Text("src", "Parley.Terminal");
 
         var unbound = Operations()
-            .Where(name => !NotOfferedYet.Contains(name) && !OfTheSafeRestart.Contains(name))
+            .Where(name => !OfTheSafeRestart.Contains(name))
             .Where(name => !Binds(console, name)
                         || !Binds(terminal, name))
             .ToList();

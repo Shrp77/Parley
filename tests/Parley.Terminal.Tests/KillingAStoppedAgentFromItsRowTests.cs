@@ -6,20 +6,20 @@ using Wire = Parley.Transport;
 namespace Parley.Terminal.Tests;
 
 /// <summary>
-/// That the description of ending a frozen agent's left process does not tell the person new work starts it again
-/// (SPEC.md §10.2 <c>kill</c>, §14: a freeze gates starting).
+/// That the description of ending a stopped agent's left process does not tell the person new work starts it again
+/// (SPEC.md §10.2 <c>kill</c>, §14: a stop holds until the person starts it).
 /// </summary>
 /// <remarks>
-/// Review, lens 3 on 6257cf80: the row's frozen check passed every test with it removed. The keys are pressed and the
+/// Review, lens 3 on 6257cf80: the row's check that it is stopped passed every test with it removed. The keys are pressed and the
 /// description read from the dialog that opened.
 /// </remarks>
 [Integration]
-public sealed class KillingAFrozenAgentFromItsRowTests
+public sealed class KillingAStoppedAgentFromItsRowTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task The_kill_of_a_frozen_agents_left_process_says_it_stays_frozen()
+    public async Task The_kill_of_a_stopped_agents_left_process_says_it_stays_stopped()
     {
         await using var seated = await Seated.OpenAsync(Ct);
         using var channel = Grpc.Net.Client.GrpcChannel.ForAddress(seated.Address);
@@ -61,10 +61,10 @@ public sealed class KillingAFrozenAgentFromItsRowTests
         seated.Focus<AgentsRegion>();
 
         seated.Session.Row(seated.Shell.Agents.List, orders.Value);
-        Assert.Equal(Standing.FrozenLeft, seated.Shell.Agents.SelectedStanding!.Standing);
+        Assert.Equal(Standing.Left, seated.Shell.Agents.SelectedStanding!.Standing);
         seated.Session.Enter();
 
-        var menu = (ChoiceDialog)seated.Session.Find(orders.Value);
+        var menu = (ChoiceDialog)seated.Session.Find(Seated.MenuOf(orders));
         var offered = menu.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty).ToList();
         var kill = Shell.KillThisTitle + orders.Value;
 

@@ -8,7 +8,7 @@ namespace Parley.Terminal.Tests;
 /// That an agent's row names it the project's coordinator, or stops it being one, once the person has read what that
 /// does, and changes nothing until the second choice is taken (SPEC.md §5.7, §10.2 <c>set_coordinator</c>).
 /// </summary>
-/// <remarks>Every case presses the keys and reads the broker, as <see cref="FreezingFromARowTests"/> does.</remarks>
+/// <remarks>Every case presses the keys and reads the broker, as <see cref="StoppingFromARowTests"/> does.</remarks>
 [Integration]
 public sealed class NamingTheCoordinatorFromARowTests
 {
@@ -51,7 +51,7 @@ public sealed class NamingTheCoordinatorFromARowTests
         Assert.Equal(Seated.Orders, await seated.Operators.CoordinatorAsync(Ct));
 
         // The row says so, as All Agents does on the web (FR-004).
-        Assert.Contains("  " + Seated.Orders.Value + AgentsRegion.CoordinatorMark, seated.Shell.Agents.List.Source!.ToList().Cast<object?>().Select(row => row?.ToString()));
+        Assert.Contains("  [ ] " + Seated.Orders.Value + AgentsRegion.CoordinatorMark, seated.Shell.Agents.List.Source!.ToList().Cast<object?>().Select(row => row?.ToString()));
 
         await ChooseAsync(seated, Seated.Orders.Value, Entry);
         var clearing = (ChoiceDialog)seated.Session.Find(Entry);
@@ -93,13 +93,13 @@ public sealed class NamingTheCoordinatorFromARowTests
         seated.Session.Row(seated.Shell.Agents.List, row);
         seated.Session.Enter();
 
-        return Choices((ChoiceDialog)seated.Session.Find(row));
+        return Choices((ChoiceDialog)seated.Session.Find(Seated.MenuOf(Parley.Core.AgentName.Create(row))));
     }
 
     private static async Task ChooseAsync(Seated seated, string row, string entry)
     {
         var offered = Open(seated, row);
-        var menu = (ChoiceDialog)seated.Session.Find(row);
+        var menu = (ChoiceDialog)seated.Session.Find(Seated.MenuOf(Parley.Core.AgentName.Create(row)));
 
         menu.Choices.SelectedItem = offered.ToList().IndexOf(entry);
         Assert.Equal(entry, menu.Chosen);

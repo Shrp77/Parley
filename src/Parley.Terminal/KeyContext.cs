@@ -79,6 +79,9 @@ internal enum KeyContext
     /// <summary>A dialog: one choice from a list.</summary>
     ChoiceDialog,
 
+    /// <summary>A dialog: whether to stop or restart agents, and whether those at work finish first.</summary>
+    ActDialog,
+
     /// <summary>A dialog: several fields to fill in.</summary>
     FormDialog,
 

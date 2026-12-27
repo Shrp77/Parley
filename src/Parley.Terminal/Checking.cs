@@ -14,7 +14,7 @@ namespace Parley.Terminal;
 /// <para>
 /// <b>The same words as the web console</b> (<see cref="CheckWords"/>, <see cref="CoordinatorWords"/>), shown whole before
 /// anything is sent, with the safe choice first. Nothing is destroyed by any of these, so the deliberate act is choosing
-/// the entry that does it, as a freeze's is.
+/// the entry that does it, as a kill's is.
 /// </para>
 /// <para>
 /// <b>The merge by hand, picking an agent, is the web console's.</b> The terminal sends the coordinator's merge (recorded

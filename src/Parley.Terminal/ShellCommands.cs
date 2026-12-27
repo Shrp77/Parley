@@ -186,6 +186,17 @@ internal sealed partial class Shell : IKeyTable<Shell>
         // **The agents list.** Enter's meaning here, named where the others are: a key the surface takes and does not
         // name is one nobody finds. Offered only on a row, since that is what it acts on.
         new(KeyContext.Agents, default, RowMenuTitle, s => s.RowMenu(), s => s.Agents.Selected is not null, Chord: Key.Enter),
+
+        // **Space ticks**, as in the room and in every list of boxes, and Enter is then about the ticked agents (feature 079).
+        // Nothing types here, which is where a plain Space may be a key.
+        new(
+            KeyContext.Agents,
+            default,
+            TickTitle,
+            s => s.TickSelected(),
+            s => s.Agents.SelectedEverywhere is not null,
+            Chord: Key.Space,
+            Says: s => s.Agents.SelectedTicked ? UntickTitle : TickTitle),
         new(KeyContext.Agents, 'a', Adding.Title, s => s.Add(), KeyCommand.Always),
 
         // Beside adding one, because it is the same act for many: the two ways a project gains agents belong on one

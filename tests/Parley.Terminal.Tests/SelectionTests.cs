@@ -36,7 +36,7 @@ public sealed class SelectionTests
     private static void Select(AgentsRegion region, string name)
     {
         var rows = Drawn.Rows(region.List);
-        var at = rows.FindIndex(row => row.Trim() == name);
+        var at = rows.FindIndex(row => row.Trim() == name || row.Trim() == "[ ] " + name);
 
         Assert.True(at >= 0, $"no row names {name}: " + string.Join(" | ", rows));
 

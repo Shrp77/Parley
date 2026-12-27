@@ -423,14 +423,14 @@ internal static class Adding
                 return;
             }
 
-            queue(cancellationToken => IncludeAsync(project, catalogue, picked, done, enrolling, cancellationToken));
+            queue(cancellationToken => IncludeAsync(project, catalogue, [picked], done, enrolling, cancellationToken));
         };
     }
 
-    /// <summary>Includes a picked agent in the project, starts it once there, and says what came of it.</summary>
+    /// <summary>Includes picked agents in the project, starts each once there, and says what came of it.</summary>
     /// <remarks>
-    /// <b>The command line's own enrolment, handed the row the registry gave</b>, so there is one implementation of
-    /// including an agent in a project. It writes this machine's registry, and in the repository only what enrolment
+    /// <b>The command line's own enrolment, handed the rows the registry gave</b>, so there is one implementation of
+    /// including agents in a project. It writes this machine's registry, and in the repository only what enrolment
     /// writes where it is missing: the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c>. What that
     /// leaves to the person (an older Peers section to move, a <c>.parley</c> left alone) is said after the line saying it
     /// was added, in the command's own words (<see cref="Onboarding.ToDo"/>).
@@ -438,11 +438,12 @@ internal static class Adding
     internal static async Task IncludeAsync(
         ProjectSettings project,
         Catalogue catalogue,
-        RegisteredAgent picked,
+        IReadOnlyList<RegisteredAgent> picked,
         Func<string, Task> done,
         Func<string?, Task>? enrolling,
         CancellationToken cancellationToken)
     {
+        var names = Safe.Text(string.Join(", ", picked.Select(agent => $"'{agent.Name}'")));
         var said = new StringWriter();
         var complained = new StringWriter();
         var outcome = new EnrolmentOutcome(
@@ -450,12 +451,12 @@ internal static class Adding
 
         if (enrolling is not null)
         {
-            await enrolling($"Including '{Safe.Text(picked.Name)}' in '{Safe.Text(project.Name.Value)}'...")
+            await enrolling($"Including {names} in '{Safe.Text(project.Name.Value)}'...")
                 .ConfigureAwait(false);
         }
 
         var code = await EnrollCommand.EnrolAsync(
-            [picked.Row!],
+            [.. picked.Select(agent => agent.Row!)],
             describe: false,
             new Resolved(catalogue.Required(), ValueSource.Argument),
             said,
@@ -477,7 +478,7 @@ internal static class Adding
             .ToList();
 
         await done(Reports.Sentences(code == 0
-            ? [$"{Added}'{Safe.Text(picked.Name)}' to '{Safe.Text(project.Name.Value)}'.",
+            ? [$"{Added}{names} to '{Safe.Text(project.Name.Value)}'.",
                .. Onboarding.ToDo(outcome),
                .. outcome.Unregistered.Select(missed => $"{Safe.Text(missed.Role)}: {Safe.Text(missed.Why)}")]
             : [.. why, NothingWritten])).ConfigureAwait(false);
