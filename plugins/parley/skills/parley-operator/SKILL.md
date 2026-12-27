@@ -139,7 +139,8 @@ parley enroll --move [--apply]                   move repositories set up before
                                                  the plan, and with --apply, doing it
 parley enroll <folder> --move [--name <role>] [--apply]   the same for one repository
 parley repair [<agent>...]                       put an agent's setup right when Parley refuses it
-                                                 (`notenrolled`), by its name, and start it; with no
+                                                 (`notenrolled`), by its name, and start it unless
+                                                 the person stopped it; with no
                                                  name, choose from a list. The person runs this
 
 parley up [--keep-trying]             this machine's node: with no project named, one process that
