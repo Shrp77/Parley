@@ -461,7 +461,7 @@ internal sealed class Seeder : IAsyncDisposable
                 break;
 
             default:
-                report.Background =new Wire.BackgroundWork { Tasks = step.Tasks };
+                report.Background = new Wire.BackgroundWork { Tasks = step.Tasks };
                 report.Background.Running.AddRange((step.Labels ?? []).Select((label, i) => new Wire.RunningTask
                 {
                     Id = "t" + (i + 1).ToString(CultureInfo.InvariantCulture),
