@@ -103,7 +103,7 @@ public enum WakeOutcome
 
     /// <summary>
     /// The recipient is running only as a process a node that is gone left running (SPEC.md §11.1): nobody was asked, and it
-    /// is started for the message once that process has gone, unless a person ends it or stops the agent first.
+    /// is started for the message once that process has gone, unless a person ends it first, or had stopped the agent.
     /// </summary>
     /// <remarks>
     /// Not <see cref="OpenOutside"/>, which tells the sender somebody will prompt the agent in an editor. Nobody has a left

@@ -602,7 +602,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         // SPEC.md §11.1: nobody has it open to prompt, and the broker starts it for this once that process has gone.
         Wire.WakeOutcome.LeftRunning =>
             $"{to.Value} is running as a process a node that is gone left behind, so Parley cannot give it a turn; it is " +
-            "started for this once that process ends, unless you stop it first.",
+            "started for this once that process ends, unless you end it first with Kill process, on its own page.",
 
         // SPEC.md §5, §14: the person stopped it, so no answer comes until they start it. Said, never "not reported", and
         // kept in front of them rather than put out of the way (review, lens 3 run B on 5de89187).

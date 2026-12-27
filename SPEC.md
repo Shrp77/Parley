@@ -4328,7 +4328,7 @@ the open conversations, what is waiting, and the file location — and the three
 once. None of them loses what is owed, and a stop or a restart asked there always waits for the turn (§11.1): the command line has no `now`. A project
 reached by address is another broker's: it is named, and neither listed nor acted on. Where the terminal is pointed at another
 broker, these are refused rather than done to an agent of the same name here. A name that fits no agent, or more than one, does
-nothing to any of those named with it. Just after a broker starts, a start and a restart wait until an agent that outlived the last one has had time
+nothing to any of those named with it. Just after a broker starts, a start, a start-anyway and a restart wait until an agent that outlived the last one has had time
 to attach again, since a start before that puts a second process beside it (§11.7, §14). The command line refuses every other operation by naming the terminal, because each takes
 something a person decides by looking at it first: `kill`, which waits for no turn, is one of those. A command line started by an
 agent a node launched is refused these acts. That is a guard against a mistake and not a boundary (§16): the person's alone is
@@ -5699,7 +5699,8 @@ stopped agent is flagged to the person like any other waiting work (§6), the ro
 
 **Every surface decides who an act reaches by one rule**, and the broker decides again when the act arrives. *Start* reaches an agent that is
 not running, and ends the stop of one that is open outside Parley. *Stop* reaches one that is running, open outside
-Parley, or not running and not stopped yet, which nothing starts after it, and *Restart* one that a node runs. An agent whose machine is not connected, or whose repository is being moved, is left alone. Each
+Parley, or not running and not stopped yet, which nothing starts after it, and *Restart* one that a node runs. An agent whose machine is not connected, whose repository is being moved, that is retired or has never run, or that
+a node that is gone left running (which only `kill` ends) is left alone. Each
 agent left alone is named with the reason. A stop and a restart ask first, and say who is working, for how long, and what background
 work ends with them; a start asks nothing. The person chooses whether the agents finish first, which is offered as the usual
 way. What was done is then said by name, with what was not, and with each project that could not be reached.

@@ -1281,9 +1281,9 @@ For example, you have changed the permissions of two agents and want them to pic
   restarting an agent* above describes. The command returns as soon as it has asked. What the agent owes stays owed. To cut off an agent
   that is stuck, use the terminal or the web console, and turn off *Let agents finish first*.
 - **A stopped agent stays stopped** until you start it, also after an update or a restart of the computer.
-- **Just after the broker starts, a start and a restart wait a few seconds**, about 15, and say so. An agent that was
+- **Just after the broker starts, a start, a start-anyway and a restart wait a few seconds**, about 15, and say so. An agent that was
   already open needs that long to connect again, and starting it before then would open a second copy.
-  If the broker starts again while the command waits, nothing is asked, and it says so: type it again.
+  If the broker keeps starting again while the command waits, nothing is asked, and it says so: type it again.
 - **Stopped one too soon?** Type `parley agents start <agent>` once it has stopped. While it is still finishing its turn, *Let it carry
   on* on its page in the web console, or in its menu in the terminal, takes the stop back. An agent that is running already is left as it is.
 - **One that has never run is not listed.** To start one for the first time, open a conversation in its

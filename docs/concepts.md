@@ -105,7 +105,7 @@ goes, the agent reads as left running until a node comes back and claims it. One
 launch was left running by a node that is gone: you can end it with Kill. One that connects with no
 token was opened some other way, such as by you in an editor. Parley does not start a second copy
 beside either. A message to one opened in an editor waits until somebody there takes a turn. One
-left running is started for it once that process ends, unless you stop or kill it first.
+left running is started for it once that process ends, unless you end that process first, with *Kill process*, or the agent was stopped already.
 
 ## Stopping, starting and background work
 

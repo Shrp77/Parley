@@ -36,6 +36,16 @@ public sealed class EveryWakeOutcomeIsSaidTests
     }
 
     [Fact]
+    public void One_left_running_is_said_to_be_ended_with_kill_since_every_surface_refuses_to_stop_it()
+    {
+        // It said "unless you stop it first" (review, round 2 lens 3 on 4ab24880).
+        var said = SeatVoice.Waking(Wire.WakeOutcome.LeftRunning, Orders);
+
+        Assert.Contains("Kill process", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("stop it", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_receiver_being_moved_is_said_to_be_and_not_to_wait_for_a_start_that_would_end_the_move()
     {
         var said = SeatVoice.Waking(Wire.WakeOutcome.BeingMoved, Orders);

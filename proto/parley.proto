@@ -2100,7 +2100,7 @@ enum WakeOutcome {
   // The receiver is stopped (section 14): nobody was asked to start it, and the work waits until the person starts it.
   WAKE_OUTCOME_STOPPED = 7;
   // The receiver is running only as a process a node that is gone left running (section 11.1): nobody was asked, and it
-  // is started for the message once that process has gone, unless a person ends it with kill or stops the agent first.
+  // is started for the message once that process has gone, unless a person ends it with kill first, or had stopped the agent.
   WAKE_OUTCOME_LEFT_RUNNING = 8;
   // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
   // until the move ends. One the person has stopped is answered as stopped, which the move does not end.

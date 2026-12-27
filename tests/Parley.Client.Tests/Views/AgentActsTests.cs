@@ -154,7 +154,7 @@ public sealed class AgentActsTests
         Assert.Equal("orders is retired.", Why(act, Row("orders@workstation", status: AgentStatus.Retired)));
         Assert.Equal("orders: its repository is being moved.", Why(act, Row("orders@workstation", moving: true, stopped: true)));
         Assert.Equal(
-            "orders was left running by a node that is gone. End it on its own page.",
+            "orders was left running by a node that is gone. End it with Kill process, on its own page.",
             Why(act, Row("orders@workstation", AgentPresence.Running, left: true)));
         Assert.StartsWith(
             "orders has never run",

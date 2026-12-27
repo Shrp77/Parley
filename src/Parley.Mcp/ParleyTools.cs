@@ -3072,7 +3072,7 @@ public sealed class ParleyTools
         // SPEC.md §11.1: nobody has a left process open, so nobody will prompt it; it is started once it has gone.
         Wire.WakeOutcome.LeftRunning =>
             "still finishing in a process left from before Parley restarted; it is started for your request once that " +
-            "process ends, unless the person stops or ends it first",
+            "process ends, unless the person ends it first",
         _ => "unknown"
     };
 
