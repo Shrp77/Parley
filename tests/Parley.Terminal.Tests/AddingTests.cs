@@ -177,8 +177,12 @@ public sealed class AddingTests : IAsyncDisposable
 
         var asking = (ChoiceDialog)driving.Find(Adding.ConfirmTitle);
 
-        // The confirmation names the file the pointer will go into, for the runner the registry holds.
-        Assert.Contains(Path.Combine(Workspace, "AGENTS.md"), driving.Text(), StringComparison.Ordinal);
+        // The confirmation names the file the pointer will go into, for the runner the registry holds. Read from the
+        // dialog's own words, not the drawn screen: a long temporary directory, as on GitHub, wraps the path over two rows.
+        Assert.Contains(
+            Path.Combine(Workspace, "AGENTS.md"),
+            Assert.Single(asking.SubViews.OfType<Plain>()).Text,
+            StringComparison.Ordinal);
 
         driving.Row(asking.Choices, Adding.Write);
         await driving.PressThenSettleAsync(Key.Enter, () => shell.Settled);
