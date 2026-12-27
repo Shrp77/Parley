@@ -29,8 +29,8 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, "alpha", residents, Ct);
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, "alpha", residents);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.StartAsync(StartOf(identity), catalogue, "alpha", residents, said.Writer, Ct, reporter);
 
             Assert.Empty(residents);
@@ -40,11 +40,11 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
             Assert.True(Assert.Single(told.Setups) is { Starting: false, Kept: true });
 
             // One of the two lets go, and the other still says stopped.
-            NodeCommand.TakeStopped(new Wire.StoppedAgents(), catalogue, "alpha", residents, Ct);
+            NodeCommand.TakeStopped(new Wire.StoppedAgents(), catalogue, "alpha", residents);
             await Task.Delay(TimeSpan.FromSeconds(4), Ct);
             Assert.Empty(residents);
 
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
             await UntilAsync(() => residents.TryGetValue(identity, out var now) && now.ResultsGiven == 1);
 
             Assert.Equal(1, Assert.Single(residents).Value.ResultsGiven);
@@ -66,12 +66,12 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
 
             Assert.True(NodeCommand.ForgetDeclined(new Wire.ForgetWaiting { Agent = start.Agent, StartOnly = true }, catalogue, "alpha", residents));
 
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
             await Task.Delay(TimeSpan.FromSeconds(4), Ct);
             Assert.Empty(residents);
         }
@@ -95,9 +95,9 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.StartAsync(StartOf(identity), catalogue, "alpha", residents, said.Writer, Ct);
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
 
             if (personFirst)
             {
@@ -124,13 +124,13 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.StartAsync(StartOf(identity), catalogue, "alpha", residents, said.Writer, Ct);
 
             // Started and stopped again within the moment a declined start waits.
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
             await Task.Delay(TimeSpan.FromSeconds(4), Ct);
 
             Assert.Empty(residents);
@@ -150,9 +150,9 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.StartAsync(StartOf(identity), catalogue, "alpha", residents, said.Writer, Ct);
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
             await NodeCommand.StartAsync(StartOf(identity), catalogue, Beta, residents, said.Writer, Ct);
 
             await UntilAsync(() => residents.TryGetValue(identity, out var now) && now.ResultsGiven > 0);
@@ -177,7 +177,7 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
         try
         {
             var registry = Path.Combine(_workspace, "node.json");
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
 
             // In alpha alone from here on, so nobody can start it in beta to lift this.
             var entry = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(registry, Ct))!;
@@ -209,7 +209,7 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.TurnAsync(
                 new Wire.GiveTurn { Agent = Agent, Identity = identity.ToString(), Because = "mail" }, catalogue, "alpha", residents, said.Writer, Ct);
 
@@ -218,7 +218,7 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
             Assert.Equal(1, old.ResultsGiven);
             Assert.Contains("given no turn, because the person stopped it in beta", said.Text, StringComparison.Ordinal);
 
-            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
             await UntilAsync(() => old.ResultsGiven == 2);
             Assert.Equal(2, old.ResultsGiven);
         }
@@ -240,7 +240,7 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
                 catalogue, "alpha", residents, said.Writer, Ct);
 
             // After the restart was asked, and before the process it ends has gone.
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
 
             _ = await turn;
             await UntilAsync(() => !old.IsAlive && residents.IsEmpty);
@@ -263,7 +263,7 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
 
         try
         {
-            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents);
             await NodeCommand.StopAsync(
                 new Wire.StopAgent { Agent = Agent, Identity = identity.ToString(), Because = "asked", Restart = true },
                 catalogue, "alpha", residents, said.Writer, Ct);

@@ -330,7 +330,7 @@ public static class NodeCommand
                                 refusals = 0;
 
                                 // Before anything it asks for, and before a start another project's loop makes meanwhile.
-                                TakeStopped(command.Joined.Stopped, catalogue, project, residents, cancellationToken);
+                                TakeStopped(command.Joined.Stopped, catalogue, project, residents);
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
                                     atAddress: onlyAt is not null && project is not null)
@@ -433,7 +433,7 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Stopped:
-                                TakeStopped(command.Stopped, catalogue, project, residents, cancellationToken);
+                                TakeStopped(command.Stopped, catalogue, project, residents);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.CarryOn:
@@ -2324,13 +2324,11 @@ public static class NodeCommand
     /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
     /// <param name="project">The project that broker serves, or null for a node that serves whatever it is asked.</param>
     /// <param name="residents">The agents running here.</param>
-    /// <param name="cancellationToken">Stops the node, and with it the wait.</param>
     internal static void TakeStopped(
         Wire.StoppedAgents? stopped,
         NodeCatalogue catalogue,
         string? project,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        CancellationToken cancellationToken)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
     {
         var named = new List<AgentIdentity>();
 
@@ -2347,13 +2345,14 @@ public static class NodeCommand
 
         foreach (var identity in here.Say(project ?? string.Empty, named))
         {
-            _ = Observed(AgainAsync(here, identity, cancellationToken));
+            _ = Observed(AgainAsync(here, identity));
         }
     }
 
-    private static async Task AgainAsync(StoppedHere here, AgentIdentity identity, CancellationToken cancellationToken)
+    // Not ended with the project whose stop ended: the start may be another's, and ends with that one.
+    private static async Task AgainAsync(StoppedHere here, AgentIdentity identity)
     {
-        await Task.Delay(DeclinedWaits, cancellationToken).ConfigureAwait(false);
+        await Task.Delay(DeclinedWaits, CancellationToken.None).ConfigureAwait(false);
 
         if (here.TakeDeclined(identity) is { } ask)
         {
@@ -2410,7 +2409,7 @@ public static class NodeCommand
         // The last stop ended between the look at it and this, and found nothing kept to ask for again.
         if (letGo)
         {
-            _ = Observed(AgainAsync(here, identity, asker.Token));
+            _ = Observed(AgainAsync(here, identity));
         }
 
         if (asker.Reporter is not null)

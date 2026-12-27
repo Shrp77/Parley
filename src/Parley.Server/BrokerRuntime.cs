@@ -1257,13 +1257,13 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             _launches[registration.Name] = launched;
         }
 
-        // The stored hold went with the row to the new name, so the hold the broker honours goes with it. Left under the old
-        // name, the registry would say held while new work and a person's start still started the agent.
         if (_retired.TryRemove(holder.Name.Value, out _))
         {
             _retired[registration.Name.Value] = true;
         }
 
+        // The stored hold went with the row to the new name, so the hold the broker honours goes with it. Left under the old
+        // name, the registry would say held while new work and a person's start still started the agent.
         if (_held.TryRemove(holder.Name.Value, out var reason))
         {
             _held[registration.Name.Value] = reason;

@@ -3038,7 +3038,7 @@ form.act-question { display: block; margin: 0; padding: 0; border: 0; background
 .act-left { margin: 0 0 1rem; padding: 0 1rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); overflow-wrap: anywhere; }
 .act-left p { margin: 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
 .act-question .act-note { padding: 0 1rem; color: var(--md-sys-color-error); }
-.act-question .act-wait { margin: 0 0 0.25rem; font: var(--md-sys-typescale-title-medium); }
+.act-question .act-wait { min-height: 2.75rem; margin: 0 0 0.25rem; font: var(--md-sys-typescale-title-medium); }
 .act-question .act-waits { margin: 0 0 0.5rem 4rem; color: var(--md-sys-color-on-surface-variant); }
 .act-cuts { display: flex; gap: 0.7rem; margin: 0.5rem 0 0.75rem; padding: 0.8rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .act-cuts > div { flex: 1; min-width: 0; }
