@@ -89,7 +89,11 @@ public sealed class InstallScriptTests
         Assert.DoesNotContain(
             Executable(Windows),
             line => line.Contains("nupkg", StringComparison.Ordinal) && line.Contains("-Recurse", StringComparison.Ordinal));
-        Assert.Contains("built=$(find \"$root/src/Parley.Cli/bin/Release\" -maxdepth 1 ", Code(Unix), StringComparison.Ordinal);
+
+        // The first tool this run packs, not always Parley.Cli: --only parley-terminal packs no Parley.Cli.
+        Assert.Contains("if is_wanted \"$first\"; then break; fi", Code(Unix), StringComparison.Ordinal);
+        Assert.Contains("packed=\"$root/$(dirname \"${projects[$first]}\")/bin/Release\"", Code(Unix), StringComparison.Ordinal);
+        Assert.Contains("built=$(find \"$packed\" -maxdepth 1 -name \"${packages[$first]}.*.nupkg\" ", Code(Unix), StringComparison.Ordinal);
     }
 
     [Theory]
