@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using Grpc.Net.Client;
 using Microsoft.Data.Sqlite;
 using Parley.Client;
@@ -285,8 +286,9 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
         var (_, identity) = await CatalogueAsync(workspace);
         var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         var told = new List<SetupStanding>();
+        var clock = new WaitsLetGoByHand();
         var watch = new SetupWatch(
-            TimeProvider.System,
+            clock,
             (_, standing) =>
             {
                 told.Add(standing);
@@ -303,11 +305,15 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
 
         Directory.Move(workspace, workspace + "-away");
         var start = watch.LookAsync(identity, registry, workspace, Ct);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
+        var startReadsAgain = await clock.NextAsync(Ct);
         var look = watch.LookForAsync(identity, registry, workspace, Ct);
+        var lookReadsAgain = await clock.NextAsync(Ct);
 
+        // The start's second read is before the folder is back, and the look's after it: by the real clock a slow machine swapped them.
+        startReadsAgain();
         Assert.Equal(SetupProblemKind.FolderMissing, (await start).Standing.Problem!.Kind);
         Directory.Move(workspace + "-away", workspace);
+        lookReadsAgain();
         Assert.Null(await look);
 
         await watch.LookAgainAsync();
@@ -396,6 +402,34 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
         Assert.True(await join.ResponseStream.MoveNext(Ct), "the node was not acknowledged");
 
         return new JoinedHere(connection, broker, channel, join, new TurnReporter(nodes, NodeCatalogue.Machine, TextWriter.Null));
+    }
+
+    /// <summary>A clock whose waits end only when the test ends them, each on its own.</summary>
+    private sealed class WaitsLetGoByHand : TimeProvider
+    {
+        private readonly Channel<Action> _waits = Channel.CreateUnbounded<Action>();
+
+        /// <summary>The next wait begun, as what ends it.</summary>
+        public async Task<Action> NextAsync(CancellationToken cancellationToken) =>
+            await _waits.Reader.ReadAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _ = _waits.Writer.TryWrite(() => callback(state));
+
+            return new Nothing();
+        }
+
+        private sealed class Nothing : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     /// <summary>Holds whoever writes the first line to it until it is let go.</summary>
