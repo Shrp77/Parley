@@ -379,7 +379,21 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
 
         var staged = Registry + ".staged";
         await File.WriteAllTextAsync(staged, registry.ToJsonString(), Ct);
-        File.Move(staged, Registry, overwrite: true);
+
+        // The running node reads the file every 200 ms, and Windows refuses to replace a file while it is open.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(staged, Registry, overwrite: true);
+
+                return;
+            }
+            catch (Exception refused) when (refused is IOException or UnauthorizedAccessException && attempt < 50)
+            {
+                await Task.Delay(20, Ct);
+            }
+        }
     }
 
     private static async Task UntilAsync(Func<bool> condition, string because, int tries = 75)

@@ -775,6 +775,7 @@ internal static class Conversions
             RunnerProblem = record.Turns?.Problem is { } problem ? Out(problem) : null,
             SetupProblem = record.Turns?.Setup is { } setup ? Out(setup) : null,
             SetupRight = record.Turns?.SetupRight ?? false,
+            MemoryWait = record.Turns?.Memory is { } memory ? Out(memory) : null,
             OpenOutside = record.OpenOutside,
             Unsupervised = record.Unsupervised,
             FrozenUtc = record.FrozenUtc is { } frozenUtc ? Stamp(frozenUtc) : string.Empty,
@@ -783,6 +784,16 @@ internal static class Conversions
             Move = record.Move is { } move ? Out(move) : null,
             NotStartedHere = record.NotStartedHere,
         };
+    }
+
+    /// <summary>Converts a wait for memory for the wire.</summary>
+    /// <param name="wait">The wait.</param>
+    /// <returns>The wire value.</returns>
+    public static Wire.MemoryWait Out(MemoryWait wait)
+    {
+        ArgumentNullException.ThrowIfNull(wait);
+
+        return new Wire.MemoryWait { SinceUtc = Stamp(wait.Since), FreeBytes = wait.FreeBytes, NeedsBytes = wait.NeedsBytes, Opened = wait.Opened };
     }
 
     /// <summary>Converts a file operation's refusal reason for the wire.</summary>

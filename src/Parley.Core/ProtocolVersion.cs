@@ -42,6 +42,7 @@ namespace Parley.Core;
 /// <c>accept_reply</c>; the exchange ends <c>accepted</c> and nothing goes back to the person. One that waits on them
 /// it may take back with a Clarify that sets <c>withdraw</c> and says why; the exchange ends <c>withdrawn</c>. An agent
 /// handed a message, or handing the person something, is shown its own Requests still waiting on them in that conversation.
+/// A collection names every exchange its caller has collected and still owes the next word on, even when it carries no message.
 /// A Result may say its to-dos come in order: the broker opens the first, holds the rest under it, and opens each when the one
 /// before it is done; an agent whose step ended another way is told which were not handed over.
 /// </para>
@@ -53,5 +54,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.33";
+    public const string Current = "0.36";
 }

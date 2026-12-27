@@ -14,6 +14,7 @@
 
 .PARAMETER Stop
     Stop the broker, and the web console with it. It still starts when you next log in. Or stop the agents named.
+    Without -Safe, stopping or restarting the broker names who is working and asks first, since they would be cut off.
 
 .PARAMETER Restart
     Stop the broker and start it again, or the agents named.

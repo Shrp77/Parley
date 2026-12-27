@@ -16,7 +16,7 @@ client launches, does not have them compiled into it. A test checks that against
 ## Most operator actions are on a screen
 
 Five acts on an agent can be undone, and are on the command line: `parley agents start`, `stop`, `restart`,
-`freeze` and `unfreeze`. The person types them in a window of their own; an agent Parley started is
+`freeze` and `unfreeze`. A sixth, `start-anyway`, lets one go that waits for memory. The person types them in a window of their own; an agent Parley started is
 refused them. The other actions that change agents' work are not there. A person does them in
 one of two places:
 
@@ -96,9 +96,11 @@ parley autostart install              start the broker whenever you log in, serv
 parley autostart remove               stop doing that
 parley autostart status               say whether it is set up, and what it serves
 parley broker start                   start the broker that entry runs
-parley broker stop [--safe]           stop it, and the web UI with it
-parley broker restart [--safe]        stop it and start it again. --safe lets every agent finish its
-                                      turn first. The person's to run: an agent Parley started is
+parley broker stop [--safe]           stop it, and the web UI with it. Always use --safe unless the
+                                      person says not to wait: without it, whoever is working is
+                                      cut off, and run by an agent it does not ask first
+parley broker restart [--safe]        stop it and start it again. Always use --safe here too: it lets
+                                      every agent finish its turn first. The person's to run: an agent Parley started is
                                       refused, because the broker is what holds it
 parley broker status                  whether it runs, its version, which projects answer, and who
                                       is in a turn
@@ -108,6 +110,7 @@ parley agents                         every agent in this machine's projects: wh
 parley agents start <agent>...        also stop, restart, freeze and unfreeze; --all for every agent.
                                       A stop waits for the turn. The person's to run: an agent Parley
                                       started may only list
+parley agents start-anyway <agent>... let one go that waits because its machine is short of memory
 parley up                             run this machine's node, so its agents can be started
 parley web-ui --open [<url>]          open the web UI the broker serves in a browser
                                       (answered by the broker's own tool; it starts nothing)

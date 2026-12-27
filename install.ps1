@@ -38,8 +38,8 @@
     Windows and to web-ui elsewhere.
 
     The surfaces are separate tools so that changing one does not stop the broker: Windows
-    cannot replace a running executable, and stopping the broker ends its node, which leaves
-    every agent that node started running with nothing holding it. Being separate, they are also
+    cannot replace a running executable, and stopping the broker ends its node and
+    every agent that node started. Being separate, they are also
     skippable, and a machine that only runs agents has no reason for either.
 
     A surface not named here is not removed. It is left at whatever version it already had,
@@ -51,11 +51,9 @@
     -Only parley-terminal replaces the terminal and does not stop the broker, because
     the broker's binary is not among the files being unlinked.
 
-    That matters more than it sounds. SPEC.md section 11.1 says a process outlives the node that
-    started it, and a node that is replaced knows none of the processes its predecessor started.
-    Restarting a broker to change a terminal leaves every running agent on the machine as a
-    process no node holds: it reads as left running, takes no turns, and is not started again
-    until it ends, by itself once its work does or with Kill process.
+    That matters more than it sounds. Stopping a broker ends every agent it started, and one that
+    has not finished after about ten seconds is cut off in the middle of its turn. What it owes
+    stays owed, but whatever it was doing has to be done again.
 
 .PARAMETER Force
     Ends whatever is holding Parley's files, rather than refusing and saying what to close.
@@ -329,7 +327,7 @@ function Stop-Node {
 
     Stop-ScheduledTask -TaskName $nodeTask -ErrorAction SilentlyContinue
 
-    $deadline = (Get-Date).AddSeconds(10)
+    $deadline = (Get-Date).AddSeconds(20)
 
     while (((Get-NodeEntry).State -eq 'Running') -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 200
@@ -356,10 +354,12 @@ function Stop-Broker {
     # closed its listener and its streams, which is quick but is not instant.
     #
     # **The broker alone here, and the web UI below.** Waiting for both at once would spend the
-    # whole ten seconds on exactly the machine this exists to help: an orphaned web UI is never
+    # whole wait on exactly the machine this exists to help: an orphaned web UI is never
     # going to exit on its own, so the wait would run to its deadline before reaching the code
     # that ends it.
-    $deadline = (Get-Date).AddSeconds(10)
+    #
+    # Twenty seconds, because a broker gives the agents its node started ten to end by themselves before it goes.
+    $deadline = (Get-Date).AddSeconds(20)
 
     while ((Get-Process -Name 'parley' -ErrorAction SilentlyContinue) -and
            (Get-Date) -lt $deadline) {
@@ -888,8 +888,8 @@ Write-Note 'nothing is holding the tool store'
 #
 # **This is the whole point of the split, and it is one `if`.** A run that replaces only the
 # terminal unlinks a file the broker never opened, so there is nothing to stop: stopping the broker
-# ends its node, which leaves every agent it started running as a process no node holds, taking no
-# turns until it is ended. Restarting a broker to change a terminal costs every one of them that.
+# ends its node and every agent it started, in the middle of a turn that is not over within about
+# ten seconds. Restarting a broker to change a terminal costs every one of them that.
 #
 # Decided above, where the holder check needed the same answer: the web UI is only excluded from
 # that check because this is about to stop it. Two computations of one thing agree until one is
@@ -908,10 +908,8 @@ if ($AgentOnly) {
 elseif ($replacingBroker) {
     # **What stopping it will interrupt, said before it is stopped.**
     #
-    # SPEC.md section 11.1: a process outlives the node that started it, so on Windows the agents the
-    # node started are left running with no node holding them and take no turns. A Request already
-    # drained into such an agent's inbox is marked delivered, and the exchange stays open and owed
-    # with nothing able to give the agent a turn; nothing times out, so it waits and is flagged.
+    # The agents its node started end with it, in the middle of a turn that is not over within about
+    # ten seconds. What they owe stays owed, and is taken up again once the broker is back.
     #
     # **Asked of the broker, never of the store.** Only the broker opens the database (section 4),
     # and reading it here for a progress message would break the one boundary this whole
@@ -965,7 +963,7 @@ elseif ($replacingBroker) {
         $lines = @($inFlight | Where-Object { $_ -is [string] -and $_.Trim() })
 
         if ($lines.Count -gt 0) {
-            Write-Warning "$($lines.Count) conversation(s) have an exchange still open. Installing ends the broker and its node. Every Parley adapter has already been ended, so no agent the node started is still connected: one part-way through a turn finishes it without Parley's tools, and one that owes open work is started again once the broker is back. An open exchange stays open and is flagged to the person:"
+            Write-Warning "$($lines.Count) conversation(s) have an exchange still open. Installing ends the broker and its node. Every Parley adapter has already been ended, so no agent the node started is still connected: one part-way through a turn has no Parley tools left and is cut off if it does not finish within about ten seconds, and one that owes open work is started again once the broker is back. An open exchange stays open and is flagged to the person:"
 
             foreach ($line in $lines) {
                 Write-Host "      $line" -ForegroundColor DarkGray
@@ -1183,7 +1181,7 @@ elseif ($installingParley) {
 # **Skipped entirely when the broker is not being replaced, and this is the half that is easy to
 # miss.** Not stopping the broker earlier is worthless if the script re-registers the
 # autostart entry down here: `autostart install` replaces the scheduled task, which restarts the
-# process, which leaves every agent its node started running with nothing holding it. The stop
+# process, which ends every agent its node started. The stop
 # would have been avoided and the cost paid anyway, hundreds of lines later.
 #
 # Nothing here is needed for a surface: a terminal is not registered with a supervisor, does not

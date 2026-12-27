@@ -33,6 +33,22 @@ public sealed class TheTopBarNamesTheConversationTests
         Assert.DoesNotContain("crumb-here", where, StringComparison.Ordinal);
     }
 
+    /// <summary>The folder dialog's path has a part of the same name, and its rule once kept a long conversation's name from being cut short.</summary>
+    [Fact]
+    public async Task Only_the_folder_dialogs_own_path_is_kept_from_shrinking()
+    {
+        using var console = new TranscriptConsole();
+        using var client = console.CreateClient();
+
+        var css = await client.GetStringAsync(new Uri("/brand/components.css", UriKind.Relative), Ct);
+        var rules = Regex.Matches(css, "^[ ]*(?<selector>[^\\n{}]*\\.crumb-here) \\{(?<body>[^}]*)\\}", RegexOptions.Multiline, TimeSpan.FromSeconds(2));
+
+        Assert.NotEmpty(rules);
+        Assert.All(rules, rule => Assert.True(
+            rule.Groups["selector"].Value.StartsWith(".fd-crumbs ", StringComparison.Ordinal) || !rule.Groups["body"].Value.Contains("flex: none", StringComparison.Ordinal),
+            rule.Value));
+    }
+
     /// <summary>The top bar's place in the deployment, as drawn.</summary>
     private static async Task<string> WhereAsync(string path)
     {

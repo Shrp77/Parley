@@ -278,7 +278,10 @@ internal sealed class TranscriptRegion : FrameView
         return true;
     }
 
-    /// <summary>Says under the last message which agents are not set up, or takes it back (feature 065).</summary>
+    /// <summary>Where a person lets a waiting agent through.</summary>
+    internal const string WaitAct = MemoryHolds.Act + ": in the Agents list, press Enter on it";
+
+    /// <summary>Says under the last message which agents are not set up or wait for memory, or takes it back (feature 065).</summary>
     /// <param name="held">The agents, none to take it back.</param>
     /// <param name="act">What to press, as the key is written.</param>
     /// <param name="now">Now.</param>
@@ -292,9 +295,13 @@ internal sealed class TranscriptRegion : FrameView
         foreach (var agent in held)
         {
             under.Add((string.Empty, null));
-            under.Add(($"{Activities.StoppedMark} {Safe.Text(agent.Head())}", Colours.Bad));
+
+            // One that waits for memory goes on by itself, so nothing about it is wrong.
+            var waits = agent.Reason == RestReason.Memory;
+
+            under.Add(($"{(waits ? Activities.RunningMark : Activities.StoppedMark)} {Safe.Text(agent.Head())}", waits ? null : Colours.Bad));
             under.Add((indent + Safe.Text(agent.Why(now)), null));
-            under.Add((indent + act, Colours.Transcript));
+            under.Add((indent + (waits ? WaitAct : act), Colours.Transcript));
         }
 
         if (under.SequenceEqual(_under))

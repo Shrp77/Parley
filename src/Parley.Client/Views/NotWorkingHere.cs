@@ -30,7 +30,16 @@ public enum RestReason
 
     /// <summary>Its checkout is not set up (feature 065), so a start can't help until a person puts that right.</summary>
     Setup,
+
+    /// <summary>Its start or turn waits until its machine has memory (feature 078). It goes on by itself, or when the person says
+    /// so.</summary>
+    Memory,
 }
+
+/// <summary>A start the person asked for that began a turn, which ended with the work unfinished.</summary>
+/// <param name="Asked">When they asked for it.</param>
+/// <param name="Ended">When the agent's last turn since then ended.</param>
+public readonly record struct StartEnded(DateTimeOffset Asked, DateTimeOffset Ended);
 
 /// <summary>An agent that owes the person an answer in this conversation and is not working on anything: one that read the message,
 /// or one whose checkout is not set up, which never can.</summary>
@@ -70,6 +79,9 @@ public sealed record NotWorkingHere(
 {
     /// <summary>Gets whether it is frozen because a person is moving its repository.</summary>
     public bool Moving { get; init; }
+
+    /// <summary>Gets the wait, when <see cref="RestReason.Memory"/>.</summary>
+    public MemoryWait? Memory { get; init; }
 
     /// <summary>Gets the exchange it is said on: the one whose message <see cref="Read"/> is about.</summary>
     public required long Exchange { get; init; }
@@ -137,6 +149,22 @@ public sealed record NotWorkingHere(
                 continue;
             }
 
+            // Nor does one whose start waits for memory. Not one at work in another project, which its row here then says.
+            if (read.Rows.FirstOrDefault(row => row.Name == agent) is { Turns: not { RunningSince: not null } } held
+                && held.Status != AgentStatus.Retired
+                && Waits(held) is { } waits)
+            {
+                found.Add(new NotWorkingHere(
+                    agent, owing.Collected ?? owing.Sent, RestReason.Memory, 0, waits.At, null, held.Turns?.LastEnded, WorkNow.Key(held),
+                    Uncollected: owing.Uncollected, OwnRequest: owing.OwnRequest)
+                {
+                    Memory = waits.Wait,
+                    Exchange = owing.NotCollected ?? owing.Exchange,
+                    ReadReply = owing.ReadReply,
+                });
+                continue;
+            }
+
             if (owing.Collected is not { } collected)
             {
                 continue;
@@ -186,10 +214,10 @@ public sealed record NotWorkingHere(
             }
 
             // Its runner's hold, and the turn withheld for it, are WorkNow's, as on its held-up card.
-            var held = rest.Stall.Runner;
+            var runnerHeld = rest.Stall.Runner;
             var start = rest.Offers.Start ?? rest.Offers.Turn;
             var reason = rest.Offers.Frozen ? RestReason.Frozen
-                : held is not null ? RestReason.Runner
+                : runnerHeld is not null ? RestReason.Runner
                 : rows.All(row => row.Agent.Presence == AgentPresence.Stranded) ? RestReason.Unreachable
                 : start is null ? RestReason.NotKnown
                 : last is { LastPermissionDenials: > 0 } ? RestReason.Refused
@@ -198,7 +226,7 @@ public sealed record NotWorkingHere(
             found.Add(new NotWorkingHere(
                 agent, collected, reason, last?.LastPermissionDenials ?? 0, start, rest.Offers.Unknown, last?.LastEnded, key,
                 own.Frozen ? null : rows.FirstOrDefault(row => row.Agent.Frozen).Project,
-                reason == RestReason.Runner ? held : null,
+                reason == RestReason.Runner ? runnerHeld : null,
                 OwnRequest: owing.OwnRequest)
             {
                 Moving = rest.Offers.Moving,
@@ -208,6 +236,16 @@ public sealed record NotWorkingHere(
         }
 
         return [.. found.OrderBy(entry => entry.Read).ThenBy(entry => entry.Agent.Value, StringComparer.Ordinal)];
+
+        // One process in every project, so a wait in any of them is its wait; let through in the project that asked for the work.
+        (MemoryWait Wait, ActIn At)? Waits(AgentRecord own) => read.Projects
+            .SelectMany(project => (project.Agents ?? []).Select(row => (project.Project, Row: row)))
+            .Where(at => WorkNow.Key(at.Row) == WorkNow.Key(own) && !at.Row.OpenOutside)
+            .OrderBy(at => string.Equals(at.Project, here, StringComparison.Ordinal) ? 0 : 1)
+            .Select(at => MemoryHolds.HeldBy(at.Row) is { } wait
+                ? (wait, new ActIn(at.Project, at.Row.Name.Value))
+                : ((MemoryWait, ActIn)?)null)
+            .FirstOrDefault(found => found is not null);
 
         SetupProblem? Unready(AgentRecord own) => own.Status == AgentStatus.Retired ? null : SetupHolds.HeldAcross(
             read.Projects.SelectMany(project => project.Agents ?? []).Where(row => WorkNow.Key(row) == WorkNow.Key(own)));
@@ -225,19 +263,28 @@ public sealed record NotWorkingHere(
         ArgumentNullException.ThrowIfNull(roster);
 
         return Owing(export, waiting, me).Any(owing =>
-            owing.Collected is not null || roster.Any(row => row.Name == owing.Agent && SetupHolds.HeldBy(row) is not null));
+            owing.Collected is not null || roster.Any(row => row.Name == owing.Agent
+                && (SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)));
     }
 
     /// <summary>The notice's first line.</summary>
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
     /// <param name="name">What the surface calls the agent, or null for its full address.</param>
-    /// <returns>For example <c>billing@server-b is not working.</c></returns>
-    public string Head(DateTimeOffset? asked = null, string? name = null) => (name ?? Agent.Value) + (asked, Reason) switch
+    /// <param name="ended">A start they asked for that began and ended with this unfinished, or null.</param>
+    /// <param name="now">Now, for the times of <paramref name="ended"/>; null for the system's.</param>
+    /// <param name="clock">The zone the times are shown in, or null for this machine's.</param>
+    /// <returns>For example <c>billing@server-b has stopped, and still has work to do here.</c></returns>
+    public string Head(
+        DateTimeOffset? asked = null, string? name = null, StartEnded? ended = null, DateTimeOffset? now = null,
+        PersonClock? clock = null) => (name ?? Agent.Value) + (asked, Reason) switch
     {
+        (_, RestReason.Memory) when Memory is { } wait => $" is {MemoryHolds.State(wait, now, clock)}.",
         (not null, _) => " is not working yet.",
         (_, RestReason.Refused) => " is not working: "
             + (Refused == 1 ? "1 permission was refused." : $"{Refused.ToString(CultureInfo.InvariantCulture)} permissions were refused."),
-        (_, RestReason.Stopped) => " is not working.",
+        (_, RestReason.Stopped) when ended is { } ran =>
+            $" started {When(ran.Asked, now ?? DateTimeOffset.UtcNow, clock)}, but stopped {When(ran.Ended, now ?? DateTimeOffset.UtcNow, clock)} without finishing this.",
+        (_, RestReason.Stopped) => " has stopped, and still has work to do here.",
         (_, RestReason.Setup) when Setup is { } setup => $" is not working: {SetupHolds.Reason(setup.Kind)}.",
         (_, RestReason.Unsure) => " may not be working.",
         _ => " is not working, and can’t be started now.",
@@ -248,9 +295,17 @@ public sealed record NotWorkingHere(
     /// <param name="asked">When a person asked for a start that has not yet begun a turn, or null.</param>
     /// <param name="failed">When a person asked for a start that did not take, or null.</param>
     /// <param name="clock">The zone the times are shown in, or null for this machine's.</param>
+    /// <param name="ended">A start they asked for that began and ended with this unfinished, or null.</param>
     /// <returns>What can be done, then when it read the message.</returns>
-    public string Why(DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, PersonClock? clock = null)
+    public string Why(
+        DateTimeOffset now, DateTimeOffset? asked = null, DateTimeOffset? failed = null, PersonClock? clock = null,
+        StartEnded? ended = null)
     {
+        if (Memory is { } wait)
+        {
+            return $"{MemoryHolds.Amounts(wait)} {MemoryHolds.Next}";
+        }
+
         if (asked is { } at)
         {
             return $"You asked for it to start {When(at, now, clock)}. It shows as working here once it begins.";
@@ -285,7 +340,9 @@ public sealed record NotWorkingHere(
         };
 
         return (failed is { } tried ? $"The start you asked for {When(tried, now, clock)} did not work. " : string.Empty)
-            + did + Owes(now, clock);
+            + did + Owes(now, clock)
+            + (Reason == RestReason.Stopped && ended is not null
+                ? " If it stops again, send it a message saying what you want next." : string.Empty);
     }
 
     /// <summary>When it read what it owes a word on, and which word: an answer, or the next word on its own request (SPEC.md §11.6).</summary>

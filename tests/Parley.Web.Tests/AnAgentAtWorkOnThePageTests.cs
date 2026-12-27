@@ -283,7 +283,7 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         using var client = console.CreateClient();
         var all = await client.GetStringAsync(PageUri, Ct);
 
-        Assert.Contains("orders is not working.", Read(Strip(all, 1)), StringComparison.Ordinal);
+        Assert.Contains("orders has stopped, and still has work to do here.", Read(Strip(all, 1)), StringComparison.Ordinal);
         Assert.Equal(("1 agent is not working : orders Show only the requests being worked on or stopped", false), Bar(all, "all"));
         Assert.DoesNotContain("busy-dots", BarMarkup(all, "all"), StringComparison.Ordinal);
         Assert.Contains("class=\"nw-icon\"", BarMarkup(all, "all"), StringComparison.Ordinal);

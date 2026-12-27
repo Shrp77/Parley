@@ -112,6 +112,16 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
+    public override Task<Wire.Empty> AnswerRoom(Wire.RoomAnswer request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        _runtime.RoomAnswered(request.Token, new(Waits(request.Answer?.Wait), request.Answer?.Woken ?? false));
+
+        return Task.FromResult(new Wire.Empty());
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// <b>Ignored rather than refused when it does not check out</b> (SPEC.md §11.6): an agent on another machine, a node
     /// not joined, an agent this broker does not know, a time that does not parse. A node never fails a turn over a
@@ -187,6 +197,17 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     context.CancellationToken).ConfigureAwait(false);
                 break;
 
+            // One with no time is not a wait: it is ignored, like any report that does not check out.
+            case Wire.TurnReport.PhaseOneofCase.Memory
+                when request.Memory.Wait is not { } waits || Timestamp(waits.SinceUtc) is not null:
+                _ = await _runtime.MemoryReportedAsync(
+                    machine,
+                    agent,
+                    Waits(request.Memory.Wait),
+                    request.Memory.Sequence,
+                    context.CancellationToken).ConfigureAwait(false);
+                break;
+
             // As for a runner: a reason this broker does not know is not taken as the setup being right.
             case Wire.TurnReport.PhaseOneofCase.Setup
                 when request.Setup.SetupProblem is not { } wrong || Conversions.In(wrong.Kind) is not null:
@@ -225,6 +246,11 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     /// read throw, so one report broke both for the whole broker.
     /// </remarks>
     private const long MostMs = 10L * 365 * 24 * 60 * 60 * 1000;
+
+    /// <summary>Reads a wait for memory: null when there is none, or none with a time.</summary>
+    private static MemoryWait? Waits(Wire.MemoryWait? said) => said is not null && Timestamp(said.SinceUtc) is { } since
+        ? new MemoryWait(since, Math.Max(0, said.FreeBytes), Math.Max(0, said.NeedsBytes), said.Opened)
+        : null;
 
     /// <summary>Reads a time from the wire, or null when it is not one.</summary>
     /// <param name="value">RFC 3339, in UTC.</param>
@@ -477,8 +503,9 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="person">Whether a person asked, which puts it first where work waits for memory.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
-    internal bool RequestStart(AgentName agent, AgentIdentity identity, string because)
+    internal bool RequestStart(AgentName agent, AgentIdentity identity, string because, bool person = false)
     {
         if (!Can(agent, identity))
         {
@@ -487,7 +514,7 @@ public sealed class JoinedNode : IAsyncDisposable
 
         return _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
+            Start = new Wire.StartAgent { Agent = agent.Value, Because = because, Identity = IdentityText(identity), Person = person }
         });
     }
 
@@ -501,13 +528,14 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
+    /// <param name="person">Whether a person asked, which puts it first where work waits for memory.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
     /// <remarks>
     /// Sent when an agent is attached, which is exactly when a start is not asked for. The node
     /// gives the turn only if the session is one of its own residents, because an agent attached
     /// through somebody's editor window is not something this machine can drive.
     /// </remarks>
-    internal bool RequestTurn(AgentName agent, AgentIdentity identity, string because)
+    internal bool RequestTurn(AgentName agent, AgentIdentity identity, string because, bool person = false)
     {
         if (!Can(agent, identity))
         {
@@ -516,9 +544,38 @@ public sealed class JoinedNode : IAsyncDisposable
 
         return _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            Turn = new Wire.GiveTurn { Agent = agent.Value, Because = because, Identity = IdentityText(identity) }
+            Turn = new Wire.GiveTurn { Agent = agent.Value, Because = because, Identity = IdentityText(identity), Person = person }
         });
     }
+
+    /// <summary>Tells the node to take back what waits for memory for an agent.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="startOnly">Whether a command it waits to run stays.</param>
+    internal void ForgetWaiting(AgentName agent, bool startOnly) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, StartOnly = startOnly } });
+
+    /// <summary>Tells the node to take back the command that a session somebody opened waited to run, and nothing else of the agent.</summary>
+    /// <param name="agent">The agent.</param>
+    internal void ForgetOpened(AgentName agent) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetWaiting = new Wire.ForgetWaiting { Agent = agent.Value, OpenedOnly = true } });
+
+    /// <summary>Asks the node whether an agent may start a heavy command.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="identity">Its identity when the broker knows one.</param>
+    /// <param name="token">What its answer gives back.</param>
+    /// <param name="launchToken">The launch token of the session that asks, or empty.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token, string launchToken) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand
+        {
+            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken },
+        });
+
+    /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool LetThrough(AgentName agent) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { LetThrough = new Wire.LetThrough { Agent = agent.Value } });
 
     /// <summary>Asks the node to stop an agent it started, or restart it, once its turn is over (SPEC.md §11.1).</summary>
     /// <param name="agent">The agent.</param>

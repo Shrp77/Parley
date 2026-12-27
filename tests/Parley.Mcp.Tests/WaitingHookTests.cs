@@ -85,12 +85,12 @@ public sealed class WaitingHookTests
         // interpreter would block the prompt it was meant to annotate.
         Assert.Contains("|| exit 0", declared, StringComparison.Ordinal);
 
-        // Both interpreter names. Windows installs 'python' and most Linux and macOS machines
-        // have only 'python3', and picking one would leave the hook silently never running on
-        // half of them -- silently because it is designed to swallow its own failure, which is
-        // right and is exactly what would hide this.
-        Assert.Contains("python ", declared, StringComparison.Ordinal);
-        Assert.Contains("python3 ", declared, StringComparison.Ordinal);
+        // Every one goes through the launcher, which never starts the Microsoft Store's Python (HookPythonTests).
+        foreach (var command in hooks.EnumerateObject().SelectMany(e => e.Value.EnumerateArray())
+            .SelectMany(group => group.GetProperty("hooks").EnumerateArray()).Select(hook => hook.GetProperty("command").GetString()!))
+        {
+            Assert.Matches("""^sh "\$\{CLAUDE_PLUGIN_ROOT\}/hooks/python\.sh" parley_\w+\.py \|\| exit 0$""", command);
+        }
     }
 
     [Fact]
@@ -113,9 +113,15 @@ public sealed class WaitingHookTests
         // construct a later rewrite uses to hold them.
         foreach (var declared in manifest.RootElement.GetProperty("hooks").EnumerateObject())
         {
+            // What runs before a command is the other script's, and the only event it answers.
+            var heavy = declared.Name == "PreToolUse";
+            var script = heavy ? "parley_heavy.py" : "parley_waiting.py";
+            var code = heavy ? RepositoryFile.Read("plugins/parley/hooks/parley_heavy.py") : Code;
+
+            Assert.Contains(script, declared.Value.GetRawText(), StringComparison.Ordinal);
             Assert.True(
-                Code.Contains($"\"{declared.Name}\"", StringComparison.Ordinal),
-                $"hooks.json declares {declared.Name}, which parley_waiting.py answers with silence");
+                code.Contains($"\"{declared.Name}\"", StringComparison.Ordinal),
+                $"hooks.json declares {declared.Name}, which {script} answers with silence");
         }
     }
 

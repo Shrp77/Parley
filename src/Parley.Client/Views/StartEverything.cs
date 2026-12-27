@@ -38,7 +38,8 @@ public sealed record StartLine(WorkingAgent Agent, StartWill Will)
 /// <param name="Asked">Whether its node was asked, and did not answer that it cannot.</param>
 /// <param name="Said">What happened, in a sentence.</param>
 /// <param name="Setup">Why its checkout stopped it, when that did (feature 065).</param>
-public sealed record StartSaid(bool Asked, string Said, SetupProblem? Setup = null);
+/// <param name="Memory">The wait, when the start waits until its machine has memory (feature 078).</param>
+public sealed record StartSaid(bool Asked, string Said, SetupProblem? Setup = null, MemoryWait? Memory = null);
 
 /// <summary>
 /// Start everything that is held up (feature 049, exchange #196): each held-up agent's own Start it, asked for every one that
@@ -205,6 +206,7 @@ public static class StartEverything
         var answer = await broker.StartAsync(agent, because, cancellationToken).ConfigureAwait(false);
 
         return answer.Setup is { } setup ? new StartSaid(false, $"It was not started: {SetupHolds.Reason(setup.Kind)}.", setup)
+            : answer.Memory is { } wait ? new StartSaid(true, $"{MemoryHolds.Says(HistoryText.Neutralised(agent.Role), wait)} {MemoryHolds.Next}", Memory: wait)
             : answer.Asked ? new StartSaid(true, NodeAsked)
             : new StartSaid(false, NothingAsked);
     }

@@ -32,12 +32,13 @@ public sealed class DetailModel(
     /// <summary>Asks for an agent that stopped owing an answer here to start, in one press (feature 059).</summary>
     /// <param name="agent">The agent the notice names.</param>
     /// <param name="followed">Whether the page's script asked, which reads the conversation itself afterwards.</param>
+    /// <param name="anyway">The same agent, when the button pressed was the one that lets it start though memory is short.</param>
     /// <returns>Nothing for the script; the way back to the conversation otherwise.</returns>
     /// <remarks>
     /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before somebody froze the agent, or
     /// since before it began to work, asks for nothing. What became of it is said by the notice, and kept in the bell.
     /// </remarks>
-    public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false)
+    public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false, [FromForm] string? anyway = null)
     {
         if (directory.Find(Project) is not { } project || string.IsNullOrWhiteSpace(Id))
         {
@@ -46,9 +47,38 @@ public sealed class DetailModel(
 
         await ReadAsync(project, Id).ConfigureAwait(false);
 
-        var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == agent);
+        var resting = NotWorkingNow.FirstOrDefault(entry => entry.Who.Agent.Value == (anyway ?? agent));
 
-        if (resting is { Starting: null, Who: { Start: { } at } who }
+        if (resting is { Who: { Memory: { } wait } waiting } && anyway is null)
+        {
+            // Pressed on a page drawn before it waited: that button asked for a start, and one waits already.
+            notices.Add(project.Name.Value, Id, waiting.Agent.Value, $"{MemoryHolds.Amounts(wait)} {MemoryHolds.Next}", true);
+        }
+        else if (resting is { Who: { Memory: not null, Start: { } waits } held } && directory.Find(waits.Project) is { } holds)
+        {
+            var went = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(holds))
+                .StartAnywayAsync(AgentName.Create(waits.Name), "a person let it through from a conversation in the web UI", HttpContext.RequestAborted))
+                .ConfigureAwait(false);
+
+            // Nothing waited any more, so nothing was asked and there is no start to speak of.
+            if (went.Problem is not null || went.Value)
+            {
+                var pressed = starts.LetThrough(held.Key);
+
+                if (went.Problem is not null)
+                {
+                    starts.Refuse(held.Key, pressed);
+                }
+            }
+
+            notices.Add(
+                project.Name.Value,
+                Id,
+                held.Agent.Value,
+                went.Problem ?? (went.Value ? MemoryHolds.LetThrough : MemoryHolds.NoLonger),
+                went.Problem is null);
+        }
+        else if (resting is { Starting: null, Who: { Start: { } at } who }
             && directory.Find(at.Project) is { } asks
             && starts.TryBegin(who.Key) is { } pressed)
         {
@@ -1714,10 +1744,17 @@ public sealed class DetailModel(
                 ? []
                 : [.. NotWorkingHere.Of(read.Value, edges, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow).Select(who =>
                 {
-                    // One that may be working says neither that its start is under way nor that it did not work.
-                    var (starting, failed) = who.Reason == RestReason.Unsure ? (null, null) : starts.Of(who.Key, who.LastTurn);
+                    if (who.Reason == RestReason.Memory)
+                    {
+                        starts.Waits(who.Key);
 
-                    return new RestingHere(who, ShortName(who.Agent), starting, failed);
+                        return new RestingHere(who, ShortName(who.Agent), null, null);
+                    }
+
+                    // One that may be working says neither that its start is under way nor that it did not work.
+                    var (starting, failed, ended) = who.Reason == RestReason.Unsure ? (null, null, null) : starts.Of(who.Key, who.LastTurn);
+
+                    return new RestingHere(who, ShortName(who.Agent), starting, failed, ended);
                 })];
             Work = WorkHere.Of(read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)]);
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(

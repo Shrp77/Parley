@@ -331,6 +331,7 @@ The Inbox has three views. Every row opens in place, and each has a link to its 
 - **In flight** is what you answered, or asked an agent, that it has not replied to yet. A chip
   says where the agent stands: working, background work, idle, running (its turns are not
   reported), not running, cannot be started now, open outside Parley, left running, or unknown. When
+  its computer is short of memory, the chip says it is waiting for memory. When
   Claude can't work for that agent, the chip says why instead: can't sign in to Claude, Claude is out of
   credit, or Claude's usage limit reached. When the agent's setup is wrong, the chip says what is wrong with it.
   Beside it is a warning when one applies: stalled, not collected yet, stopped on a refused
@@ -483,6 +484,7 @@ You must be seated in the project. It is not a key in the inbox itself.
 | `■ stopped 2h48m` | Its last turn ended while it still owes work here. A reason follows, such as `1 permission refused` |
 | `■ can't sign in to Claude` | Held up: Claude can't take its turns for that agent: it is signed out, out of credit (`Claude is out of credit`) or at its usage limit (`Claude's usage limit reached, resets at 16:40`). This is said instead of anything but working. The banner at the top of the page says what to do |
 | `■ its setup is out of date` | Held up: the file that tells Parley who this agent is is wrong, so Parley can't start it. Other reasons read the same way, such as `its setup file is missing`. The banner says what to do |
+| `● waiting for memory since 19:20` | Its computer is short of memory, so its work waits and starts by itself when there is room. In a session you opened yourself, it is a command that waits, and that session tries again. See [When the computer is short of memory](#when-the-computer-is-short-of-memory) |
 | `● waiting on orders` | It asked somebody and is waiting for the answer. This is not stopped |
 | `◈ waiting on 2 background tasks` | Its turn ended while sub-agents or commands it started run on. It takes up what they found on its own when they finish, and reads as working while it does. In the terminal the row names the first task and how many more, and `Alt+b` lists them all |
 | `◇ open outside Parley` | Somebody opened that agent themselves, so Parley cannot give it turns. A message waits until somebody there takes a turn |
@@ -525,7 +527,7 @@ requests, the page says *Nothing here is known to be worked on or stopped*. An a
 In the terminal, the list beside the conversation says who is working and who stopped.
 
 **When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
-*billing is not working. It read this at 10:01 and still owes you an answer.* Say you asked for
+*billing has stopped, and still has work to do here. It read this at 10:01 and still owes you an answer.* Say you asked for
 refunds to go to store credit, went for lunch, and came back to silence: this tells you that waiting longer
 will not help, and *Start it* sets the agent going again in one press. When it was the agent's own question
 and you replied, it says instead *It read your reply on exchange #12 at 10:01 and owes the next word on its own
@@ -534,6 +536,10 @@ request.*
 - After you press it, the notice says *not working yet* and when you asked. The agent shows as working
   once its turn begins. If none begins within a minute, the notice says the start did not work, and you can
   press *Start it* again. The reason, where Parley has one, is under the bell.
+- **It started, and stopped again.** The notice says *billing started at 14:00, but stopped at 14:05 without finishing this*, and
+  the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
+- **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
+  room. *Start anyway* does not wait.
 - **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
   it*. Otherwise it is likely to stop at the same place.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
@@ -736,7 +742,7 @@ yourself. To keep it stopped through a logon or a reboot, see the last point in 
   frozen until you unfreeze it yourself.
 
 Anything that restarts the broker lifts an ordinary freeze, such as installing a new build, or a
-crash. The broker cannot tell that from a logon.
+crash. The broker treats them all as a logon.
 
 One agent process serves every project this machine includes it in. So a freeze covers the
 agent in each project that lists it, even where it goes by another name. Another repository's
@@ -767,11 +773,12 @@ Sometimes a node ends and the agents it started keep running, with nothing holdi
 
 - On Windows, the install script ends every Parley adapter first (it refuses without `-Force`),
   so an agent the node started loses its Parley tools rather than reading as left running. One that
-  owes open work is started again once the broker is back. A broker stopped any other way (its
-  scheduled task ended, `parley broker stop` without `--safe`, or `-Only parley`) leaves its agents running, and those read as left running.
+  owes open work is started again once the broker is back.
+- Stopping the broker ends the agents it started, on every platform. A broker that crashed, or that
+  you ended in Task Manager, may leave its agents running, and those read as left running.
 - On Linux and macOS, the agents of a broker the autostart entry runs end with it, because systemd
   and launchd end everything the entry started. A broker you started yourself and then killed outright
-  (`kill -9`) leaves its agents running, as on Windows.
+  (`kill -9`) leaves its agents running.
 - Stopping a `parley serve` or `parley up` with Ctrl+C tells its agents to quit, on every platform. On Linux and
   macOS so does SIGTERM (what `systemctl stop`, `launchctl` and a plain `kill` send) or the terminal closing.
 
@@ -786,6 +793,70 @@ what the session had learned. What it owes stays owed, and the next work for it 
 unless you froze it.
 Only a process a node left behind is offered this. Never one somebody opened, and never one a node
 still holds: stop that one instead.
+
+### When the computer is short of memory
+
+A computer that runs out of memory closes programs without asking, and Parley can be one of them. So when memory is low,
+Parley starts nothing new. It says so where you see the agent:
+
+> orders is waiting for memory since 19:20. 2.0 GB is free and it needs 8.0 GB.
+
+**You do not have to do anything.** What already runs keeps running and is never paused. As work finishes and memory comes back,
+Parley starts what waits, one at a time, and what you asked for goes first.
+
+For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
+test runs ends, the fourth starts by itself.
+
+- **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. The next work for it asks again.
+- **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
+  list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
+- **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
+  Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is. A session you
+  opened yourself cannot be woken, so it tries again later. This needs the Parley plugin.
+- **If it waits though nothing else runs**, other programs hold the memory. Close some, or lower the amount below.
+- **On Windows, "free" is what Windows can still promise to programs**, which can be far less than the free memory that Task
+  Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as
+  taken for up to a minute.
+- **On a Mac, Parley cannot read this yet**, so nothing waits there.
+- **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
+  yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
+  above half the computer's memory counts as half. On Linux, run `systemctl --user edit parley-broker`, add these two lines, and save:
+
+  ```
+  [Service]
+  Environment=PARLEY_HOLD_BELOW_GB=8
+  ```
+
+  On Windows:
+
+  ```
+  setx PARLEY_HOLD_BELOW_GB 8
+  ```
+
+  Windows gives a new setting only to programs started after you next sign in, so sign out and in again.
+
+### When Windows loses memory to AppXSvc
+
+On Windows, versions of the Parley plugin before 0.84.0 could make a Windows service called AppXSvc (*AppX Deployment Service*)
+keep more and more memory. The plugin started the Python that the Microsoft Store puts in place, after every round of an agent's
+work, and the service kept a little each time. On one computer it reached 19.5 GB.
+
+**To see whether it happens to you**, open Task Manager, choose *Details*, and sort by memory. Look for a `svchost.exe` that uses
+several gigabytes. Right-click it and choose *Go to service(s)*: if AppXSvc is marked, this is it.
+
+**To put it right:**
+
+1. Install Python from [python.org](https://www.python.org/downloads/) first. Without another Python, the next step stops the
+   plugin's message checks.
+2. Open Windows Settings, search for *App execution aliases*, and turn off `python.exe` and `python3.exe`.
+3. Restart the computer. That frees the memory.
+4. Bring Parley and its plugin up to date, as [Upgrading](#upgrading) says. From 0.84.0 the plugin never starts the Store's Python.
+
+### If Parley itself crashes
+
+When it starts at logon, Parley starts itself again after a crash, usually within seconds, and its agents carry on. On Windows
+the project's **Health** page then says when it crashed, and `parley broker log` shows what is known about it. On Linux and
+macOS the system starts it again, and the system's own log says when.
 
 ### When an agent cannot be started
 
@@ -1180,9 +1251,11 @@ reaches one in the last moment before the broker stops can still be cut off.
 An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
 again when the broker is back. The same goes for an agent left running by a node that is gone.
 
-Without `--safe` the broker stops at once. On Windows the agents it started are then left running
-with nothing holding them (see *An agent left running by a node that is gone*). On Linux and macOS
-they end with it, in the middle of whatever they were doing.
+Without `--safe` the broker stops at once, and the agents it started end with it. An agent that has not
+finished after about 10 seconds, or sooner on Linux, is cut off in the middle of what it was doing. What it owes stays owed,
+and it is started again when the broker is back. So the command first names each agent that is working
+and asks `Stop the broker anyway?`. Type `y` to go on. Any other answer stops nothing. In a script, where
+nobody can answer, it names them and goes on.
 
 These commands act on the broker that `parley autostart install` set up. One you started yourself
 with `parley serve` is left alone, and stops with Ctrl+C. If one is serving a single project beside
@@ -1205,6 +1278,8 @@ parley agents stop <agent>...       stop each one once its current turn is over
 parley agents restart <agent>...    stop each one once its turn is over, and start it again
 parley agents freeze <agent>...     stop each one, and let nothing start it again
 parley agents unfreeze <agent>...   let it start again
+parley agents start-anyway <agent>...
+                                    start one that waits because this computer is short of memory
 ```
 
 Name one agent or several, with spaces or commas between them: `parley agents restart orders billing`.
@@ -1434,8 +1509,8 @@ which is a different thing from having registered it.
 
 **The tools can be replaced separately.** The terminal and the web console are their own tools,
 so that changing one does not stop the broker. Windows cannot replace a running executable, and
-stopping the broker the autostart entry runs ends its node: on Windows the agents it started are left running with
-nothing holding them (see *An agent left running by a node that is gone*), and under systemd or launchd they end with it. `-Only parley-terminal` on Windows, or
+stopping the broker the autostart entry runs ends the agents it started, in the middle of what they were doing if they
+do not finish within about 10 seconds. `-Only parley-terminal` on Windows, or
 `--only parley-terminal` elsewhere, replaces just that tool. Nothing in flight is interrupted, and
 no autostart entry is re-registered.
 
@@ -1446,6 +1521,25 @@ started. Those sessions keep running without Parley until each restarts. That is
 
 When the protocol number moves, install on every machine running a broker or an agent, then
 restart the sessions that had Parley configured. See [Configuration](configuration.md#versions).
+
+**The Claude Code plugin is upgraded separately.** The install script does not touch it, and Claude Code keeps using the copy it
+made when you installed it. To replace that copy, type these in Claude Code, one at a time, then restart your open sessions:
+
+```
+/plugin marketplace update parley
+```
+
+```
+/plugin uninstall parley@parley
+```
+
+```
+/plugin install parley@parley
+```
+
+Until you do, what a new version changes in the plugin is missing. From 0.84.0 that is agents asking for room before a heavy
+command, and the [Windows memory fix](#when-windows-loses-memory-to-appxsvc). The plugin's checks need Python 3, and on Windows
+Git Bash: see [what the hook needs](claude-code.md#what-the-hook-needs).
 
 **Never use `-Reset` (`--reset`) to upgrade.** It deletes every project's store, and a store holds
 the project's work. Any other install keeps the stores. A new build that changes a store's tables

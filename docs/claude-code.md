@@ -27,6 +27,18 @@ The plugin does not install the server. Until the first release you build the to
 | `parley-operator` skill | Lets you ask for a roster, what was said, or what is waiting in words instead of remembering command flags, and points you to the terminal for the rest |
 | A hook | Tells an open session when mail is waiting, keeps it from going idle with mail uncollected, and asks it once to carry on when it is about to finish with work still waiting on it |
 
+## What the hook needs
+
+The hook is a small Python script, so it needs two things on the machine. Without them Parley still works, and an agent
+still collects its mail when it calls `parley_inbox`, but nothing tells an open session that mail is waiting, and heavy
+commands do not wait for memory.
+
+- **Python 3.** On Windows, install it from [python.org](https://www.python.org/downloads/). The hook does not use the Python
+  that the Microsoft Store puts in place, because each start of it can make Windows keep more memory
+  ([more about that](operating.md#when-windows-loses-memory-to-appxsvc)). If that is the only one there, the agent is told as
+  its session starts, so it can tell you.
+- **On Windows, Git Bash,** which comes with [Git for Windows](https://git-scm.com/download/win).
+
 ## Setting up one repository
 
 `/parley:setup` enrols the repository on this machine and adds it to a project, then asks you to

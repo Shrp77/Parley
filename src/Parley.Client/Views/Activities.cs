@@ -16,7 +16,8 @@ public enum Doing
     /// <summary>A turn is running for it right now (SPEC.md §11.6).</summary>
     Working = 3,
 
-    /// <summary>It asked another participant something in this conversation and is waiting for the answer.</summary>
+    /// <summary>It asked another participant something in this conversation and is waiting for the answer, or its start or turn
+    /// waits until its machine has memory for it (feature 078).</summary>
     Waiting = 4,
 
     /// <summary>Its last turn ended after it picked up work in this conversation that it still owes.</summary>
@@ -51,6 +52,7 @@ public enum Doing
 /// When <see cref="Doing.Outside"/>: a node that is gone started it, rather than somebody opening it in an editor (SPEC.md §11.1).
 /// </param>
 /// <param name="Tasks">Each of those background tasks that its node named, or null when it has none running.</param>
+/// <param name="Memory">When <see cref="Doing.Waiting"/>: the memory it waits for, when it waits on that and not on somebody.</param>
 public sealed record Activity(
     Doing Doing,
     DateTimeOffset? Since = null,
@@ -60,7 +62,8 @@ public sealed record Activity(
     bool Left = false,
     RunnerProblem? Problem = null,
     SetupProblem? Setup = null,
-    IReadOnlyList<BackgroundTask>? Tasks = null);
+    IReadOnlyList<BackgroundTask>? Tasks = null,
+    MemoryWait? Memory = null);
 
 /// <summary>What a list of agents says about one.</summary>
 /// <param name="Words">What it is doing.</param>
@@ -173,6 +176,7 @@ public static class Activities
         return activity switch
         {
             { Doing: Doing.Working, Since: { } since } => "working " + For(since, now),
+            { Doing: Doing.Waiting, Memory: { } wait } => MemoryHolds.State(wait, now),
             { Doing: Doing.Waiting, WaitingOn: { } on } => "waiting on " + on.Role,
             { Doing: Doing.Stopped, Since: { } since, PermissionDenials: > 0 } =>
                 $"stopped {For(since, now)} — {Refused(activity.PermissionDenials)}",
@@ -277,7 +281,9 @@ public static class Activities
 
         if (agent.OpenOutside)
         {
-            return new AgentNow("open outside Parley", 2, Mark: OutsideMark);
+            return MemoryHolds.HeldBy(agent) is { } held
+                ? new AgentNow($"{OutsideMark} {MemoryHolds.State(held, now)}", 1, Mark: OutsideMark)
+                : new AgentNow("open outside Parley", 2, Mark: OutsideMark);
         }
 
         if (!turns.Reported)
@@ -300,6 +306,12 @@ public static class Activities
         if (SetupHolds.HeldBy(agent) is { } setup)
         {
             return new AgentNow($"{StoppedMark} {SetupHolds.Reason(setup.Kind)}", 1, Mark: StoppedMark);
+        }
+
+        // It has work and goes on by itself, so neither stopped nor idle.
+        if (MemoryHolds.HeldBy(agent) is { } wait)
+        {
+            return new AgentNow($"{RunningMark} {MemoryHolds.State(wait, now)}", 1, Mark: RunningMark);
         }
 
         if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
@@ -357,6 +369,11 @@ public static class Activities
         if (SetupHolds.HeldBy(agent) is { } setup)
         {
             return new Activity(Doing.Held, Setup: setup);
+        }
+
+        if (MemoryHolds.HeldBy(agent) is { } wait)
+        {
+            return new Activity(Doing.Waiting, Memory: wait);
         }
 
         // Its turn ended but work it started runs on, and it takes that up on its own: neither stopped nor idle.

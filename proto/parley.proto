@@ -68,6 +68,10 @@ service Agents {
   // hook that wants to say "work is waiting" before a turn. Marks nothing delivered.
   rpc Waiting(WaitingRequest) returns (Notice);
 
+  // Whether an agent may start a heavy command now, or its machine is short of memory and it waits (section 11.6). For the
+  // hook that runs before a command. Every failure to answer means it may: a check that is down stops nobody's work.
+  rpc AskRoom(AskRoomRequest) returns (AskRoomReply);
+
   // Records that an adapter refused to send something for being over the size cap. Length only,
   // never the payload: that is the material the cap exists to keep out of a context.
   rpc RecordRefusal(RecordRefusalRequest) returns (Empty);
@@ -499,6 +503,20 @@ message InboxReply {
   // `Notice.closure_polls_waiting` carries. A poll stays until it is answered, so later
   // collections list these.
   int32 closure_polls_not_listed = 8;
+
+  // Section 10.1. The open exchanges whose next word is the caller's and whose messages it has already collected, the same
+  // ones `Notice.exchanges_owed` counts, so an empty `messages` is never read as nothing to do. Not messages: nothing is
+  // marked delivered, and each is listed again until it is answered. At most 50, oldest first; the rest are counted.
+  repeated OwedExchange still_owed = 30;
+  int32 still_owed_not_listed = 31;
+}
+
+// Section 10.1. Numbers and names, never what the exchange says.
+message OwedExchange {
+  int64 exchange_id = 1;
+  string conversation_id = 2;
+  string waiting = 3;                 // who waits for the caller's word
+  bool own_request = 4;               // the caller's own Request, which `waiting` replied on
 }
 
 // That a file the agent fetched has gone since, or that one it fetched or placed went missing or was tampered with
@@ -820,6 +838,9 @@ message RecordRefusalRequest {
 // ===========================================================================================
 
 service Nodes {
+  // This node's answer to NodeCommand.ask_room. One the broker no longer waits for is ignored.
+  rpc AnswerRoom(RoomAnswer) returns (Empty);
+
   // Announces a machine and holds the connection open for as long as it is up. The broker sends a
   // Start down this stream when something is waiting on an agent registered here and not running,
   // and a turn when it is running.
@@ -914,7 +935,22 @@ message TurnReport {
     // every project that starts the agent: each time it is asked to start, unless a moved one goes on in its old folder and is
     // given the turn; whenever what the node reads changes; and to a project whose start a stop undid.
     SetupStanding setup = 7;
+    // Whether the start or turn this project asked for waits until the machine has memory for it (section 11.6). Said when it
+    // begins to wait, while it waits, and when it no longer does.
+    MemoryStanding memory = 8;
   }
+}
+
+message MemoryStanding {
+  MemoryWait wait = 1;             // absent when nothing waits
+  int64 sequence = 2;              // as BackgroundWork.sequence
+}
+
+message MemoryWait {
+  string since_utc = 1;
+  int64 free_bytes = 2;            // what the machine could still give out when the node last looked
+  int64 needs_bytes = 3;           // what must be free before the work goes on
+  bool opened = 4;                 // only a command of a session a person opened waits, beside the agent's own process or with none
 }
 
 message SetupStanding {
@@ -1048,7 +1084,48 @@ message NodeCommand {
     // Say where its agents are and which run (Nodes.ReportPlaces), once every command before this one is done. What lets a broker
     // know that a start it asked for earlier is not still on its way.
     TellPlaces places = 7;
+
+    // Take back what waits for memory for an agent: a stop, a freeze, a retirement or a purge, or a session somebody opened. Ends nothing.
+    ForgetWaiting forget_waiting = 8;
+
+    // Do what waits for memory for this agent now: the person asked for it anyway. Nothing when none waits.
+    LetThrough let_through = 9;
+
+    // An agent on this machine asks to start a heavy command. Answered with Nodes.AnswerRoom, whichever way it goes.
+    AskRoom ask_room = 10;
   }
+}
+
+message AskRoom {
+  string token = 1;                // given back in the answer
+  string agent = 2;
+  string identity = 3;             // as StartAgent.identity
+  string launch_token = 4;         // as AskRoomRequest.launch_token
+}
+
+message RoomAnswer {
+  string token = 1;
+  AskRoomReply answer = 2;
+}
+
+message AskRoomRequest {
+  string agent = 1;
+  string launch_token = 2;         // the asking session's own (section 11.7); empty for one a person opened
+}
+
+message AskRoomReply {
+  MemoryWait wait = 1;             // absent when it may start now
+  bool woken = 2;                  // its node gives it a turn when there is room; false for a session a person opened
+}
+
+message LetThrough {
+  string agent = 1;
+}
+
+message ForgetWaiting {
+  string agent = 1;
+  bool start_only = 2;           // a command it waits to run stays: a session somebody opened may still run it
+  bool opened_only = 3;          // only the command of a session somebody opened, which has closed
 }
 
 message TellPlaces {
@@ -1085,6 +1162,7 @@ message StartAgent {
   string agent = 1;
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
+  bool person = 4;               // a person asked, so it goes before other work that waits for memory
 }
 
 // A turn, for an agent this node already holds. Distinct from StartAgent because a second process
@@ -1095,6 +1173,7 @@ message GiveTurn {
   string agent = 1;
   string because = 2;            // for the operator's benefit, never the agent's
   string identity = 3;           // which checkout, when the broker knows; the node finds it by this and not by the name
+  bool person = 4;               // as StartAgent.person
 }
 
 message DescribeNodeRequest {
@@ -1216,8 +1295,9 @@ service Operators {
   rpc Start(StartRequest) returns (StartReply);
 
   // A person's stop or restart of an agent its node started (section 11.1). The node waits for the agent's current turn to
-  // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node; changed is false when it is not
-  // running; one in a turn with no session attached, as one started without Parley's tools is, counts as running until that turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
+  // end, for no longer than its patience with a turn. Refused for an agent open outside Parley and for one whose machine has no node. For Stop, changed is
+  // false when it is not running and no start of it waits for memory: a start that waits is taken back, and changed is true. For
+  // Restart, changed is false when it is not running. One in a turn with no session attached, as one started without Parley's tools is, counts as running until that turn ends. A stopped agent is started again by the next work for it, as any agent is: only a freeze or retirement keeps
   // one from being started. Restart is refused for a frozen agent, and waits a few seconds for the node to say whether the
   // agent's checkout is set up: when it is not, changed is false and setup_problem says why it was not restarted.
   rpc Stop(StopRequest) returns (DidItReply);
@@ -1450,11 +1530,13 @@ message StartRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
   string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
+  bool anyway = 4;                 // only let through what waits for memory, whatever is free. Changed is false when nothing waits
 }
 
 message StartReply {
   bool changed = 1;                // a node was asked, and did not answer that the setup is wrong
   SetupProblem setup_problem = 2;  // why it was not started, or restarted, read again just now; absent otherwise
+  MemoryWait memory_wait = 3;      // the start was taken and waits for memory; absent otherwise
 }
 
 message StopRequest {
@@ -1544,6 +1626,9 @@ message RegistryRow {
   // Its machine's node is joined and does not start it for this project, and no session of it is attached: work here starts nothing.
   // An agent that has left the project on its machine reads so until a person retires it here. False says nothing.
   bool not_started_here = 28;
+
+  // The start or turn its node holds until the machine has memory for it (section 11.6); absent when none waits.
+  MemoryWait memory_wait = 29;
 }
 
 message AgentMove {
@@ -1659,6 +1744,7 @@ message ClosureCount {
 message FlagsReply {
   repeated FlagView flags = 1;
   repeated CycleView cycles = 2;
+  string broker_crashed_utc = 3;   // when the broker before this one crashed; empty unless what started this one again said so
 }
 
 message FlagView {

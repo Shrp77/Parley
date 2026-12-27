@@ -95,6 +95,7 @@ internal sealed class ScriptedBroker : HttpMessageHandler
                     Enumerable.Range(1, Owed).Select(id => new Wire.WaitingEdge { Waiter = "person@pc", WaitedOn = Rows[0].Name, ExchangeId = id }),
                 },
             },
+            "Start" when Wire.StartRequest.Parser.ParseFrom(payload) is { Anyway: true } let => Ask("start-anyway", let.Agent),
             "Start" => Start(Wire.StartRequest.Parser.ParseFrom(payload)),
             "Stop" => Ask("stop", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
             "Restart" => Ask("restart", Wire.StopRequest.Parser.ParseFrom(payload).Agent),

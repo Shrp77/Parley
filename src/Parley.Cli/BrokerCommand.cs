@@ -14,6 +14,7 @@ namespace Parley.Cli;
 /// <param name="output">Where to report.</param>
 /// <param name="error">Where to report what stopped it.</param>
 /// <param name="pause">Waits between two looks.</param>
+/// <param name="ask">Reads the person's answer to a question, or null where nobody is there to give one, as in a script.</param>
 /// <remarks>
 /// <para>
 /// <b>Only the broker the autostart entry runs.</b> One a person started by hand is theirs to stop where they started it, so it
@@ -42,7 +43,8 @@ internal sealed class BrokerCommand(
     string log,
     TextWriter output,
     TextWriter error,
-    Func<TimeSpan, CancellationToken, Task>? pause = null)
+    Func<TimeSpan, CancellationToken, Task>? pause = null,
+    Func<CancellationToken, Task<string?>>? ask = null)
 {
     /// <summary>The options only this command takes.</summary>
     internal static readonly string[] OwnOptions = [Safe, LineCount];
@@ -341,12 +343,18 @@ internal sealed class BrokerCommand(
             if (problem is not null || cancellationToken.IsCancellationRequested)
             {
                 await error.WriteLineAsync(
-                    problem is { Length: > 0 } ? problem + " Nothing was stopped. Without --safe the broker stops at once, whoever is working." : "Given up. Nothing was stopped.")
+                    problem is { Length: > 0 } ? problem + " Nothing was stopped. Without --safe it does not wait, and cuts off whoever is working." : "Given up. Nothing was stopped.")
                     .ConfigureAwait(false);
                 await UnfreezeAsync(frozen).ConfigureAwait(false);
 
                 return problem is { Length: > 0 } ? Unavailable : Interrupted;
             }
+        }
+        else if (!await AgreedAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await error.WriteLineAsync("Nothing was stopped.").ConfigureAwait(false);
+
+            return Interrupted;
         }
 
         await output.WriteLineAsync("Stopping the broker.").ConfigureAwait(false);
@@ -371,6 +379,81 @@ internal sealed class BrokerCommand(
         await LeaveOthersAsync(frozen).ConfigureAwait(false);
 
         return 0;
+    }
+
+    // Says who a plain stop cuts off, and asks whether to go on where somebody is there to answer. One that cannot find out goes
+    // on, because a broker that no longer answers is one a person has to be able to stop.
+    private async Task<bool> AgreedAsync(CancellationToken cancellationToken)
+    {
+        var working = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        List<string> silent;
+
+        using (var directory = open())
+        {
+            var (projects, unread) = directory.Read();
+
+            // All at once, each with its own limit: a broker that hangs holds this for one patience, however many projects it has.
+            var heard = await Task.WhenAll(projects.Select(async project =>
+            {
+                using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                patience.CancelAfter(Patience);
+
+                var read = await BrokerDirectory.ReadAsync(async () =>
+                    (await new BrokerClient(directory.ClientFor(project)).ImplementsAsync(patience.Token).ConfigureAwait(false)).Hosted)
+                    .ConfigureAwait(false);
+
+                return (Project: project.Name.Value, Hosted: read.Reachable ? read.Value : null);
+            })).ConfigureAwait(false);
+
+            silent = [.. heard.Where(h => h.Hosted is null).Select(h => h.Project)];
+
+            if (unread is not null)
+            {
+                silent.Add("a project whose settings could not be read");
+            }
+
+            foreach (var agent in heard.SelectMany(h => h.Hosted ?? []).Where(a => a.Working))
+            {
+                working[agent.Name.Value] = agent.Name.Value + Background(agent.BackgroundTasks);
+            }
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        if (silent.Count > 0)
+        {
+            await output.WriteLineAsync($"Nobody can say whether agents are working in: {string.Join(", ", silent)}.").ConfigureAwait(false);
+        }
+
+        if (working.Count == 0)
+        {
+            return true;
+        }
+
+        await output.WriteLineAsync(
+            $"Working now: {string.Join(", ", working.Values)}. Whoever has not finished about 10 seconds after the broker is told "
+            + "to stop is cut off. What they owe stays owed. To let them finish first, use --safe.").ConfigureAwait(false);
+
+        if (ask is null)
+        {
+            return true;
+        }
+
+        await output.WriteAsync("Stop the broker anyway? [y/N] ").ConfigureAwait(false);
+
+        try
+        {
+            return (await ask(cancellationToken).ConfigureAwait(false))?.Trim().ToUpperInvariant() is "Y" or "YES";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            await output.WriteLineAsync().ConfigureAwait(false);
+
+            return false;
+        }
     }
 
     // What this froze in a project another broker serves is lifted here, because that broker is not starting again.

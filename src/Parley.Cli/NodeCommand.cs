@@ -225,6 +225,16 @@ public static class NodeCommand
 
         try
         {
+            if (MemoryGate.For(residents).Read() is null)
+            {
+                await output.WriteLineAsync("  This machine's memory cannot be read here, so nothing waits for it.").ConfigureAwait(false);
+            }
+
+            if (MemoryGate.For(residents).Problem is { } problem)
+            {
+                await output.WriteLineAsync($"  {problem}").ConfigureAwait(false);
+            }
+
             while (true)
             {
                 var request = new Wire.JoinRequest
@@ -255,6 +265,32 @@ public static class NodeCommand
 
                 // Where this project's agents are and which run, told again only when that changes (SPEC.md §14).
                 var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
+
+                async Task AskRoomAsync(Wire.AskRoom asked)
+                {
+                    var reporter = new TurnReporter(nodes, request.Machine, output);
+                    var turn = new Wire.GiveTurn { Agent = asked.Agent, Identity = asked.Identity };
+
+                    // A session a person opened is not this node's to give a turn: it asks again when it likes. One may be open beside
+                    // the process this node runs, so the token it was started with says which of the two asks.
+                    var asker = Holding(catalogue, project, turn, residents);
+                    var ours = asker is not null && TurnReporter.Current(asker, asked.LaunchToken);
+                    var wait = await MemoryGate.For(residents).AskRoomAsync(
+                        asked.Agent, project,
+                        () => ours
+                            ? TurnAsync(turn, catalogue, project, residents, output, cancellationToken, reporter, catalogueFile, RoomPrompt)
+                            : Task.CompletedTask,
+                        TellWait(asked.Agent), output, cancellationToken,
+
+                        // This process alone was told to wait: one started after it never asked.
+                        ours ? () => asker!.IsAlive : null, opened: !ours).ConfigureAwait(false);
+
+                    await reporter.AnswerRoomAsync(asked.Token, wait, ours).ConfigureAwait(false);
+                }
+
+                Func<Parley.Core.MemoryWait?, long, Task> TellWait(string agent) =>
+                    (wait, sequence) => new TurnReporter(nodes, request.Machine, output).MemoryAsync(agent, wait, sequence);
+
 
                 // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
                 // after an earlier move it still has the folder the agent was in then, which would end a move that stands. For a bounded
@@ -344,17 +380,40 @@ public static class NodeCommand
                                     .ConfigureAwait(false);
                                 break;
 
-                            case Wire.NodeCommand.CommandOneofCase.Start:
-                                await StartAsync(command.Start, catalogue, project, residents, output,
-                                    cancellationToken, new TurnReporter(nodes, request.Machine, output), catalogueFile)
+                            case Wire.NodeCommand.CommandOneofCase.AskRoom:
+                                await AskRoomAsync(command.AskRoom).ConfigureAwait(false);
+                                break;
+
+                            case Wire.NodeCommand.CommandOneofCase.LetThrough:
+                                await MemoryGate.For(residents).GoAnywayAsync(command.LetThrough.Agent, project, output)
                                     .ConfigureAwait(false);
                                 break;
 
+                            case Wire.NodeCommand.CommandOneofCase.Start:
+                                var toStart = command.Start;
+
+                                await MemoryGate.For(residents).PassAsync(
+                                    toStart.Agent, project, toStart.Person,
+                                    () => StartAsync(toStart, catalogue, project, residents, output,
+                                        cancellationToken, new TurnReporter(nodes, request.Machine, output), catalogueFile),
+                                    TellWait(toStart.Agent), output, cancellationToken).ConfigureAwait(false);
+                                break;
+
                             case Wire.NodeCommand.CommandOneofCase.Turn:
-                                await TurnAsync(
-                                        command.Turn, catalogue, project, residents, output, cancellationToken,
-                                        new TurnReporter(nodes, request.Machine, output), catalogueFile)
-                                    .ConfigureAwait(false);
+                                var toGive = command.Turn;
+
+                                Task GiveAsync() => TurnAsync(
+                                    toGive, catalogue, project, residents, output, cancellationToken,
+                                    new TurnReporter(nodes, request.Machine, output), catalogueFile);
+
+                                // Only for one of ours: a turn for any other agent does nothing, so nothing of it waits.
+                                await (Holding(catalogue, project, toGive, residents) is not null
+                                    ? MemoryGate.For(residents).PassAsync(
+                                        toGive.Agent, project, toGive.Person, GiveAsync, TellWait(toGive.Agent), output, cancellationToken,
+
+                                        // The broker asks again for a turn that a process did not live to take.
+                                        () => Holding(catalogue, project, toGive, residents) is not null)
+                                    : GiveAsync()).ConfigureAwait(false);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Stop:
@@ -362,6 +421,30 @@ public static class NodeCommand
                                     command.Stop, catalogue, project, residents, output, cancellationToken,
                                     new TurnReporter(nodes, request.Machine, output), catalogueFile)
                                     .ConfigureAwait(false);
+                                break;
+
+                            case Wire.NodeCommand.CommandOneofCase.ForgetWaiting:
+                                var forget = command.ForgetWaiting;
+
+                                if (forget.OpenedOnly)
+                                {
+                                    if (MemoryGate.For(residents).RemoveOpened(forget.Agent, project))
+                                    {
+                                        await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: a command no longer waits for memory, because the session that asked has closed.")
+                                            .ConfigureAwait(false);
+                                    }
+
+                                    break;
+                                }
+
+                                // What waits for one this node runs is a turn, and no second process.
+                                if (!(forget.StartOnly && Holding(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents) is not null)
+                                    && MemoryGate.For(residents).Remove(forget.Agent, project, forget.StartOnly))
+                                {
+                                    await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: no longer waits for memory, because its start is not wanted now.")
+                                        .ConfigureAwait(false);
+                                }
+
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Kill:
@@ -817,6 +900,15 @@ public static class NodeCommand
             .AfreshAsync(SetupsOf(residents)).ConfigureAwait(false);
         catalogue = asker.Catalogue;
 
+        // Asked while it was in this project, and taken out of it since: a start may have waited hours for memory. One that is not
+        // in the registry at all goes on, to be told so with what to do.
+        if (!asATurn && catalogue.Identities.Contains(identity) && !catalogue.StartableIn(project).Contains(identity))
+        {
+            await output.WriteLineAsync($"  {agent.Value}: not started, because it is no longer in this project.").ConfigureAwait(false);
+
+            return;
+        }
+
         // **Looking and starting are one act.** `TryGetValue` followed later by an assignment is a
         // check-then-act, and this table is shared across every project one process hosts — so two
         // projects' node loops reaching here for one identity at the same moment would both miss and
@@ -1100,6 +1192,7 @@ public static class NodeCommand
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
     /// <param name="catalogueFile">The registry this node reads, read again if its runner has to be tried again (<see cref="RunnerWaits"/>), or null.</param>
+    /// <param name="prompt">What the turn says, or null for the usual words.</param>
     /// <returns>A task that completes when the turn has been taken.</returns>
     /// <remarks>
     /// <para>
@@ -1128,7 +1221,8 @@ public static class NodeCommand
         TextWriter output,
         CancellationToken cancellationToken,
         TurnReporter? reporter = null,
-        string? catalogueFile = null)
+        string? catalogueFile = null,
+        string? prompt = null)
     {
         if (!AgentName.TryCreate(turn.Agent, out var agent))
         {
@@ -1157,7 +1251,7 @@ public static class NodeCommand
             {
                 // Disposed rather than dropped. The process has gone but the object holding it
                 // has not: it owns a Process handle and the two pumps draining that process's
-                // output, and ShutDownAsync is careful about exactly this. Letting the reference fall
+                // output, and GoneAsync is careful about exactly this. Letting the reference fall
                 // out of the dictionary would leak both, once per agent that ever dies.
                 await corpse.DisposeAsync().ConfigureAwait(false);
             }
@@ -1183,8 +1277,23 @@ public static class NodeCommand
 
         // Reported like any other turn once it is actually given. Only the "not mine" case is
         // silent; a turn that fails is a turn the operator needs to hear about.
-        DispatchTurn(resident, identity, residents, asker);
+        DispatchTurn(resident, identity, residents, asker, prompt);
     }
+
+    /// <summary>What an agent is told when there is memory for the command it was held on.</summary>
+    internal const string RoomPrompt =
+        "Parley: there is memory now for the command you were held on. Run it now, before anything else; the place is kept for ten "
+        + "minutes. If you have already run it or no longer need it, carry on with what you owe, or finish.";
+
+    // The one this node runs, and never one whose process has gone: the table keeps that until the next start or turn clears it,
+    // and taken for a running one it would have a start kept beside a session somebody has opened since.
+    private static ResidentAgent? Holding(
+        NodeCatalogue catalogue, string? project, Wire.GiveTurn turn, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        AgentName.TryCreate(turn.Agent, out var agent)
+        && Resolve(catalogue, project, agent, turn.Identity, out var identity, out _)
+        && residents.TryGetValue(identity, out var held) && held.IsAlive
+            ? held
+            : null;
 
     /// <summary>What one join has told its broker of where its agents are.</summary>
     /// <param name="Reporter">What tells it.</param>
@@ -1455,6 +1564,7 @@ public static class NodeCommand
     /// projects ask for it, under a name in each (lens 2 run 108). Kept, so that a restart nobody asked for
     /// (<see cref="RunnerWaits"/>) is made in the name of the last who did.
     /// </param>
+    /// <param name="prompt">What the turn says, or null for the usual words.</param>
     /// <remarks>
     /// <para>
     /// A turn is a model taking a turn and can run for minutes. Awaiting one inside the command
@@ -1480,11 +1590,12 @@ public static class NodeCommand
         ResidentAgent resident,
         AgentIdentity identity,
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
-        Asker asker)
+        Asker asker,
+        string? prompt = null)
     {
         RevivalFor(residents).Asked(identity, asker);
 
-        _ = Observe(GiveTurnAsync(resident, asker.Agent, asker.Output, asker.Token, asker.Reporter));
+        _ = Observe(GiveTurnAsync(resident, asker.Agent, asker.Output, asker.Token, asker.Reporter, prompt));
 
 #pragma warning disable CA1031 // Do not catch general exception types
         static async Task Observe(Task turn)
@@ -1516,13 +1627,15 @@ public static class NodeCommand
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Stops the turn.</param>
     /// <param name="reporter">Tells the broker when the turn begins and ends (SPEC.md §11.6), or null to report nothing.</param>
+    /// <param name="prompt">What the turn says, or null for the usual words.</param>
     /// <returns>A task that completes when the turn ends.</returns>
     private static async Task GiveTurnAsync(
         ResidentAgent resident,
         AgentName asked,
         TextWriter output,
         CancellationToken cancellationToken,
-        TurnReporter? reporter = null)
+        TurnReporter? reporter = null,
+        string? prompt = null)
     {
         try
         {
@@ -1532,7 +1645,7 @@ public static class NodeCommand
             var outcome = await TurnReporter.Run(
                     reporter,
                     asked,
-                    began => resident.TakeTurnAsync(InvocationCommand.Prompt, TurnTimeout, began, cancellationToken),
+                    began => resident.TakeTurnAsync(prompt ?? InvocationCommand.Prompt, TurnTimeout, began, cancellationToken),
                     late => resident.GivenTurnSettledAsync(late, cancellationToken))
                 .ConfigureAwait(false);
 
@@ -1610,6 +1723,12 @@ public static class NodeCommand
         string? catalogueFile = null)
     {
         ArgumentNullException.ThrowIfNull(stop);
+
+        // What waits for memory is not wanted after a stop. A restart takes it back only once it is accepted (ReplaceWhenIdleAsync).
+        if (!stop.Restart)
+        {
+            _ = MemoryGate.For(residents).Remove(stop.Agent, project);
+        }
 
         await ReplaceWhenIdleAsync(
             stop.Agent, stop.Identity, stop.Restart ? Ending.Restart : stop.Freeze ? Ending.Freeze : Ending.Stop, catalogue, project, residents, output,
@@ -1763,6 +1882,13 @@ public static class NodeCommand
                 $"  {agent.Value}: not restarted, and left running: {Inert.Line(SetupHolds.Reason(wrong.Kind))}.").ConfigureAwait(false);
 
             return;
+        }
+
+        // A restart starts it again by itself, so what waited for memory is not wanted beside it. Not before the look above: one
+        // that is refused leaves the process up, and the turn it waits for is still owed.
+        if (ending.Restarts)
+        {
+            _ = MemoryGate.For(residents).Remove(named, project);
         }
 
         IReadOnlyList<Asker> undone = [];
@@ -2730,16 +2856,21 @@ public static class NodeCommand
         $"  {agent.Value}: stopped for {Ending.Retry.For}, and not restarted — no project that sent it work here still starts it, or "
         + "this machine's Agents registry could not be read.";
 
-    /// <summary>Ends one resident and says so.</summary>
+    /// <summary>Ends one resident.</summary>
     /// <param name="resident">The agent.</param>
-    /// <param name="named">What to call it in the report.</param>
-    /// <param name="output">Where to report.</param>
     /// <returns>When it has gone.</returns>
-    private static async Task ShutDownAsync(ResidentAgent resident, string named, TextWriter output)
+    private static async Task GoneAsync(ResidentAgent resident)
     {
         _ = await resident.ShutdownAsync(ShutdownGrace).ConfigureAwait(false);
         await resident.DisposeAsync().ConfigureAwait(false);
+    }
 
+    /// <summary>Says that one resident has stopped.</summary>
+    /// <param name="named">What to call it.</param>
+    /// <param name="output">Where to report.</param>
+    /// <returns>When it is said, or could not be.</returns>
+    private static async Task SayStoppedAsync(string named, TextWriter output)
+    {
         try
         {
             await output.WriteLineAsync($"  {named}: stopped.").ConfigureAwait(false);
@@ -2788,14 +2919,23 @@ public static class NodeCommand
             // closed when it gets in, instead of launching a process into one nobody will walk again.
             Shut.AddOrUpdate(residents, Sentinel);
 
+            // All told at once: one after another, each that is at work would hold the next for the whole of its grace, and
+            // whatever ends this process meanwhile would leave those not yet told running with nothing holding them.
+            var ending = new List<(string Named, Task Gone)>();
+
             foreach (var identity in residents.Keys.ToArray())
             {
-                if (!residents.TryRemove(identity, out var resident))
+                if (residents.TryRemove(identity, out var resident))
                 {
-                    continue;
+                    ending.Add((identity.ToString(), GoneAsync(resident)));
                 }
+            }
 
-                await ShutDownAsync(resident, identity.ToString(), output).ConfigureAwait(false);
+            // Said one at a time, because the writer may not take two at once.
+            foreach (var (named, gone) in ending)
+            {
+                await gone.ConfigureAwait(false);
+                await SayStoppedAsync(named, output).ConfigureAwait(false);
             }
         }
         finally

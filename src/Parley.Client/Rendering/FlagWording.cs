@@ -15,6 +15,18 @@ namespace Parley.Client.Rendering;
 /// </remarks>
 public static class FlagWording
 {
+    /// <summary>That the broker crashed and is back.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns>The sentence, or null when it did not.</returns>
+    public static string? Crashed(FlagReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        return report.BrokerCrashedUtc is { } at
+            ? $"Parley crashed {LocalTime.DayMonthTime(at)} and started itself again. The broker's log has what is known about it."
+            : null;
+    }
+
     /// <summary>What every person-owed flag opens with.</summary>
     public const string WaitingOnYou = "Waiting on you";
 

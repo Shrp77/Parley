@@ -23,6 +23,7 @@
 | `/parley:files-problems` | Lists what Parley's checks of the file location found, and dismisses one when you ask |
 | `parley-operator` skill | The `parley` command-line tool - the operations that are deliberately not tools |
 | `parley_waiting` hook | Tells an attended session when mail is waiting — on session start, on every prompt, after every batch of tool calls, and rather than letting the session go idle carrying it — when the agent is about to finish while an exchange still waits on its next word, and when a file it fetched has gone, or one it fetched or placed went missing or was tampered with |
+| `parley_heavy` hook | Before a build, a test run, a container or a sub-agent, asks whether this machine has memory for it, and holds it when it does not. Every other command, and any failure to ask, goes ahead |
 
 The seven `files-` commands can only be typed by a person: each is marked so that a model cannot invoke it, because
 they act on every agent's files at once, or place a file as the person.
@@ -82,6 +83,10 @@ repository whose `.mcp.json` has no `parleyAgentId` is not asked about at all. A
 before the Agents registry is silent too until it is moved (`parley enroll --move`), because its
 server attaches nothing and could not collect the mail anyway.
 
+The hooks are started by `hooks/python.sh`, which needs `sh` (on Windows, Git Bash). It never starts the Python that the
+Microsoft Store puts in a `WindowsApps` folder: every start of that one makes a Windows service, AppXSvc, keep more memory. When
+that is the only Python on the machine, the hook says so as a session starts, and installing Python from python.org fixes it.
+
 It is also silent on every error, including a missing Python interpreter - a session you cannot
 work in because its mail-check threw is worse than one that does not know it has mail. The cost
 of that is real and worth stating: **a hook that fails safe also fails invisibly**, so there is
@@ -92,10 +97,17 @@ repository that is a Parley agent. It prints the counts, or says on standard err
 parley waiting --with-files --with-owed
 ```
 
+Then see that the hook finds a Python it may use. It must say that it can't open the file. If it says nothing, it found none:
+install one from python.org.
+
+```
+sh "$(ls -td ~/.claude/plugins/cache/parley/parley/*/ | head -1)hooks/python.sh" nothing-here.py < /dev/null
+```
+
 Then run the hook by hand from the same repository:
 
 ```
-python ~/.claude/plugins/cache/parley/parley/*/hooks/parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
+sh "$(ls -td ~/.claude/plugins/cache/parley/parley/*/ | head -1)hooks/python.sh" parley_waiting.py <<< '{"hook_event_name":"UserPromptSubmit","cwd":"."}'
 ```
 
 **The event name is part of that payload and the script decides everything from it**, including
@@ -103,7 +115,7 @@ whether to speak at all: a payload naming no event is answered with silence, wit
 being asked anything, whatever is waiting. A recipe that left it out would return the reassuring
 answer on every run, which is the failure this check exists to catch.
 
-Silence means no mail is waiting. An error means the hook would have been silent for the wrong
+Once the check before it has passed, silence means no mail is waiting. An error means the hook would have been silent for the wrong
 reason. Work still waiting on the agent is told only when it is about to finish, so to check that,
 send `"hook_event_name":"Stop"` instead.
 

@@ -28,6 +28,10 @@ public sealed class StoppingWordsTests
         // One process serves every project the agent is in on its machine, so a person acting in one project stops the
         // others too, and is told before confirming (feature 034, T047a).
         Assert.Contains("every project it is in", StoppingWords.Stopping("billing@m1"), StringComparison.Ordinal);
+
+        // Nothing runs, so nothing is said of a turn or of what a session learned.
+        Assert.DoesNotContain("turn", StoppingWords.Stopping("billing@m1", onlyTakesBack: true), StringComparison.Ordinal);
+        Assert.Contains("taken back", StoppingWords.Outcome("billing@m1", restart: false, asked: true, onlyTakesBack: true), StringComparison.Ordinal);
         Assert.Contains("every project it is in", StoppingWords.Restarting("billing@m1"), StringComparison.Ordinal);
         Assert.Contains("Agents registry afresh", StoppingWords.Restarting("billing@m1"), StringComparison.Ordinal);
     }

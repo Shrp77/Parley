@@ -53,13 +53,13 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     private static async Task<string> NoticeAsync(HttpClient client) =>
         WebUtility.HtmlDecode(Notice().Match(await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct)).Value);
 
-    private static async Task<HttpResponseMessage> StartAsync(HttpClient client, bool followed = true)
+    private static async Task<HttpResponseMessage> StartAsync(HttpClient client, bool followed = true, string button = "agent")
     {
         var page = await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct);
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = Token().Match(page).Groups[1].Value,
-            ["agent"] = Orders,
+            [button] = Orders,
             ["followed"] = followed ? "true" : "false",
         });
 
@@ -76,7 +76,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         var notice = Notice().Match(page);
 
         Assert.InRange(notice.Index, page.IndexOf("<li id=\"m1\"", StringComparison.Ordinal), page.IndexOf("</ol>", StringComparison.Ordinal));
-        Assert.Contains(">orders is not working.</p>", notice.Value, StringComparison.Ordinal);
+        Assert.Contains(">orders has stopped, and still has work to do here.</p>", notice.Value, StringComparison.Ordinal);
         Assert.Contains("and still owes you an answer.</p>", notice.Value, StringComparison.Ordinal);
         Assert.Matches("""<button type="submit" form="start-agent" name="agent" value="orders@server-b" data-start\s+class="tonal" """, notice.Value);
         Assert.Matches("""<form method="post" id="start-agent"[^>]*handler=Start""", page);
@@ -111,6 +111,51 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     }
 
     [Fact]
+    public async Task One_that_waits_for_memory_says_so_and_is_let_through_in_one_press()
+    {
+        using var console = Stopped(Wire.AgentPresence.Startable);
+        console.Broker.Registry[0].MemoryWait = new Wire.MemoryWait
+        {
+            SinceUtc = Utc(DateTimeOffset.UtcNow.AddMinutes(-3)), FreeBytes = 2L << 30, NeedsBytes = 8L << 30,
+        };
+        using var client = console.CreateClient();
+        var notice = await NoticeAsync(client);
+
+        Assert.Matches(">orders is waiting for memory since [^<]+</p>", notice);
+        Assert.Contains("2.0 GB is free and it needs 8.0 GB.", notice, StringComparison.Ordinal);
+        Assert.Contains(">Start anyway</button>", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain("not working", notice, StringComparison.Ordinal);
+
+        // The agent's own page, the Inbox and the list say the same, and the page that asks says what it comes to.
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Agent?project={RoadmapConsole.Project}&agent={Orders}", UriKind.Relative), Ct));
+        Assert.Contains("waiting for memory since", page, StringComparison.Ordinal);
+        Assert.Contains("action=start-anyway", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("action=start&", page, StringComparison.Ordinal);
+        Assert.Contains("short of memory", WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=start-anyway&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
+
+        // Nothing of it runs, so a stop is said as what it is.
+        Assert.Contains("This takes that start back.", WebUtility.HtmlDecode(await client.GetStringAsync(
+            new Uri($"/Projects/Act?project={RoadmapConsole.Project}&action=stop&subject={Orders}", UriKind.Relative), Ct)), StringComparison.Ordinal);
+
+        // Start it, on a page drawn before it waited, does not overrule the wait.
+        Assert.Contains("name=\"anyway\"", notice, StringComparison.Ordinal);
+        using (await StartAsync(client))
+        {
+            Assert.Empty(console.Broker.Started);
+        }
+
+        using var reply = await StartAsync(client, button: "anyway");
+
+        Assert.True(Assert.Single(console.Broker.Started).Anyway);
+
+        // Gone on: it is starting, and never said to have failed.
+        console.Broker.Registry[0].MemoryWait = null;
+        Assert.Contains(">orders is not working yet.", await NoticeAsync(client), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_start_the_broker_does_not_take_says_so_and_can_be_asked_again()
     {
         using var console = Stopped();
@@ -120,9 +165,38 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         using var reply = await StartAsync(client);
         var notice = await NoticeAsync(client);
 
-        Assert.Contains(">orders is not working.", notice, StringComparison.Ordinal);
+        Assert.Contains(">orders has stopped, and still has work to do here.", notice, StringComparison.Ordinal);
         Assert.Contains("did not work.", notice, StringComparison.Ordinal);
         Assert.Contains(">Start it</button>", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_that_ran_and_left_the_work_says_so_and_is_offered_again_at_once()
+    {
+        using var console = Stopped();
+        using var client = console.CreateClient();
+
+        using var first = await StartAsync(client);
+
+        // Its turn began and ended, and it answered nothing: the end the node reports is after the press.
+        console.Broker.Registry[0].LastTurnEndedUtc = Utc(DateTimeOffset.UtcNow.AddSeconds(1));
+        await Task.Delay(1100, Ct);
+
+        var notice = string.Empty;
+
+        // Not said for the few seconds an agent is given between two turns.
+        for (var tries = 0; tries < 30 && !notice.Contains("without finishing this.", StringComparison.Ordinal); tries++)
+        {
+            await Task.Delay(500, Ct);
+            notice = Notice().Match(await client.GetStringAsync(new Uri(Page, UriKind.Relative), Ct)).Value;
+        }
+
+        Assert.Matches(">orders started at [^<]+, but stopped at [^<]+ without finishing this.</p>", notice);
+        Assert.Contains(">Start it again</button>", notice, StringComparison.Ordinal);
+
+        using var second = await StartAsync(client);
+
+        Assert.Equal(2, console.Broker.Started.Count);
     }
 
     [Fact]

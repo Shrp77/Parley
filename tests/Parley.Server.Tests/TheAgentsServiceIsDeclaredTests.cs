@@ -49,6 +49,10 @@ public sealed class TheAgentsServiceIsDeclaredTests
         // §10.1 and §11.6: the agent's own words for a background task it started, shown to the person only. Its answer
         // says only what was kept, never whether the task runs, which is turn information.
         "DescribeBackgroundTask",
+
+        // §11.6: asked by the hook before a heavy command. It answers for the machine's memory and says nothing of any other
+        // agent, and can put nobody ahead: only the person lets work through, with `start`'s anyway.
+        "AskRoom",
     };
 
     [Fact]

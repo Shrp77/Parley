@@ -1,0 +1,21 @@
+@* Every icon is a word that the icon font draws as a glyph. A browser asks for a font once and never again on the same page,
+   so one missed answer, as when a tablet's connection drops, left the icons as pieces of words until the person reloaded
+   (their report, exchange #413). This asks again, waiting longer each time, until the font arrives. *@
+<script data-icon-font>
+    (function () {
+        if (!document.fonts || !window.FontFace) { return; }
+
+        var family = "Material Symbols Outlined", waits = [1, 3, 10, 30], tries = 0;
+
+        function again() {
+            setTimeout(function () {
+                // A new address each time, so no answer kept from the failed one is used.
+                var face = new FontFace(family, 'url("/brand/material-symbols.woff2?again=' + tries + '") format("woff2")', { weight: "400", display: "block" });
+
+                face.load().then(function () { document.fonts.add(face); }, again);
+            }, waits[Math.min(tries++, waits.length - 1)] * 1000);
+        }
+
+        document.fonts.load('1em "' + family + '"', "menu").catch(again);
+    })();
+</script>

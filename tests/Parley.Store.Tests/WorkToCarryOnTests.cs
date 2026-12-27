@@ -46,7 +46,28 @@ public sealed class WorkToCarryOnTests : IDisposable
     // Who is frozen as the broker honours it now, which the broker passes in; the row's own freeze is not consulted.
     private readonly HashSet<string> _frozen = new(StringComparer.Ordinal);
 
-    private Task<int> CountAsync(AgentName agent) => _exchanges.CountWorkToCarryOnAsync(agent, _frozen, Token);
+    // Every rule here holds for the list a collection carries as for the count: they are one rule (SPEC.md §10.1).
+    private async Task<int> CountAsync(AgentName agent)
+    {
+        var count = await _exchanges.CountWorkToCarryOnAsync(agent, _frozen, Token);
+
+        Assert.Equal(count, (await _exchanges.ListWorkToCarryOnAsync(agent, _frozen, 50, Token)).Count);
+
+        return count;
+    }
+
+    [Fact]
+    public async Task The_list_names_each_exchange_who_waits_and_whose_request_it_is_oldest_first()
+    {
+        var theirs = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
+        var own = await CollectedAsync(Billing, Inventory, "prices", "what does the price table say?");
+        await AskedBackAndCollectedAsync(own);
+
+        Assert.Equal(
+            [new OwedExchange(theirs.Id, "rounding", Orders, false), new OwedExchange(own.Id, "prices", Inventory, true)],
+            await _exchanges.ListWorkToCarryOnAsync(Billing, _frozen, 50, Token));
+        Assert.Equal(theirs.Id, Assert.Single(await _exchanges.ListWorkToCarryOnAsync(Billing, _frozen, 1, Token)).Id);
+    }
 
     private async Task<Exchange> CollectedAsync(AgentName from, AgentName to, string conversation, string text)
     {

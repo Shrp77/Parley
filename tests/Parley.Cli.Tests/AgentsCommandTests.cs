@@ -516,6 +516,39 @@ public sealed class AgentsCommandTests : IDisposable
         Assert.Equal(["stop orders@pc"], Beta.Asked);
     }
 
+    [Theory]
+    [InlineData("stop", false)]
+    [InlineData("stop", true)]
+    [InlineData("start-anyway", false)]
+    public async Task Each_project_is_asked_about_its_own_start_that_waits_for_memory(string action, bool running)
+    {
+        foreach (var broker in _brokers.Values)
+        {
+            broker.Add("orders@pc", running: running && broker == Alpha, identity: One).MemoryWait = Waits;
+        }
+
+        Assert.Equal(0, await RunAsync(action, "orders"));
+        Assert.Equal([$"{action} orders@pc"], Alpha.Asked);
+        Assert.Equal([$"{action} orders@pc"], Beta.Asked);
+    }
+
+    [Fact]
+    public async Task A_wait_for_memory_in_any_project_is_what_the_list_says()
+    {
+        _ = Alpha.Add("orders@pc", running: false, identity: One);
+        var row = Beta.Add("orders@pc", running: false, identity: One);
+        row.TurnsReported = true;
+        row.MemoryWait = Waits;
+
+        Assert.Equal(0, await RunAsync("list"));
+        Assert.Contains("waiting for memory", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    private static Wire.MemoryWait Waits => new()
+    {
+        SinceUtc = "2026-12-13T09:00:00.0000000Z", FreeBytes = 2L << 30, NeedsBytes = 8L << 30,
+    };
+
     [Fact]
     public async Task Starting_everyone_gives_no_turn_to_those_running()
     {

@@ -259,10 +259,11 @@ public static class Standing
         return [.. rows.OrderBy(row => row.Name, StringComparer.Ordinal)];
     }
 
-    /// <summary>Why nothing can run for an agent until a person acts: its runner's reason, or its setup's; null when neither holds.</summary>
+    /// <summary>Why nothing runs for an agent that has work: its runner's reason, its setup's, or that it waits for memory; null when none holds.</summary>
     private static string? HeldReason(AgentRecord agent) =>
         RunnerHolds.HeldBy(agent) is { } runner ? RunnerHolds.Reason(runner.Kind)
         : SetupHolds.HeldBy(agent) is { } setup ? SetupHolds.Reason(setup.Kind)
+        : MemoryHolds.HeldBy(agent) is not null ? MemoryHolds.Reason
         : null;
 
     /// <summary>What its turns say about an agent, when anybody reports them.</summary>

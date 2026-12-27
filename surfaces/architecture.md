@@ -78,14 +78,14 @@ and `DriftTests` asserts both screens bind every `BrokerClient` operation. Every
 does to a deployment is the terminal's, and the web console also creates a project, enrols repositories, and retires,
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
 leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
-The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`,
+The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`, `room` (which the plugin's hook asks),
 `use`, `project list`, `enroll`, `repair`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
 `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe`
 freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
 
-`parley agents [list|start|stop|restart|freeze|unfreeze] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
+`parley agents [list|start|stop|restart|freeze|unfreeze|start-anyway] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
 project of this machine's it is in, and only where the act can be undone (SPEC.md §10.2). A project on another broker is named, not
 acted on, and with `PARLEY_BROKER` set it refuses. `parley broker status` and `log` read.
 

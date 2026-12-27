@@ -132,6 +132,13 @@ public sealed class StopAndRestartTests
         }
 
         await broker.WaitUntilDetachedAsync(Agent, TimeSpan.FromSeconds(5));
+
+        // Its node is told to let go of a start that may wait for memory (SPEC.md §11.6), and nothing else.
+        for (var told = 0; told < (purge ? 2 : 1); told++)
+        {
+            Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+        }
+
         await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
     }
 

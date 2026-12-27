@@ -1,0 +1,288 @@
+using System.Collections.Concurrent;
+using Parley.Core;
+using Parley.Headless;
+using Xunit;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>A node holds its starts and turns while memory is low, and does them when there is some.</summary>
+[Integration]
+public sealed class WorkWaitsForMemoryTests
+{
+    private const long Gibibyte = 1L << 30;
+
+    private readonly ConcurrentDictionary<AgentIdentity, ResidentAgent> _residents = new();
+    private readonly ConcurrentQueue<string> _done = new();
+    private readonly ConcurrentQueue<(string Agent, MemoryWait? Wait, long Sequence)> _told = new();
+    private readonly StringWriter _written = new();
+    private readonly TextWriter _said;
+    private readonly MemoryGate _gate;
+    private long _free = 2 * Gibibyte;
+
+    public WorkWaitsForMemoryTests()
+    {
+        _said = TextWriter.Synchronized(_written);
+        _gate = MemoryGate.For(_residents);
+        _gate.Read = () => new MachineMemory(Interlocked.Read(ref _free), 64 * Gibibyte);
+        _gate.Every = TimeSpan.FromMilliseconds(20);
+    }
+
+    // Under the lock the synchronized writer takes: the gate still writes while a test looks.
+    private string Written()
+    {
+        lock (_said)
+        {
+            return _written.ToString();
+        }
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private Task Pass(string agent, string project = "alpha", bool person = false, Exception? fails = null) =>
+        _gate.PassAsync(agent, project, person, () =>
+        {
+            _done.Enqueue(agent);
+
+            return fails is null ? Task.CompletedTask : Task.FromException(fails);
+        }, (wait, sequence) =>
+        {
+            _told.Enqueue((agent, wait, sequence));
+
+            return Task.CompletedTask;
+        }, _said, Ct);
+
+    private async Task UntilAsync(Func<bool> true_)
+    {
+        for (var look = 0; look < 500 && !true_(); look++)
+        {
+            await Task.Delay(20, Ct);
+        }
+
+        Assert.True(true_(), Written());
+    }
+
+    [Fact]
+    public async Task Held_work_is_said_once_with_what_is_free_and_done_when_there_is_room()
+    {
+        await Pass("orders@test");
+        await Pass("orders@test");
+        await Task.Delay(100, Ct);
+
+        Assert.Empty(_done);
+        Assert.Equal(
+            "  orders@test: waiting for memory. 2.0 GB is free, and it goes on at 8.0 GB.",
+            Assert.Single(Written().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)));
+
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => Written().Contains("orders@test: there is memory again, so it goes on.", StringComparison.Ordinal));
+
+        Assert.Equal(["orders@test"], _done);
+        Assert.Empty(_gate.Waiting);
+    }
+
+    [Fact]
+    public async Task Work_that_fails_does_not_leave_the_rest_waiting()
+    {
+        await Pass("orders@test", fails: new InvalidOperationException("no such folder"));
+        await Pass("billing@test");
+
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+
+        await UntilAsync(() => _done.Count == 2);
+        await UntilAsync(() => Written().Contains("no such folder", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_waits_after_the_queue_was_empty_is_done_too()
+    {
+        await Pass("orders@test");
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => _done.Count == 1);
+
+        _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+        await Pass("billing@test");
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+
+        await UntilAsync(() => _done.Count == 2);
+    }
+
+    [Fact]
+    public async Task The_broker_is_told_of_the_wait_of_each_new_reading_and_last_that_it_is_over()
+    {
+        await Pass("orders@test");
+        var first = Assert.Single(_told);
+
+        Assert.Equal(2 * Gibibyte, first.Wait?.FreeBytes);
+        Assert.Equal(MemoryLimits.For(64 * Gibibyte).ReleaseAt, first.Wait?.NeedsBytes);
+
+        _ = Interlocked.Exchange(ref _free, 3 * Gibibyte);
+        await UntilAsync(() => _told.Any(told => told.Wait?.FreeBytes == 3 * Gibibyte));
+
+        // The same reading is not said again until a while has passed.
+        var before = _told.Count;
+        await Task.Delay(200, Ct);
+        Assert.Equal(before, _told.Count);
+
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => _told.Any(told => told.Wait is null));
+
+        Assert.Null(_told.MaxBy(told => told.Sequence).Wait);
+        Assert.Equal(_told.Count, _told.Select(told => told.Sequence).Distinct().Count());
+        Assert.All(_told.Where(told => told.Wait is not null), told => Assert.Equal(first.Wait!.Since, told.Wait!.Since));
+    }
+
+    [Fact]
+    public async Task A_broker_that_asks_again_is_told_again_though_nothing_changed()
+    {
+        await Pass("orders@test");
+        await Pass("orders@test");
+
+        Assert.Equal(2, _told.Count(told => told.Wait is not null));
+    }
+
+    [Fact]
+    public async Task What_the_person_lets_through_goes_at_once_and_alone()
+    {
+        await Pass("orders@test");
+        await Pass("billing@test");
+
+        await _gate.GoAnywayAsync("billing@test", "alpha", _said);
+        await _gate.GoAnywayAsync("inventory@test", "alpha", _said);
+
+        Assert.Equal(["billing@test"], _done);
+        Assert.Equal("alpha/orders@test", Assert.Single(_gate.Waiting).Key);
+        Assert.Null(_told.Where(told => told.Agent == "billing@test").MaxBy(told => told.Sequence).Wait);
+        Assert.Contains("billing@test: the person asked for it anyway, so it goes on. 2.0 GB is free", Written(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_taken_out_by_a_stop_is_told_as_no_longer_waiting()
+    {
+        await Pass("orders@test");
+        _gate.Remove("orders@test", "alpha");
+
+        Assert.Null(_told.MaxBy(told => told.Sequence).Wait);
+        Assert.Empty(_done);
+    }
+
+    private Task<MemoryWait?> Room(string agent) => _gate.AskRoomAsync(agent, "alpha", () =>
+    {
+        _done.Enqueue(agent + " told");
+
+        return Task.CompletedTask;
+    }, (wait, sequence) =>
+    {
+        _told.Enqueue((agent, wait, sequence));
+
+        return Task.CompletedTask;
+    }, _said, Ct);
+
+    [Fact]
+    public async Task A_held_command_is_told_of_room_once_and_then_runs_without_waiting_again()
+    {
+        Assert.Equal(2 * Gibibyte, (await Room("orders@test"))?.FreeBytes);
+        Assert.NotNull(await Room("orders@test"));
+
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty);
+        Assert.Equal(["orders@test told"], _done);
+
+        // Memory fell again before it asked: its place is kept, for one command.
+        _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+        Assert.Null(await Room("orders@test"));
+        Assert.NotNull(await Room("orders@test"));
+        Assert.Contains("orders@test: its command is waiting for memory.", Written(), StringComparison.Ordinal);
+    }
+
+    // A stop during a turn, a crash and a restart all end the process that was told to wait.
+    [Fact]
+    public async Task What_waited_for_a_process_that_ended_leaves_the_queue_and_a_start_asked_after_it_does_not()
+    {
+        var lives = true;
+
+        Assert.NotNull(await _gate.AskRoomAsync(
+            "orders@test", "alpha", () => { _done.Enqueue("told"); return Task.CompletedTask; },
+            (wait, sequence) => { _told.Enqueue(("orders@test", wait, sequence)); return Task.CompletedTask; }, _said, Ct,
+            wanted: () => Volatile.Read(ref lives)));
+
+        // A turn for it, then the start its broker asks for once it has gone: the start takes the turn's place and stays.
+        await _gate.PassAsync(
+            "billing@test", "alpha", person: false, () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct,
+            wanted: () => Volatile.Read(ref lives));
+        await Pass("billing@test");
+        await Task.Delay(100, Ct);
+        Assert.Equal(2, _gate.Waiting.Count);
+
+        Volatile.Write(ref lives, false);
+        await UntilAsync(() => _gate.Waiting.Count == 1);
+
+        Assert.Equal("alpha/billing@test", Assert.Single(_gate.Waiting).Key);
+        Assert.Null(_told.Where(told => told.Agent == "orders@test").MaxBy(told => told.Sequence).Wait);
+        Assert.Contains("orders@test: no longer waits for memory, because its process has gone.", Written(), StringComparison.Ordinal);
+        Assert.Empty(_done);
+    }
+
+    [Fact]
+    public async Task Room_lets_a_command_start_and_keeps_no_place_for_a_second()
+    {
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        Assert.Null(await Room("orders@test"));
+
+        _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+        Assert.NotNull(await Room("orders@test"));
+        Assert.Empty(_done);
+    }
+
+    [Fact]
+    public async Task A_stop_or_the_person_takes_a_waiting_command_with_the_agents_turn()
+    {
+        await Pass("orders@test");
+        _ = await Room("orders@test");
+        _gate.Remove("orders@test", "alpha");
+        Assert.Empty(_gate.Waiting);
+        Assert.Null(_told.MaxBy(told => told.Sequence).Wait);
+
+        _ = await Room("billing@test");
+        await _gate.GoAnywayAsync("billing@test", "alpha", _said);
+        Assert.Equal(["billing@test told"], _done);
+        Assert.Null(await Room("billing@test"));
+    }
+
+    [Fact]
+    public async Task One_project_that_ends_takes_its_own_work_and_leaves_the_rest_to_go()
+    {
+        using var ends = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        // The first to wait, so that whatever lets work go began with it.
+        await _gate.PassAsync("orders@test", "beta", person: false, () =>
+        {
+            _done.Enqueue("orders@test in beta");
+
+            return Task.CompletedTask;
+        }, (_, _) => Task.CompletedTask, _said, ends.Token);
+        await Pass("billing@test");
+        await ends.CancelAsync();
+
+        _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty && _gate.Waiting.Count == 0);
+        Assert.Equal(["billing@test"], _done);
+    }
+
+    [Fact]
+    public async Task A_stopped_agent_leaves_the_queue_in_its_own_project_alone()
+    {
+        await Pass("orders@test");
+        await Pass("orders@test", "beta");
+
+        _gate.Remove("orders@test", "alpha");
+
+        Assert.Equal("beta/orders@test", Assert.Single(_gate.Waiting).Key);
+    }
+
+    [Fact]
+    public void Every_project_a_process_serves_shares_one_queue()
+    {
+        Assert.Same(_gate, MemoryGate.For(_residents));
+        Assert.NotSame(_gate, MemoryGate.For(new ConcurrentDictionary<AgentIdentity, ResidentAgent>()));
+    }
+}

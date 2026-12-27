@@ -52,7 +52,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     private readonly string _workspace =
         Path.Combine(Path.GetTempPath(), "parley-hook-" + Guid.NewGuid().ToString("N"));
 
-    private static readonly Lazy<string?> Interpreter = new(Discover);
+    private static readonly Lazy<string?> Interpreter = HookPython.Found;
 
     /// <summary>The directory holding the operator's tool, which the hook shells out to.</summary>
     /// <remarks>
@@ -182,43 +182,6 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
     }
 
     private string DatabasePath => Path.Combine(_workspace, "parley.db");
-
-    /// <summary>The first interpreter name that starts, or <see langword="null"/> if neither does.</summary>
-    /// <remarks>
-    /// Both names for the reason <c>hooks.json</c> carries both: Windows installs
-    /// <c>python</c> and most Linux and macOS machines have only <c>python3</c>.
-    /// </remarks>
-    private static string? Discover()
-    {
-        foreach (var candidate in new[] { "python", "python3" })
-        {
-            try
-            {
-                using var probe = Process.Start(new ProcessStartInfo(candidate, "--version")
-                {
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                });
-
-                if (probe is null)
-                {
-                    continue;
-                }
-
-                if (probe.WaitForExit(milliseconds: 30_000) && probe.ExitCode == 0)
-                {
-                    return candidate;
-                }
-            }
-            catch (SystemException)
-            {
-                // Not installed under this name. Try the other.
-            }
-        }
-
-        return null;
-    }
 
     /// <summary>
     /// Makes a checkout holding the launch configuration enrolment writes, enrols it in this machine's registry, and

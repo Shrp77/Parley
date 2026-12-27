@@ -450,6 +450,57 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
     }
 
     [Fact]
+    public async Task One_taken_out_of_the_project_while_its_start_waited_is_not_started()
+    {
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace("alpha", "beta", StringComparison.Ordinal), Ct);
+        var residents = Nobody();
+
+        Assert.Contains("no longer in this project", await StartAsync(residents, catalogue, null), StringComparison.Ordinal);
+        Assert.Empty(residents);
+    }
+
+    [Fact]
+    public async Task A_turn_that_waits_for_memory_outlives_a_restart_that_is_refused_and_goes_with_one_that_is_not()
+    {
+        Enrol();
+        await File.WriteAllTextAsync(File_, Right, Ct);
+        var catalogue = NodeCatalogue.ReadFrom(Registry);
+        var residents = Nobody();
+        _ = await StartAsync(residents, catalogue, null);
+        var gate = MemoryGate.For(residents);
+        gate.Read = () => new MachineMemory(1L << 30, 64L << 30);
+
+        Task RestartAsync() => NodeCommand.StopAsync(
+            new Wire.StopAgent { Agent = Billing.Value, Identity = _identity.ToString(), Restart = true, Because = "asked" },
+            catalogue, "alpha", residents, new StringWriter(), Ct, null, Registry);
+
+        try
+        {
+            await gate.PassAsync(
+                Billing.Value, "alpha", person: false, () => Task.CompletedTask, (_, _) => Task.CompletedTask, new StringWriter(), Ct);
+            _ = Assert.Single(gate.Waiting);
+
+            await File.WriteAllTextAsync(File_, Old, Ct);
+            await RestartAsync();
+            _ = Assert.Single(gate.Waiting);
+
+            await File.WriteAllTextAsync(File_, Right, Ct);
+            await RestartAsync();
+            Assert.Empty(gate.Waiting);
+        }
+        finally
+        {
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_restart_asked_while_a_stop_waits_takes_its_place_and_is_not_said_to_leave_it_running()
     {
         Enrol();

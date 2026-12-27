@@ -22,6 +22,7 @@ public sealed class BrokerCommandTests : IDisposable
     private readonly HashSet<string> _unread = new(StringComparer.Ordinal);
     private Action _onPause = () => { };
     private Action _onLook = () => { };
+    private Func<CancellationToken, Task<string?>>? _ask;
 
     private ScriptedBroker Serve(string project)
     {
@@ -59,7 +60,8 @@ public sealed class BrokerCommandTests : IDisposable
                 _onPause();
 
                 return cancellation.IsCancellationRequested ? Task.FromCanceled(cancellation) : Task.CompletedTask;
-            }).RunAsync(arguments, agent, _ctrlC.Token);
+            },
+            _ask).RunAsync(arguments, agent, _ctrlC.Token);
 
     [Fact]
     public async Task A_safe_restart_freezes_waits_for_the_turn_then_stops_and_starts()
@@ -458,6 +460,70 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(["stop", "start"], _entry.Acts);
         Assert.Empty(alpha.Frozen);
+    }
+
+    [Theory]
+    [InlineData("stop", null, true)]
+    [InlineData("stop", "y", true)]
+    [InlineData("restart", " Yes ", true)]
+    [InlineData("stop", "", false)]
+    [InlineData("restart", "n", false)]
+    [InlineData("stop", "gone", false)]
+    public async Task Without_safe_it_first_says_who_is_working_and_asks_where_somebody_can_answer(
+        string action, string? answer, bool stops)
+    {
+        var alpha = Serve("alpha");
+        alpha.Hosted.Add(new Wire.HostedAgent { Name = "orders@pc", Working = true });
+        alpha.Hosted.Add(new Wire.HostedAgent { Name = "billing@pc", Working = false });
+        string? said = null;
+
+        // With no answer to give there is nobody to ask, as in a script, and it goes on; "gone" is an input that has ended.
+        _ask = answer is null ? null : _ =>
+        {
+            said = _output.ToString();
+            Assert.Empty(_entry.Acts);
+
+            return Task.FromResult(answer == "gone" ? null : answer);
+        };
+
+        Assert.Equal(stops ? 0 : 130, await RunAsync(action));
+
+        Assert.Equal(stops ? action == "stop" ? ["stop"] : ["stop", "start"] : [], _entry.Acts);
+        Assert.Contains("Working now: orders@pc. ", said ?? _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("use --safe", said ?? _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("billing@pc", _output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(!stops, _error.ToString().Contains("Nothing was stopped.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ctrl_c_at_the_question_stops_nothing()
+    {
+        Serve("alpha").Hosted.Add(new Wire.HostedAgent { Name = "orders@pc", Working = true });
+        _ask = cancellation =>
+        {
+            _ctrlC.Cancel();
+
+            return Task.FromCanceled<string?>(cancellation);
+        };
+
+        Assert.Equal(130, await RunAsync("restart"));
+
+        Assert.Empty(_entry.Acts);
+        Assert.Contains("Nothing was stopped.", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_safe_nobody_is_asked_when_nobody_is_working_or_nobody_can_say()
+    {
+        // A broker that no longer answers is the one a person most needs to stop.
+        _ = Serve("alpha").Add("orders@pc", running: true);
+        Serve("beta").Down = true;
+        _ask = _ => throw new InvalidOperationException("Nobody was to be asked.");
+
+        Assert.Equal(0, await RunAsync("stop"));
+
+        Assert.Equal(["stop"], _entry.Acts);
+        Assert.Contains("working in: beta.", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

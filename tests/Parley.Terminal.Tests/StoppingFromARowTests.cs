@@ -106,6 +106,31 @@ public sealed class StoppingFromARowTests
         Assert.Equal(Parley.Client.Rendering.StoppingWords.Outcome(Seated.Orders.Value, restart, asked: true), seated.Shell.Said);
     }
 
+    // Nothing of it runs, and a stop takes its start back (SPEC.md §10.2).
+    [Fact]
+    public async Task One_whose_start_waits_for_memory_offers_stop_and_says_that_it_takes_the_start_back()
+    {
+        await using var seated = await Seated.OpenAsync(Ct);
+        await using var node = await JoinedNode.JoinAsync(seated.Address, Ct);
+        await node.WaitsForMemoryAsync(Seated.Orders.Value, Ct);
+
+        await OnAgentsAsync(seated);
+
+        var offered = Open(seated, Seated.Orders.Value, running: false);
+
+        Assert.DoesNotContain(Restart, offered);
+        await ChooseAsync(seated, offered, Stop);
+
+        var describing = (ChoiceDialog)seated.Session.Find(Stop);
+
+        Assert.Equal(Parley.Client.Rendering.StoppingWords.Stopping(Seated.Orders.Value, onlyTakesBack: true), describing.Described);
+        seated.Session.Row(describing.Choices, Stop);
+        await seated.Session.PressThenSettleAsync(Key.Enter, () => seated.Shell.Settled);
+
+        Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, (await node.NextAsync(Patience, Ct)).CommandCase);
+        Assert.Contains("was taken back", seated.Shell.Said, StringComparison.Ordinal);
+    }
+
     // Its process works on with no session attached (SPEC.md §10.2).
     [Fact]
     public async Task One_finishing_a_turn_with_no_session_attached_offers_stop_and_its_node_is_asked()
@@ -287,6 +312,25 @@ public sealed class StoppingFromARowTests
         }
 
         /// <summary>Reports an agent launched and in a turn, with no session attached.</summary>
+        public async Task WaitsForMemoryAsync(string agent, CancellationToken cancellationToken) =>
+            _ = await _nodes.ReportTurnAsync(
+                new Wire.TurnReport
+                {
+                    Machine = Seated.Orders.Machine,
+                    Agent = agent,
+                    Memory = new Wire.MemoryStanding
+                    {
+                        Wait = new Wire.MemoryWait
+                        {
+                            SinceUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                            FreeBytes = 2L << 30,
+                            NeedsBytes = 8L << 30,
+                        },
+                        Sequence = 1,
+                    },
+                },
+                cancellationToken: cancellationToken);
+
         public async Task WorksUnattachedAsync(string agent, CancellationToken cancellationToken)
         {
             _ = await _nodes.ReportLaunchAsync(

@@ -36,6 +36,12 @@ The broker provides two participants in every project, neither with a machine:
 - **Turns.** The node reports each turn's start and end (`Nodes.ReportTurn`). Running turns
   live in the broker's memory, not a table. An older node reads as *unknown*, never *stopped*.
   A permission-refused stop is flagged at once.
+- **Waiting for memory** (SPEC.md §11.6). `WorkQueue` decides, `MemoryGate` owns the machine's one queue, and the broker only
+  holds what the node says. An agent's turn, its heavy command and that of a session opened beside it are up to three entries
+  under one agent: `OfAgent` joins them. What an agent is said to be doing goes by `MemoryHolds.HeldBy`, never `AnyFor`.
+  `parley_heavy.py` decides what is heavy, and every failure on that path lets the command run.
+- Start a plugin hook's Python only through `hooks/python.sh`. The `python` in a WindowsApps folder makes the Windows service
+  AppXSvc keep memory on every start, and the hooks run after every round of tool calls.
 - **Names use one grammar.** `ProjectName` and the role half of `AgentName` are the same
   expression, anchored with `\z` (`$` matches before a trailing line feed in .NET).
   `Parley.Core.NameCorrection` is the only place it is corrected as typed; a space becomes a

@@ -195,7 +195,10 @@ header {
     font-weight: 700;
     color: var(--ink);
     text-decoration: none;
-    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
 /* A hint beside the name, not part of it: faint and italic so it reads as a gloss and not as the heading. */
@@ -449,7 +452,8 @@ label { color: var(--ink-soft); font-size: 0.9rem; }
     src: url("/brand/material-symbols.woff2") format("woff2");
 }
 
-/* Clipped to one em, so a browser that never loads the font shows an empty square and not the icon's name. */
+/* Clipped to one em, so while the font is missing an icon shows a piece of its name and never pushes the page about.
+   _IconFont.cshtml asks for the font again. */
 .icon {
     display: inline-block;
     flex: none;
@@ -2609,14 +2613,17 @@ header .as-of { float: none; margin: 0; white-space: nowrap; }
 /* ---- The frame, round 2 (feature 042, the person's feedback) ----------------------------------------------------------
    The top bar says where the page is (the project, and on a conversation's page the conversation) at its left, and which
    build is running and when the page was read stacked at its right, beside the bell and the seat. */
-header .where { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+/* It takes the room there is, so that a share of it is a share of the bar. A long name is cut short on one line: the project's
+   at three fifths of that room, and the conversation's at what is left. */
+header .where { flex: 1 1 auto; display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+header .where:has(.crumb-here) .crumb { flex: none; max-width: 60%; }
 .crumb-sep { flex: none; font: var(--md-sys-typescale-title-large); font-weight: 300; color: var(--ink-faint); }
 .crumb-here { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--md-sys-typescale-title-large); color: var(--ink-soft); }
 header .stamps { flex: none; display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; line-height: 1.25; }
 header .stamps .build { margin-left: 0; }
 header .where .build-under { display: none; }
 header .stamps .as-of { font: var(--md-sys-typescale-body-small); color: var(--ink-faint); }
-header > nav { margin-left: 0; }
+header > nav { flex: none; flex-wrap: nowrap; margin-left: 0; }
 
 /* The top bar's tint lets what scrolls beneath it through; blurred, it reads as frosted glass rather than as text under
    text. */
@@ -3161,8 +3168,8 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     header:not(:has(.stamps .as-of)) .where .build-under { display: block; white-space: nowrap; font: var(--md-sys-typescale-label-small); color: var(--ink-soft); }
     header .stamps .as-of { font: var(--md-sys-typescale-label-small); }
     header .where { flex: 0 1 auto; flex-direction: column; align-items: flex-start; gap: 0; }
-    .crumb { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; font: var(--md-sys-typescale-title-medium); }
-    header .where:has(.crumb-here) .crumb { font: var(--md-sys-typescale-label-medium); color: var(--ink-soft); }
+    .crumb { max-width: 100%; font: var(--md-sys-typescale-title-medium); }
+    header .where:has(.crumb-here) .crumb { max-width: 100%; font: var(--md-sys-typescale-label-medium); color: var(--ink-soft); }
     .crumb-sep { display: none; }
     .crumb-here { max-width: 100%; font: var(--md-sys-typescale-title-medium); color: var(--ink); }
     /* The seat is the person's own, the same on every page: its dot is what a phone has room for. The name stays for a
@@ -3568,7 +3575,7 @@ form.one-box.is-sending button.ob-pressed { pointer-events: none; min-width: 9re
     padding: 0.2rem 0.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-surface-container-highest);
 }
 .crumb-btn { flex: none; min-height: 2.25rem; padding: 0 0.6rem; margin: 0; border: 0; background: transparent; box-shadow: none !important; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); display: inline-flex; align-items: center; white-space: nowrap; }
-.crumb-here { flex: none; padding: 0 0.6rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); font-weight: 650; white-space: nowrap; }
+.fd-crumbs .crumb-here { flex: none; padding: 0 0.6rem; font: var(--md-sys-typescale-label-large); color: var(--md-sys-color-on-surface); font-weight: 650; white-space: nowrap; }
 .fd-crumbs .sep { color: var(--md-sys-color-outline); }
 .fd-status { margin: 0 1.5rem 0.5rem; font: var(--md-sys-typescale-body-medium); color: var(--md-sys-color-on-surface-variant); }
 .fd-status[hidden] { display: none; }

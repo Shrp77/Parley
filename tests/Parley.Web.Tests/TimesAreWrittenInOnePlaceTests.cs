@@ -19,7 +19,7 @@ public sealed class TimesAreWrittenInOnePlaceTests
 
     // Names made for a program: a seat's session, a check's conversation. A log, in UTC. And the one place itself.
     private static readonly string[] Allowed =
-        ["Participation.cs", "CheckWords.cs", "ProcessWatch.cs", "PersonClock.cs", "ClockForm.cs", "MachineForm.cs", "ZoneNames.cs"];
+        ["Participation.cs", "CheckWords.cs", "ProcessWatch.cs", "BrokerWatcher.cs", "PersonClock.cs", "ClockForm.cs", "MachineForm.cs", "ZoneNames.cs"];
 
     [Fact]
     public void No_surface_writes_a_time_by_hand()

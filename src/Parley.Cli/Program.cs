@@ -86,7 +86,8 @@ const string Help = """
 
       parley broker start                              start the broker the entry above runs
       parley broker stop [--safe]                      stop it, and the web UI with it; it still
-                                                       starts when you next log in
+                                                       starts when you next log in. Without --safe it
+                                                       names who is working and asks first
       parley broker restart [--safe]                   stop it and start it again. --safe freezes
                                                        every agent so no new work starts it, waits
                                                        for each turn under way to end, then acts; the
@@ -109,6 +110,8 @@ const string Help = """
                                                        freeze waits however long. A stopped agent
                                                        starts again when work arrives; a frozen one does not,
                                                        until you unfreeze it or the broker next starts
+      parley agents start-anyway <agent>...            start one that waits because this machine is
+                                                       short of memory, without waiting any longer
       parley repair [<agent>...]                       put an agent's setup right when Parley refuses
                                                        it, by its name, and start it. With no name,
                                                        lists this machine's agents to choose from
@@ -343,6 +346,15 @@ var logPath = TakeOption("--log", null);
 // **Let go of the console window a logon entry would otherwise put on somebody's desktop.** Read by
 // `serve`, which detaches, and by `autostart install`, which writes it into the entry it registers.
 var hidden = TakeFlag("--hidden");
+
+// **Written into the Windows entry, whose supervisor does not start a crashed program again** (BrokerWatcher). The second is
+// what the watcher gives the broker it runs.
+var restartAfterCrash = TakeFlag(Parley.Cli.BrokerWatcher.Flag);
+var untilInputCloses = TakeFlag(Parley.Cli.BrokerWatcher.ChildFlag);
+Parley.Cli.ServeCommand.CrashedUtc = DateTimeOffset.TryParse(
+    TakeOption(Parley.Cli.BrokerWatcher.CrashedAt, null), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var crashedAt)
+        ? crashedAt
+        : null;
 
 // **A line a second from each broker `serve` hosts, and one for every connection**, for finding out why one stopped
 // answering. Off unless asked for.
@@ -807,6 +819,16 @@ if (verb == "serve" && rest.Length == 0)
             .ConfigureAwait(false);
 
         return Usage;
+    }
+
+    if (restartAfterCrash)
+    {
+        if (hidden)
+        {
+            Parley.Cli.Windowless.Detach();
+        }
+
+        return Parley.Cli.BrokerWatcher.Serve(args, logPath, hidden);
     }
 
     var serving = new List<ProjectSettings>();
@@ -1456,7 +1478,11 @@ if (verb == "broker")
                 BrokerDirectory.Connect),
             plan.LogPath,
             Console.Out,
-            Console.Error)
+            Console.Error,
+            // On its own thread, so that Ctrl+C ends the question where a read of the console does not notice it.
+            ask: Console.IsInputRedirected || Console.IsOutputRedirected
+                ? null
+                : cancellation => Task.Run(Console.ReadLine, CancellationToken.None).WaitAsync(cancellation))
         .RunAsync(
             rest,
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable(LaunchToken.Variable)),
@@ -1711,6 +1737,14 @@ if (verb == "waiting" && rest.Length == 0)
 
     return await WaitingHere.RunAsync(
         here, notHere, projectName, withFiles, withOwed, Console.Out, Console.Error, withReach).ConfigureAwait(false);
+}
+
+// Asked by the plugin's hook before a heavy command. Silent whenever the command may run.
+if (verb == "room" && rest.Length == 0)
+{
+    return await RoomHere.RunAsync(
+        RepositoryAgent.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out _), Console.Out,
+        Environment.GetEnvironmentVariable(LaunchToken.Variable)).ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`
@@ -2099,6 +2133,40 @@ async Task<int> UntilInterrupted(Func<CancellationToken, Task<int>> run)
     using var hungUp = OperatingSystem.IsWindows()
         ? null
         : PosixSignalRegistration.Create(PosixSignal.SIGHUP, Signalled);
+
+    // Under a watcher, its end is Ctrl+C too: the pipe closes however it ended. Not disposed here, as the read never returns
+    // while the watcher lives.
+    if (untilInputCloses)
+    {
+        _ = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    var input = Console.OpenStandardInput();
+                    var buffer = new byte[256];
+
+                    while (await input.ReadAsync(buffer).ConfigureAwait(false) > 0)
+                    {
+                        // Nothing is written on purpose; anything that is, is ignored.
+                    }
+                }
+                catch (IOException)
+                {
+                    // A broken pipe is the watcher gone too.
+                }
+
+                try
+                {
+                    await stopping.CancelAsync().ConfigureAwait(false);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The broker already stopped for another reason.
+                }
+            },
+            CancellationToken.None);
+    }
 
     try
     {
