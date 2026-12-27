@@ -87,7 +87,7 @@ The hooks are started by `hooks/python.sh`, which needs `sh` (on Windows, Git Ba
 Microsoft Store puts in a `WindowsApps` folder: every start of that one makes a Windows service, AppXSvc, keep more memory. When
 that is the only Python on the machine, the hook says so as a session starts, and installing Python from python.org fixes it.
 
-It is also silent on every error, including a missing Python interpreter - a session you cannot
+It is also silent on every error, including a missing Python interpreter or one older than 3.9 - a session you cannot
 work in because its mail-check threw is worse than one that does not know it has mail. The cost
 of that is real and worth stating: **a hook that fails safe also fails invisibly**, so there is
 no way to tell "nothing is waiting" from "this never ran". To check, ask the tool first, from a

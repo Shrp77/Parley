@@ -1538,7 +1538,7 @@ made when you installed it. To replace that copy, type these in Claude Code, one
 ```
 
 Until you do, what a new version changes in the plugin is missing. From 0.84.0 that is agents asking for room before a heavy
-command, and the [Windows memory fix](#when-windows-loses-memory-to-appxsvc). The plugin's checks need Python 3, and on Windows
+command, and the [Windows memory fix](#when-windows-loses-memory-to-appxsvc). The plugin's checks need Python 3.9 or later, and on Windows
 Git Bash: see [what the hook needs](claude-code.md#what-the-hook-needs).
 
 **Never use `-Reset` (`--reset`) to upgrade.** It deletes every project's store, and a store holds
