@@ -791,7 +791,7 @@ Parley starts what waits, one at a time, and what you asked for goes first.
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
-- **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. The next work for it asks again.
+- **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
