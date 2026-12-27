@@ -193,7 +193,7 @@ Read this before adding or changing a page, a box or a handler in the web consol
 
 - **The bar over the ticked agents acts by `AgentActs` and `AgentActing`** (`specs/079-stop-the-ticked-agents/`; [architecture.md](architecture.md)). Its counts are
   drawn by the server for each row and added up by the script, never worked out in the script. On a phone it stays above the bottom navigation,
-  with one act on it and the other two in a menu; every target there is at least 44 px, the tick boxes included.
+  with the three acts on it, and *Add to project* and *Start a conversation* in a menu; every target there is at least 44 px, the tick boxes included.
 - **The question is one partial, `_ActQuestion`, and one address, `/Projects/ActMany`.** A link marked `data-act-ask` opens it in a dialog, from the bar, an
   agent's page, the graph and a held-up card alike; with no script the same link is the page. *Start* asks nothing: it is a POST
   with the antiforgery token.

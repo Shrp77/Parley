@@ -701,7 +701,7 @@ it is allowed to do.
 
 - **One agent:** open its page in the web console, or press Enter on its row in the terminal, and choose *Stop*, *Restart* or *Start*.
 - **Several agents:** in the web console, tick them on *All Agents* or on a project's *Agents* page. A bar shows *Start*, *Stop* and *Restart*,
-  each with how many of the ticked agents it reaches. On a phone the bar is at the bottom, with the other two under *More*. In the terminal,
+  each with how many of the ticked agents it reaches. On a phone the bar is at the bottom of the screen. In the terminal,
   press Space on each agent to tick it, then Enter.
 - **On the command line:** `parley agents stop orders billing`. See [Listing, starting and stopping
   agents](#listing-starting-and-stopping-agents).
