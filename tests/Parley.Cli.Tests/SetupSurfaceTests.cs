@@ -93,6 +93,9 @@ public sealed class SetupSurfaceTests
                 // summary and its progress line from these rather than parsing the command's prose.
                 "EnrolmentOutcome",
 
+                // Which ticked agents of this machine a project can take, and why not the others: the web console and the terminal ask it alike.
+                "IncludePick",
+
                 "InstalledEntry",
                 "InterruptedEnrolment",
 

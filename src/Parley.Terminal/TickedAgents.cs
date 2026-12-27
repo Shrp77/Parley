@@ -20,29 +20,29 @@ internal sealed partial class Shell
     internal const string UntickTitle = "Take the tick off";
 
     /// <summary>What the menu offers on an agent that stops when its turn ends, to take the stop back.</summary>
-    internal const string CarryOnTitle = "Let it carry on";
+    private const string CarryOnTitle = "Let it carry on";
 
     /// <summary>What the menu offers on an agent that stops when its turn ends, to cut it off.</summary>
-    internal const string StopNowTitle = "Stop it now (what it is doing is lost)";
+    private const string StopNowTitle = "Stop it now (what it is doing is lost)";
 
     /// <summary>What the ticked agents' menu offers, to add them to another project.</summary>
-    internal const string AddToAProjectTitle = "Add to a project";
+    private const string AddToAProjectTitle = "Add to a project";
 
     /// <summary>What the ticked agents' menu offers, to write to them all.</summary>
-    internal const string WriteToThemTitle = "Start a conversation";
+    private const string WriteToThemTitle = "Start a conversation";
 
     /// <summary>What the ticked agents' menu offers, to tick everybody.</summary>
-    internal const string TickEveryTitle = "Tick every agent";
+    private const string TickEveryTitle = "Tick every agent";
 
     /// <summary>What the ticked agents' menu offers, to take every tick off.</summary>
-    internal const string ClearTicksTitle = "Clear the ticks";
+    private const string ClearTicksTitle = "Clear the ticks";
 
     private const string AddThem = "Add them";
 
     /// <summary>What the menus offer, to tick everybody who is stopped.</summary>
     /// <param name="stopped">How many are.</param>
     /// <returns>The label.</returns>
-    internal static string TickStoppedTitle(int stopped) => $"Tick the {stopped.ToString(CultureInfo.InvariantCulture)} stopped agents";
+    private static string TickStoppedTitle(int stopped) => $"Tick the {stopped.ToString(CultureInfo.InvariantCulture)} stopped agents";
 
     /// <summary>What the message line holds: what was last said, or else what stands about the agents in view.</summary>
     private string OnTheLine => _said.Length > 0 ? _said : Safe.Text(AboutTheAgents() ?? string.Empty);
@@ -170,7 +170,7 @@ internal sealed partial class Shell
     /// <summary>What the ticked agents' menu is called.</summary>
     /// <param name="ticked">How many there are.</param>
     /// <returns><c>5 ticked agents</c>.</returns>
-    internal static string TickedTitle(int ticked) =>
+    private static string TickedTitle(int ticked) =>
         ticked == 1 ? "1 ticked agent" : $"{ticked.ToString(CultureInfo.InvariantCulture)} ticked agents";
 
     /// <summary>Starts agents at once: nothing is lost by a start, so nothing is asked.</summary>

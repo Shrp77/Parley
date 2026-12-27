@@ -282,7 +282,7 @@ internal sealed class TranscriptRegion : FrameView
     internal const string WaitAct = MemoryHolds.Act + ": in the Agents list, press Enter on it";
 
     /// <summary>Where a person starts an agent they stopped.</summary>
-    internal const string StartAct = nameof(AgentAct.Start) + ": in the Agents list, press Enter on it";
+    private const string StartAct = nameof(AgentAct.Start) + ": in the Agents list, press Enter on it";
 
     /// <summary>Says under the last message which agents are not set up, wait for memory or are stopped, or takes it back (feature 065).</summary>
     /// <param name="held">The agents, none to take it back.</param>
