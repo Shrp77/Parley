@@ -965,6 +965,9 @@ message SetupStanding {
   string identity = 4;
   // The folder that was read, so a checkout that has taken another's name since is not read as that other. Empty when not known.
   string folder = 5;
+  // The node keeps the start or turn it was just asked for, because another project says that the agent is stopped, and makes it once
+  // none does. The broker takes it back with ForgetWaiting when a session somebody opened attaches, as one that waits for memory.
+  bool kept = 6;
 }
 
 message SetupProblem {
@@ -1085,7 +1088,8 @@ message NodeCommand {
     // know that a start it asked for earlier is not still on its way.
     TellPlaces places = 7;
 
-    // Take back what waits for memory for an agent: a stop, a retirement or a purge, or a session somebody opened. Ends nothing.
+    // Take back what waits for an agent, for memory or for the end of another project's stop: a stop, a retirement or a purge, or a
+    // session somebody opened. Ends nothing.
     ForgetWaiting forget_waiting = 8;
 
     // Do what waits for memory for this agent now: the person asked for it anyway. Nothing when none waits.

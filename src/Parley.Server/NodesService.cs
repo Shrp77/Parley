@@ -233,6 +233,12 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Setup.Starting,
                     request.Setup.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
+
+                if (request.Setup.Kept)
+                {
+                    await _runtime.StartKeptAsync(machine, held).ConfigureAwait(false);
+                }
+
                 break;
         }
 

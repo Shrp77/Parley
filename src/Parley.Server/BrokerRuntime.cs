@@ -380,6 +380,13 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// </remarks>
     private readonly ConcurrentDictionary<string, bool> _startTakenBack = new(StringComparer.Ordinal);
 
+    /// <summary>The agents whose node keeps a start this broker asked for, because another project says that they are stopped (SPEC.md §11.1).</summary>
+    /// <remarks>The node makes it with no further word from here, so it is taken back when somebody opens the agent, as one that waits for memory.</remarks>
+    private readonly ConcurrentDictionary<string, bool> _startKept = new(StringComparer.Ordinal);
+
+    /// <summary>The retired agents, whose stop is no word to their node: no surface can end it while they are (SPEC.md §14).</summary>
+    private readonly ConcurrentDictionary<string, bool> _retired = new(StringComparer.Ordinal);
+
     /// <summary>
     /// The agents whose lapse's start was passed over because they ran only as a left process, until that process has gone
     /// (SPEC.md §14, §11.1).
@@ -489,10 +496,14 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             _owed[owed.Value] = true;
         }
 
-        foreach (var held in new AgentRepository(connection).GetAllAsync().GetAwaiter().GetResult()
-                     .Where(a => !owedAtStart.Contains(a.Name)))
+        foreach (var held in new AgentRepository(connection).GetAllAsync().GetAwaiter().GetResult())
         {
-            if (held.HeldFor is { } reason)
+            if (held.Status is AgentStatus.Retired)
+            {
+                _retired[held.Name.Value] = true;
+            }
+
+            if (held.HeldFor is { } reason && !owedAtStart.Contains(held.Name))
             {
                 _held[held.Name.Value] = reason;
             }
@@ -1098,11 +1109,13 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             if (_attached.TryGetValue(registration.Name.Value, out var all) && all.All(session => !session.StartedByParley))
             {
                 // Nobody else had it open, so what waits is a start, unless it is the command of a session that has just closed.
-                TakeStartBack(registration.Name, waits: all.Length == 1 && MemoryWait(registration.Name) is { Opened: false });
+                TakeStartBack(registration.Name, waits: _startKept.ContainsKey(registration.Name.Value)
+                    || (all.Length == 1 && MemoryWait(registration.Name) is { Opened: false }));
             }
             else
             {
                 _ = _startTakenBack.TryRemove(registration.Name.Value, out _);
+                _ = _startKept.TryRemove(registration.Name.Value, out _);
             }
 
             // **Closed at once when the broker has begun stopping.** CloseStreams runs once, when the host begins to
@@ -1246,6 +1259,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         // The stored hold went with the row to the new name, so the hold the broker honours goes with it. Left under the old
         // name, the registry would say held while new work and a person's start still started the agent.
+        if (_retired.TryRemove(holder.Name.Value, out _))
+        {
+            _retired[registration.Name.Value] = true;
+        }
+
         if (_held.TryRemove(holder.Name.Value, out var reason))
         {
             _held[registration.Name.Value] = reason;
@@ -2279,9 +2297,57 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         }
     }
 
+    /// <summary>Records that an agent's node keeps a start asked for here until no project says that the agent is stopped.</summary>
+    /// <param name="machine">The node's machine.</param>
+    /// <param name="agent">The agent.</param>
+    /// <returns>A task that completes when a start nobody wants any more has been taken back.</returns>
+    internal async Task StartKeptAsync(string machine, AgentName agent)
+    {
+        if (agent.Machine != machine || !_nodes.ContainsKey(machine))
+        {
+            return;
+        }
+
+        _startKept[agent.Value] = true;
+
+        // It was retired or purged as the node said so, or somebody has opened the agent since it was asked for.
+        if (_unwanted.ContainsKey(agent))
+        {
+            TellForget(agent, startOnly: false);
+        }
+        else if (OpenOutside(agent))
+        {
+            TakeStartBack(agent, waits: true);
+
+            // The session went between the look and the note, and its detach found nothing to take.
+            if (!_attached.ContainsKey(agent.Value) && _startTakenBack.TryRemove(agent.Value, out _))
+            {
+                _ = await WakeIfOwingAsync(agent, CancellationToken.None, StartOwedAgain).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Records that an agent was retired or reinstated, and tells its machine's node whom the person has stopped now.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="retired">Whether it is retired.</param>
+    internal void MarkRetired(AgentName agent, bool retired)
+    {
+        if (retired)
+        {
+            _retired[agent.Value] = true;
+        }
+        else
+        {
+            _ = _retired.TryRemove(agent.Value, out _);
+        }
+
+        TellStopped(agent.Machine);
+    }
+
     private void TellForget(AgentName agent, bool startOnly)
     {
-        if ((_pending.ContainsKey(agent.Value) || MemoryWait(agent) is not null) && _nodes.TryGetValue(agent.Machine, out var node))
+        if (_nodes.TryGetValue(agent.Machine, out var node)
+            && (_startKept.TryRemove(agent.Value, out _) | (_pending.ContainsKey(agent.Value) || MemoryWait(agent) is not null)))
         {
             node.ForgetWaiting(agent, startOnly);
         }
@@ -3264,12 +3330,15 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <summary>The agents of a machine that the person has stopped, for its node, which starts none of them for any project (SPEC.md §11.1).</summary>
     /// <param name="machine">The machine.</param>
     /// <returns>Each with its identity.</returns>
-    /// <remarks>Only the person's stop: a move and a safe restart each hold the agent in every project it is in themselves.</remarks>
+    /// <remarks>
+    /// Only the person's stop: a move and a safe restart each hold the agent in every project it is in themselves. None of a retired agent,
+    /// whose stop here nobody could end, though it may work in another project; it is stopped again once it is reinstated.
+    /// </remarks>
     internal Wire.StoppedAgents StoppedOn(string machine)
     {
         var stopped = new Wire.StoppedAgents();
 
-        foreach (var held in _held.Where(static held => held.Value is HoldReason.Person))
+        foreach (var held in _held.Where(held => held.Value is HoldReason.Person && !_retired.ContainsKey(held.Key)))
         {
             var agent = AgentName.Create(held.Key);
 

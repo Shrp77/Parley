@@ -54,6 +54,34 @@ public sealed class StoppedThroughABrokerStartTests : IDisposable
     private static Wire.StopRequest Stop(string name) => new() { Agent = name };
 
     [Fact]
+    public async Task A_retired_agents_stop_is_no_word_to_its_node_until_it_is_reinstated_through_a_start_of_the_broker_too()
+    {
+        // It works in another project, and no surface could end this one's stop (review, lens 2 run 2 on ff24de61).
+        await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
+        {
+            var person = first.ConnectAsOperator();
+            await RegisterAsync(first, Orders);
+            await RegisterAsync(first, Billing);
+            _ = await person.StopAsync(Stop(Orders), cancellationToken: Ct);
+            _ = await person.StopAsync(Stop(Billing), cancellationToken: Ct);
+            Assert.Equal([Billing, Orders], Said(first));
+
+            _ = await person.RetireAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
+            Assert.Equal([Billing], Said(first));
+        }
+
+        await using var later = await LoopbackBroker.StartOnAsync(Store, Ct);
+        Assert.Equal([Billing], Said(later));
+
+        _ = await later.ConnectAsOperator().ReinstateAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
+        Assert.Equal([Billing, Orders], Said(later));
+        Assert.Equal(Wire.HoldReason.Person, await HeldForAsync(later, Orders));
+
+        static IEnumerable<string> Said(LoopbackBroker broker) =>
+            broker.Runtime.StoppedOn(Here).Agents.Select(static agent => agent.Agent).Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
     public async Task A_stopped_agent_that_owes_work_is_started_by_no_start_of_the_broker_and_no_join_of_its_node()
     {
         // The resume policy that `serve` runs under, which wakes whoever owes work when a machine first joins (SC-001, US2.1).

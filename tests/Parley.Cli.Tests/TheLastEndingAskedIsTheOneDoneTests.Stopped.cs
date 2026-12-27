@@ -37,7 +37,7 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
             Assert.Contains("not started, because the person stopped it in alpha", said.Text, StringComparison.Ordinal);
 
             // Its broker would otherwise wait for a start that is not coming.
-            Assert.False(Assert.Single(told.Setups).Starting);
+            Assert.True(Assert.Single(told.Setups) is { Starting: false, Kept: true });
 
             // One of the two lets go, and the other still says stopped.
             NodeCommand.TakeStopped(new Wire.StoppedAgents(), catalogue, "alpha", residents, Ct);
@@ -48,6 +48,32 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
             await UntilAsync(() => residents.TryGetValue(identity, out var now) && now.ResultsGiven == 1);
 
             Assert.Equal(1, Assert.Single(residents).Value.ResultsGiven);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    [Fact]
+    public async Task A_start_kept_while_it_was_stopped_is_not_made_beside_a_session_somebody_opened_since()
+    {
+        // Two models in one checkout (SPEC.md §11.7; review, lens 2 run 2 on ff24de61).
+        var (catalogue, identity, _) = Catalogued("docs", seconds: 0);
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var said = new Said();
+        var start = StartOf(identity);
+
+        try
+        {
+            NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents, Ct);
+            await NodeCommand.StartAsync(start, catalogue, "alpha", residents, said.Writer, Ct);
+
+            Assert.True(NodeCommand.ForgetDeclined(new Wire.ForgetWaiting { Agent = start.Agent, StartOnly = true }, catalogue, "alpha", residents));
+
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents, Ct);
+            await Task.Delay(TimeSpan.FromSeconds(4), Ct);
+            Assert.Empty(residents);
         }
         finally
         {

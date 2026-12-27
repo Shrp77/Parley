@@ -449,8 +449,18 @@ public static class NodeCommand
                                 }
 
                                 // What waits for one this node runs is a turn, and no second process.
-                                if (!(forget.StartOnly && Holding(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents) is not null)
-                                    && MemoryGate.For(residents).Remove(forget.Agent, project, forget.StartOnly))
+                                if (forget.StartOnly && Holding(catalogue, project, new Wire.GiveTurn { Agent = forget.Agent }, residents) is not null)
+                                {
+                                    break;
+                                }
+
+                                if (ForgetDeclined(forget, catalogue, project, residents))
+                                {
+                                    await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: not started once its stop ends, because that start is not wanted now.")
+                                        .ConfigureAwait(false);
+                                }
+
+                                if (MemoryGate.For(residents).Remove(forget.Agent, project, forget.StartOnly))
                                 {
                                     await output.WriteLineAsync($"  {Inert.Line(forget.Agent)}: no longer waits for memory, because its start is not wanted now.")
                                         .ConfigureAwait(false);
@@ -2381,7 +2391,7 @@ public static class NodeCommand
     private static async Task DeclineAsync(
         AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because)
     {
-        Stops.GetOrCreateValue(residents).Declined(identity, () => StartAsync(
+        Stops.GetOrCreateValue(residents).Declined(identity, asker.Project, () => StartAsync(
             new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
             asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile));
 
@@ -2390,9 +2400,22 @@ public static class NodeCommand
             var standing = SetupsOf(residents).Standing(identity)
                 ?? new SetupStanding(null, BackgroundSnapshot.NextSequence(), Starting: false);
 
-            await asker.Reporter.SetupAsync(asker.Agent, identity, standing).ConfigureAwait(false);
+            await asker.Reporter.SetupAsync(asker.Agent, identity, standing, kept: true).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Lets go of a start kept while its agent was stopped, which a broker no longer wants made.</summary>
+    /// <param name="forget">Whose, and whether a session somebody opened is why: that one is open for every project, so whichever asked.</param>
+    /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
+    /// <param name="project">The project that broker serves, or null for a node that serves whatever it is asked.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <returns>Whether one was kept.</returns>
+    internal static bool ForgetDeclined(
+        Wire.ForgetWaiting forget, NodeCatalogue catalogue, string? project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+        Stops.TryGetValue(residents, out var here)
+        && AgentName.TryCreate(forget.Agent, out var agent)
+        && Resolve(catalogue, project, agent, string.Empty, out var identity, out _)
+        && here.ForgetDeclined(identity, project, whoeverAsked: forget.StartOnly);
 
     private static readonly ConditionalWeakTable<
         ConcurrentDictionary<AgentIdentity, ResidentAgent>, SetupWatch> Setups = new();

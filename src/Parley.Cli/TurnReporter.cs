@@ -262,9 +262,10 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="agent">The agent, as this project names it.</param>
     /// <param name="identity">Its identity, by which a broker finds one it still holds under an older name.</param>
     /// <param name="standing">What was read.</param>
+    /// <param name="kept">Whether the start just asked for is kept until no project says that the agent is stopped.</param>
     /// <returns>A task that completes when it has been reported, or could not be.</returns>
     /// <remarks>Retried whatever has been said since: the broker drops one older than it holds.</remarks>
-    internal Task SetupAsync(Parley.Core.AgentName agent, Parley.Core.AgentIdentity identity, SetupStanding standing)
+    internal Task SetupAsync(Parley.Core.AgentName agent, Parley.Core.AgentIdentity identity, SetupStanding standing, bool kept = false)
     {
         ArgumentNullException.ThrowIfNull(standing);
 
@@ -279,6 +280,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
                 Starting = standing.Starting,
                 Identity = identity.ToString(),
                 Folder = standing.Folder,
+                Kept = kept,
             },
         });
     }

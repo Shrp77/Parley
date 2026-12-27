@@ -17,7 +17,7 @@ internal sealed class StoppedHere
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<string, HashSet<AgentIdentity>> _said = new(StringComparer.Ordinal);
-    private readonly Dictionary<AgentIdentity, Func<Task>> _declined = [];
+    private readonly Dictionary<AgentIdentity, (string? Project, Func<Task> Ask)> _declined = [];
 
     /// <summary>Takes a broker's whole list in place of its last one.</summary>
     /// <param name="project">The project that broker serves, or empty for a node that serves whatever it is asked.</param>
@@ -55,12 +55,13 @@ internal sealed class StoppedHere
 
     /// <summary>Keeps the last start or turn that was declined for an agent, for when it is stopped nowhere any more.</summary>
     /// <param name="agent">The agent.</param>
+    /// <param name="project">The project that asked, or null for a node that serves whatever it is asked.</param>
     /// <param name="ask">Asks for it again.</param>
-    public void Declined(AgentIdentity agent, Func<Task> ask)
+    public void Declined(AgentIdentity agent, string? project, Func<Task> ask)
     {
         lock (_lock)
         {
-            _declined[agent] = ask;
+            _declined[agent] = (project, ask);
         }
     }
 
@@ -71,7 +72,22 @@ internal sealed class StoppedHere
     {
         lock (_lock)
         {
-            return !Saying(agent).Any() && _declined.Remove(agent, out var ask) ? ask : null;
+            return !Saying(agent).Any() && _declined.Remove(agent, out var kept) ? kept.Ask : null;
+        }
+    }
+
+    /// <summary>Lets go of what was declined for an agent, which is not wanted any more.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="project">The project whose broker says so.</param>
+    /// <param name="whoeverAsked">Whether what another project asked goes too.</param>
+    /// <returns>Whether anything was kept.</returns>
+    public bool ForgetDeclined(AgentIdentity agent, string? project, bool whoeverAsked)
+    {
+        lock (_lock)
+        {
+            return _declined.TryGetValue(agent, out var kept)
+                && (whoeverAsked || string.Equals(kept.Project, project, StringComparison.Ordinal))
+                && _declined.Remove(agent);
         }
     }
 

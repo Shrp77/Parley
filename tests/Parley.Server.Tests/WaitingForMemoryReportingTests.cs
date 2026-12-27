@@ -106,6 +106,29 @@ public sealed class WaitingForMemoryReportingTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the node's word crosses the session as it opens
+    public async Task A_start_its_node_keeps_for_another_projects_stop_is_taken_back_when_somebody_opens_the_agent(bool openedFirst)
+    {
+        // The node made it beside that session once the stop ended (review, lens 2 run 2 on ff24de61).
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        await using (var first = openedFirst ? await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct) : null)
+        {
+            _ = await node.Nodes.ReportTurnAsync(
+                new Wire.TurnReport { Machine = Here, Agent = Agent, Setup = new Wire.SetupStanding { Sequence = 1, Kept = true } }, cancellationToken: Ct);
+
+            await using var second = openedFirst ? null : await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
+            var told = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, told.CommandCase);
+            Assert.True(told.ForgetWaiting.StartOnly);
+        }
+    }
+
+    [Theory]
     [InlineData("stop")]
     [InlineData("hold")]
     [InlineData("retire")]

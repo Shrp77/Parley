@@ -32,7 +32,7 @@ public sealed class StoppedHereTests
     {
         _ = _here.Say("alpha", [Orders, Billing]);
         _ = _here.Say("beta", [Orders]);
-        _here.Declined(Orders, () => Task.CompletedTask);
+        _here.Declined(Orders, "alpha", () => Task.CompletedTask);
 
         Assert.Empty(_here.Say("alpha", []));
         Assert.Null(_here.TakeDeclined(Orders));
@@ -42,11 +42,26 @@ public sealed class StoppedHereTests
         Assert.Null(_here.TakeDeclined(Orders));
     }
 
+    [Theory]
+    [InlineData("alpha", false, true)]
+    [InlineData("beta", false, false)] // retired in beta alone: what alpha asked for is still wanted
+    [InlineData("beta", true, true)] // somebody opened it, which is open in every project
+    public void What_was_declined_goes_when_it_is_not_wanted_any_more(string project, bool whoeverAsked, bool gone)
+    {
+        _ = _here.Say("alpha", [Orders]);
+        _here.Declined(Orders, "alpha", () => Task.CompletedTask);
+
+        Assert.Equal(gone, _here.ForgetDeclined(Orders, project, whoeverAsked));
+
+        _ = _here.Say("alpha", []);
+        Assert.Equal(gone, _here.TakeDeclined(Orders) is null);
+    }
+
     [Fact]
     public void A_new_stop_undoes_what_was_declined_before_it()
     {
         _ = _here.Say("alpha", [Orders]);
-        _here.Declined(Orders, () => Task.CompletedTask);
+        _here.Declined(Orders, "alpha", () => Task.CompletedTask);
 
         // Told again of the same stop, as at every join: nothing is undone.
         _ = _here.Say("alpha", [Orders]);

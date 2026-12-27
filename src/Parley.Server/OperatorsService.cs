@@ -685,6 +685,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         // A retired agent is started by nothing, so nothing will clear why its runner could not work.
         if (changed)
         {
+            _runtime.MarkRetired(agent, retired: true);
             _runtime.ForgetProblem(agent);
             _runtime.ForgetWaiting(agent);
 
@@ -838,6 +839,11 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var agent = Acted(request.Agent);
         var changed = await Console((console, _, ct) => console.ReinstateAsync(agent, ct), context).ConfigureAwait(false);
 
+        if (changed)
+        {
+            _runtime.MarkRetired(agent, retired: false);
+        }
+
         return new Wire.DidItReply { Changed = changed };
     }
 
@@ -871,6 +877,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         if (remains.All(row => row.Name != agent))
         {
             _runtime.MarkHeld(agent, null);
+            _runtime.MarkRetired(agent, retired: false);
 
             // Nor why it could not work, which would otherwise be shown for a new agent of that name.
             _runtime.ForgetProblem(agent);

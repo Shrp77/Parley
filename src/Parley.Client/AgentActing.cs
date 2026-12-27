@@ -108,12 +108,12 @@ public sealed record ActOutcome(
 
             foreach (var at in done.In.Where(at => at.Problem is not null))
             {
-                not.Add($"{name} was not {Past} in {at.Project}: {at.Problem}");
+                not.Add($"{name} was not {Past} in {at.Project}: {HistoryText.Neutralised(at.Problem!)}");
             }
         }
 
         not.AddRange(Left.Select(one => one.Why));
-        not.AddRange(Missing.Select(name => $"{name} is in no project that could be read."));
+        not.AddRange(Missing.Select(name => $"{HistoryText.Neutralised(name)} is in no project that could be read."));
         said.AddRange(not.Take(MostReasons));
 
         if (not.Count > MostReasons)

@@ -4650,8 +4650,10 @@ another's store, so the node keeps the stop: each broker tells it whom the perso
 change, and it makes no start and gives no turn, for any project, while one of them says so. What a broker last said stands
 while that broker is away, for as long as the node runs: a stop ends by a word, never by silence. A node that has just started knows
 only what the brokers it has reached say, so work from one of those can start an agent that was stopped in a project whose broker does not answer yet.
-A project the agent has been taken out of on this machine does not count, because nothing there could end the stop. The last start or turn
-the node declined is kept, and asked again once no project says stopped, unless the person's own start came first.
+A project the agent has been taken out of on this machine does not count, because nothing there could end the stop, and a broker names no
+agent that is retired there, for the same reason; one that is reinstated is stopped again. The last start or turn
+the node declined is kept, and asked again once no project says stopped, unless the person's own start came first. The node says that it
+keeps one, and the broker takes it back when somebody opens the agent, as a start that waits for memory (§11.6).
 A person who wants an agent out for good retires it (§14).
 
 **A turn asked of a process that ends before taking it is not lost.** A start the node is asked
