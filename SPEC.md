@@ -5691,7 +5691,8 @@ that other broker is ended there.
 
 **A sender is told.** One whose message reaches a stopped agent is told that it is stopped and that the message is kept
 (`WAKE_OUTCOME_STOPPED`), and one whose message reaches an agent being moved, that it waits for the move to end
-(`WAKE_OUTCOME_BEING_MOVED`), unless the person has stopped it too: then it is told that, since the end of the move does not start it. Nothing times out, and work waiting on a
+(`WAKE_OUTCOME_BEING_MOVED`). While a restart of the broker lets the agents finish, it is told that the receiver is started once the broker is
+back (`WAKE_OUTCOME_RESTARTING`). Where the person has stopped the receiver too, it is told that instead, since neither of these ends a stop. Nothing times out, and work waiting on a
 stopped agent is flagged to the person like any other waiting work (§6), the roster saying why: stopped.
 
 **Every surface decides who an act reaches by one rule**, and the broker decides again when the act arrives. *Start* reaches an agent that is

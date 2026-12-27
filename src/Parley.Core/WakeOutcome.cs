@@ -117,5 +117,12 @@ public enum WakeOutcome
     /// waits in its mail until the move ends.
     /// </summary>
     /// <remarks>Not <see cref="Stopped"/>, which the person ends by starting it: a move ends by itself, in the new folder.</remarks>
-    BeingMoved = 8
+    BeingMoved = 8,
+
+    /// <summary>
+    /// Parley is restarting and lets each agent finish first (SPEC.md §14): nobody was asked to start the recipient, and it is
+    /// started for the message once Parley is back.
+    /// </summary>
+    /// <remarks>Not <see cref="Stopped"/>, which the person ends by starting it: this hold ends by itself, at the broker's next start.</remarks>
+    Restarting = 9
 }

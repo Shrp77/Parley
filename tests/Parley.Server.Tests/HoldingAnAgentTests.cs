@@ -58,7 +58,7 @@ public sealed class HoldingAnAgentTests
         var sent = await docs.Client.RequestAsync(
             Requests.Open("docs@alpha", "orders@alpha", "while you are held", "c1"), cancellationToken: token);
 
-        Assert.Equal(Wire.WakeOutcome.Stopped, Assert.Single(sent.Outcomes).Wake);
+        Assert.Equal(Wire.WakeOutcome.Restarting, Assert.Single(sent.Outcomes).Wake);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
     }
 

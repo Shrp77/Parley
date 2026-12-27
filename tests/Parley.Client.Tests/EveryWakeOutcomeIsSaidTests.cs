@@ -46,6 +46,16 @@ public sealed class EveryWakeOutcomeIsSaidTests
     }
 
     [Fact]
+    public void A_receiver_held_while_Parley_restarts_is_not_said_to_be_stopped()
+    {
+        foreach (var said in (string[])[SeatVoice.Waking(Wire.WakeOutcome.Restarting, Orders), SeatVoice.Reached(Wire.WakeOutcome.Restarting)])
+        {
+            Assert.Contains("once Parley is back", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("stopped", said, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public void A_request_to_everybody_counts_the_receivers_stopped()
     {
         // The count was added with the words for a stop (0.64.39) and no test read it: with it removed, a broadcast to two stopped

@@ -79,6 +79,6 @@ public sealed class ALapsedHoldWaitsForLeftProcessesTests : IDisposable
             Requests.Open("docs@m1", Billing, "while held", "c1"), cancellationToken: Ct)).Outcomes);
 
         Assert.True(sent.Ok);
-        Assert.Equal(Wire.WakeOutcome.Stopped, sent.Wake);
+        Assert.Equal(Wire.WakeOutcome.Restarting, sent.Wake);
     }
 }

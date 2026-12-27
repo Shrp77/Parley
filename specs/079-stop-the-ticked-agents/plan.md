@@ -17,6 +17,7 @@ move makes it `person`: neither ends with the move. A stop is recorded for any r
 
 **D3. The wire.** `Stop` takes `now` and records the stop. `Start` clears it, or a safe restart's hold, and starts. `CarryOn` takes back a stop that is still
 waiting for a turn. `Freeze` and `Unfreeze` become `Hold` and `Release`, for the safe restart only. `WAKE_OUTCOME_FROZEN` becomes `WAKE_OUTCOME_STOPPED`. The
+A sender whose receiver is held by the safe restart alone is told `WAKE_OUTCOME_RESTARTING`. The
 protocol's minor goes up. `Start` has `end_stop_only` too: a surface ends the stop in each project and starts the agent in the last one, or each project would
 buy it a turn. `Start` is refused while a move stands, and `Restart` of a stopped agent is refused with *start it instead*.
 

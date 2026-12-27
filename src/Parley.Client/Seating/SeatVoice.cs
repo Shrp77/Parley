@@ -163,6 +163,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         Wire.WakeOutcome.WithThePerson => "With the person",
         Wire.WakeOutcome.Stopped => "Stopped by you; reads it when you start it",
         Wire.WakeOutcome.BeingMoved => "Being moved; reads it when the move is over",
+        Wire.WakeOutcome.Restarting => "Parley is restarting; reads it once Parley is back",
         Wire.WakeOutcome.LeftRunning => "Left running; started for it once that process ends",
         _ => "Not reported",
     };
@@ -386,6 +387,12 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
             parts.Add($"{moved} being moved, reading it once the move is over");
         }
 
+        // SPEC.md §14: held only while Parley restarts, which ends by itself.
+        if (counted.GetValueOrDefault(Wire.WakeOutcome.Restarting) is > 0 and var restarting)
+        {
+            parts.Add($"{restarting} waiting for Parley to restart, reading it once Parley is back");
+        }
+
         if (parts.Count > 0)
         {
             _ = said.Append(' ').Append(string.Join(", ", parts)).Append('.');
@@ -601,6 +608,7 @@ public sealed class SeatVoice(Wire.Agents.AgentsClient agents, Seat seat)
         // kept in front of them rather than put out of the way (review, lens 3 run B on 5de89187).
         Wire.WakeOutcome.Stopped => $"{to.Value}{StoppedByYou}; it reads this once you start it.",
         Wire.WakeOutcome.BeingMoved => $"{to.Value}{MovedByYou}; it reads this once the move is over.",
+        Wire.WakeOutcome.Restarting => $"Parley is restarting; {to.Value} is started for this once Parley is back.",
         _ => $"What became of {to.Value} was not reported.",
     };
 

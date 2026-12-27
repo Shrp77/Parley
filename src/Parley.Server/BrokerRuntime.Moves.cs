@@ -150,8 +150,13 @@ public sealed partial class BrokerRuntime
         }
     }
 
-    // What a sender is told: a move ends by itself, and any other hold is the person's to end.
-    private WakeOutcome WhyHeld(AgentName agent) => HeldFor(agent) is HoldReason.Move ? WakeOutcome.BeingMoved : WakeOutcome.Stopped;
+    // What a sender is told: a move and a restart of Parley end by themselves, and a stop is the person's to end.
+    private WakeOutcome WhyHeld(AgentName agent) => HeldFor(agent) switch
+    {
+        HoldReason.Move => WakeOutcome.BeingMoved,
+        HoldReason.Restart => WakeOutcome.Restarting,
+        _ => WakeOutcome.Stopped,
+    };
 
     /// <summary>Whether the hold an agent is under is to stop this session's process.</summary>
     /// <remarks>

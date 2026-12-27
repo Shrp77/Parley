@@ -3527,7 +3527,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         // Open outside Parley is among them: nobody was asked, so a claim left behind told every wake for the next two minutes
         // that a turn was coming when none was, the lift's own wake included.
-        if (outcome is WakeOutcome.Unreachable or WakeOutcome.Stopped or WakeOutcome.BeingMoved or WakeOutcome.OpenOutside or WakeOutcome.LeftRunning)
+        if (outcome is WakeOutcome.Unreachable or WakeOutcome.Stopped or WakeOutcome.BeingMoved or WakeOutcome.Restarting
+            or WakeOutcome.OpenOutside or WakeOutcome.LeftRunning)
         {
             // Nothing is coming after all, so the claim is given back rather than left to expire.
             // Holding it would suppress every wake for the next two minutes on the strength

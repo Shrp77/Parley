@@ -2101,6 +2101,9 @@ enum WakeOutcome {
   // A person is moving the receiver's repository to another folder (section 14): nobody was asked to start it, and the work waits
   // until the move ends. One the person has stopped is answered as stopped, which the move does not end.
   WAKE_OUTCOME_BEING_MOVED = 9;
+  // Parley is restarting and lets each agent finish first (section 14): nobody was asked to start the receiver, and it is started
+  // for the message once Parley is back. One the person has stopped is answered as stopped, which the restart does not end.
+  WAKE_OUTCOME_RESTARTING = 10;
 }
 
 enum ClosureError {

@@ -3063,9 +3063,11 @@ public sealed class ParleyTools
         Wire.WakeOutcome.OpenOutside =>
             "open in a session Parley did not start; it reads your request when somebody there prompts it",
         Wire.WakeOutcome.Stopped =>
-            "not started for now: the person stopped it, or Parley is restarting. It gets your request once it is started again. Nothing is lost",
+            "stopped by the person: it gets your request once they start it. Nothing is lost",
         Wire.WakeOutcome.BeingMoved =>
             "stopped while the person moves its repository to another folder: it gets your request once that is done. Nothing is lost",
+        Wire.WakeOutcome.Restarting =>
+            "waiting while Parley restarts: it is started for your request once Parley is back. Nothing is lost",
 
         // SPEC.md §11.1: nobody has a left process open, so nobody will prompt it; it is started once it has gone.
         Wire.WakeOutcome.LeftRunning =>
