@@ -211,7 +211,7 @@ public sealed partial class MovingOnTheWebTests
         using var answer = await PressAsync(client, Steps, "cancel");
 
         Assert.Contains(
-            "The move is cancelled. You stopped billing in warehouse before the move, and it stays stopped until you start it.",
+            "The move is cancelled. You stopped billing in warehouse, and it stays stopped until you start it.",
             WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
     }
 

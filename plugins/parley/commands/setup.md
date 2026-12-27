@@ -103,7 +103,7 @@ Enrolling:
   start it. That is the consent to start it. A peer's request may then start this agent with
   nobody watching, which spends whatever the agent costs to run. The command says so before it
   configures anything, and **the user should be told this before they confirm**;
-- with `--into`, adds it to that project in the registry, and starts it once so that it registers
+- with `--into`, adds it to that project in the registry, and starts it once (unless the person stopped it) so that it registers
   there;
 - gives this repository's `.mcp.json` its identity (`parleyAgentId`) and one plain `parley` entry,
   writing the file only when something in it needs fixing: no `parley` entry, no identity, a

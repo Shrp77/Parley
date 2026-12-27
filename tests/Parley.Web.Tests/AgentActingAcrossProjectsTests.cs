@@ -159,13 +159,29 @@ public sealed class AgentActingAcrossProjectsTests
     }
 
     [Fact]
+    public async Task Letting_one_carry_on_from_its_project_leaves_another_repositorys_agent_of_that_name_stopped()
+    {
+        using var shop = new Deployment("alpha", "beta");
+        shop["alpha"].Registry.Add(Row("orders", stopped: true, works: true));
+        shop["alpha"].Registry[0].Identity = "6f0c3a52-8f4e-4f7b-9d7a-0a1b2c3d4e52";
+        shop["beta"].Registry.Add(Row("orders", stopped: true, works: true));
+        shop["beta"].Registry[0].Identity = "6f0c3a52-8f4e-4f7b-9d7a-0a1b2c3d4e53";
+
+        _ = await AgentActing.CarryOnAsync(shop.Directory, ["orders@test"], "alpha", Ct);
+
+        Assert.Equal(["orders@test"], shop["alpha"].CarriedOn);
+        Assert.Empty(shop["beta"].CarriedOn);
+        Assert.Empty(shop["beta"].Started);
+    }
+
+    [Fact]
     public async Task One_that_ended_as_it_was_let_carry_on_stays_stopped_and_is_said_to()
     {
         using var shop = new Deployment("alpha");
         shop["alpha"].Registry.Add(Row("orders", stopped: true, works: true));
         shop["alpha"].EndedAlready = true;
 
-        var done = await AgentActing.CarryOnAsync(shop.Directory, ["orders@test"], Ct);
+        var done = await AgentActing.CarryOnAsync(shop.Directory, ["orders@test"], cancellationToken: Ct);
 
         Assert.Equal("orders had stopped already. Press Start for it.", done.Says());
     }

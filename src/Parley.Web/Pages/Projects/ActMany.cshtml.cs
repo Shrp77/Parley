@@ -132,7 +132,7 @@ public sealed class ActManyModel(BrokerDirectory directory, RunnerBanners banner
     public async Task<IActionResult> OnPostCarryOnAsync()
     {
         var ticked = TickedAgents.Read(Agent);
-        var done = await AgentActing.CarryOnAsync(directory, ticked.Names, HttpContext.RequestAborted).ConfigureAwait(false);
+        var done = await AgentActing.CarryOnAsync(directory, ticked.Names, Within, HttpContext.RequestAborted).ConfigureAwait(false);
 
         return await SaidAsync(done.Says(), failed: done.CarriedOn.Count == 0 && done.Problems.Count > 0).ConfigureAwait(false);
     }

@@ -1551,7 +1551,7 @@ message StartRequest {
   string agent = 1;
   string because = 2;              // for whoever reads the node's log
   string broker_run = 3;           // the run whose registry the caller acted on; another run refuses it (section 10.2). Empty to ask any
-  bool anyway = 4;                 // only let through what waits for memory, whatever is free. Changed is false when nothing waits
+  bool anyway = 4;                 // only let through what waits for memory, whatever is free. Changed is false when nothing waits; no stop ends
   bool end_stop_only = 5;          // only end a stop, and start nothing for it: the caller starts the agent in another project next
 }
 

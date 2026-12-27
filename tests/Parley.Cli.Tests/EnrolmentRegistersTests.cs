@@ -77,6 +77,30 @@ public sealed class EnrolmentRegistersTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Enrolling_again_leaves_an_agent_the_person_stopped_as_it_is()
+    {
+        // Enrolling a repository a second time ended its stop without a word (review, lens 3 run 2 on ff24de61).
+        var token = TestContext.Current.CancellationToken;
+
+        await using (await AttachedStub.AttachAsync(_broker.Address, Orders, token))
+        {
+        }
+
+        using var channel = Grpc.Net.Client.GrpcChannel.ForAddress(_broker.Address);
+        var person = new Wire.Operators.OperatorsClient(channel);
+        _ = await person.StopAsync(new Wire.StopRequest { Agent = Orders.Value }, cancellationToken: token);
+        await using var node = await NodeStub.JoinAsync(_broker.Address, ["orders"], token);
+
+        var outcome = await Registering.StartAsync(_broker.Address, Orders, TimeProvider.System, token);
+
+        Assert.True(outcome is { Registered: true, Stopped: true }, outcome.Says);
+        Assert.Equal(Registering.StaysStopped, outcome.Says);
+        Assert.Equal(
+            Wire.HoldReason.Person,
+            Assert.Single((await person.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: token)).Rows, row => row.Name == Orders.Value).HeldFor);
+    }
+
+    [Fact]
     public async Task A_machine_whose_node_cannot_start_the_role_is_told_plainly()
     {
         // Not a failure, and the wording has to carry that: the two files are written and correct,

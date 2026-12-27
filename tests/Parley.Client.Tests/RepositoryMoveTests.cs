@@ -287,7 +287,7 @@ public sealed class RepositoryMoveTests
     public void An_agent_the_person_had_stopped_before_is_never_said_to_work_again(bool stopped)
     {
         // Review, lens 3 run 4 on fa026562.
-        const string Still = "You stopped billing in project1 before the move, and it stays stopped until you start it.";
+        const string Still = "You stopped billing in project1, and it stays stopped until you start it.";
         var there = Agent(MoveStep.Safe);
         var move = One([], Agent(MoveStep.Safe), there with { Move = there.Move! with { StaysStopped = stopped } });
         var done = new RepositoryMoveOutcome(move.Name, [new MovedIn("project0", true, null)]);

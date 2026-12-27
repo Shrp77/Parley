@@ -84,7 +84,7 @@ public sealed class WaitingForMemoryReportingTests
     }
 
     [Fact]
-    public async Task Start_anyway_asks_only_while_something_waits_and_starts_a_stopped_agent_as_any_start_does()
+    public async Task Start_anyway_asks_only_while_something_waits_and_never_ends_a_stop()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisteredAsync(broker);
@@ -97,9 +97,12 @@ public sealed class WaitingForMemoryReportingTests
         await SayAsync(node, 1, Waits());
         Assert.True((await person.StartAsync(anyway, cancellationToken: Ct)).Changed);
 
-        // Its stop took back what waited, so there is a start to make and nothing to let through.
+        // Pressed on a page left open from before the stop (review, lens 3 run 1 on ff24de61).
         _ = await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
-        Assert.True((await person.StartAsync(anyway, cancellationToken: Ct)).NoLongerStopped);
+        Assert.False((await person.StartAsync(anyway, cancellationToken: Ct)).NoLongerStopped);
+        Assert.Equal(
+            Wire.HoldReason.Person,
+            Assert.Single((await person.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows, row => row.Name == Agent).HeldFor);
     }
 
     [Theory]

@@ -993,7 +993,12 @@ public static class EnrollCommand
             {
                 registered++;
                 recorded?.Registered(role);
-                recorded?.Say(role, EnrolmentOutcome.Running);
+                recorded?.Say(role, outcome.Stopped ? EnrolmentOutcome.Stopped : EnrolmentOutcome.Running);
+
+                if (outcome.Stopped)
+                {
+                    recorded?.Noticed(role, "You stopped it, so it was not started. Start it when you want it to work.");
+                }
             }
             else
             {

@@ -303,6 +303,13 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
 
         RefuseWhileClosing();
 
+        // Before any stop is looked at, because this passes none: only what waits is let through, and a stop took that back. Where
+        // nothing waits any more, its work has gone on and needs no second start.
+        if (request.Anyway)
+        {
+            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
+        }
+
         // **What the person asked for first, whatever becomes of the launch**: from here on it may be started again (SPEC.md §14).
         var lifted = await LiftAsync(agent, HoldReason.Person, context).ConfigureAwait(false)
             || await LiftAsync(agent, HoldReason.Restart, context).ConfigureAwait(false);
@@ -317,9 +324,8 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             return new Wire.StartReply { Changed = lifted, NoLongerStopped = lifted };
         }
 
-        // A second process in one checkout is two models editing it (SPEC.md §11.7). Letting through what waits starts none beside
-        // it: a start that waited was taken back when the session attached, so only a command of its own can be waiting.
-        if (!request.Anyway && _runtime.OpenOutside(agent))
+        // A second process in one checkout is two models editing it (SPEC.md §11.7).
+        if (_runtime.OpenOutside(agent))
         {
             if (lifted)
             {
@@ -336,14 +342,6 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                       "models in one checkout. End that process with kill first, and the next work for it starts it again."
                     : $"'{agent.Value}' is already open outside Parley — somebody started it in an editor — so starting " +
                       "another would put two models in one checkout. Close that session first, or prompt it there."));
-        }
-
-        // Only what waits is let through: where nothing does any more, its work has gone on and needs no second start.
-        if (request.Anyway && !lifted)
-        {
-            RefuseWhileClosing();
-
-            return new Wire.StartReply { Changed = _runtime.LetThrough(agent) };
         }
 
         // Last, because the sessions read above are dropped as the broker stops.

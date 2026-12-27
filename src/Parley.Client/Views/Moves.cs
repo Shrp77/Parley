@@ -442,7 +442,7 @@ public static class Moves
 
     // Names the projects, since each keeps the stop for itself: one that was down when the person stopped it may not have it.
     private static string StillStopped(string role, IReadOnlyList<string> projects) =>
-        $"You stopped {role} in {RunnerHolds.Names(projects)} before the move, and it stays stopped until you start it.";
+        $"You stopped {role} in {RunnerHolds.Names(projects)}, and it stays stopped until you start it.";
 
     private static string AnyOf(IReadOnlyList<string> projects) => projects.Count switch
     {

@@ -272,7 +272,7 @@ internal sealed partial class Shell
         {
             Queue(async token =>
             {
-                Said = (await AgentActing.CarryOnAsync(_directory, [agent.Name.Value], token).ConfigureAwait(false)).Says();
+                Said = (await AgentActing.CarryOnAsync(_directory, [agent.Name.Value], project.Name.Value, token).ConfigureAwait(false)).Says();
 
                 await SelectAsync(project, token).ConfigureAwait(false);
             });

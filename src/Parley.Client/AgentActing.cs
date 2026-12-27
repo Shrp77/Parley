@@ -336,13 +336,14 @@ public static class AgentActing
     /// <summary>Takes a stop back for the agents that still work, and for no other.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="names">The agents' whole names, or null for every agent that is stopping.</param>
+    /// <param name="project">The project they were chosen in, or null when it was all of them.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>What was done.</returns>
     public static async Task<CarryOnOutcome> CarryOnAsync(
-        BrokerDirectory directory, IReadOnlyList<string>? names = null, CancellationToken cancellationToken = default)
+        BrokerDirectory directory, IReadOnlyList<string>? names = null, string? project = null, CancellationToken cancellationToken = default)
     {
-        var read = await ReadAsync(directory, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var agents = names is null ? read.Agents : Named(read, names).Agents;
+        var read = await ReadAsync(directory, project, cancellationToken).ConfigureAwait(false);
+        var agents = names is null ? read.Agents : Named(read, names, project).Agents;
         var problems = new List<string>();
         var tried = await Task.WhenAll(agents.Where(agent => agent.Stopping).Select(async agent =>
         {

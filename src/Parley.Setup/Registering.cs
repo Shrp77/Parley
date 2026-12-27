@@ -8,12 +8,13 @@ namespace Parley.Setup;
 /// <summary>What became of trying to leave an enrolled agent registered.</summary>
 /// <param name="Registered">Whether the agent was seen in the registry afterwards.</param>
 /// <param name="Says">A sentence for whoever ran the command.</param>
+/// <param name="Stopped">Whether it was left as it is because the person stopped it.</param>
 /// <remarks>
 /// Two fields rather than a sentence the caller parses, for the reason <c>Answered</c> gives: a
 /// caller deciding by matching the first word of a message is a coupling that breaks silently the
 /// first time somebody rewords it.
 /// </remarks>
-internal sealed record Registration(bool Registered, string Says);
+internal sealed record Registration(bool Registered, string Says, bool Stopped = false);
 
 /// <summary>
 /// Starting an agent once, so that it registers itself.
@@ -62,6 +63,9 @@ internal static class Registering
     /// </para>
     /// </remarks>
     internal static readonly TimeSpan CatchUp = TimeSpan.FromSeconds(15);
+
+    /// <summary>What is said of an agent the person stopped, which enrolling again leaves stopped (SPEC.md §14).</summary>
+    internal const string StaysStopped = "written. You stopped it, so it was not started, and it stays stopped until you start it.";
 
     /// <summary>What is said of an agent while the node has not yet taken its start.</summary>
     /// <remarks>
@@ -219,6 +223,12 @@ internal static class Registering
         {
             try
             {
+                // Only the person's own start ends a stop (SPEC.md §14), and this one is the enrolment's.
+                if (await StoppedAsync(operators, agent, cancellationToken).ConfigureAwait(false))
+                {
+                    return new Registration(true, StaysStopped, Stopped: true);
+                }
+
                 var asked = await operators.StartAsync(
                     new Wire.StartRequest { Agent = agent.Value, Because = "it was just enrolled" },
                     deadline: DateTime.UtcNow.Add(StartReach),
@@ -264,6 +274,22 @@ internal static class Registering
         }
 
         return await WaitAsync(operators, agent, clock, cancellationToken, saying).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> StoppedAsync(Wire.Operators.OperatorsClient operators, AgentName agent, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var registry = await operators.DescribeRegistryAsync(
+                new Wire.Empty(), deadline: DateTime.UtcNow.Add(Reach), cancellationToken: cancellationToken);
+
+            return registry.Rows.Any(row => row.HeldFor is Wire.HoldReason.Person && string.Equals(row.Name, agent.Value, StringComparison.Ordinal));
+        }
+        catch (RpcException late) when (late.StatusCode == StatusCode.DeadlineExceeded)
+        {
+            // Not the start's own silence, after which the agent is looked for: here nothing has been asked of the node yet.
+            throw new RpcException(new Status(StatusCode.Unavailable, "it did not say in time whether you stopped the agent"));
+        }
     }
 
     /// <summary>Looks until the agent is in the registry, or until patience runs out.</summary>
