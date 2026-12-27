@@ -1,0 +1,84 @@
+@* What makes the starts, stops and restarts of a page quicker where a script runs (feature 079): the question comes over the page as a
+   dialog, and an act goes without leaving it. Each control is a real button or link first, so with no script, or when the question
+   cannot be fetched, the same page opens instead. One script for every page: the bar, the notices, an agent's own page. *@
+<dialog class="act-dialog" data-act-dialog aria-labelledby="act-title"></dialog>
+<script>
+    (function () {
+        var dialog = document.querySelector('dialog[data-act-dialog]');
+        if (!dialog || typeof dialog.showModal !== 'function' || !window.fetch || !window.FormData) { return; }
+        document.body.appendChild(dialog);
+
+        var from = null;
+        dialog.addEventListener('close', function () { if (from && from.isConnected) { from.focus({ preventScroll: true }); } from = null; });
+
+        function ask(address, control) {
+            var part = address + (address.indexOf('?') < 0 ? '?' : '&') + 'handler=Question';
+            fetch(part, { cache: 'no-store', credentials: 'same-origin' })
+                .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+                .then(function (text) {
+                    var held = document.createElement('template');
+                    held.innerHTML = text;
+                    dialog.replaceChildren(held.content);
+                    from = control;
+                    if (!dialog.open) { dialog.showModal(); }
+                })
+                .catch(function () { location.assign(address); });
+        }
+
+        // Sent once: a second press while it goes would ask for it twice.
+        var going = false;
+        function send(address, data, failed) {
+            if (going) { return; }
+            going = true;
+            data.set('script', 'true');
+            window.parleyPost(address, data)
+                .then(function (r) { return r.json(); })
+                .then(function (said) { location.assign(said.back); })
+                .catch(function () { going = false; failed(); });
+        }
+
+        document.addEventListener('submit', function (e) {
+            var form = e.target;
+            var button = e.submitter;
+
+            if (form.matches('[data-act-question]') && dialog.contains(form)) {
+                e.preventDefault();
+                var go = form.querySelector('.act-go');
+                go.disabled = true;
+                send(form.getAttribute('action'), new FormData(form), function () {
+                    go.disabled = false;
+                    var note = form.querySelector('[data-act-failed]') || document.createElement('p');
+                    note.className = 'act-note';
+                    note.setAttribute('role', 'alert');
+                    note.setAttribute('data-act-failed', '');
+                    note.textContent = 'The console did not answer, so it is not known whether this was done. Look at the agents before you press it again.';
+                    form.querySelector('.dialog-actions').before(note);
+                });
+                return;
+            }
+
+            if (!button || !button.matches('[data-act]')) { return; }
+            e.preventDefault();
+            var data = new FormData(form);
+            var act = button.getAttribute('data-act');
+
+            if (act === 'stop' || act === 'restart') {
+                data.set('act', act);
+                ask(button.getAttribute('formaction') + '?' + new URLSearchParams(data).toString(), button);
+                return;
+            }
+
+            data.set(button.name || 'pressed', button.value);
+            button.disabled = true;
+            // Sent as a form instead when it could not be: that answers with a page, which says what happened.
+            send(button.getAttribute('formaction') || form.getAttribute('action'), data, function () { button.disabled = false; button.removeAttribute('data-act'); button.click(); });
+        });
+
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+            if (e.target.closest('[data-act-cancel]') && dialog.contains(e.target)) { e.preventDefault(); dialog.close(); return; }
+            var asks = e.target.closest('a[data-act-ask]:not([data-act-ask="false"])');
+            if (asks) { e.preventDefault(); ask(asks.getAttribute('href'), asks); }
+        });
+    })();
+</script>

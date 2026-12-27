@@ -11,7 +11,7 @@ namespace Parley.Cli.Tests;
 /// <remarks>
 /// Found by review on Linux (lens 2). An agent can make its <c>.mcp.json</c> a pipe; an ordinary open of one waits for a
 /// writer and cannot be cancelled, and the node reads every catalogued repository's file one after another on each join
-/// and each start, so one agent froze its machine's node for every agent. The terminal's agents list, every command typed
+/// and each start, so one agent held up its machine's node for every agent. The terminal's agents list, every command typed
 /// in a repository, enrolment and the person's placement of a file waited the same way. Windows has no pipe at a path in
 /// a folder, so these are skipped there. Each read runs on its own task with a deadline, so a read that waits fails the
 /// test rather than hanging the run.

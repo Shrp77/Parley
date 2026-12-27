@@ -2,8 +2,8 @@
 @using Parley.Client.Views
 @*
     One banner a machine and reason where agents cannot work, because Claude cannot take turns (feature 049) or their checkout
-    is not set up (feature 065), one for each repository a person is moving while they have something to do (feature 067), and a
-    line for each that has just cleared.
+    is not set up (feature 065), one for each repository a person is moving while they have something to do (feature 067), a line
+    for each that has just cleared, and who is stopped while messages wait for them (feature 079).
     Drawn by the frame on every page, and asked for again by a page that does not wait for brokers (the home page), which
     draws this region from its own handler so a sign-out shows there too.
 *@
@@ -39,6 +39,10 @@
         </div>
         <a class="button runner-banner-act" href="@Parley.Web.Pages.Projects.MoveModel.Steps(move.Projects[0])">@Moves.See</a>
     </section>
+}
+@if (Model.Stops is { } stops)
+{
+    <partial name="_StopNotice" model="new Parley.Web.Pages.Shared.StopShown(stops)" />
 }
 @foreach (var line in Model.Cleared)
 {

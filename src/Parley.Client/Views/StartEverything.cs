@@ -15,8 +15,8 @@ public enum StartWill
     /// <summary>Its checkout is not set up (feature 065). Its node is asked all the same, and reads the setup again first.</summary>
     WaitsForSetup,
 
-    /// <summary>It stays frozen, because the person froze it.</summary>
-    StaysFrozen,
+    /// <summary>It stays stopped, because the person stopped it.</summary>
+    StaysStopped,
 
     /// <summary>It is open outside Parley or left running by a node that is gone, so Parley cannot start it.</summary>
     Outside,
@@ -48,8 +48,9 @@ public sealed record StartSaid(bool Asked, string Said, SetupProblem? Setup = nu
 /// <remarks>
 /// <para>
 /// <b>Decided by the held-up rule and the one decision about offers</b> (<see cref="WorkNow"/>, <see cref="AgentOffers"/>), so an
-/// agent is started here only where its own card would offer Start it: never a frozen one, one open outside Parley, one
-/// whose freeze elsewhere is not known, or one whose process runs. One whose setup is wrong is asked too, so its node reads
+/// agent is started here only where its own card would offer Start it: never one open outside Parley, one that may be stopped in
+/// a project that could not be read, or one whose process runs. One the person stopped is left stopped: they start it by name, on its
+/// own card. One whose setup is wrong is asked too, so its node reads
 /// the setup again and says what it found.
 /// </para>
 /// <para>
@@ -123,7 +124,7 @@ public static class StartEverything
     /// <remarks>
     /// One sentence for the web console and the terminal, so both say the same of what they could not see. While one
     /// project's agents are not known no agent anywhere is started, since one process serves every project its agent is in
-    /// and a freeze there may be on it (<see cref="AgentOffers"/>); saying only that project's were held back named the
+    /// and it may be stopped there (<see cref="AgentOffers"/>); saying only that project's were held back named the
     /// wrong reason for every other (lens 3 on 458b3b5d).
     /// </remarks>
     public static string? Unread(IReadOnlyList<string> unread, bool unlisted)
@@ -138,7 +139,7 @@ public static class StartEverything
             _ => null,
         };
 
-        return what is null ? null : what + ", so this starts no agent: a freeze there is not known, and it may be on any of them.";
+        return what is null ? null : what + ", so this starts no agent: any of them may be stopped there.";
     }
 
     /// <summary>What is said when nothing is held up, of what could be read.</summary>
@@ -171,7 +172,7 @@ public static class StartEverything
             },
             StartWill.WaitsForSetup when stall.Setup is { Kind: SetupProblemKind.FolderMissing } => $"{name} starts once its folder is found {waiting}.",
             StartWill.WaitsForSetup => $"{name} starts once its setup is fixed {waiting}.",
-            StartWill.StaysFrozen => $"{name} stays frozen, as you asked. Unfreeze it on its own card.",
+            StartWill.StaysStopped => $"{name} stays stopped, as you asked. Start it on its own card.",
             StartWill.Outside => $"{name} is left alone: no node here runs its process {waiting}.",
             // Its start withheld for a project that could not be read says that, not what its row would otherwise say.
             _ when agent.Offers is { StartWithheld: true, Unknown: { } unknown } =>
@@ -254,10 +255,11 @@ public static class StartEverything
 
     private static StartWill Will(WorkingAgent agent) => agent switch
     {
+        // Ahead of what its own card offers: one press for everything never undoes a stop the person made by name.
+        { Offers.Held: true } => StartWill.StaysStopped,
         { Stalled.Setup: not null, Offers.Start: not null } => StartWill.WaitsForSetup,
         { Offers.Start: not null } => StartWill.StartsNow,
         { Stalled.Runner: not null } => StartWill.WaitsForRunner,
-        { Offers.Frozen: true } => StartWill.StaysFrozen,
         { Stalled.Mark: Activities.OutsideMark } => StartWill.Outside,
         _ => StartWill.LeftAlone,
     };

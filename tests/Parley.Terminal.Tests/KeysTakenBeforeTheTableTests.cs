@@ -252,6 +252,7 @@ public sealed class KeysTakenBeforeTheTableTests
             Dialog<ResponsibilityDialog>(KeyContext.ResponsibilityDialog),
             Dialog<TextDialog>(KeyContext.TextDialog),
             Dialog<ChoiceDialog>(KeyContext.ChoiceDialog),
+            Dialog<ActQuestion>(KeyContext.ActDialog),
             Dialog<FormDialog>(KeyContext.FormDialog),
             Dialog<Browsing>(KeyContext.BrowsingDialog),
             Dialog<LogView>(KeyContext.LogDialog),
@@ -333,6 +334,10 @@ public sealed class KeysTakenBeforeTheTableTests
             ("width", _) => 40,
             (_, var t) when t == typeof(int) => 1,
             (_, var t) when t == typeof(string) => AppContext.BaseDirectory,
+            (_, var t) when t == typeof(ActPlan) => AgentActs.Plan(
+                AgentAct.Stop,
+                [new AgentEverywhere(Orders, [new AgentIn("alpha", new AgentRecord(Orders, "mcp", AgentTier.Pull, null, null, null, true, AgentStatus.Active, Presence: AgentPresence.Running, Turns: new TurnStanding(true, at, null, true, 0)))])],
+                at),
             (_, var t) when t == typeof(Roadmap) => new Roadmap(1, 1, "Ship it", default, null, 1, []),
             (_, var t) when t == typeof(RoadmapStanding) => new RoadmapStanding([], NextKind.Complete, null, 0),
             (_, var t) when t == typeof(RoadmapProposal) => new RoadmapProposal(1, Orders, null, "Ship it", content, 10, ProposalState.Waiting, at, null),

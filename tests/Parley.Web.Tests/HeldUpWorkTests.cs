@@ -64,7 +64,7 @@ public sealed class HeldUpWorkTests
     }
 
     /// <summary>In shop, orders is not running and owes exchange 5 (the person's, collected) and 6 (billing's, not); billing
-    /// works and owes exchange 8. In warehouse, stock is frozen and owes exchange 7.</summary>
+    /// works and owes exchange 8. In warehouse, stock is stopped and owes exchange 7.</summary>
     private static void Script(TwoProjectConsole console)
     {
         var now = DateTimeOffset.UtcNow;
@@ -76,7 +76,8 @@ public sealed class HeldUpWorkTests
         Owes(console.Shop, 81, 8, "orders@pc", "billing@pc", "refunds", "Check the refund total", now.AddMinutes(-5), delivered: true);
 
         var stock = Row("stock@pc", Wire.AgentPresence.Running, now);
-        stock.FrozenUtc = Utc(now.AddMinutes(-30));
+        stock.HeldUtc = Utc(now.AddMinutes(-30));
+        stock.HeldFor = Wire.HoldReason.Person;
         console.Warehouse.Registry.Add(stock);
         Owes(console.Warehouse, 71, 7, "human-user@warehouse", "stock@pc", "price-feed", "Find out why the feed was late", now.AddHours(-5), delivered: false);
     }
@@ -114,7 +115,7 @@ public sealed class HeldUpWorkTests
         // Why nothing is doing it, in the graph's words.
         var said = WebUtility.HtmlDecode(fragment);
         Assert.Contains("not running — owes 2 exchanges, not being worked on", said, StringComparison.Ordinal);
-        Assert.Contains("frozen — owes 1 exchange, not being worked on", said, StringComparison.Ordinal);
+        Assert.Contains("stopped by you — owes 1 exchange, not being worked on", said, StringComparison.Ordinal);
         Assert.Contains("2 agents are holding up 3 exchanges", said, StringComparison.Ordinal);
     }
 
@@ -140,7 +141,7 @@ public sealed class HeldUpWorkTests
     }
 
     [Fact]
-    public async Task Each_line_offers_open_move_and_close_and_each_agent_start_or_unfreeze_as_links_only()
+    public async Task Each_line_offers_open_move_and_close_and_each_agent_start_as_links_only()
     {
         using var console = new TwoProjectConsole();
         Script(console);
@@ -152,11 +153,12 @@ public sealed class HeldUpWorkTests
         Assert.Contains("href=\"/Conversations/Detail?project=shop&amp;id=returns#m51\"", orders, StringComparison.Ordinal);
         Assert.Contains("href=\"/Conversations/Move?project=shop&amp;id=returns&amp;x=5\"", orders, StringComparison.Ordinal);
         Assert.Contains("href=\"/Projects/Act?project=shop&amp;action=forceconclude&amp;subject=returns\"", orders, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Projects/Act?project=shop&amp;action=start&amp;subject=orders%40pc\"", orders, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/ActMany?act=start&amp;agent=orders@pc&amp;within=shop&amp;back=%2FProjects%2FAgent", orders, StringComparison.Ordinal);
 
-        // Frozen: Unfreeze in its project, never Start, which the broker refuses for a frozen agent.
-        Assert.Contains("href=\"/Projects/Act?project=warehouse&amp;action=unfreeze&amp;subject=stock%40pc\"", stock, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", stock, StringComparison.Ordinal);
+        // Stopped by the person: the one act that ends a stop is Start.
+        Assert.Contains("stopped by you — owes", WebUtility.HtmlDecode(stock), StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/ActMany?act=start&amp;agent=stock@pc&amp;within=warehouse&amp;", stock, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=stop", stock, StringComparison.Ordinal);
         Assert.Contains("href=\"/Projects/Act?project=warehouse&amp;action=forceconclude&amp;subject=price-feed\"", stock, StringComparison.Ordinal);
 
         // Each link is named for its exchange to a screen reader, so a list of links is not "Open, Open".
@@ -174,11 +176,10 @@ public sealed class HeldUpWorkTests
     [Theory]
     [InlineData("")]
     [InlineData("&scope=shop")]
-    public async Task An_agent_frozen_in_one_project_is_never_offered_start_in_another_and_is_offered_its_unfreeze(string query)
+    public async Task An_agent_stopped_in_one_project_is_offered_the_start_that_ends_it_in_all_of_them(string query)
     {
-        // orders serves shop and warehouse as one process, owes work in shop, where its row is startable, and is frozen in
-        // warehouse. Shop's broker would allow a start, against the person's freeze (SPEC.md §14); filtered to shop, the card
-        // still says frozen, so it offers the Unfreeze that lifts it.
+        // orders serves shop and warehouse as one process, owes work in shop, where its row is startable, and is stopped in
+        // warehouse. The start names no project's row: it goes to the page that ends the stop wherever it stands (SPEC.md §14).
         using var console = new TwoProjectConsole();
         var now = DateTimeOffset.UtcNow;
         var identity = AgentIdentity.Mint().ToString();
@@ -186,16 +187,17 @@ public sealed class HeldUpWorkTests
         here.Identity = identity;
         var there = Row("orders@pc", Wire.AgentPresence.Startable, now);
         there.Identity = identity;
-        there.FrozenUtc = Utc(now.AddMinutes(-30));
+        there.HeldUtc = Utc(now.AddMinutes(-30));
+        there.HeldFor = Wire.HoldReason.Person;
         console.Shop.Registry.Add(here);
         console.Warehouse.Registry.Add(there);
         Owes(console.Shop, 51, 5, "billing@pc", "orders@pc", "returns", "Refund order 1042 to store credit", now.AddMinutes(-50), delivered: true);
 
         var orders = CardOf(await HeldUpAsync(console, query), "orders@pc");
 
-        Assert.Contains("frozen — owes 1 exchange, not being worked on", WebUtility.HtmlDecode(orders), StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", orders, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Projects/Act?project=warehouse&amp;action=unfreeze&amp;subject=orders%40pc\"", orders, StringComparison.Ordinal);
+        Assert.Contains("stopped by you — owes 1 exchange, not being worked on", WebUtility.HtmlDecode(orders), StringComparison.Ordinal);
+        Assert.Contains("href=\"/Projects/ActMany?act=start&amp;agent=orders@pc&amp;within=", orders, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Projects/Act?project=warehouse", orders, StringComparison.Ordinal);
     }
 
     [Fact]

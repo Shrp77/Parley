@@ -55,30 +55,20 @@ public sealed class StopAndRestartTests
         Assert.Equal("stuck", command.Stop.Because);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_agent_that_is_not_running_is_not_asked_about_and_nothing_is_started(bool restart)
+    [Fact]
+    public async Task A_restart_of_an_agent_that_is_not_running_asks_nothing_and_starts_nothing()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
-        var operators = broker.ConnectAsOperator();
-        var request = new Wire.StopRequest { Agent = Agent };
 
-        var changed = restart
-            ? (await operators.RestartAsync(request, cancellationToken: Ct)).Changed
-            : (await operators.StopAsync(request, cancellationToken: Ct)).Changed;
-
-        Assert.False(changed);
+        Assert.False((await broker.ConnectAsOperator().RestartAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct)).Changed);
         await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
     }
 
     [Fact]
-    public async Task Work_that_arrives_while_a_stopped_agent_is_still_attached_starts_it_once_its_process_has_gone()
+    public async Task Work_that_arrives_while_a_stopped_agent_is_still_attached_waits_and_starts_nothing_when_its_process_goes()
     {
-        // While the stopped process is still attached, new work for it is asked for as a turn. Its node gives that turn to a
-        // process the stop then ends, so it was lost: nothing started the agent, and the next message was told a turn was
-        // already coming (review, lens 1 on 0.64.6). "The next work for it starts it again" (SPEC.md §10.2 stop).
+        // The sender is told so at once. A turn asked of a process that is being stopped would start the agent again as it went.
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
@@ -91,20 +81,17 @@ public sealed class StopAndRestartTests
 
             var sent = await docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "after the stop", "c1"), cancellationToken: Ct);
 
-            Assert.Equal(Wire.WakeOutcome.AlreadyRunning, Assert.Single(sent.Outcomes).Wake);
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
+            Assert.Equal(Wire.WakeOutcome.Stopped, Assert.Single(sent.Outcomes).Wake);
         }
 
-        var command = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
-
-        Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
-        Assert.Equal(Agent, command.Start.Agent);
+        await broker.WaitUntilDetachedAsync(Agent, TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Work_that_arrived_for_a_stopped_agent_does_not_start_it_once_a_person_has_retired_or_purged_it(bool purge)
+    public async Task Work_that_arrived_for_an_agent_does_not_start_it_once_a_person_has_retired_or_purged_it(bool purge)
     {
         // Retirement is a person's judgement. Work that arrived before it must not start the agent after it: the person's own
         // Start is refused for a retired agent, and a peer's mail must not do what that refuses (review, lens 2 on 0.64.7).
@@ -116,10 +103,7 @@ public sealed class StopAndRestartTests
 
         await using (var agent = await LaunchedAsync(broker, node))
         {
-            _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
-            _ = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
-
-            _ = await docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "after the stop", "c1"), cancellationToken: Ct);
+            _ = await docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "read this", "c1"), cancellationToken: Ct);
 
             Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
 
@@ -143,35 +127,10 @@ public sealed class StopAndRestartTests
     }
 
     [Fact]
-    public async Task Work_the_stopping_process_read_before_it_went_does_not_start_the_agent_again()
-    {
-        // The start is for work still waiting. What the stopping process collected is read, and a spare start for it would
-        // undo the person's stop for nothing.
-        await using var broker = await LoopbackBroker.StartAsync(Ct);
-        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
-        await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
-
-        await using (var agent = await LaunchedAsync(broker, node))
-        {
-            _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
-            _ = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
-
-            _ = await docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "after the stop", "c1"), cancellationToken: Ct);
-
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
-
-            Assert.Single((await agent.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Agent }, cancellationToken: Ct)).Messages);
-        }
-
-        await broker.WaitUntilDetachedAsync(Agent, TimeSpan.FromSeconds(5));
-        await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
-    }
-
-    [Fact]
-    public async Task A_vote_asked_of_a_stopped_agent_while_it_is_still_attached_starts_it_once_its_process_has_gone()
+    public async Task A_vote_asked_of_a_process_that_then_goes_starts_the_agent_once_it_has_gone()
     {
         // A closure poll is work too, and it is no mail: the agent has collected everything sent to it, so the poll is the
-        // only thing still waiting when its process goes. The turn asked for the vote went to the process the stop ended.
+        // only thing still waiting when its process goes. The turn asked for the vote went to that process.
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
@@ -179,16 +138,12 @@ public sealed class StopAndRestartTests
         await using (var agent = await LaunchedAsync(broker, node))
         {
             var sent = Assert.Single((await docs.Client.RequestAsync(
-                Requests.Open("docs@m1", Agent, "before the stop", "c1"), cancellationToken: Ct)).Outcomes);
+                Requests.Open("docs@m1", Agent, "what do you think?", "c1"), cancellationToken: Ct)).Outcomes);
 
             Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
             Assert.Single((await agent.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = Agent }, cancellationToken: Ct)).Messages);
 
-            _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
-
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
-
-            // Proposed after the stop, while the agent holds the work, so the agent is polled; nobody is asked for a vote
+            // Proposed while the agent holds the work, so the agent is polled; nobody is asked for a vote
             // while it still owes the answer.
             var proposed = await docs.Client.ConcludeAsync(
                 new Wire.ConcludeRequest { From = "docs@m1", ConversationId = "c1", Vote = Wire.Vote.Done }, cancellationToken: Ct);
@@ -263,10 +218,10 @@ public sealed class StopAndRestartTests
     }
 
     [Fact]
-    public async Task A_stop_lets_go_of_the_claim_an_earlier_message_left_so_the_next_message_is_asked_for()
+    public async Task A_stop_lets_go_of_the_claim_an_earlier_message_left_so_its_end_asks_for_that_message()
     {
-        // An uncollected message's wake holds a claim for two minutes. Kept through a stop, the claim answered the next
-        // message "already coming": no turn was asked or noted for it, nothing started the agent when it went, and the mail sat.
+        // An uncollected message's wake holds a claim for two minutes. Kept through a stop, the claim answered the end of the stop
+        // "already coming": nothing was asked for, and the mail sat.
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
@@ -280,12 +235,13 @@ public sealed class StopAndRestartTests
             _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
 
             Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
-
-            var after = await docs.Client.RequestAsync(Requests.Open("docs@m1", Agent, "after the stop", "c2"), cancellationToken: Ct);
-
-            Assert.Equal(Wire.WakeOutcome.AlreadyRunning, Assert.Single(after.Outcomes).Wake);
-            Assert.Equal(Wire.NodeCommand.CommandOneofCase.Turn, (await node.WaitForCommandAsync(TimeSpan.FromSeconds(5))).CommandCase);
         }
+
+        await broker.WaitUntilDetachedAsync(Agent, TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
+
+        var end = new Wire.StartRequest { Agent = Agent, EndStopOnly = true };
+        Assert.True((await broker.ConnectAsOperator().StartAsync(end, cancellationToken: Ct)).Changed);
 
         var command = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
 
@@ -360,7 +316,7 @@ public sealed class StopAndRestartTests
     [Fact]
     public async Task A_stopped_agent_nothing_arrived_for_is_not_started_when_its_process_goes()
     {
-        // A stop is a stop: only work that arrived meanwhile starts it again, never the work it already owed.
+        // Nor by the work it already owed.
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@m1", cancellationToken: Ct);
@@ -381,14 +337,14 @@ public sealed class StopAndRestartTests
     }
 
     [Fact]
-    public async Task An_agent_open_outside_Parley_is_refused_and_its_node_is_not_asked()
+    public async Task A_restart_of_an_agent_open_outside_Parley_is_refused_and_its_node_is_not_asked()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
         await using var agent = await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
 
         var refused = await Assert.ThrowsAsync<RpcException>(async () =>
-            await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct));
+            await broker.ConnectAsOperator().RestartAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct));
 
         Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
         Assert.Contains("open outside Parley", refused.Status.Detail, StringComparison.Ordinal);
@@ -396,7 +352,7 @@ public sealed class StopAndRestartTests
     }
 
     [Fact]
-    public async Task An_agent_whose_node_has_gone_is_refused_with_what_to_do()
+    public async Task A_restart_of_an_agent_whose_node_has_gone_is_refused_with_what_to_do()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
@@ -412,7 +368,7 @@ public sealed class StopAndRestartTests
         {
             try
             {
-                _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
+                _ = await broker.ConnectAsOperator().RestartAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
                 await Task.Delay(100, Ct);
             }
             catch (RpcException exception)

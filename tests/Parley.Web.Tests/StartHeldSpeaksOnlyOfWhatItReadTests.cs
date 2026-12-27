@@ -24,7 +24,7 @@ public sealed class StartHeldSpeaksOnlyOfWhatItReadTests
             new Uri("/StartHeld", UriKind.Relative), TestContext.Current.CancellationToken));
 
         Assert.Contains(
-            $"{DeadBrokerConsole.Project} could not be read, so this starts no agent: a freeze there is not known, and it may be on any of them.",
+            $"{DeadBrokerConsole.Project} could not be read, so this starts no agent: any of them may be stopped there.",
             body,
             StringComparison.Ordinal);
         Assert.Contains("Nothing is held up in what could be read.", body, StringComparison.Ordinal);

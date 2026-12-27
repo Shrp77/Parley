@@ -233,6 +233,12 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Setup.Starting,
                     request.Setup.Sequence,
                     context.CancellationToken).ConfigureAwait(false);
+
+                if (request.Setup.Kept)
+                {
+                    await _runtime.StartKeptAsync(machine, held).ConfigureAwait(false);
+                }
+
                 break;
         }
 
@@ -332,6 +338,8 @@ public sealed class NodesService : Wire.Nodes.NodesBase
             {
                 acknowledgement.Identities[agent.Name.Value] = agent.Identity.ToString();
             }
+
+            acknowledgement.Stopped = _runtime.StoppedOn(machine);
 
             await responseStream.WriteAsync(
                 new Wire.NodeCommand { Joined = acknowledgement }, context.CancellationToken)
@@ -443,6 +451,8 @@ public sealed class JoinedNode : IAsyncDisposable
     private readonly Channel<Wire.NodeCommand> _commands =
         Channel.CreateUnbounded<Wire.NodeCommand>(
             new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
+
+    private readonly Lock _stoppedTold = new();
 
     private int _closed;
 
@@ -582,14 +592,13 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
     /// <param name="restart">Whether to start it again once it has stopped.</param>
     /// <param name="because">Why, for the operator's benefit.</param>
-    /// <param name="freeze">Whether it is for a freeze, which waits for the turn however long it runs.</param>
+    /// <param name="now">Whether to end it without waiting for its turn.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
     /// <remarks>
     /// <b>The node decides when, because only the node knows whether a turn is in progress.</b> The broker has no turn
-    /// state and must not grow one; the node waits for the turn lock before stopping anything, for no longer than
-    /// its patience with a turn unless it is for a freeze. Only for a role the node said it can launch: a node cannot stop what it did not start.
+    /// state and must not grow one; the node waits for the turn to end, however long it runs, unless it is told not to. Only for a role the node said it can launch: a node cannot stop what it did not start.
     /// </remarks>
-    internal bool RequestStop(AgentName agent, AgentIdentity identity, bool restart, string because, bool freeze)
+    internal bool RequestStop(AgentName agent, AgentIdentity identity, bool restart, string because, bool now)
     {
         if (!Can(agent, identity))
         {
@@ -600,9 +609,26 @@ public sealed class JoinedNode : IAsyncDisposable
         {
             Stop = new Wire.StopAgent
             {
-                Agent = agent.Value, Because = because, Identity = IdentityText(identity), Restart = restart, Freeze = freeze,
+                Agent = agent.Value, Because = because, Identity = IdentityText(identity), Restart = restart, Now = now,
             }
         });
+    }
+
+    /// <summary>Tells the node to let an agent go on that it was to end once its turn is over (SPEC.md §14).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="identity">Its identity when the broker knows one, so the node can find the checkout by it.</param>
+    internal void CarryOn(AgentName agent, AgentIdentity identity) =>
+        _ = _commands.Writer.TryWrite(new Wire.NodeCommand { CarryOn = new Wire.CarryOn { Agent = agent.Value, Identity = IdentityText(identity) } });
+
+    /// <summary>Tells the node whom the person has stopped in this project (SPEC.md §11.1).</summary>
+    /// <param name="stopped">Reads the whole list, which replaces what the node had.</param>
+    /// <remarks>Read and queued as one step: of two changes at once, the list sent last must be the one that has both.</remarks>
+    internal void TellStopped(Func<Wire.StoppedAgents> stopped)
+    {
+        lock (_stoppedTold)
+        {
+            _ = _commands.Writer.TryWrite(new Wire.NodeCommand { Stopped = stopped() });
+        }
     }
 
     /// <summary>Tells the node to end a process a node that is gone left running (SPEC.md §11.1).</summary>

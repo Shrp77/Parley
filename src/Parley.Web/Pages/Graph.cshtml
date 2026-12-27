@@ -71,7 +71,7 @@
 @* What is being worked on now, and what is owed that nothing is doing (spec 041, reworked by features 042 and 044). A
    fragment: the console's script puts it in the panel, sends the filter's choices back, moves and zooms the picture and
    opens each node's menu. Every fact in the picture is also in the list after it, so nothing depends on seeing a colour, a
-   line or the picture at all. Freezing every agent in a project is on the project's Agents page. *@
+   line or the picture at all. Every agent of a project is stopped at once on the project's Agents page. *@
 <div class="pg" data-asof="@Model.AsOf.ToString("O")">
     <div class="pg-filters">
         <details class="pg-filter" data-pg-keep="filter">
@@ -176,12 +176,12 @@
                             </g>
                             break;
                         case WorkBoxKind.Agent:
-                            var frozen = agent!.Offers.Frozen;
+                            var stopped = agent!.Offers.Held;
                             var under = agent.Current.Count + agent.Queued.Count + agent.Background;
                             var fx = x + box.Width - 40;
                             var fy = y + 14;
                             var stall = agent.Stalled;
-                            <g class="pg-node pg-agent@(frozen ? " pg-frozen" : "")@(stall is { Alarm: true } ? " pg-stalled" : stall is not null ? " pg-owing" : "")">
+                            <g class="pg-node pg-agent@(stopped ? " pg-stopped" : "")@(stall is { Alarm: true } ? " pg-stalled" : stall is not null ? " pg-owing" : "")">
                                 <g class="pg-hit" role="button" tabindex="0" aria-haspopup="dialog" aria-expanded="false" aria-controls="pg-m-@n" aria-label="@NodeLabel(box, agent)" data-pg-node="@NodeKey(box, agent)">
                                     <title>@agent.Name: @agent.Now.Words</title>
                                     <rect x="@x" y="@y" width="@box.Width" height="@box.Height" rx="14" />
@@ -418,6 +418,11 @@
                         }
                         @foreach (var entry in entries)
                         {
+                            @if (entry.Asks)
+                            {
+                                <li><a class="pg-menu-item" href="@entry.Href" data-act-ask="true"><span class="icon" aria-hidden="true">@entry.Icon</span><span>@entry.Label</span></a></li>
+                                continue;
+                            }
                             <li><a class="pg-menu-item" href="@entry.Href" target="@(entry.External ? "_blank" : null)" rel="@(entry.External ? "noopener noreferrer" : null)"><span class="icon" aria-hidden="true">@entry.Icon</span><span>@entry.Label</span></a></li>
                         }
                     </ul>
@@ -503,7 +508,7 @@
                 <a href="@listedPage.Href">@listedPage.Label</a>
                 @foreach (var entry in GraphMenus.Agent(agent))
                 {
-                    <a href="@entry.Href">@entry.Label</a>
+                    <a href="@entry.Href" data-act-ask="@(entry.Asks ? "true" : "false")">@entry.Label</a>
                 }
             </p>
         }

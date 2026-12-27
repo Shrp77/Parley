@@ -51,7 +51,7 @@ public sealed class GroupedAgentsTests
         var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
 
         Assert.Equal("working", rows[0]);
-        Assert.StartsWith("  orders@test  — 4m", rows[1], StringComparison.Ordinal);
+        Assert.StartsWith("  [ ] orders@test  — 4m", rows[1], StringComparison.Ordinal);
         Assert.Contains("idle", rows);
         Assert.True(rows.IndexOf("idle") > rows.IndexOf("working"));
     }
@@ -65,10 +65,10 @@ public sealed class GroupedAgentsTests
 
         var rows = Drawn.Rows(region.List);
 
-        // The name, indented, and nothing else on it. The standing, the ownership line and the
+        // Its box and its name, indented, and nothing else on it. The standing, the ownership line and the
         // workspace were all on this row and are what pushed the state off the screen.
-        Assert.Contains(rows, row => row.Trim() == "orders@test");
-        Assert.DoesNotContain(rows, row => row.Contains('[', StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.Trim() == "[ ] orders@test");
+        Assert.DoesNotContain(rows, row => row.Replace("[ ]", string.Empty, StringComparison.Ordinal).Contains('[', StringComparison.Ordinal));
         Assert.DoesNotContain(rows, row => row.Contains("/srv", StringComparison.Ordinal));
 
         // And the state is said once, above it, at column zero.
@@ -108,7 +108,7 @@ public sealed class GroupedAgentsTests
 
         var names = Drawn.Rows(region.List)
             .Where(row => row.StartsWith(' '))
-            .Select(row => row.Trim())
+            .Select(row => row.Trim().Replace("[ ] ", string.Empty, StringComparison.Ordinal))
             .ToList();
 
         // Ordinary alphabetical order. The comparison in the source ignores case, which for an

@@ -273,7 +273,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
 
     /// <summary>How many open exchanges wait on this participant's next word (SPEC.md §6).</summary>
     /// <param name="agent">The participant.</param>
-    /// <param name="frozen">The agents a person has frozen, as the broker honours it now.</param>
+    /// <param name="held">The agents nothing may start now, as the broker honours it.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The count of work it owes, for a session about to stop.</returns>
     /// <remarks>
@@ -286,11 +286,11 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// chose this, 2026-12-01). The cost is one held turn per stop while it waits.
     /// </para>
     /// <para>
-    /// <b>One excuse: waiting on a frozen agent.</b> An exchange in a conversation where the agent has a request of its
-    /// own open to an agent a person has frozen is left out, because nothing can answer it until that person unfreezes
-    /// it (§14), and the person who froze it knows. Who is frozen is the broker's own set as it honours it now, passed in,
-    /// not the agent's row: a freeze that lapsed at a start stays on the row until the start it owes is asked, which may
-    /// be days, and is no freeze meanwhile.
+    /// <b>One excuse: waiting on a held agent.</b> An exchange in a conversation where the agent has a request of its
+    /// own open to an agent nothing may start is left out, because nothing can answer it until that person starts
+    /// it (§14), and the person who stopped it knows. Who is held is the broker's own set as it honours it now, passed in,
+    /// not the agent's row: a hold that is over stays on the row until the start it owes is asked, which may
+    /// be days, and is no hold meanwhile.
     /// </para>
     /// <para>
     /// <b>Also left out:</b> an exchange whose message the agent has not collected (that is mail, told first), the
@@ -298,16 +298,16 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// </para>
     /// </remarks>
     public async Task<int> CountWorkToCarryOnAsync(
-        AgentName agent, IReadOnlyCollection<string> frozen, CancellationToken cancellationToken = default) =>
+        AgentName agent, IReadOnlyCollection<string> held, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteScalarAsync<int>(
             new CommandDefinition(
                 $"SELECT count(*) {WorkToCarryOn};",
-                new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Frozen = frozen },
+                new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Held = held },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
     /// <summary>What <see cref="CountWorkToCarryOnAsync"/> counts, by name (SPEC.md §10.1).</summary>
     /// <param name="agent">The participant.</param>
-    /// <param name="frozen">The agents a person has frozen, as the broker honours it now.</param>
+    /// <param name="held">The agents nothing may start now, as the broker honours it.</param>
     /// <param name="most">The most to list.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>The exchanges, oldest first.</returns>
@@ -316,12 +316,12 @@ public sealed class ExchangeRepository(SqliteConnection connection)
     /// are one rule (<see cref="WorkToCarryOn"/>), so the hook at a session's end never counts work the inbox does not name.
     /// </remarks>
     public async Task<IReadOnlyList<OwedExchange>> ListWorkToCarryOnAsync(
-        AgentName agent, IReadOnlyCollection<string> frozen, int most, CancellationToken cancellationToken = default)
+        AgentName agent, IReadOnlyCollection<string> held, int most, CancellationToken cancellationToken = default)
     {
         var rows = await _connection.QueryAsync<(long Id, string Conversation, string Requester, string Receiver)>(
             new CommandDefinition(
                 $"SELECT owed.id, owed.conversation_id, owed.requester, owed.receiver {WorkToCarryOn} ORDER BY owed.id LIMIT @Most;",
-                new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Frozen = frozen, Most = most },
+                new { Agent = agent.Value, Facilitator = Facilitation.Adapter, Held = held, Most = most },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         return
@@ -350,7 +350,7 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 WHERE asked.state = 'OPEN'
                   AND asked.conversation_id = owed.conversation_id
                   AND asked.requester = @Agent
-                  AND asked.owed_by IN @Frozen)
+                  AND asked.owed_by IN @Held)
         """;
 
     /// <summary>Decides which conversation a Request, or a placed file, goes into (§5.0).</summary>

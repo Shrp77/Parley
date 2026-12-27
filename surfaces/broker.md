@@ -85,15 +85,20 @@ The broker provides two participants in every project, neither with a machine:
   commits. The migrator touches no trigger: the migration itself drops and recreates every trigger of another table that
   reads the rebuilt one, listed from `sqlite_schema` when it is written.
 - Feature 027, session-owned delivery, is not committed yet. Its plan predates that rule and must move its schema change into
-  migration 019.
+  migration 020.
 
 ## What a person may do to an agent, and what an agent may read
 
-- **A person's stop or restart of an agent** its node started (SPEC.md §11.1): the node waits for the turn; it ends a
-  process, never work.
-- **A freeze** (SPEC.md §14) is kept per agent in each project that serves it, honoured at the one place the broker asks a
-  node to start an agent (`BrokerRuntime.Ask`), and cleared by a person's `unfreeze`, by the end of the move that made it, or, unless the person asked it to outlast
-  one, by the broker's next start, which lets it lapse and clears it once the start it owes has been asked.
+- **A person's stop** (SPEC.md §10.2) lasts until they start the agent. The node waits for the turn however long it runs,
+  unless told not to (`now`). It ends a process, never work.
+- **Why an agent is held is one column**, `agents.held_for`: `person` (their stop), `restart` (the safe restart, over at the
+  broker's next start), `move` (over when the move ends) or `owed` (held no more, its start not yet asked for). Each is lifted
+  only by its own end, so none of them lifts a person's stop. It is honoured at the one place the broker asks a node to start
+  an agent (`BrokerRuntime.Ask`).
+- **A stop holds in every project.** One process serves them and no broker sees another's store, so each tells its nodes whom
+  the person stopped, and the node (`StoppedHere`) starts nobody while any of them says so. A broker that is away keeps its word; a project removed from this machine
+  loses it, since nothing there could end the stop (`StoppedHere.Forget`). A surface ends the stop in every
+  project and asks for the start in the last (`AgentActing`).
 - **Background work** is held in the broker's memory, names beside the count, and nothing is stored (SPEC.md §11.6).
 - **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that
   changes nothing, and the person is shown each reader (SPEC.md §5.8).

@@ -29,7 +29,7 @@ public sealed partial class MovingOnTheWebTests
     {
         Name = "billing@devbox", Adapter = "mcp", Tier = Wire.AgentTier.Full, Status = Wire.AgentStatus.Active, Workspace = folder,
         Presence = Wire.AgentPresence.Startable, TurnsReported = true, LastTurnEndedUtc = Utc(DateTimeOffset.UtcNow.AddHours(-2)),
-        FrozenUtc = step == Wire.MoveStep.Unspecified ? string.Empty : Utc(DateTimeOffset.UtcNow),
+        HeldUtc = step == Wire.MoveStep.Unspecified ? string.Empty : Utc(DateTimeOffset.UtcNow),
         Move = step == Wire.MoveStep.Unspecified ? null : new Wire.AgentMove { StartedUtc = Utc(DateTimeOffset.UtcNow), From = "C:/src/billing", Step = step },
     };
 
@@ -200,23 +200,23 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Fact]
-    public async Task Cancelling_the_move_of_an_agent_frozen_before_it_says_that_it_is_still_frozen()
+    public async Task Cancelling_the_move_of_an_agent_stopped_before_it_says_that_it_stays_stopped()
     {
         using var console = new TwoProjects();
-        var frozen = Billing(Wire.MoveStep.Safe);
-        frozen.Move.StaysFrozen = true;
-        Both(console, Billing(Wire.MoveStep.Safe), frozen);
+        var stopped = Billing(Wire.MoveStep.Safe);
+        stopped.Move.StaysStopped = true;
+        Both(console, Billing(Wire.MoveStep.Safe), stopped);
         using var client = console.CreateClient();
 
         using var answer = await PressAsync(client, Steps, "cancel");
 
         Assert.Contains(
-            "The move is cancelled. You froze billing in warehouse before the move, and it is still frozen there.",
+            "The move is cancelled. You stopped billing in warehouse, and it stays stopped until you start it.",
             WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task While_it_waits_for_a_turn_only_the_agents_own_page_and_row_say_so_and_nothing_offers_unfreeze()
+    public async Task While_it_waits_for_a_turn_only_the_agents_own_page_and_row_say_so_and_nothing_offers_a_start()
     {
         using var console = new TwoProjects();
         Both(console, Billing(Wire.MoveStep.Stopping), Billing(Wire.MoveStep.Stopping));
@@ -230,9 +230,8 @@ public sealed partial class MovingOnTheWebTests
 
             Assert.Matches("don’t move its folder yet[:,] waiting for it to stop", said);
             Assert.Contains("See the steps", said, StringComparison.Ordinal);
-            Assert.DoesNotContain("action=unfreeze", said, StringComparison.Ordinal);
-            Assert.DoesNotContain("action=start", said, StringComparison.Ordinal);
-            Assert.DoesNotContain("❄", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("act=start", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("data-act=\"start\"><", said, StringComparison.Ordinal);
         }
     }
 
@@ -363,16 +362,16 @@ public sealed partial class MovingOnTheWebTests
     }
 
     [Theory]
-    [InlineData("unfreezeall", "shop", "Nothing to unfreeze: no other agent in 'shop' is frozen.")]
-    [InlineData("unfreeze", "billing@devbox", "shop: not done.")]
-    [InlineData("freeze", "billing@devbox", "shop: not done.")]
-    public async Task Nothing_here_freezes_or_unfreezes_an_agent_being_moved(string act, string subject, string said)
+    [InlineData("start")]
+    [InlineData("stop")]
+    [InlineData("restart")]
+    public async Task Nothing_here_starts_or_stops_an_agent_being_moved(string act)
     {
-        // Review, lens 3 run 1 on 7271a279: Unfreeze all took it for any frozen agent, which ended its move without a word.
+        // Review, lens 3 run 1 on 7271a279: an act on everybody took it for any stopped agent, which ended its move without a word.
         using var console = new TwoProjects();
         Both(console, Billing(Wire.MoveStep.Safe), Billing(Wire.MoveStep.Safe));
         using var client = console.CreateClient();
-        var page = $"/Projects/Act?project=shop&action={act}&subject={subject}";
+        var page = $"/Projects/ActMany?act={act}&agent=billing@devbox&within=shop";
 
         Assert.Contains("being moved", await GetAsync(client, page), StringComparison.Ordinal);
 
@@ -380,12 +379,15 @@ public sealed partial class MovingOnTheWebTests
         var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
         using var answer = await client.PostAsync(
             new Uri(page, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), Ct);
-        var after = WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct));
 
-        Assert.Contains(said, after, StringComparison.Ordinal);
-        Assert.Contains("until the move ends or you cancel it", after, StringComparison.Ordinal);
-        Assert.Empty(console.Shop.RepositoryMoves);
-        Assert.Empty(console.Warehouse.RepositoryMoves);
+        Assert.Contains("being moved", WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+
+        foreach (var broker in new[] { console.Shop, console.Warehouse })
+        {
+            Assert.Empty(broker.RepositoryMoves);
+            Assert.Empty(broker.Started);
+            Assert.Empty(broker.StopsAsked);
+        }
     }
 
     [Fact]
@@ -398,22 +400,26 @@ public sealed partial class MovingOnTheWebTests
         var page = await GetAsync(client, "/Projects/Agent?project=warehouse&agent=billing@devbox");
 
         Assert.Contains("See the steps", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=freeze", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-act=\"start\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=stop", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("act=restart", page, StringComparison.Ordinal);
         Assert.DoesNotContain("title=\"Stop it, hear when", page, StringComparison.Ordinal);
 
         var token = Token().Match(await client.GetStringAsync(new Uri(Steps, UriKind.Relative), Ct)).Groups[1].Value;
 
         foreach (var act in new[] { "start", "restart" })
         {
-            var address = $"/Projects/Act?project=warehouse&action={act}&subject=billing@devbox";
+            var address = $"/Projects/ActMany?act={act}&agent=billing@devbox&within=warehouse";
 
             Assert.Contains("being moved", await GetAsync(client, address), StringComparison.Ordinal);
 
             using var answer = await client.PostAsync(
                 new Uri(address, UriKind.Relative), new FormUrlEncodedContent([new("__RequestVerificationToken", token)]), Ct);
 
-            Assert.Contains("Nothing was asked.", WebUtility.HtmlDecode(await answer.Content.ReadAsStringAsync(Ct)), StringComparison.Ordinal);
+            Assert.True(answer.IsSuccessStatusCode);
+            Assert.Empty(console.Shop.Started);
+            Assert.Empty(console.Warehouse.Started);
+            Assert.Empty(console.Warehouse.StopsAsked);
         }
 
         using var nudged = await client.PostAsync(

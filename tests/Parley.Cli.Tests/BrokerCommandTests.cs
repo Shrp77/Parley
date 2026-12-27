@@ -64,7 +64,7 @@ public sealed class BrokerCommandTests : IDisposable
             _ask).RunAsync(arguments, agent, _ctrlC.Token);
 
     [Fact]
-    public async Task A_safe_restart_freezes_waits_for_the_turn_then_stops_and_starts()
+    public async Task A_safe_restart_holds_waits_for_the_turn_then_stops_and_starts()
     {
         _ = Serve("alpha").Add("orders@pc", running: true);
         _ = Serve("beta").Add("orders@pc", running: true);
@@ -92,32 +92,32 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(["stop", "start"], _entry.Acts);
         Assert.Equal(3 + BrokerCommand.Quiet - 1, looks);
-        Assert.Equal(["orders@pc"], _brokers["alpha"].Frozen);
-        Assert.Equal(["orders@pc"], _brokers["beta"].Frozen);
-        Assert.False(_brokers["alpha"].KeptFrozen);
-        Assert.Empty(_brokers["alpha"].Unfrozen);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Holds);
+        Assert.Equal(["orders@pc"], _brokers["beta"].Holds);
+        Assert.Empty(_brokers["alpha"].Stopped);
+        Assert.Empty(_brokers["alpha"].Released);
         Assert.Contains("Waiting for orders@pc.", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("answers for alpha, beta", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Giving_up_the_wait_stops_nothing_and_unfreezes_only_what_this_froze()
+    public async Task Giving_up_the_wait_stops_nothing_and_lets_go_only_of_what_this_held()
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
-        _ = alpha.Add("billing@pc", running: false, frozen: true);
+        _ = alpha.Add("billing@pc", running: false, stopped: true);
         _onPause = _ctrlC.Cancel;
 
         Assert.Equal(130, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Equal(["orders@pc"], alpha.Released);
         Assert.Contains("Nothing was stopped", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("Wait until it is done", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_safe_stop_is_refused_before_anything_is_frozen_when_a_project_does_not_answer()
+    public async Task A_safe_stop_is_refused_before_anything_is_held_when_a_project_does_not_answer()
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
@@ -126,7 +126,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Empty(alpha.Frozen);
+        Assert.Empty(alpha.Holds);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class BrokerCommandTests : IDisposable
     [InlineData(BrokerCommand.Quiet - 2)]
     public async Task An_agent_that_was_just_being_started_is_waited_for(int before)
     {
-        // Asked of its node before the freeze, so it reads as at rest until the node has it up.
+        // Asked of its node before the hold, so it reads as at rest until the node has it up.
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: false);
         var looks = 0;
@@ -206,9 +206,9 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
         Assert.Equal(4 + BrokerCommand.Quiet - 1, looks);
-        Assert.Contains("Waiting for billing@pc (not frozen).", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Waiting for billing@pc (not held).", _output.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("not waited for", _output.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain("billing@pc", alpha.Frozen);
+        Assert.DoesNotContain("billing@pc", alpha.Holds);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class BrokerCommandTests : IDisposable
     [Theory]
     [InlineData("alpha", "beta")]
     [InlineData("beta", "alpha")]
-    public async Task An_agent_is_unfrozen_where_a_broker_answers_whichever_of_its_projects_went_silent(string silent, string answering)
+    public async Task An_agent_is_let_go_where_a_broker_answers_whichever_of_its_projects_went_silent(string silent, string answering)
     {
         _ = Serve("alpha").Add("orders@pc", running: true);
         _ = Serve("beta").Add("orders@pc", running: true);
@@ -234,26 +234,26 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
-        Assert.Equal(["orders@pc"], _brokers[answering].Unfrozen);
-        Assert.Contains($"Still frozen, or may be: orders@pc in {silent}.", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(["orders@pc"], _brokers[answering].Released);
+        Assert.Contains($"Still held, or may be: orders@pc in {silent}.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_freeze_the_person_had_made_in_one_project_stands_and_the_one_made_in_the_other_is_lifted()
+    public async Task A_stop_the_person_had_made_in_one_project_stands_and_the_hold_made_in_the_other_is_let_go()
     {
         _ = Serve("alpha").Add("orders@pc", running: true);
-        _ = Serve("beta").Add("orders@pc", running: true, frozen: true);
+        _ = Serve("beta").Add("orders@pc", running: true, stopped: true);
         _onPause = _ctrlC.Cancel;
 
         Assert.Equal(130, await RunAsync("stop", "--safe"));
 
-        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
-        Assert.Empty(_brokers["beta"].Unfrozen);
-        Assert.DoesNotContain("Still frozen", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Released);
+        Assert.Empty(_brokers["beta"].Released);
+        Assert.DoesNotContain("Still held", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task An_agent_renamed_during_the_wait_is_named_as_still_frozen()
+    public async Task An_agent_renamed_during_the_wait_is_named_as_still_held()
     {
         var row = Serve("alpha").Add("orders@pc", running: true);
 
@@ -264,7 +264,7 @@ public sealed class BrokerCommandTests : IDisposable
         };
 
         Assert.Equal(130, await RunAsync("stop", "--safe"));
-        Assert.Contains("Still frozen, or may be: orders@pc in alpha.", _error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Still held, or may be: orders@pc in alpha.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public sealed class BrokerCommandTests : IDisposable
     [InlineData(1)]
     [InlineData(14)]
     [InlineData(15)]
-    public async Task Each_project_another_broker_serves_is_unfrozen_though_one_look_misses_it(int missed)
+    public async Task Each_project_another_broker_serves_is_let_go_though_one_look_misses_it(int missed)
     {
         _ = Serve("alpha").Add("orders@pc", running: false);
         var looks = 1;
@@ -338,23 +338,23 @@ public sealed class BrokerCommandTests : IDisposable
         };
 
         Assert.Equal(0, await RunAsync("stop", "--safe"));
-        Assert.Equal(["beta@pc"], _brokers["beta"].Unfrozen);
-        Assert.True(_brokers["gamma"].Unfrozen.Count == 1 || _error.ToString().Contains("gamma@pc in gamma", StringComparison.Ordinal));
+        Assert.Equal(["beta@pc"], _brokers["beta"].Released);
+        Assert.True(_brokers["gamma"].Released.Count == 1 || _error.ToString().Contains("gamma@pc in gamma", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task A_freeze_whose_answer_was_lost_in_one_project_is_named_there_though_it_was_undone_in_the_other()
+    public async Task A_hold_whose_answer_was_lost_in_one_project_is_named_there_though_it_was_undone_in_the_other()
     {
         _ = Serve("alpha").Add("orders@pc", running: true);
         var beta = Serve("beta");
         _ = beta.Add("orders@pc", running: true);
-        beta.LosesTheFreeze = true;
+        beta.LosesTheHold = true;
 
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], _brokers["alpha"].Unfrozen);
-        Assert.Contains("Still frozen, or may be: orders@pc in beta.", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(["orders@pc"], _brokers["alpha"].Released);
+        Assert.Contains("Still held, or may be: orders@pc in beta.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public sealed class BrokerCommandTests : IDisposable
     [InlineData(3)]
     [InlineData(4)]
     [InlineData(5)]
-    public async Task A_project_missing_at_any_read_of_the_freeze_never_leaves_an_agent_frozen_for_nothing(int missing)
+    public async Task A_project_missing_at_any_read_of_the_hold_never_leaves_an_agent_held_for_nothing(int missing)
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
@@ -385,7 +385,7 @@ public sealed class BrokerCommandTests : IDisposable
         var exit = await RunAsync("stop", "--safe");
 
         Assert.Equal(exit == 0 ? ["stop"] : [], _entry.Acts);
-        Assert.True(exit == 0 || alpha.Frozen.Count == alpha.Unfrozen.Count);
+        Assert.True(exit == 0 || alpha.Holds.Count == alpha.Released.Count);
     }
 
     [Fact]
@@ -400,7 +400,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("stop", "--safe"));
 
         Assert.Empty(_entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Equal(["orders@pc"], alpha.Released);
         Assert.Contains("beta has stopped answering", _error.ToString(), StringComparison.Ordinal);
         Assert.Contains("billing@pc", _error.ToString(), StringComparison.Ordinal);
     }
@@ -408,7 +408,7 @@ public sealed class BrokerCommandTests : IDisposable
     [Theory]
     [InlineData("stop", "stop")]
     [InlineData("restart", "stop,start")]
-    public async Task A_project_another_broker_serves_is_named_and_its_agents_unfrozen(string action, string acts)
+    public async Task A_project_another_broker_serves_is_named_and_its_agents_let_go(string action, string acts)
     {
         _ = Serve("alpha").Add("orders@pc", running: false);
         var beta = Serve("beta");
@@ -418,8 +418,8 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(0, await RunAsync(action, "--safe"));
 
         Assert.Equal(acts, string.Join(',', _entry.Acts));
-        Assert.Equal(["billing@pc"], beta.Unfrozen);
-        Assert.Empty(_brokers["alpha"].Unfrozen);
+        Assert.Equal(["billing@pc"], beta.Released);
+        Assert.Empty(_brokers["alpha"].Released);
         Assert.Contains("left alone: beta", _output.ToString(), StringComparison.Ordinal);
     }
 
@@ -437,7 +437,7 @@ public sealed class BrokerCommandTests : IDisposable
     }
 
     [Fact]
-    public async Task A_broker_that_will_not_stop_is_reported_and_its_agents_unfrozen()
+    public async Task A_broker_that_will_not_stop_is_reported_and_its_agents_let_go()
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: false);
@@ -446,12 +446,12 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(69, await RunAsync("restart", "--safe"));
 
         Assert.Equal(["stop"], _entry.Acts);
-        Assert.Equal(["orders@pc"], alpha.Unfrozen);
+        Assert.Equal(["orders@pc"], alpha.Released);
         Assert.Contains("Access is denied.", _error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Without_safe_nothing_is_frozen()
+    public async Task Without_safe_nobody_is_held()
     {
         var alpha = Serve("alpha");
         _ = alpha.Add("orders@pc", running: true);
@@ -459,7 +459,7 @@ public sealed class BrokerCommandTests : IDisposable
         Assert.Equal(0, await RunAsync("restart"));
 
         Assert.Equal(["stop", "start"], _entry.Acts);
-        Assert.Empty(alpha.Frozen);
+        Assert.Empty(alpha.Holds);
     }
 
     [Theory]
@@ -575,7 +575,7 @@ public sealed class BrokerCommandTests : IDisposable
 
         Assert.Equal(69, await RunAsAsync(true, arguments));
         Assert.Empty(_entry.Acts);
-        Assert.Empty(_brokers["alpha"].Frozen);
+        Assert.Empty(_brokers["alpha"].Holds);
     }
 
     [Fact]

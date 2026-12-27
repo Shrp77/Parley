@@ -73,6 +73,10 @@ public static class ServeCommand
     /// Reads the agents this process runs, for whichever broker here is asked who ends with it (SPEC.md §14), or
     /// <see langword="null"/> when it hosts no node.
     /// </param>
+    /// <param name="gone">
+    /// Told of a project removed from the manifest once its broker and its node have ended, or <see langword="null"/>. Never of one
+    /// that is only restarted.
+    /// </param>
     /// <param name="cancellationToken">Stops every broker.</param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
@@ -110,6 +114,7 @@ public static class ServeCommand
         bool watchProcess = false,
         string? registry = null,
         Func<IReadOnlyList<HostedAgent>>? running = null,
+        Action<string>? gone = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(projects);
@@ -489,7 +494,7 @@ public static class ServeCommand
 
             if (reread is not null)
             {
-                beside.Add(WatchAsync(reread, StartAsync, StopAsync, started, output, cancellationToken));
+                beside.Add(WatchAsync(reread, StartAsync, StopAsync, gone, started, output, cancellationToken));
             }
 
             // Until the interrupt. Nothing else ends this process: a project's own tasks end when
@@ -655,6 +660,7 @@ public static class ServeCommand
     /// <param name="reread">Reads the manifest again, or returns null when it has not changed or cannot be read.</param>
     /// <param name="start">Starts one project, and says what became of it.</param>
     /// <param name="stop">Stops one project, for the reason given.</param>
+    /// <param name="gone">Told of a project once it is stopped because it was removed, or null.</param>
     /// <param name="started">Every project serving right now.</param>
     /// <param name="output">Where to say that a project was named since the start.</param>
     /// <param name="cancellationToken">Ends the watch.</param>
@@ -681,6 +687,7 @@ public static class ServeCommand
         Func<IReadOnlyList<ProjectSettings>?> reread,
         Func<ProjectSettings, Task<Start>> start,
         Func<Hosted, string, Task> stop,
+        Action<string>? gone,
         List<Hosted> started,
         TextWriter output,
         CancellationToken cancellationToken)
@@ -736,6 +743,7 @@ public static class ServeCommand
                     if (now is null)
                     {
                         await stop(hosted, "removed from the manifest").ConfigureAwait(false);
+                        gone?.Invoke(hosted.Project.Name.Value);
                     }
                     else if (!SameDeployment(now, hosted.Project))
                     {

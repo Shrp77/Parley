@@ -86,7 +86,7 @@ public static class SetupHolds
 
     /// <summary>Why an agent's setup holds it, or null: the one rule every surface uses (feature 065).</summary>
     /// <param name="agent">The agent's row.</param>
-    /// <returns>The reason, never on an agent that is running, frozen or retired.</returns>
+    /// <returns>The reason, never on an agent that is running, held or retired.</returns>
     /// <remarks>
     /// <b>Never a running one</b>: a session that is attached took its name before the file changed, and works. This is the
     /// opposite of <see cref="RunnerHolds.HeldBy"/>, whose agents are all running.
@@ -95,21 +95,21 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent.Presence != AgentPresence.Running && !agent.Frozen && agent.Status != AgentStatus.Retired
+        return agent.Presence != AgentPresence.Running && !agent.Held && agent.Status != AgentStatus.Retired
             ? agent.Turns?.Setup
             : null;
     }
 
     /// <summary>Why one agent's setup holds it, across every project's row of it.</summary>
-    /// <param name="rows">Its rows. A retired one says nothing: a freeze made before it was retired stays on it.</param>
-    /// <returns>The reason, or null while a session of it is attached in any of them, or a person froze it in one.</returns>
+    /// <param name="rows">Its rows. A retired one says nothing: a stop made before it was retired stays on it.</param>
+    /// <returns>The reason, or null while a session of it is attached in any of them, or the person stopped it in one.</returns>
     public static SetupProblem? HeldAcross(IEnumerable<AgentRecord> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
         var all = rows.Where(row => row.Status != AgentStatus.Retired).ToList();
 
-        return all.Any(row => row.Presence == AgentPresence.Running || row.Frozen)
+        return all.Any(row => row.Presence == AgentPresence.Running || row.Held)
             ? null
             : all.Select(HeldBy).FirstOrDefault(problem => problem is not null);
     }
@@ -121,7 +121,7 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return !agent.Frozen && !agent.Unsupervised && agent.Status != AgentStatus.Retired
+        return !agent.Held && !agent.Unsupervised && agent.Status != AgentStatus.Retired
             && agent.Turns is { Reported: true, Setup: null, SetupRight: true };
     }
 

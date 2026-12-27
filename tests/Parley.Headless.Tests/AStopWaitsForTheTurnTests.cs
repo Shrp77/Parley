@@ -69,9 +69,9 @@ public sealed class AStopWaitsForTheTurnTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_turn_past_its_time_is_waited_for_only_for_as_long_as_the_one_who_asked_lets_it(bool freeze)
+    public async Task A_turn_past_its_time_is_waited_for_only_for_as_long_as_the_one_who_asked_lets_it(bool finishes)
     {
-        // A freeze lets it finish. A person's stop is their one way to end an agent that is stuck, so it does not wait.
+        // A person's stop lets it finish. Asked with now, or by the node for a reason of its own, it does not wait.
         await using var agent = ResidentAgent.Start(
             AgentName.Create("billing@test"),
             InvocationCommand.Parse(StubRunner.Answering(_workspace, delaySeconds: 6)),
@@ -83,9 +83,9 @@ public sealed class AStopWaitsForTheTurnTests : IDisposable
         Assert.True(turn.TimedOut, turn.Describe());
         Assert.Equal(0, agent.ResultsGiven);
 
-        _ = await agent.ShutdownWhenIdleAsync(TimeSpan.FromMilliseconds(200), Ct, () => freeze);
+        _ = await agent.ShutdownWhenIdleAsync(TimeSpan.FromMilliseconds(200), Ct, () => finishes);
 
-        Assert.Equal(freeze ? 1 : 0, agent.ResultsGiven);
+        Assert.Equal(finishes ? 1 : 0, agent.ResultsGiven);
         Assert.False(agent.IsAlive);
     }
 

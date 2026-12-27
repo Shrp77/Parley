@@ -113,7 +113,7 @@ html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-
 html[data-nav="collapsed"]:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
-html[data-nav="collapsed"]:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
+html[data-nav="collapsed"]:not([data-rail-open]) .rail .rail-act-main > :is(summary, .rail-link) .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.25rem 0.5rem 0; height: 0.5rem; padding-top: 0; }
 html[data-nav="collapsed"]:not([data-rail-open]) .rail :is(.seat-waiting, .convo-count) { position: absolute; top: 0; right: 0.25rem; margin: 0; }
@@ -129,7 +129,7 @@ html[data-nav="collapsed"]:not([data-rail-open]) .rail .convo-button[aria-expand
     html:not([data-rail-open]) :is(.rail nav > a, .rail .rail-act > summary, .rail-actions .convo-button, .rail-actions .rail-link, .rail-project > summary) :is(.icon, .strip-glyph, .project-mark) { box-sizing: content-box; padding: 0.25rem 1rem; border-radius: var(--md-sys-shape-corner-full); }
     html:not([data-rail-open]) .rail nav > a[aria-current] { background: none; }
     html:not([data-rail-open]) .rail nav > a[aria-current] .icon { background: var(--md-sys-color-secondary-container); }
-    html:not([data-rail-open]) .rail .rail-act-main > summary .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
+    html:not([data-rail-open]) .rail .rail-act-main > :is(summary, .rail-link) .icon { color: var(--md-sys-color-on-primary-container); background: var(--md-sys-color-primary-container); }
     html:not([data-rail-open]) .rail .brand { padding: 0 0 0.5rem; justify-content: center; }
     html:not([data-rail-open]) .rail-heading { color: transparent; margin: 0.25rem 0.5rem 0; height: 0.5rem; padding-top: 0; }
     html:not([data-rail-open]) .rail :is(.seat-waiting, .convo-count) { position: absolute; top: 0; right: 0.25rem; margin: 0; }
@@ -1522,7 +1522,7 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-node rect { fill: var(--md-sys-color-surface); stroke: var(--md-sys-color-outline-variant); stroke-width: 1.2; }
 .pg-root rect { fill: var(--md-sys-color-secondary-container); stroke: none; }
 .pg-agent rect { fill: var(--md-sys-color-primary-container); stroke: none; }
-.pg-agent.pg-frozen rect { stroke: var(--md-sys-color-error); stroke-width: 2; stroke-dasharray: 5 3; }
+.pg-agent.pg-stopped rect { stroke: var(--md-sys-color-error); stroke-width: 2; stroke-dasharray: 5 3; }
 .pg-now rect { stroke: var(--md-sys-color-primary); stroke-width: 1.6; }
 .pg-queued rect { fill: var(--md-sys-color-surface-container); stroke-dasharray: 5 4; }
 .pg-task rect { fill: var(--md-sys-color-tertiary-container); stroke: none; }
@@ -1536,7 +1536,7 @@ body.pg-docked { padding-right: min(46rem, 100vw); }
 .pg-node a text { text-decoration: underline; cursor: pointer; }
 /* An agent's fold button, on its box. */
 .pg-agent .pg-fold { cursor: pointer; outline: none; }
-.pg-agent .pg-fold rect, .pg-agent.pg-frozen .pg-fold rect { fill: var(--md-sys-color-surface-container-lowest); fill-opacity: 0.55; stroke: none; }
+.pg-agent .pg-fold rect, .pg-agent.pg-stopped .pg-fold rect { fill: var(--md-sys-color-surface-container-lowest); fill-opacity: 0.55; stroke: none; }
 .pg-agent .pg-fold:hover rect { fill-opacity: 0.9; }
 .pg-agent .pg-fold:focus-visible rect { stroke: var(--md-sys-color-primary); stroke-width: 2; stroke-dasharray: none; }
 .pg-fold path { fill: none; stroke: var(--md-sys-color-on-primary-container); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -2705,14 +2705,14 @@ html[data-rail-open] { --rail-drawn: 16rem; }
 .rail-act > summary::-webkit-details-marker { display: none; }
 :is(.rail-act > summary, .rail-actions .rail-link) :is(.icon, .strip-glyph) { width: 1.5rem; height: 1.5rem; font-size: 1.5rem; }
 :is(.rail-act > summary:hover, .rail-act[open] > summary, .rail-actions .rail-link:hover) { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); border: 0; }
-.rail-actions .rail-act-main > summary {
+.rail-actions .rail-act-main > :is(summary, .rail-link) {
     min-height: 3.5rem;
     border-radius: var(--md-sys-shape-corner-large);
     background: var(--md-sys-color-primary-container);
     color: var(--md-sys-color-on-primary-container);
     box-shadow: var(--md-sys-elevation-1);
 }
-.rail-actions .rail-act-main > summary:hover, .rail-actions .rail-act-main[open] > summary {
+.rail-actions .rail-act-main > :is(summary, .rail-link):hover, .rail-actions .rail-act-main[open] > summary {
     background: var(--md-sys-color-primary-container);
     background-image: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-primary-container) var(--md-sys-state-hover), transparent) 0 0);
     color: var(--md-sys-color-on-primary-container);
@@ -2905,12 +2905,6 @@ table.registry { display: table; width: 100%; }
 .bg-description { margin: 0.2rem 0 0.2rem; }
 .bg-pages { display: flex; gap: 1rem; margin-top: 0.5rem; }
 
-/* On a phone the bar's count takes its own line and the three buttons share the next. */
-@media (max-width: 37.49rem) {
-    .pick-bar .pick-count { flex-basis: 100%; }
-    .pick-bar button { flex: 1 1 auto; }
-}
-
 /* ---- Appearance on the Settings page (feature 042, the person's layout sample) ------------------------------------------
    Each choice is a card with its name centered, side by side where the window allows; theme and density are tiles with a
    small picture of what each does, and the palette a list that opens from its current choice, each drawn as its colors. */
@@ -2987,6 +2981,91 @@ html[data-enter="newline"] .keys-newline { display: inline; }
 .pick-bar[hidden] { display: none; }
 .pick-bar .pick-count { margin-right: auto; font: var(--md-sys-typescale-title-small); }
 .pick-bar button { margin: 0; }
+.pick-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0 0.95rem; white-space: nowrap; }
+.pick-bar button:disabled { opacity: 0.45; box-shadow: none; }
+.pick-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pick-bar .pick-act { --md-btn-container: var(--md-sys-color-surface-container-lowest); --md-btn-content: var(--md-sys-color-primary); }
+.pick-rule { width: 1px; height: 1.75rem; background: var(--md-sys-color-outline-variant); }
+.pick-others { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pick-bar .pick-more { display: none; }
+/* The count and Clear on one line and the buttons under it, where they do not fit on one. */
+.pick-bar.pick-away :is(.pick-count, [data-pick-clear]) { order: -1; }
+.pick-bar.pick-away .pick-count { flex: 1 1 60%; }
+@media (max-width: 64rem) {
+    .pick-bar :is(.pick-count, [data-pick-clear]) { order: -1; }
+    .pick-bar .pick-count { flex: 1 1 60%; }
+    .pick-bar { gap: 0.5rem 0.4rem; }
+    .pick-acts, .pick-others { gap: 0.4rem; }
+    .pick-bar button { padding: 0 0.8rem; }
+}
+@media (hover: none), (max-width: 64rem) {
+    .pick-bar button { min-height: 3rem; }
+    .dgrid-head:has(.pick-cell) { min-height: 3rem; box-sizing: border-box; }
+    /* The box stays its size and is pressed anywhere in 48 px about it, with no row made higher. */
+    .pick-cell label { position: relative; display: inline-flex; }
+    .pick-cell label::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 3rem; height: 3rem; transform: translate(-50%, -50%); }
+}
+@media (min-width: 37.5rem) and (max-width: 64rem) { .pick-others .icon { display: none; } }
+/* On a phone it stays above the bottom navigation while the list scrolls under it. */
+@media (max-width: 37.49rem) {
+    .pick-bar { position: fixed; left: 0; right: 0; bottom: var(--bar-h); z-index: 20; padding: 0.25rem 0.75rem 0.6rem; border-radius: var(--md-sys-shape-corner-large) var(--md-sys-shape-corner-large) 0 0; box-shadow: var(--md-sys-elevation-3); }
+    .pick-bar .pick-count { flex-basis: 50%; padding-left: 0.35rem; }
+    .pick-rule { display: none; }
+    .pick-acts { flex: 1 1 calc(100% - 3.5rem); flex-wrap: nowrap; min-width: 0; }
+    .pick-bar .pick-act { flex: 1 1 auto; padding: 0 0.5rem; }
+    .pick-bar .pick-more:not([hidden]) { display: inline-flex; flex: none; width: 3rem; padding: 0; }
+    /* With no script nothing opens the menu, so its two buttons are in the bar. */
+    .pick-more[hidden] ~ .pick-others { flex: 1 1 100%; }
+    .pick-more:not([hidden]) ~ .pick-others { position: absolute; right: 0.75rem; bottom: 4.1rem; flex-direction: column; gap: 0; min-width: 15rem; padding: 0.5rem 0; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container); box-shadow: var(--md-sys-elevation-3); }
+    .pick-more[aria-expanded="false"]:not([hidden]) ~ .pick-others { display: none; }
+    .pick-more:not([hidden]) ~ .pick-others button { --md-btn-container: transparent; --md-btn-content: var(--md-sys-color-on-surface); justify-content: flex-start; gap: 0.75rem; padding: 0 1rem; border-radius: 0; box-shadow: none; }
+    body:has(.pick-bar:not([hidden])) .page { padding-bottom: calc(var(--bar-h) + 8.5rem); }
+    .act-question .dialog-actions { flex-direction: column-reverse; align-items: stretch; }
+}
+@media (hover: none), (max-width: 64rem) { .act-question .dialog-actions > * { min-height: 3rem; } }
+.act-icon { width: 1.25rem; height: 1.25rem; flex: none; fill: currentColor; }
+/* What a start, a stop or a restart would do (feature 079): the same markup in the dialog and on its own page. */
+.act-dialog { width: min(35rem, 94vw); max-height: 94dvh; overflow: auto; box-sizing: border-box; }
+.act-page { max-width: 35rem; margin: 0 auto; padding: 1.5rem; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-surface-container-high); }
+form.act-question { display: block; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.act-question h2 { margin: 0 0 0.6rem; font: var(--md-sys-typescale-headline-small); }
+.act-question p { margin: 0 0 0.75rem; }
+.act-who { list-style: none; margin: 0 0 1rem; padding: 0.4rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-lowest); }
+.act-who li { display: flex; gap: 0.7rem; align-items: center; margin: 0; padding: 0.45rem 0; background: none; border: 0; box-shadow: none; overflow-wrap: anywhere; }
+.act-who li + li { border-top: 1px solid var(--md-sys-color-outline-variant); }
+.act-who .act-icon { color: var(--md-sys-color-primary); }
+.act-who small { display: block; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); }
+.act-left { margin: 0 0 1rem; padding: 0 1rem; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-body-medium); overflow-wrap: anywhere; }
+.act-left p { margin: 0; font: var(--md-sys-typescale-title-small); color: var(--md-sys-color-on-surface); }
+.act-question .act-note { padding: 0 1rem; color: var(--md-sys-color-error); }
+.act-question .act-wait { min-height: 2.75rem; margin: 0 0 0.25rem; font: var(--md-sys-typescale-title-medium); }
+.act-question .act-waits { margin: 0 0 0.5rem 4rem; color: var(--md-sys-color-on-surface-variant); }
+.act-cuts { display: flex; gap: 0.7rem; margin: 0.5rem 0 0.75rem; padding: 0.8rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.act-cuts > div { flex: 1; min-width: 0; }
+.act-question .act-cuts p { margin: 0 0 0.35rem; }
+.act-question .act-cuts p:last-child { margin: 0; }
+.act-question .dialog-actions { flex-wrap: wrap; margin: 1.1rem 0 0; }
+.act-question .dialog-actions > * { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+/* The switch says which words are true, and with none drawn the question is only about cutting off. */
+.act-question:has([name="finish"]:checked) :is(.act-cuts, .act-now) { display: none; }
+.act-question:not(:has([name="finish"]:checked)) :is(.act-waits, .act-later) { display: none; }
+.act-question:has(.act-cuts):not(:has([name="finish"]:checked)) .act-go { --md-btn-container: var(--md-sys-color-error); --md-btn-content: var(--md-sys-color-on-error); background: var(--md-sys-color-error); color: var(--md-sys-color-on-error); }
+.act-done { overflow-wrap: anywhere; }
+/* Who is stopping, and who is stopped (feature 079). Nothing is wrong, so neither is red. */
+.runner-banner.stop-notice { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.runner-banner.stop-notice-going { background: var(--md-sys-color-tertiary-container); color: var(--md-sys-color-on-tertiary-container); }
+.stop-notice > .act-icon { flex: none; width: 1.75rem; height: 1.75rem; }
+.stop-notice-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.stop-notice-acts :is(.button, button) { margin: 0; }
+.stop-slot:empty { display: none; }
+.stop-slot .stop-notice { margin: 0; }
+.stop-bar > .act-icon { flex: none; }
+.stop-bar > p { flex: 1 1 10rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.composer > .act-done { margin: 0 0 0.6rem; }
+@container work (max-width: 30rem) { .stop-bar { flex-wrap: nowrap; } .stop-bar > p { flex-basis: 0; } .stop-bar-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (hover: none), (max-width: 64rem) { .stop-notice-acts :is(.button, button) { min-height: 3rem; } }
+@media (max-width: 37.5rem) { .stop-notice-acts { flex: 1 1 100%; } .stop-notice-acts :is(.button, button) { flex: 1 1 auto; } }
+.act-done[role="alert"] { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
 .pick-cell { display: inline-flex; align-items: center; align-self: center; }
 .pick-cell input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--md-sys-color-primary); cursor: pointer; }
 .pick-cell input[hidden] { display: none; }
@@ -3220,7 +3299,7 @@ html[data-enter="newline"] .keys-newline { display: inline; }
     .rail-actions::-webkit-scrollbar { display: none; }
     .rail-act { flex: none; }
     .rail-actions .rail-act > summary { width: auto; min-height: 2.5rem; padding: 0 1rem; background: var(--md-sys-color-surface-container-lowest); color: var(--md-sys-color-primary); }
-    .rail-actions .rail-act-main > summary { min-height: 2.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); box-shadow: none; }
+    .rail-actions .rail-act-main > :is(summary, .rail-link) { min-height: 2.5rem; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); box-shadow: none; }
     .rail-act .rail-label { position: static; }
     .act-panel { position: fixed; top: calc(var(--frame) + var(--cmd-h) + 0.5rem); bottom: auto; left: 0.75rem; right: 0.75rem; width: auto; max-height: calc(100dvh - var(--frame) - var(--cmd-h) - var(--bar-h) - 1.5rem); }
 
@@ -4094,8 +4173,8 @@ html[data-commands] .page-commands.page-commands .rail-label { position: static;
    so this one wins outright, as [hidden] does. */
 html[data-commands] .page-commands.page-commands .danger-link { color: var(--md-sys-color-error) !important; }
 /* The page's main command is filled, weighted over the button rules so its colour and its hover and open states hold. */
-html[data-commands] .page-commands.page-commands .rail-act-main > summary { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
-html[data-commands] .page-commands.page-commands .rail-act-main > summary:hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
+html[data-commands] .page-commands.page-commands .rail-act-main > :is(summary, .rail-link) { border-color: transparent; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); box-shadow: var(--md-sys-elevation-1); }
+html[data-commands] .page-commands.page-commands .rail-act-main > :is(summary, .rail-link):hover, html[data-commands] .page-commands.page-commands .rail-act-main[open] > summary { background: color-mix(in srgb, var(--md-sys-color-on-primary) var(--md-sys-state-hover), var(--md-sys-color-primary)); }
 
 /* Main + More: the main command, then the menu; on a title line, at its end. */
 .pc-more-list { position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 40; display: grid; min-width: 16rem; max-width: calc(100vw - 1.5rem); padding: 0.5rem 0; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-large); box-shadow: var(--md-sys-elevation-3); }
@@ -4209,11 +4288,6 @@ html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-a
 /* The agents list: a held-up row says why, in words, at every width. */
 .dgrid[data-load="agents"] .dgrid-line > .setup-line { grid-column: 2 / -1; grid-row: auto; justify-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
 .setup-why { color: var(--md-sys-color-error); font-weight: 600; }
-/* The answer to Start. */
-.setup-answer { border-color: var(--md-sys-color-error); box-shadow: inset 4px 0 0 var(--md-sys-color-error), var(--md-sys-elevation-1); max-width: 48rem; padding: 1.1rem 1.25rem; }
-.setup-answer-head { display: flex; align-items: center; gap: 0.5rem; margin-top: 0; font: var(--md-sys-typescale-title-medium); }
-.setup-answer-head .icon { color: var(--md-sys-color-error); }
-.setup-answer .runner-help-body { margin: 0; padding: 0; background: none; }
 .setup-state { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .start-everything { border-left: 4px solid var(--md-sys-color-primary); }
 .start-everything ul { list-style: none; padding: 0; margin: 0.5rem 0 0.75rem; }

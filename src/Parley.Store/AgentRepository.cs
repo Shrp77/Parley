@@ -53,8 +53,11 @@ public sealed class AgentRepository(SqliteConnection connection)
                        o.statement      AS OwnsAccepted,
                        o.source         AS OwnsSource,
                        a.identity       AS Identity,
-                       a.frozen_utc       AS FrozenUtc,
-                       a.keep_frozen      AS KeepFrozen
+                       a.held_utc       AS HeldUtc,
+                       a.held_for       AS HeldFor,
+                       -- By ix_messages_undelivered, so an agent with a long history costs no more than one with none.
+                       (SELECT count(*) FROM messages AS m
+                         WHERE m.to_agent = a.name AND m.delivered_utc IS NULL) AS MessagesWaiting
                 FROM agents AS a
                 LEFT JOIN nodes AS n ON n.machine = a.machine
                 -- **Left joined, because most agents have no accepted line and that is not a
@@ -1118,100 +1121,101 @@ public sealed class AgentRepository(SqliteConnection connection)
                 new { Name = name.Value },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-    /// <summary>Records that a person has frozen an agent, so nothing starts it until they unfreeze it or, unless kept, the broker next starts (SPEC.md §14).</summary>
+    /// <summary>Records that a person stopped an agent: nothing starts it until they do (SPEC.md §14).</summary>
     /// <param name="name">The agent.</param>
-    /// <param name="nowUtc">When it was frozen.</param>
+    /// <param name="nowUtc">When it was stopped.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <param name="run">The run of the broker freezing it, so a later start can tell this freeze is an earlier run's.</param>
-    /// <param name="keepFrozen">Whether the freeze outlasts a start of the broker.</param>
-    /// <returns>
-    /// One if it was not frozen before, or its freeze had lapsed; zero if it was frozen already or is not registered.
-    /// </returns>
-    /// <remarks>
-    /// <para>Guarded on the current value, so the count is a truthful answer to "did this change anything".</para>
-    /// <para>
-    /// <b>A lapsed freeze is not a freeze.</b> One an earlier run made and did not keep lapsed when this run started, and stays
-    /// stored only until the start it owes has been asked for (<see cref="ClearLapseAsync"/>). The person freezing it again is
-    /// a new freeze, recorded under this run, which that payment then leaves alone. Only when a run is given: without one the
-    /// row cannot be told apart from a freeze this run made.
-    /// </para>
-    /// </remarks>
-    public async Task<int> FreezeAsync(
-        AgentName name, DateTimeOffset nowUtc, string? run = null, bool keepFrozen = false,
-        CancellationToken cancellationToken = default) =>
+    /// <returns>One if the person had not stopped it before; zero if they had, or it is not registered.</returns>
+    /// <remarks>It takes the place of any other hold, a move's too: the move stands, and the agent stays stopped when it ends.</remarks>
+    public async Task<int> StopAsync(AgentName name, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteAsync(
             new CommandDefinition(
-                "UPDATE agents SET frozen_utc = @Now, frozen_run = @Run, keep_frozen = @Keep "
-                + "WHERE name = @Name "
-                + "AND (frozen_utc IS NULL OR (@Run IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run)) "
+                "UPDATE agents SET held_utc = @Now, held_for = 'person', held_run = NULL "
+                + "WHERE name = @Name AND held_for IS NOT 'person' "
                 + "AND adapter NOT IN ('parley-console', 'parley-facilitator');",
-                new
-                {
-                    Now = nowUtc.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture),
-                    Run = run,
-                    Keep = keepFrozen ? 1 : 0,
-                    Name = name.Value
-                },
+                new { Now = Stamp(nowUtc), Name = name.Value },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-    /// <summary>Clears a freeze, and cancels a move that stands on it (SPEC.md §14): unfrozen, the agent could start in a folder being moved.</summary>
+    /// <summary>Records that the safe restart of the broker holds an agent, until the broker next starts (SPEC.md §14).</summary>
     /// <param name="name">The agent.</param>
+    /// <param name="nowUtc">When it was held.</param>
+    /// <param name="run">The run of the broker holding it, so a later run can tell that this hold is over.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>One if it was frozen, zero otherwise.</returns>
-    public async Task<int> UnfreezeAsync(AgentName name, CancellationToken cancellationToken = default) =>
+    /// <returns>One if nothing held it before; zero if something did, or it is not registered.</returns>
+    /// <remarks>
+    /// <b>A hold that is over is no hold.</b> One an earlier run made, or one lifted, stays stored only until the start it owes has
+    /// been asked for (<see cref="ClearOwedAsync"/>). A new one takes its place, and that payment then leaves it alone.
+    /// </remarks>
+    public async Task<int> HoldForRestartAsync(
+        AgentName name, DateTimeOffset nowUtc, string run, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteAsync(
             new CommandDefinition(
-                "UPDATE agents SET frozen_utc = NULL, frozen_run = NULL, keep_frozen = 0, "
-                + "moving_utc = NULL, moving_from = NULL, moving_froze = NULL WHERE name = @Name AND frozen_utc IS NOT NULL;",
-                new { Name = name.Value },
+                "UPDATE agents SET held_utc = @Now, held_for = 'restart', held_run = @Run "
+                + "WHERE name = @Name AND (held_for IS NULL OR held_for = 'owed' OR (held_for = 'restart' AND held_run <> @Run)) "
+                + "AND adapter NOT IN ('parley-console', 'parley-facilitator');",
+                new { Now = Stamp(nowUtc), Run = run, Name = name.Value },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-    /// <summary>The agents whose freeze an earlier run of the broker made and did not keep: lapsed now (SPEC.md §14).</summary>
+    /// <summary>Ends a hold for one reason, and records that the start it put off is owed (SPEC.md §14).</summary>
+    /// <param name="name">The agent.</param>
+    /// <param name="reason">The person's stop or the safe restart's hold. A move's ends with the move (<see cref="MovedFolderRepository.EndAsync"/>).</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>One if that is what held it, zero otherwise.</returns>
+    /// <remarks>While a move stands the agent is held for that from now on, since it must not start in a folder being moved.</remarks>
+    public async Task<int> LiftAsync(AgentName name, HoldReason reason, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE agents SET held_for = CASE WHEN moving_utc IS NULL THEN 'owed' ELSE 'move' END, held_run = NULL "
+                + "WHERE name = @Name AND held_for = @Reason AND held_for IN ('person', 'restart');",
+                new { Name = name.Value, Reason = Token(reason) },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+    /// <summary>The agents that a hold no longer keeps, and that are owed the start it put off (SPEC.md §14).</summary>
     /// <param name="currentRun">The run the broker is in now.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The agents whose freeze has lapsed.</returns>
+    /// <returns>Those whose hold was lifted, and those an earlier run held for a restart, which has happened.</returns>
     /// <remarks>
-    /// <para>
-    /// A person's freeze is a decision to keep an agent stopped through the restart they are about to make, and a start of the
-    /// broker is the evidence that restart happened, so it lets the freeze lapse. A freeze marked to outlast one does not.
-    /// </para>
-    /// <para>
-    /// <b>Read, not cleared.</b> A lapse owes the agent a start for what arrived while it was frozen, and nothing can be started
-    /// until its machine's node joins. Cleared here, a second start of the broker before that join found nothing lapsed and the
-    /// debt was gone (review, lens 1 run A on 6257cf80). The row stays as it is until <see cref="ClearLapseAsync"/>.
-    /// </para>
-    /// <para>One under a move that stands has not lapsed yet: what becomes of it is settled when the move ends (<see cref="MovedFolderRepository.EndAsync"/>).</para>
+    /// <b>Read, not cleared.</b> Nothing can be started until the agent's machine has a node. Cleared here, a second start of the
+    /// broker before that join found nothing owed and the debt was gone. The row stays as it is until <see cref="ClearOwedAsync"/>.
     /// </remarks>
-    public async Task<IReadOnlyList<AgentName>> LapsedAsync(
+    public async Task<IReadOnlyList<AgentName>> OwedAsync(
         string currentRun, CancellationToken cancellationToken = default)
     {
         var names = await _connection.QueryAsync<string>(
             new CommandDefinition(
-                "SELECT name FROM agents "
-                + "WHERE frozen_utc IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run AND moving_utc IS NULL;",
+                "SELECT name FROM agents WHERE " + Over + ";",
                 new { Run = currentRun },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         return [.. names.Select(AgentName.Create)];
     }
 
-    /// <summary>Clears a lapsed freeze once the start it owed has been asked for (SPEC.md §14).</summary>
+    /// <summary>Clears an owed start once it has been asked for (SPEC.md §14).</summary>
     /// <param name="name">The agent.</param>
     /// <param name="currentRun">The run the broker is in now.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
-    /// <returns>One if a lapsed freeze was cleared, zero otherwise.</returns>
-    /// <remarks>
-    /// Guarded on what made it a lapse, in the one statement, so a person who froze the agent again in this run, kept or not,
-    /// keeps that freeze: it is stored under this run and no longer matches.
-    /// </remarks>
-    public async Task<int> ClearLapseAsync(
+    /// <returns>One if one was owed, zero otherwise.</returns>
+    /// <remarks>Guarded on what made it owed, in the one statement, so an agent stopped or held again meanwhile stays so.</remarks>
+    public async Task<int> ClearOwedAsync(
         AgentName name, string currentRun, CancellationToken cancellationToken = default) =>
         await _connection.ExecuteAsync(
             new CommandDefinition(
-                "UPDATE agents SET frozen_utc = NULL, frozen_run = NULL, keep_frozen = 0 "
-                + "WHERE name = @Name AND frozen_utc IS NOT NULL AND keep_frozen = 0 AND frozen_run IS NOT @Run;",
+                "UPDATE agents SET held_utc = NULL, held_for = NULL, held_run = NULL WHERE name = @Name AND " + Over + ";",
                 new { Name = name.Value, Run = currentRun },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+    /// <summary>Whether the hold on the row is over: it was lifted, or the restart it was for has happened.</summary>
+    private const string Over = "(held_for = 'owed' OR (held_for = 'restart' AND held_run <> @Run))";
+
+    private static string Stamp(DateTimeOffset at) =>
+        at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string Token(HoldReason reason) => reason switch
+    {
+        HoldReason.Person => "person",
+        HoldReason.Restart => "restart",
+        _ => "move",
+    };
 
     /// <summary>
     /// Withdraws a retirement, returning the agent to service.
@@ -1624,11 +1628,23 @@ public sealed class AgentRepository(SqliteConnection connection)
         /// <summary>The repository's identifier as stored, or null when the agent presented none.</summary>
         public string? Identity { get; init; }
 
-        /// <summary>When a person froze the agent, as stored, or null when it is not frozen.</summary>
-        public string? FrozenUtc { get; init; }
+        /// <summary>Since when the agent is held, as stored, or null when it is not.</summary>
+        public string? HeldUtc { get; init; }
 
-        /// <summary>Whether the person asked that the freeze outlast a logon.</summary>
-        public long KeepFrozen { get; init; }
+        /// <summary>Why, as stored: <c>owed</c> is no hold, but a start still to be asked for.</summary>
+        public string? HeldFor { get; init; }
+
+        /// <summary>How many messages to the agent it has not collected.</summary>
+        public long MessagesWaiting { get; init; }
+
+        private HoldReason? Reason => HeldFor switch
+        {
+            null or "owed" => null,
+            "person" => HoldReason.Person,
+            "restart" => HoldReason.Restart,
+            "move" => HoldReason.Move,
+            _ => throw new InvalidOperationException($"Unrecognised reason to be held '{HeldFor}'.")
+        };
 
         /// <summary>Parses a stored tier token.</summary>
         /// <param name="value">The token read from storage.</param>
@@ -1681,9 +1697,12 @@ public sealed class AgentRepository(SqliteConnection connection)
             OwnsAccepted,
             OwnsSource is null ? null : ParseSource(OwnsSource),
             Identity: AgentIdentity.TryRead(Identity, out var identity) ? identity : default,
-            FrozenUtc: DateTimeOffset.TryParse(FrozenUtc, System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal, out var frozen) ? frozen : null,
-            KeepFrozen: KeepFrozen != 0);
+            HeldUtc: Reason is not null && DateTimeOffset.TryParse(HeldUtc, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var held) ? held : null,
+            HeldFor: Reason)
+        {
+            MessagesWaiting = (int)MessagesWaiting,
+        };
 
         /// <summary>Parses a stored ownership source.</summary>
         /// <param name="value">The token read from storage.</param>

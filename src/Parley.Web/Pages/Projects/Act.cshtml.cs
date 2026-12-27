@@ -22,7 +22,7 @@ namespace Parley.Web.Pages.Projects;
 /// <param name="directory">
 /// The projects and their brokers. No seat is needed: Parley asks an agent what it owns, not the person.
 /// </param>
-/// <param name="banners">What the banners say, so the answer to a start its setup stopped gives the same count.</param>
+/// <param name="banners">What the banners say, which know a move that stands in another project.</param>
 public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) : PageModel
 {
     /// <summary>Which project.</summary>
@@ -88,14 +88,6 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
     /// <summary>The agents typing <c>@</c> offers in a reply to a question asked back, read only for that action.</summary>
     public IReadOnlyList<string> Mentionable { get; private set; } = [];
 
-    /// <summary>Whether a freeze outlasts a logon: the box that says not to unfreeze on logon.</summary>
-    /// <remarks>
-    /// Without it, a start of the broker, which a logon or a reboot brings, lets the freeze lapse and the agent is started if it owes
-    /// work (SPEC.md §14). Posted with the confirmation, never read from the link, so a followed link cannot choose it.
-    /// </remarks>
-    [BindProperty, FromForm]
-    public bool KeepFrozen { get; set; }
-
     /// <summary>Why the person is closing a conversation, when they give a reason.</summary>
     /// <remarks>
     /// Told to every participant holding open work in it (§5.3). Optional, because a close with no reason
@@ -113,12 +105,6 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
     /// <summary>What happened, once it has.</summary>
     public string? Outcome { get; private set; }
 
-    /// <summary>What stopped a start, when its checkout did (feature 065): why, what waits, and the steps that fix it.</summary>
-    public SetupHold? Setup { get; private set; }
-
-    /// <summary>The projects a freeze or an unfreeze of the agent reaches, said before the person agrees.</summary>
-    public string? Reaches { get; private set; }
-
     /// <summary>The agent's answer to Parley, on one line, when the action is accepting it.</summary>
     /// <remarks>
     /// The one box on this page that opens holding somebody else's words, and it says whose. Leaving it unchanged records
@@ -130,14 +116,8 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
     /// <summary>Whether the act is offered at all, or only explained: false for a kill of a process no node that is gone left.</summary>
     public bool Offered { get; private set; } = true;
 
-    /// <summary>Whether the agent a freeze names runs as a process a node that is gone left, which the freeze does not end.</summary>
-    public bool FreezingLeft { get; private set; }
-
-    /// <summary>Whether the agent a freeze names is open in an editor Parley did not start, which the freeze does not end.</summary>
-    public bool FreezingOutside { get; private set; }
-
-    /// <summary>Whether the agent a kill names is frozen, so it is not told new work starts it again.</summary>
-    public bool KillingFrozen { get; private set; }
+    /// <summary>Whether the person stopped the agent a kill names, so it is not said that new work starts it again.</summary>
+    public bool KillingStopped { get; private set; }
 
     /// <summary>Describes what is about to happen. Nothing is done here.</summary>
     /// <returns>The confirmation page.</returns>
@@ -184,40 +164,10 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
             Offered = roll.Value is not { } rows
                 || rows.Any(row => row.Name == killing && row.Presence == AgentPresence.Running && row.Unsupervised);
-            KillingFrozen = roll.Value?.Any(row => row.Name == killing && row.Frozen) ?? false;
+            KillingStopped = roll.Value?.Any(row => row.Name == killing && row.Stopped) ?? false;
         }
 
-        // Freezing ends the one process that serves every project the agent is in, so the person is told which they are before
-        // they agree (SPEC.md §14): freezing it for one project's sake stops its work for the rest.
-        if (Verb is "freeze" or "unfreeze" && AgentName.TryCreate(Subject, out var reached))
-        {
-            var (serving, unreachable) = await AgentFreezing.ServedByAsync(directory, project.Name.Value, reached, HttpContext.RequestAborted)
-                .ConfigureAwait(false);
-
-            Reaches = AgentFreezing.Reach(reached, serving, unreachable);
-
-            // A move keeps it stopped, so neither is offered: an unfreeze would end the move.
-            Offered = !serving.Any(at => at.Moving);
-
-            // What holds its process, so the words before a freeze promise only the stop that can happen.
-            var held = await BrokerDirectory.ReadAsync(async () =>
-                await new BrokerClient(directory.ClientFor(project)).RegistryAsync(HttpContext.RequestAborted)
-                    .ConfigureAwait(false)).ConfigureAwait(false);
-
-            if (held.Value?.FirstOrDefault(row => row.Name == reached && row.Presence == AgentPresence.Running) is { } running)
-            {
-                FreezingLeft = running.Unsupervised;
-                FreezingOutside = !running.Unsupervised && running.OpenOutside;
-            }
-        }
-
-        if (Verb == "stop" && AgentName.TryCreate(Subject, out var stopping))
-        {
-            OnlyTakesBack = await OnlyTakesBackAsync(new BrokerClient(directory.ClientFor(project)), stopping, HttpContext.RequestAborted)
-                .ConfigureAwait(false);
-        }
-
-        if (Verb is "start" or "start-anyway" or "restart" && AgentName.TryCreate(Subject, out var starting))
+        if (Verb == "start-anyway" && AgentName.TryCreate(Subject, out var starting))
         {
             Offered = !await MovingAsync(project, starting).ConfigureAwait(false);
         }
@@ -251,38 +201,18 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
             "reinstate" => ($"'{Subject}' will be routed to again. " + AgentWithdrawal.Reinstated, false),
 
-            "start" or "start-anyway" or "restart" when !Offered => (Parley.Client.Views.Moves.Held, false),
-
-            "start" => ($"The node on '{Subject}'s machine is asked to start it. It costs no turn. A retired agent is "
-                      + "not started, and nothing can be asked of a machine whose node is not running.", false),
+            "start-anyway" when !Offered => (Parley.Client.Views.Moves.Held, false),
 
             "start-anyway" => (MemoryHolds.Asks(Subject), false),
-
-            // Not destructive: what it owes stays owed. What is lost is what the session had learned, which is said.
-            "stop" => (Parley.Client.Rendering.StoppingWords.Stopping(Subject, OnlyTakesBack), false),
-
-            "restart" => (Parley.Client.Rendering.StoppingWords.Restarting(Subject), false),
-
-            // Not destructive: nothing it owes is closed, moved or answered, and Unfreeze undoes it. What is lost is only what its
-            // process was doing once its turn has ended, which is said.
-            "freeze" or "unfreeze" when !Offered => (Parley.Client.Views.Moves.Held, false),
-
-            "freeze" => (Parley.Client.Rendering.FreezingWords.Freezing(Subject, leftRunning: FreezingLeft, openOutside: FreezingOutside) + " " + FreezeReach(), false),
-
-            "unfreeze" => (Parley.Client.Rendering.FreezingWords.Unfreezing(Subject) + " " + FreezeReach(), false),
 
             // Not destructive: it changes who is sent a check's answers to merge, and nothing an agent may do (SPEC.md §5.7).
             "coordinate" => (Parley.Client.Rendering.CoordinatorWords.Naming(Subject, Project ?? string.Empty), false),
 
             "uncoordinate" => (Parley.Client.Rendering.CoordinatorWords.Clearing(Subject, Project ?? string.Empty), false),
 
-            "freezeall" => (Parley.Client.Rendering.FreezingWords.FreezingAll(Project ?? string.Empty), false),
-
-            "unfreezeall" => (Parley.Client.Rendering.FreezingWords.UnfreezingAll(Project ?? string.Empty), false),
-
             // Ends a process now: not destructive of anything the agent owes, but what it is part-way through is lost, said.
             "kill" => (Offered
-                ? Parley.Client.Rendering.StoppingWords.Killing(Subject, KillingFrozen)
+                ? Parley.Client.Rendering.StoppingWords.Killing(Subject, KillingStopped)
                 : Parley.Client.Rendering.StoppingWords.NothingToKill(Subject), false),
 
             "purge" => (AgentWithdrawal.Purging + " Its name becomes free for another agent; retiring it instead "
@@ -391,10 +321,6 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
                 // incidental subject was not a name.
                 "askeveryownership" => AskEveryOwnership(broker, token),
 
-                // Above the name guard, as prune is: acts on the project's agents, and its subject is only what made the link.
-                "freezeall" => FreezeEveryone(freeze: true, token),
-                "unfreezeall" => FreezeEveryone(freeze: false, token),
-
                 // Above the name guard for the same reason: its subject is the switch's new position, not an agent.
                 "autoaccept" => DescribeAutoAccept(
                     broker.SetAutoAcceptAsync(string.Equals(Subject, "on", StringComparison.OrdinalIgnoreCase), token),
@@ -405,25 +331,14 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
 
                 "retire" or "reinstate" or "purge" => Withdraw(project, broker, agent, token),
 
-                "start" or "start-anyway" or "restart" when await MovingAsync(project, agent).ConfigureAwait(false) =>
+                "start-anyway" when await MovingAsync(project, agent).ConfigureAwait(false) =>
                     Task.FromResult($"Nothing was asked. {Parley.Client.Views.Moves.Held}"),
 
-                "start" => StartedAsync(project, broker, agent, token),
-
                 "start-anyway" => LetThroughAsync(broker, agent, token),
-
-                "freeze" => FreezeOne(project, agent, freeze: true, token),
-
-                "unfreeze" => FreezeOne(project, agent, freeze: false, token),
 
                 "coordinate" => Said(CoordinatorActs.NameAsync(broker, agent, token)),
 
                 "uncoordinate" => Said(CoordinatorActs.ClearAsync(broker, agent, token)),
-
-                "stop" => StopOne(broker, agent, token),
-
-                "restart" => DescribeRestart(
-                    agent, broker.RestartAsync(agent, "a person restarted it from the web UI", token)),
 
                 "kill" => DescribeKill(agent, broker.KillAsync(agent, "a person ended it from the web UI", token)),
 
@@ -470,91 +385,10 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
         return banners.MoveOf(project.Name.Value, agent.Value) is not null;
     }
 
-    private async Task<string> StartedAsync(ProjectSettings project, BrokerClient broker, AgentName agent, CancellationToken token)
-    {
-        var start = await StartAsync(broker, agent, token).ConfigureAwait(false);
-
-        if (start.Setup is not { } setup)
-        {
-            return start.Said;
-        }
-
-        // The count its banner says, over every project; this project's alone where no banner was read yet.
-        await banners.NowAsync(wait: true, token).ConfigureAwait(false);
-
-        var owes = banners.Unready(project.Name.Value, agent.Value)?.Owes
-            ?? (await broker.WaitingAsync(token).ConfigureAwait(false)).Where(edge => edge.WaitedOn == agent).Select(edge => edge.ExchangeId).Distinct().Count();
-
-        Setup = SetupHolds.Of(agent, setup, owes);
-
-        return SetupHolds.NotStarted(agent, setup);
-    }
-
     private static async Task<string> LetThroughAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
         await broker.StartAnywayAsync(agent, "a person let it through from the web UI", token).ConfigureAwait(false)
             ? MemoryHolds.LetThrough
             : MemoryHolds.NoLonger;
-
-    /// <summary>A person's Start of one agent from the web console (<see cref="StartEverything.StartAsync"/>).</summary>
-    /// <param name="broker">The project's broker.</param>
-    /// <param name="agent">The agent, by its name there.</param>
-    /// <param name="token">Cancels the call.</param>
-    /// <returns>Whether its node was asked, what happened, in a sentence, and what is wrong when its setup stopped it.</returns>
-    internal static Task<StartSaid> StartAsync(BrokerClient broker, AgentName agent, CancellationToken token) =>
-        StartEverything.StartAsync(broker, agent, "a person asked from the web UI", token);
-
-    private string FreezeReach() => Reaches ?? string.Empty;
-
-    private async Task<string> FreezeOne(ProjectSettings project, AgentName agent, bool freeze, CancellationToken token) =>
-        AgentFreezing.Describe(freeze
-            ? await AgentFreezing.FreezeAsync(directory, project.Name.Value, agent, KeepFrozen, token).ConfigureAwait(false)
-            : await AgentFreezing.UnfreezeAsync(directory, project.Name.Value, agent, token).ConfigureAwait(false));
-
-    private async Task<string> FreezeEveryone(bool freeze, CancellationToken token)
-    {
-        var all = await AgentFreezing.AllAsync(directory, Project ?? string.Empty, freeze, KeepFrozen, token).ConfigureAwait(false);
-
-        // Said apart from "nothing to do": a person freezing everything before a restart who is told the agents are already frozen
-        // goes away, and a broker that could not be read froze nobody.
-        if (all.Problem is { } problem)
-        {
-            return $"'{Project}' could not be read, so nothing was {(freeze ? "frozen" : "unfrozen")}. {problem}";
-        }
-
-        // One a move holds here is not one of those to freeze here, though it may have been frozen in another project.
-        var tried = all.Agents.Count(agent => !all.Moving.Contains(agent.Agent));
-
-        if (tried == 0)
-        {
-            return (freeze
-                    ? $"Nothing to freeze: every agent in '{Project}' is already frozen, or none is registered."
-                    : $"Nothing to unfreeze: no {(all.Moving.Count > 0 ? "other " : string.Empty)}agent in '{Project}' is frozen.")
-                + string.Concat(all.Agents.Where(o => !o.Complete).Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
-                + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze)
-                + AgentFreezing.StillMoving(all);
-        }
-
-        // Counted by what was done, never by what was tried, and by what was done in this project: an agent frozen here whose
-        // other project could not be reached is frozen here, and is named below with what happened in each.
-        var here = all.Agents.Count(agent => agent.Projects.Any(
-            done => done.Problem is null && string.Equals(done.Project, Project, StringComparison.Ordinal)));
-        var incomplete = all.Agents.Count - all.Done;
-
-        return $"{here} of {tried} {(tried == 1 ? "agent" : "agents")} {(freeze ? "frozen" : "unfrozen")} in '{Project}'."
-            + (incomplete > 0
-                ? $" {incomplete} {(incomplete == 1 ? "was" : "were")} not {(freeze ? "frozen" : "unfrozen")} in every project that serves {(incomplete == 1 ? "it" : "them")}: "
-                  + string.Join(' ', all.Agents.Where(o => !o.Complete).Select(o => $"'{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
-                : string.Empty)
-            // A freeze that ends no process is said agent by agent: a left process runs on until Kill, an editor's session stays
-            // (review, lens 3 run B on fc26cb8a). Counted alone, the person was never told.
-            + string.Concat(all.Agents
-                .Where(o => o.Complete && o.Projects.Any(p => p.Process is FreezeProcess.LeftRunning or FreezeProcess.OpenOutside or FreezeProcess.NoNode))
-                .Select(o => $" '{o.Agent.Value}': {AgentFreezing.Describe(o)}"))
-            // One process serves every project an agent is in, so the act reached the others too: said by name, so the person
-            // knows an agent frozen for another project's sake was released there (review, lens 2 run B on 44c8e1e6).
-            + AgentFreezing.Elsewhere(all, Project ?? string.Empty, freeze)
-            + AgentFreezing.StillMoving(all);
-    }
 
     // A refusal is said as the act that was refused, never as a read that failed, which is what the containment around every
     // call would otherwise call it.
@@ -568,34 +402,6 @@ public sealed class ActModel(BrokerDirectory directory, RunnerBanners banners) :
         {
             return Parley.Client.Rendering.StoppingWords.KillRefused(agent.Value, refused.Status.Detail);
         }
-    }
-
-    private bool OnlyTakesBack { get; set; }
-
-    // A registry that cannot be read says nothing of it, and the words for a running one are the ones that promise least.
-    private static async Task<bool> OnlyTakesBackAsync(BrokerClient broker, AgentName agent, CancellationToken token)
-    {
-        var roll = await BrokerDirectory.ReadAsync(async () => await broker.RegistryAsync(token).ConfigureAwait(false)).ConfigureAwait(false);
-
-        return Parley.Client.Rendering.StoppingWords.OnlyTakesBack(roll.Value?.FirstOrDefault(row => row.Name == agent));
-    }
-
-    private static async Task<string> StopOne(BrokerClient broker, AgentName agent, CancellationToken token)
-    {
-        // Read before it is asked: once the start is taken back, nothing says that one waited.
-        var takesBack = await OnlyTakesBackAsync(broker, agent, token).ConfigureAwait(false);
-
-        return Parley.Client.Rendering.StoppingWords.Outcome(
-            agent.Value, restart: false, await broker.StopAsync(agent, "a person stopped it from the web UI", token).ConfigureAwait(false), takesBack);
-    }
-
-    private static async Task<string> DescribeRestart(AgentName agent, Task<StartAnswer> asked)
-    {
-        var answer = await asked.ConfigureAwait(false);
-
-        return answer.Setup is { } setup
-            ? SetupHolds.NotRestarted(agent, setup)
-            : Parley.Client.Rendering.StoppingWords.Outcome(agent.Value, restart: true, answer.Asked);
     }
 
     /// <summary>Writes the line where it takes effect, then records that a person accepted it.</summary>

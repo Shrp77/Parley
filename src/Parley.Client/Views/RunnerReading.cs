@@ -10,7 +10,7 @@ namespace Parley.Client.Views;
 /// in that project.</param>
 public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<string> Working, bool Complete)
 {
-    /// <summary>Gets the projects that could not be read, with <see cref="AgentFreezing.Unlisted"/> first when one could not even be listed.</summary>
+    /// <summary>Gets the projects that could not be read, with <see cref="AgentProjects.Unlisted"/> first when one could not even be listed.</summary>
     public IReadOnlyList<string> Unread { get; init; } = [];
 
     /// <summary>Gets every project that was listed, read or not.</summary>
@@ -21,7 +21,13 @@ public sealed record RunnerRead(IReadOnlyList<WorkHold> Holds, IReadOnlySet<stri
     /// <returns>True when nothing in this read speaks for it.</returns>
     public bool MissedOut(string project) =>
         Unread.Contains(project, StringComparer.Ordinal)
-        || (Unread.Contains(AgentFreezing.Unlisted, StringComparer.Ordinal) && !Listed.Contains(project, StringComparer.Ordinal));
+        || (Unread.Contains(AgentProjects.Unlisted, StringComparer.Ordinal) && !Listed.Contains(project, StringComparer.Ordinal));
+
+    /// <summary>Gets every agent, as the projects that were read have it.</summary>
+    public IReadOnlyList<AgentEverywhere> Agents { get; init; } = [];
+
+    /// <summary>Gets who is stopping and who is stopped, over the projects that were read (SPEC.md §14).</summary>
+    public StopNotice? Stops { get; init; }
 
     /// <summary>Gets the moves of a repository that stand (SPEC.md §14).</summary>
     public IReadOnlyList<RepositoryMove> Moves { get; init; } = [];
@@ -123,9 +129,11 @@ public static class RunnerReading
         var projects = read.Select(one => (one.Project, one.Agents, one.Waiting)).ToList();
         IReadOnlyList<string> unread =
         [
-            .. unlisted is { Length: > 0 } ? [AgentFreezing.Unlisted] : Array.Empty<string>(),
+            .. unlisted is { Length: > 0 } ? [AgentProjects.Unlisted] : Array.Empty<string>(),
             .. reads.Where(one => !one.Read).Select(one => one.Project),
         ];
+
+        var agents = AgentEverywhere.Of(read.SelectMany(one => one.Agents.Select(agent => new AgentIn(one.Project, agent))), inView?.Value);
 
         return new RunnerRead(
             [.. RunnerHolds.From(projects), .. SetupHolds.From(projects)],
@@ -136,6 +144,8 @@ public static class RunnerReading
         {
             Unread = unread,
             Listed = [.. listed.Select(project => project.Name.Value)],
+            Agents = agents,
+            Stops = StopNotice.Of(agents, DateTimeOffset.UtcNow),
             Moves = RepositoryMove.Every(projects, unread),
             Folders = read
                 .SelectMany(one => one.Agents
@@ -223,7 +233,7 @@ public static class RunnerReading
             {
                 Projects = [.. move.Projects, .. missed],
                 NotIn = [.. move.NotIn, .. Missed(was => was.NotIn)],
-                FrozenIn = [.. move.FrozenIn, .. Missed(was => was.FrozenIn)],
+                StoppedIn = [.. move.StoppedIn, .. Missed(was => was.StoppedIn)],
             };
 
             IEnumerable<string> Missed(Func<RepositoryMove, IReadOnlyList<string>> of) =>

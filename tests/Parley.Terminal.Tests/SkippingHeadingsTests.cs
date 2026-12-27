@@ -158,7 +158,7 @@ public sealed class SkippingHeadingsTests
     private static int Row(AgentsRegion region, string name)
     {
         var rows = Drawn.Rows(region.List);
-        var at = rows.FindIndex(row => row.Trim() == name);
+        var at = rows.FindIndex(row => row.Trim() == name || row.Trim() == "[ ] " + name);
 
         Assert.True(at >= 0, $"no row reads '{name}'");
 

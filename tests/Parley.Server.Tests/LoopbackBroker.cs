@@ -533,17 +533,36 @@ internal sealed class JoinedNodeClient : IAsyncDisposable
     private readonly Task _pump;
     private readonly SemaphoreSlim _arrived = new(0);
     private readonly List<Wire.NodeCommand> _commands = [];
+    private readonly List<Wire.StoppedAgents> _toldStopped = [];
 
     private JoinedNodeClient(
         Wire.Nodes.NodesClient nodes,
         string machine,
-        AsyncServerStreamingCall<Wire.NodeCommand> stream)
+        AsyncServerStreamingCall<Wire.NodeCommand> stream,
+        Wire.StoppedAgents toldAsItJoined)
     {
         Nodes = nodes;
         Machine = machine;
         _stream = stream;
+        ToldStoppedAsItJoined = toldAsItJoined;
 
         _pump = Task.Run(PumpAsync);
+    }
+
+    /// <summary>Gets whom the broker said a person has stopped, in its answer to the join.</summary>
+    public Wire.StoppedAgents ToldStoppedAsItJoined { get; }
+
+    /// <summary>Gets what the broker has said since of who is stopped, in order.</summary>
+    /// <remarks>Kept apart from <see cref="Commands"/>: it asks for nothing, and a test counts what a node was asked to do.</remarks>
+    public IReadOnlyList<Wire.StoppedAgents> ToldStopped
+    {
+        get
+        {
+            lock (_commands)
+            {
+                return [.. _toldStopped];
+            }
+        }
     }
 
     /// <summary>Gets the client this node calls through.</summary>
@@ -603,12 +622,14 @@ internal sealed class JoinedNodeClient : IAsyncDisposable
                 $"The first command on the join stream for '{machine}' was not an acknowledgement.");
         }
 
+        var told = stream.ResponseStream.Current.Joined.Stopped ?? new Wire.StoppedAgents();
+
         if (waitForRestartWake)
         {
             await broker.Runtime.RestartWakeOf(machine).WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        return new JoinedNodeClient(nodes, machine, stream);
+        return new JoinedNodeClient(nodes, machine, stream, told);
     }
 
     /// <summary>Counts every command that arrived within a window, waiting for none of them.</summary>
@@ -722,6 +743,13 @@ internal sealed class JoinedNodeClient : IAsyncDisposable
             {
                 lock (_commands)
                 {
+                    if (command.CommandCase == Wire.NodeCommand.CommandOneofCase.Stopped)
+                    {
+                        _toldStopped.Add(command.Stopped);
+
+                        continue;
+                    }
+
                     _commands.Add(command);
                 }
 

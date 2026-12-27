@@ -75,12 +75,11 @@ public sealed class TheGraphShowsWorkUnderWayTests
         Assert.DoesNotContain("<h3>orders@pc</h3>", fragment, StringComparison.Ordinal);
         Assert.Contains("1 agent has nothing to do and is hidden", fragment, StringComparison.Ordinal);
 
-        // Every fact is in the list too, with each agent's Freeze. Freezing a whole project moved to its Agents page, and the
+        // Every fact is in the list too, with what may be done to each agent. The
         // list is drawn only while the focus is in it (the person's feedback on feature 042).
         Assert.Contains("Queued 1, not collected yet", fragment, StringComparison.Ordinal);
-        Assert.Contains("action=freeze&amp;subject=billing%40pc", fragment, StringComparison.Ordinal);
+        Assert.Contains("/Projects/ActMany?act=stop&amp;agent=billing@pc&amp;within=alpha", fragment, StringComparison.Ordinal);
         Assert.Contains("<section class=\"pg-list\"", fragment, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=freezeall", fragment, StringComparison.Ordinal);
         Assert.DoesNotContain("Every project", fragment, StringComparison.Ordinal);
 
         // The agent can be folded from its box, and the zoom buttons are over the picture.
@@ -110,7 +109,7 @@ public sealed class TheGraphShowsWorkUnderWayTests
     }
 
     [Fact]
-    public async Task Freezing_every_agent_in_a_project_is_on_its_agents_page()
+    public async Task Stopping_every_agent_in_a_project_is_on_its_agents_page_by_ticking_them_and_nothing_there_freezes()
     {
         using var console = new TranscriptConsole();
         Script(console.Broker);
@@ -118,8 +117,9 @@ public sealed class TheGraphShowsWorkUnderWayTests
 
         var page = await client.GetStringAsync(new Uri("/?tab=agents&project=alpha", UriKind.Relative), Ct);
 
-        Assert.Contains("action=freezeall&amp;subject=alpha", page, StringComparison.Ordinal);
-        Assert.Contains("action=unfreezeall&amp;subject=alpha", page, StringComparison.Ordinal);
+        Assert.Contains("data-pick-all", page, StringComparison.Ordinal);
+        Assert.Contains("data-act=\"stop\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("reeze", page, StringComparison.Ordinal);
     }
 
     [Fact]

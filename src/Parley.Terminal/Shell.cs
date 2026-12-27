@@ -692,6 +692,9 @@ internal sealed partial class Shell : Window
     /// <summary>What is being said, before it was wrapped to the screen.</summary>
     private string _said = string.Empty;
 
+    /// <summary>What the message line was last given, so arriving at a view draws it again only when it has something else to say.</summary>
+    private string _onTheLine = string.Empty;
+
     private readonly List<View> _regions;
     private readonly CancellationTokenSource _reading = new();
 
@@ -1002,6 +1005,11 @@ internal sealed partial class Shell : Window
 
     /// <summary>Which pane of the current view has focus.</summary>
     internal int FocusedRegion { get; private set; }
+
+    /// <summary>The pane that has focus, among the panes of a view.</summary>
+    /// <param name="panes">The panes.</param>
+    /// <returns>The pane; the last one while a view with fewer panes is on its way in and has not been given its own focus yet.</returns>
+    private View FocusedOf(IReadOnlyList<View> panes) => panes[Math.Min(FocusedRegion, panes.Count - 1)];
 
     /// <summary>Which of the three views the person is on, and what it is about.</summary>
     internal ViewPlace Place => _place;
@@ -1386,7 +1394,7 @@ internal sealed partial class Shell : Window
     private void DescribeLocked()
     {
         var panes = Panes;
-        var region = panes[FocusedRegion];
+        var region = FocusedOf(panes);
 
         _bar.Show(BarTitles());
 
@@ -1708,6 +1716,12 @@ internal sealed partial class Shell : Window
         // view already lived. Focusing the left column because it is drawn first would put the cursor on
         // the furniture.
         Focus(Opening(place));
+
+        // What stands on the message line while nothing is said belongs to a project's view.
+        if (OnTheLine != _onTheLine)
+        {
+            Show();
+        }
 
         NotStartedAnyMore(place.Viewing == Viewing.Conversation && place.Title is { } arriving && Current is { } within
             ? within.Name.Value + "/" + arriving
@@ -2490,7 +2504,7 @@ internal sealed partial class Shell : Window
     /// Read from the focused pane, so a pane that is on screen only once a roadmap exists is a place like any other:
     /// the table was checked for it before it was ever shown.
     /// </remarks>
-    internal KeyContext Context => Panes[FocusedRegion] switch
+    internal KeyContext Context => FocusedOf(Panes) switch
     {
         ProjectsRegion => KeyContext.Projects,
         AgentsRegion => KeyContext.Agents,
@@ -2521,7 +2535,7 @@ internal sealed partial class Shell : Window
     /// <c>?</c> dialog read. None of them asks a region anything.
     /// </para>
     /// </remarks>
-    private ActionCategory Belongs() => Panes[FocusedRegion] switch
+    private ActionCategory Belongs() => FocusedOf(Panes) switch
     {
         ProjectsRegion => ActionCategory.Project,
         AgentsRegion => ActionCategory.Agent,
@@ -2547,35 +2561,23 @@ internal sealed partial class Shell : Window
     /// <returns>The label.</returns>
     internal static string ConversationsOfTitle(string agent) => $"Conversations {agent} is in";
 
-    /// <summary>What the row menu offers on an agent that is not running, before the name.</summary>
-    private const string StartThisTitle = "Start ";
+    /// <summary>What the row menu offers on an agent a start reaches; the menu's title names it.</summary>
+    internal const string StartThisTitle = nameof(AgentAct.Start);
 
     /// <summary>What the person chooses to leave a start waiting for memory.</summary>
     private const string LetItWait = "Let it wait";
 
-    /// <summary>What the row menu offers on a running agent Parley started, to restart it, before the name.</summary>
-    internal const string RestartThisTitle = "Restart ";
+    /// <summary>What the row menu offers on an agent a restart reaches.</summary>
+    internal const string RestartThisTitle = nameof(AgentAct.Restart);
 
-    /// <summary>What the row menu offers on a running agent Parley started, to stop it, before the name.</summary>
-    internal const string StopThisTitle = "Stop ";
+    /// <summary>What the row menu offers on an agent a stop reaches.</summary>
+    internal const string StopThisTitle = nameof(AgentAct.Stop);
 
     /// <summary>What the row menu offers on a running agent a node that is gone left behind, to end its process, before the name.</summary>
     internal const string KillThisTitle = "Kill process of ";
 
-    /// <summary>What the row menu offers on an agent that is not frozen, to freeze it, before the name.</summary>
-    private const string FreezeThisTitle = "Freeze ";
-
-    /// <summary>What follows the name when the freeze is the one a logon does not lift.</summary>
-    private const string KeepFrozenSuffix = ", and keep it frozen when the broker starts again";
-
-    /// <summary>What the row menu offers on a frozen agent, to unfreeze it, before the name.</summary>
-    private const string UnfreezeThisTitle = "Unfreeze ";
-
     /// <summary>The choice that leaves a running agent alone.</summary>
     private const string KeepItRunning = "Keep it running";
-
-    /// <summary>The first choice of the unfreeze description, which changes nothing: the agent is not running, so the stop's words would be wrong.</summary>
-    private const string LeaveItFrozen = "Leave it frozen";
 
     /// <summary>
     /// Opens what can be done with the row under the cursor in the agents list.
@@ -2599,12 +2601,22 @@ internal sealed partial class Shell : Window
     /// </remarks>
     private Task RowMenu()
     {
+        // With agents ticked, Enter is about them and not about the row the cursor is on.
+        if (Agents.Ticked is { Count: > 0 } ticked)
+        {
+            return TickedMenu(ticked);
+        }
+
         if (App is not { } app || Agents.Selected is not { } row || !AgentName.TryCreate(row.Name, out var name))
         {
             return Task.CompletedTask;
         }
 
         var entries = new List<(string Label, Func<Task> Run)>();
+        var agent = Agents.SelectedEverywhere;
+
+        // One being moved is started and stopped by its move alone.
+        var everywhere = Agents.SelectedMove is null ? agent : null;
 
         if (PersonSeat.Is(name))
         {
@@ -2618,6 +2630,12 @@ internal sealed partial class Shell : Window
         }
         else if (!row.Seat)
         {
+            // What a stopped agent's row is opened for comes first.
+            if (everywhere is { Stopped: true })
+            {
+                entries.AddRange(OfAStopped(everywhere));
+            }
+
             if (Seats is not null)
             {
                 entries.Add((StartWithTitle + name.Value, () => Compose(inConversation: null, to: name)));
@@ -2636,12 +2654,9 @@ internal sealed partial class Shell : Window
             {
                 entries.Add((MemoryHolds.Act, StartSelectedAnyway));
             }
-
-            if ((SelectedRecord is not { } held || MemoryHolds.HeldBy(held) is null)
-                && Agents.SelectedStanding is { Running: false, Retired: false, StartableHere: true, Standing: not Standing.Moving }
-                && Agents.SelectedMove is null)
+            else if (everywhere is { Stopped: false } && AgentActs.Reaches(AgentAct.Start, everywhere))
             {
-                entries.Add((StartThisTitle + name.Value, StartSelected));
+                entries.Add((StartThisTitle, () => StartThem([everywhere])));
             }
 
             // The coordinator merges roadmap check answers and nothing else (SPEC.md §5.7); never Parley, and never a retired agent,
@@ -2651,37 +2666,21 @@ internal sealed partial class Shell : Window
                 entries.Add((CoordinatorTitle, CoordinateSelected));
             }
 
-            // Frozen or not, whichever it is: a freeze is the person's, cleared by unfreezing or, unless kept, by the broker's next start.
-            if (Agents.SelectedStanding is { Retired: false } freezable)
+            if (Agents.SelectedStanding is { Retired: false } active)
             {
-                var frozen = Standing.IsFrozen(freezable.Standing);
-
-                // A move's stop is ended by the move, never by an unfreeze that would start the agent in a folder being moved.
                 if (Agents.SelectedMove is { } moving)
                 {
                     entries.Add((MoveView.Heading, () => ShowMove(moving)));
                 }
-                else if (freezable.Standing != Standing.Moving)
+                else if (active.Standing != Standing.Moving && SelectedRecord is { } record && Moves.CannotStart(record) is null)
                 {
-                    entries.Add(((frozen ? UnfreezeThisTitle : FreezeThisTitle) + name.Value, () => FreezeSelected(freeze: !frozen)));
-
-                    // The second way to freeze: one a logon does not lift, so the person has to unfreeze it themselves.
-                    if (!frozen)
-                    {
-                        entries.Add((FreezeThisTitle + name.Value + KeepFrozenSuffix, () => FreezeSelected(freeze: true, keepFrozen: true)));
-                    }
-
-                    if (SelectedRecord is { } record && Moves.CannotStart(record) is null)
-                    {
-                        entries.Add((Moves.Act, MoveSelected));
-                    }
+                    entries.Add((Moves.Act, MoveSelected));
                 }
             }
 
             // One a node that is gone left running can be ended, not stopped: nothing holds it to wait for its turn.
-            // Frozen or not: a freeze does not make a left process anybody's to stop (review, lens 3 run B on d99806d9).
             if (Agents.SelectedStanding is { Running: true } left
-                && (left.Standing is Standing.Left or Standing.FrozenLeft
+                && (left.Standing == Standing.Left
 
                     // Being moved is said before either, and its steps send the person here for this.
                     || (Agents.SelectedMove is not null && SelectedRecord is { Presence: AgentPresence.Running, Unsupervised: true })))
@@ -2689,25 +2688,12 @@ internal sealed partial class Shell : Window
                 entries.Add((KillThisTitle + name.Value, KillSelected));
             }
 
-            // Only a process Parley started: one open outside Parley is whoever opened it's, and no node holds it. A frozen
-            // one is neither restarted (the broker refuses it) nor stopped (the freeze already stops it at its turn's end). Nor is
-            // one being moved, in a project the move has not reached either: its broker would start it again in the folder.
-            else if (Agents.SelectedStanding is { Running: true } running
-                && Agents.SelectedMove is null
-                && running.Standing is not (Standing.Outside or Standing.FrozenOutside)
-                && !Standing.IsFrozen(running.Standing))
+            // Which of the two reaches it is the one rule's, the same as for ticked agents (SPEC.md §14).
+            if (everywhere is { Stopped: false })
             {
-                entries.Add((RestartThisTitle + name.Value, () => StopSelected(restart: true)));
-                entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
-            }
-
-            // Its node holds it in a turn with no session attached, and may start it again after (SPEC.md §10.2).
-            // Or its start waits for memory, and a stop takes that back.
-            else if ((Agents.SelectedStanding is { FinishingUnattached: true, Retired: false } finishing
-                    && !Standing.IsFrozen(finishing.Standing))
-                || StoppingWords.OnlyTakesBack(SelectedRecord))
-            {
-                entries.Add((StopThisTitle + name.Value, () => StopSelected(restart: false)));
+                entries.AddRange(new[] { AgentAct.Restart, AgentAct.Stop }
+                    .Where(act => AgentActs.Reaches(act, everywhere))
+                    .Select(act => (act.ToString(), (Func<Task>)(() => AskAbout(act, [everywhere])))));
             }
         }
 
@@ -2716,7 +2702,10 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var menu = Prompting.Choose(row.Name, "What to do with this row.", [.. entries.Select(e => e.Label)]);
+        var menu = Prompting.Choose(
+            agent is null ? row.Name : AgentActs.Called(agent, MachineName.Current),
+            AboutTheStop(everywhere) ?? "What to do with this row.",
+            [.. entries.Select(e => e.Label)]);
         var token = Prompting.Open(app, menu);
 
         menu.Done += (_, chosen) =>
@@ -2766,34 +2755,6 @@ internal sealed partial class Shell : Window
                 Room.Address(draft.Recipients);
             }
         });
-    }
-
-    /// <summary>Asks this agent's machine to start it, from its row.</summary>
-    /// <returns>When the request has been made and its outcome said.</returns>
-    /// <remarks>
-    /// The same operator operation the add screen and "start every agent" use (§10.2 <c>start</c>). It says what was
-    /// asked for rather than claiming the agent is running: whether it then attaches is a different question.
-    /// </remarks>
-    private Task StartSelected()
-    {
-        if (Current is not { } project || Agents.Selected is not { } row || !AgentName.TryCreate(row.Name, out var agent))
-        {
-            return Task.CompletedTask;
-        }
-
-        Queue(async token =>
-        {
-            var started = await StartAnswerAsync(project, agent, "a person started it from its row", token).ConfigureAwait(false);
-
-            Said = Starting.Read(agent, started).Problem
-                ?? (started.Value?.Memory is { } wait
-                    ? $"{MemoryHolds.Says(agent.Value, wait)} {MemoryHolds.Next}"
-                    : $"Asked {agent.Value}'s machine to start it.");
-
-            await SelectAsync(project, token).ConfigureAwait(false);
-        });
-
-        return Settled;
     }
 
     /// <summary>Lets this agent's work go on though its machine is short of memory, once the person has read what that comes to.</summary>
@@ -2854,131 +2815,6 @@ internal sealed partial class Shell : Window
         BrokerDirectory.ReadAsync(() =>
             new BrokerClient(_directory.ClientFor(project)).StartAsync(agent, because, cancellationToken));
 
-    /// <summary>Asks this agent's node to stop it, or restart it, from its row, once the person has read what it costs.</summary>
-    /// <param name="restart">Whether to start it again.</param>
-    /// <returns>When the description is open.</returns>
-    /// <remarks>
-    /// The deliberate act is choosing the second entry of a menu that describes the act, keeping it running being the
-    /// first: nothing is destroyed (what it owes stays owed), so a typed name would ask more than the act takes. The same
-    /// operator operation the web console uses (§10.2 <c>stop</c>, <c>restart</c>).
-    /// </remarks>
-    private Task StopSelected(bool restart)
-    {
-        if (App is not { } app
-            || Current is not { } project
-            || Agents.Selected is not { } row
-            || !AgentName.TryCreate(row.Name, out var agent))
-        {
-            return Task.CompletedTask;
-        }
-
-        var act = (restart ? RestartThisTitle : StopThisTitle) + agent.Value;
-        var takesBack = !restart && StoppingWords.OnlyTakesBack(SelectedRecord);
-        var leave = takesBack ? LetItWait : KeepItRunning;
-        var menu = Prompting.Choose(
-            act,
-            restart ? StoppingWords.Restarting(agent.Value) : StoppingWords.Stopping(agent.Value, takesBack),
-            [leave, act]);
-        var opened = Prompting.Open(app, menu);
-
-        menu.Done += (_, chosen) =>
-        {
-            Prompting.Close(app, opened);
-
-            if (chosen != act)
-            {
-                return;
-            }
-
-            Queue(async token =>
-            {
-                var client = new BrokerClient(_directory.ClientFor(project));
-                var asked = await BrokerDirectory.ReadAsync(async () =>
-                    restart
-                        ? await client.RestartAsync(agent, "a person restarted it from its row", token).ConfigureAwait(false)
-                        : new StartAnswer(await client.StopAsync(agent, "a person stopped it from its row", token).ConfigureAwait(false)))
-                    .ConfigureAwait(false);
-
-                Said = asked.Problem
-                    ?? (asked.Value?.Setup is { } setup
-                        ? SetupHolds.NotRestarted(agent, setup)
-                        : StoppingWords.Outcome(agent.Value, restart, asked.Value?.Asked ?? false, takesBack));
-
-                await SelectAsync(project, token).ConfigureAwait(false);
-            });
-        };
-
-        return Task.CompletedTask;
-    }
-    /// <summary>Freezes this agent, or unfreezes it, in every project that serves it, once the person has read what it costs.</summary>
-    /// <param name="freeze">Whether to freeze it; otherwise unfreeze it.</param>
-    /// <param name="keepFrozen">For a freeze: whether it outlasts a logon, so the person has to unfreeze it themselves.</param>
-    /// <returns>When the description is open.</returns>
-    /// <remarks>
-    /// The deliberate act is choosing the second entry of a menu that describes it, as a stop's is: nothing is destroyed
-    /// and unfreezing undoes it, so a typed name would ask more than the act takes. The same implementation the web console
-    /// uses (<see cref="AgentFreezing"/>, SPEC.md §10.2 <c>freeze</c>, <c>unfreeze</c>).
-    /// </remarks>
-    private Task FreezeSelected(bool freeze, bool keepFrozen = false)
-    {
-        if (App is not { } app
-            || Current is not { } project
-            || Agents.Selected is not { } row
-            || !AgentName.TryCreate(row.Name, out var agent))
-        {
-            return Task.CompletedTask;
-        }
-
-        var act = (freeze ? FreezeThisTitle : UnfreezeThisTitle) + agent.Value + (freeze && keepFrozen ? KeepFrozenSuffix : string.Empty);
-        var standing = Agents.SelectedStanding?.Standing;
-        var leftRunning = standing is Standing.Left or Standing.FrozenLeft;
-        var openOutside = standing is Standing.Outside or Standing.FrozenOutside;
-
-        // One process serves every project the agent is in, so the person is told which a freeze reaches before they agree
-        // (SPEC.md §14). That is a read of each project, so the description opens after it, from the queue.
-        Queue(async token =>
-        {
-            var (serving, unreachable) = await AgentFreezing.ServedByAsync(_directory, project.Name.Value, agent, token).ConfigureAwait(false);
-
-            // The read can land after the person has moved on: a description that opened over another project would be about
-            // an agent no longer in view.
-            if (Current?.Name != project.Name)
-            {
-                return;
-            }
-
-            var menu = Prompting.Choose(
-                act,
-                (freeze ? FreezingWords.Freezing(agent.Value, keepFrozen, leftRunning, openOutside) : FreezingWords.Unfreezing(agent.Value))
-                + " " + AgentFreezing.Reach(agent, serving, unreachable),
-                [freeze ? KeepItRunning : LeaveItFrozen, act]);
-            var opened = Prompting.Open(app, menu);
-
-            menu.Done += (_, chosen) =>
-            {
-                Prompting.Close(app, opened);
-
-                if (chosen != act)
-                {
-                    return;
-                }
-
-                Queue(async inner =>
-                {
-                    var done = freeze
-                        ? await AgentFreezing.FreezeAsync(_directory, project.Name.Value, agent, keepFrozen, inner).ConfigureAwait(false)
-                        : await AgentFreezing.UnfreezeAsync(_directory, project.Name.Value, agent, inner).ConfigureAwait(false);
-
-                    Said = AgentFreezing.Describe(done);
-
-                    await SelectAsync(project, inner).ConfigureAwait(false);
-                });
-            };
-        });
-
-        return Task.CompletedTask;
-    }
-
     /// <summary>Asks this agent's machine to end the process a node that is gone left running, once the person has read what it costs.</summary>
     /// <returns>When the description is open.</returns>
     /// <remarks>
@@ -2996,8 +2832,8 @@ internal sealed partial class Shell : Window
         }
 
         var act = KillThisTitle + agent.Value;
-        var frozen = Agents.SelectedStanding is { } standing && Standing.IsFrozen(standing.Standing);
-        var menu = Prompting.Choose(act, StoppingWords.Killing(agent.Value, frozen), [KeepItRunning, act]);
+        var stopped = SelectedRecord is { Stopped: true };
+        var menu = Prompting.Choose(act, StoppingWords.Killing(agent.Value, stopped), [KeepItRunning, act]);
         var opened = Prompting.Open(app, menu);
 
         menu.Done += (_, chosen) =>
@@ -3050,7 +2886,7 @@ internal sealed partial class Shell : Window
         var menu = Prompting.Choose(
             ActionsTitle,
             // The build beside the pane's name, for the narrow terminal whose status line has already dropped it.
-            $"{NameOf(Panes[FocusedRegion])} · {VersionLabel}",
+            $"{NameOf(FocusedOf(Panes))} · {VersionLabel}",
             [
                 .. back is null ? [] : new[] { back },
                 .. about.Select(Detailed),
@@ -3660,9 +3496,13 @@ internal sealed partial class Shell : Window
         // into the floor the regions are promised. Whichever chrome is added comes out of the message's room.
         var room = Math.Clamp(height - BarRows - 1 - LeastRegionRows, 1, MessageDeepest);
 
-        IReadOnlyList<string> pieces = _said.Length == 0
+        var words = OnTheLine;
+
+        _onTheLine = words;
+
+        IReadOnlyList<string> pieces = words.Length == 0
             ? [string.Empty]
-            : TranscriptRegion.Wrap(_said, width);
+            : TranscriptRegion.Wrap(words, width);
 
         SaidMore = pieces.Count > room;
 
@@ -3710,7 +3550,7 @@ internal sealed partial class Shell : Window
     /// <returns>When the dialog is open.</returns>
     internal Task Whole()
     {
-        if (App is not { } app || _said.Length == 0)
+        if (App is not { } app || OnTheLine is not { Length: > 0 } words)
         {
             return Task.CompletedTask;
         }
@@ -3718,7 +3558,7 @@ internal sealed partial class Shell : Window
         // The session token is dropped and Escape closes it, exactly as the other read-only dialogs do: a dialog
         // that only shows something has one way out and no decision to take.
         Showing = Saying.Open(
-            app, _said, Viewport.Width > 0 ? Viewport.Width - 4 : Threshold).View;
+            app, words, Viewport.Width > 0 ? Viewport.Width - 4 : Threshold).View;
 
         return Task.CompletedTask;
     }
@@ -3753,30 +3593,49 @@ internal sealed partial class Shell : Window
                 // is started through that one, which is the only node that names it.
                 (asked, agent, token) => StartAnswerAsync(asked, agent, "it was just added", token),
                 RegisteredIn,
+                StoppedIn,
                 Queue,
-                async said =>
-            {
-                Said = said;
-
-                await SelectAsync(project, _reading.Token).ConfigureAwait(false);
-            },
+                AddedAsync,
                 _lastAdded,
                 workspace => _lastAdded = workspace,
                 StartedIn,
-                async progress =>
-                {
-                    // On the status line and above the agents, so the half minute spent waiting for the agent to register is
-                    // never a screen saying nothing. The agents are read again so the line is drawn now.
-                    Agents.Enrolling = progress;
-
-                    if (progress is not null)
-                    {
-                        Said = progress;
-                    }
-
-                    await SelectAsync(project, _reading.Token).ConfigureAwait(false);
-                })
+                AddingAsync)
             : Task.CompletedTask;
+
+    /// <summary>Says what adding agents came to, and reads the project in view again.</summary>
+    /// <param name="said">What to say.</param>
+    /// <returns>When it has been read.</returns>
+    private async Task AddedAsync(string said)
+    {
+        Said = said;
+
+        if (Current is { } project)
+        {
+            await SelectAsync(project, _reading.Token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Says how far adding agents has got, or that it is over.</summary>
+    /// <param name="progress">What it is doing, or null.</param>
+    /// <returns>When it is drawn.</returns>
+    /// <remarks>
+    /// On the status line and above the agents, so the half minute spent waiting for the agent to register is never a screen saying
+    /// nothing. The agents are read again so the line is drawn now.
+    /// </remarks>
+    private async Task AddingAsync(string? progress)
+    {
+        Agents.Enrolling = progress;
+
+        if (progress is not null)
+        {
+            Said = progress;
+        }
+
+        if (Current is { } project)
+        {
+            await SelectAsync(project, _reading.Token).ConfigureAwait(false);
+        }
+    }
 
     /// <summary>Puts the open conversation on the clipboard.</summary>
     /// <returns>When it has been tried.</returns>
@@ -4187,12 +4046,15 @@ internal sealed partial class Shell : Window
             var says = string.Join(
                 '\n',
                 agents.Select(agent => agent.Name.Value + " " + Activities.Now(agent, DateTimeOffset.UtcNow).Words
-                    + " " + string.Join('\u001f', agent.Turns?.Named.Select(task => task.ToString()) ?? [])));
+                    + " " + string.Join('\u001f', agent.Turns?.Named.Select(task => task.ToString()) ?? [])))
+                + "\n" + string.Join('\n', Agents.Everywhere.Where(agent => agent.Stopped)
+                    .Select(agent => $"{agent.Name.Value} {agent.StoppedUtc:O} {agent.Stopping} {agent.Messages}"));
 
             if (linesChanged || !string.Equals(says, _agentsSaid, StringComparison.Ordinal))
             {
                 _agentsSaid = says;
                 Agents.Show(agents, Catalogue(), null, project.Name.Value);
+                Show();
             }
         }
         finally
@@ -4213,6 +4075,7 @@ internal sealed partial class Shell : Window
         var changed = !string.Equals(Said(Agents.Holds), Said(next), StringComparison.Ordinal);
 
         Agents.Holds = next;
+        Agents.Everywhere = read.Agents;
 
         return ShowMoves(read) || changed;
 
@@ -4463,7 +4326,7 @@ internal sealed partial class Shell : Window
 
         // The other projects are asked only where one here is not set up: the agent may be open in one of them.
         if (registry is not null
-            && registry.Any(row => SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)
+            && registry.Any(row => row.Stopped || SetupHolds.HeldBy(row) is not null || MemoryHolds.HeldBy(row) is not null)
             && NotWorkingHere.Possible(export, waiting, me, registry))
         {
             var everywhere = await TurnsElsewhere.ReadAsync(_directory, project, registry, cancellationToken).ConfigureAwait(false);
@@ -4471,7 +4334,7 @@ internal sealed partial class Shell : Window
             held =
             [
                 .. NotWorkingHere.Of(export, waiting, me, project.Name.Value, everywhere, DateTimeOffset.UtcNow)
-                    .Where(agent => agent.Reason is RestReason.Setup or RestReason.Memory),
+                    .Where(agent => agent.Reason is RestReason.Setup or RestReason.Memory or RestReason.ByThePerson),
             ];
         }
 
@@ -4592,6 +4455,12 @@ internal sealed partial class Shell : Window
             (await new BrokerClient(_directory.ClientFor(project))
                 .RegistryAsync(cancellationToken).ConfigureAwait(false))
             .Any(row => row.Name == agent));
+
+    /// <summary>Whether the person has stopped an agent, as a project's registry says.</summary>
+    private Task<ProjectRead<bool>> StoppedIn(ProjectSettings project, AgentName agent, CancellationToken cancellationToken) =>
+        BrokerDirectory.ReadAsync(async () =>
+            (await new BrokerClient(_directory.ClientFor(project)).RegistryAsync(cancellationToken).ConfigureAwait(false))
+            .Any(row => row.Name == agent && row.Stopped));
 
     /// <summary>The repository this session last added, or null when it has added none.</summary>
     /// <remarks>
@@ -5129,6 +4998,7 @@ internal sealed partial class Shell : Window
         Agents.Coordinator = coordinator.Value;
         _ = ShowHolds(holds);
         Agents.Show(listed, Catalogue(), registry.Problem, project.Name.Value);
+        Show();
 
         if (listAsAsked)
         {

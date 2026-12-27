@@ -83,14 +83,21 @@ The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`, `room` (w
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
 `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe`
-freezes every agent, waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
+holds every agent (`RestartHold`), waits for their turns and stops it (SPEC.md §14). `parley-broker.ps1` and `.sh` only call it and the next one.
 
-`parley agents [list|start|stop|restart|freeze|unfreeze|start-anyway] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
+`parley agents [list|start|stop|restart|start-anyway] <agent>...|--all` (all-agents exchange #57) acts on an agent in every
 project of this machine's it is in, and only where the act can be undone (SPEC.md §10.2). A project on another broker is named, not
 acted on, and with `PARLEY_BROKER` set it refuses. `parley broker status` and `log` read.
 
+**Start, Stop and Restart are decided and done in one place** (`specs/079-stop-the-ticked-agents/`), for the web console, the terminal and
+the command line. `AgentActs` says which agents an act reaches, why each other one is left alone, and every word of the question. `AgentActing` reads
+every project again when the act arrives, decides again by the same rule, acts in each project that lists the agent, and says by name
+what was done, what was not and which project could not be asked. A surface chooses the agents and draws; it writes no such rule or sentence of its own.
+`AgentProjects` finds the projects that serve one agent, by its identity and never by its name. No screen stops or restarts the
+broker (the owner, exchange #411).
+
 `parley repair [<agent>...]` (the owner, 2026-12-18) puts an enrolled agent's `.mcp.json` right by the agent's name, then starts
-it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only
+it unless the person stopped it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only
 an old file names is left out, and a file that says it is another agent is left for the person. An agent Parley started is refused it.
 
 - Destructive acts need a description plus a deliberate act, usually a typed name. Retiring,

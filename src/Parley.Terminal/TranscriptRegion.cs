@@ -281,7 +281,10 @@ internal sealed class TranscriptRegion : FrameView
     /// <summary>Where a person lets a waiting agent through.</summary>
     internal const string WaitAct = MemoryHolds.Act + ": in the Agents list, press Enter on it";
 
-    /// <summary>Says under the last message which agents are not set up or wait for memory, or takes it back (feature 065).</summary>
+    /// <summary>Where a person starts an agent they stopped.</summary>
+    private const string StartAct = nameof(AgentAct.Start) + ": in the Agents list, press Enter on it";
+
+    /// <summary>Says under the last message which agents are not set up, wait for memory or are stopped, or takes it back (feature 065).</summary>
     /// <param name="held">The agents, none to take it back.</param>
     /// <param name="act">What to press, as the key is written.</param>
     /// <param name="now">Now.</param>
@@ -296,12 +299,13 @@ internal sealed class TranscriptRegion : FrameView
         {
             under.Add((string.Empty, null));
 
-            // One that waits for memory goes on by itself, so nothing about it is wrong.
+            // One that waits for memory goes on by itself, and one the person stopped is as they asked, so nothing about either is wrong.
             var waits = agent.Reason == RestReason.Memory;
+            var stopped = agent.Reason == RestReason.ByThePerson;
 
-            under.Add(($"{(waits ? Activities.RunningMark : Activities.StoppedMark)} {Safe.Text(agent.Head())}", waits ? null : Colours.Bad));
+            under.Add(($"{(waits ? Activities.RunningMark : Activities.StoppedMark)} {Safe.Text(agent.Head())}", waits || stopped ? null : Colours.Bad));
             under.Add((indent + Safe.Text(agent.Why(now)), null));
-            under.Add((indent + (waits ? WaitAct : act), Colours.Transcript));
+            under.Add((indent + (waits ? WaitAct : stopped ? StartAct : act), Colours.Transcript));
         }
 
         if (under.SequenceEqual(_under))

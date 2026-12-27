@@ -95,6 +95,6 @@
     { "do": "describe", "agent": "orders", "task": "t2", "name": "Running the tax tests",
       "text": "The checkout tax suite, against the new rounding rule.", "link": "https://tickets.example.com/browse/SHOP-142" },
     { "do": "describe", "agent": "orders", "task": "t3", "name": "Drafting the reply to billing", "link": "conversation:tax-inclusive-pricing" },
-    { "do": "freeze", "agent": "inventory" }
+    { "do": "stop", "agent": "inventory" }
   ]
 }

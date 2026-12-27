@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 using Grpc.Net.Client;
 using Microsoft.Data.Sqlite;
 using Parley.Client;
@@ -285,8 +286,9 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
         var (_, identity) = await CatalogueAsync(workspace);
         var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
         var told = new List<SetupStanding>();
+        var clock = new WaitsLetGoByHand();
         var watch = new SetupWatch(
-            TimeProvider.System,
+            clock,
             (_, standing) =>
             {
                 told.Add(standing);
@@ -303,15 +305,78 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
 
         Directory.Move(workspace, workspace + "-away");
         var start = watch.LookAsync(identity, registry, workspace, Ct);
-        await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
+        var startReadsAgain = await clock.NextAsync(Ct);
         var look = watch.LookForAsync(identity, registry, workspace, Ct);
+        var lookReadsAgain = await clock.NextAsync(Ct);
 
+        // The start's second read is before the folder is back, and the look's after it: by the real clock a slow machine swapped them.
+        startReadsAgain();
         Assert.Equal(SetupProblemKind.FolderMissing, (await start).Standing.Problem!.Kind);
         Directory.Move(workspace + "-away", workspace);
+        lookReadsAgain();
         Assert.Null(await look);
 
         await watch.LookAgainAsync();
         Assert.Null(Assert.Single(told).Problem);
+    }
+
+    [Fact]
+    public async Task Enrolled_at_its_new_folder_while_it_waits_to_be_started_it_starts_there()
+    {
+        // A whole run of the suites: the registry was copied before the wait, the setup read after it was right, and the start was then
+        // dropped for the old folder in the copy. The broker had been told that it was starting, so nothing asked again.
+        var old = Path.Combine(_root, "checkout");
+        var (catalogue, identity) = await CatalogueAsync(old);
+        var registry = Path.Combine(_root, NodeCatalogue.DefaultFileName);
+        var moved = Path.Combine(_root, "moved");
+        Directory.Move(old, moved);
+        await File.WriteAllTextAsync(
+            Path.Combine(moved, ".mcp.json"),
+            $$"""{ "mcpServers": { "parley": { "command": "parley-mcp" } }, "{{LaunchConfiguration.IdentityMember}}": "{{identity}}" }""",
+            Ct);
+
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        var start = new Wire.StartAgent { Agent = Billing.Value, Because = "asked", Identity = identity.ToString() };
+
+        // One start is made at a time in a process, and this one stands still at the line it writes.
+        using var held = new HeldWriter();
+        var first = NodeCommand.StartAsync(
+            start, catalogue, "alpha", new ConcurrentDictionary<AgentIdentity, ResidentAgent>(), held, Ct);
+        await held.Reached.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+
+        var said = new StringWriter();
+        var second = NodeCommand.StartAsync(start, catalogue, "alpha", residents, said, Ct, catalogueFile: registry);
+
+        try
+        {
+            // Too short a wait only lets the second read the new folder at once: it can hide the fault, never report one.
+            await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+            await File.WriteAllTextAsync(
+                registry,
+                (await File.ReadAllTextAsync(registry, Ct)).Replace(
+                    System.Text.Json.JsonEncodedText.Encode(old).ToString(), System.Text.Json.JsonEncodedText.Encode(moved).ToString(), StringComparison.Ordinal),
+                Ct);
+        }
+        finally
+        {
+            held.LetGo();
+        }
+
+        await first;
+        await second;
+
+        try
+        {
+            Assert.True(residents.TryGetValue(identity, out var resident), $"it was not started: {said}");
+            Assert.Equal(moved, resident.Workspace);
+        }
+        finally
+        {
+            foreach (var one in residents.Values)
+            {
+                await one.DisposeAsync();
+            }
+        }
     }
 
     private async Task<SqliteConnection> AgentAsync()
@@ -337,6 +402,52 @@ public sealed class AMissingFolderHoldsItsAgentTests : IDisposable
         Assert.True(await join.ResponseStream.MoveNext(Ct), "the node was not acknowledged");
 
         return new JoinedHere(connection, broker, channel, join, new TurnReporter(nodes, NodeCatalogue.Machine, TextWriter.Null));
+    }
+
+    /// <summary>A clock whose waits end only when the test ends them, each on its own.</summary>
+    private sealed class WaitsLetGoByHand : TimeProvider
+    {
+        private readonly Channel<Action> _waits = Channel.CreateUnbounded<Action>();
+
+        /// <summary>The next wait begun, as what ends it.</summary>
+        public async Task<Action> NextAsync(CancellationToken cancellationToken) =>
+            await _waits.Reader.ReadAsync(cancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _ = _waits.Writer.TryWrite(() => callback(state));
+
+            return new Nothing();
+        }
+
+        private sealed class Nothing : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>Holds whoever writes the first line to it until it is let go.</summary>
+    private sealed class HeldWriter : StringWriter
+    {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _letGo = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reached => _reached.Task;
+
+        public void LetGo() => _letGo.TrySetResult();
+
+        public override Task WriteLineAsync(string? value)
+        {
+            _ = _reached.TrySetResult();
+
+            return _letGo.Task;
+        }
     }
 
     private sealed record JoinedHere(

@@ -30,7 +30,7 @@ namespace Parley.Web.Tests;
 [Integration]
 public sealed class RebindingTests
 {
-    private const string Start = "/Projects/Act?project=alpha&action=start&subject=orders@test";
+    private const string Start = "/Projects/Act?project=alpha&action=retire&subject=orders@test";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

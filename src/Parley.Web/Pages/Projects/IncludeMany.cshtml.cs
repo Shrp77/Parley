@@ -7,12 +7,6 @@ using Parley.Web.Pages.Shared;
 
 namespace Parley.Web.Pages.Projects;
 
-/// <summary>One agent ticked on All Agents or in a project's Register dialog, and whether it can be included in the project chosen.</summary>
-/// <param name="Name">The name ticked, as the browser sent it.</param>
-/// <param name="Agent">This machine's registry entry for it, when there is exactly one that can be used.</param>
-/// <param name="Why">Why it cannot be included, or null when it can.</param>
-public sealed record IncludePick(string Name, RegisteredAgent? Agent, string? Why);
-
 /// <summary>
 /// Including several agents already on this machine in one project at once: the agents ticked on All Agents' bar (the owner,
 /// exchange #91), or in a project's Register dialog.
@@ -145,41 +139,6 @@ public sealed class IncludeManyModel(BrokerDirectory directory, EnrolmentRuns ru
 
         var registered = Catalogue.Length > 0 ? EnrollCommand.Registered(Catalogue) : [];
 
-        Picks = [.. names.Select(name => Resolve(name, registered))];
-    }
-
-    /// <summary>Why an agent whose name another entry shares is not taken by name.</summary>
-    private const string SharedName = "More than one agent on this machine has that name. Include it from its own page.";
-
-    /// <summary>Whether one ticked name can be included in the project chosen, by this machine's registry alone.</summary>
-    private IncludePick Resolve(string name, IReadOnlyList<RegisteredAgent> registered)
-    {
-        if (!AgentName.TryCreate(name, out var agent))
-        {
-            return new IncludePick(name, null, "That is not an agent's name.");
-        }
-
-        if (!string.Equals(agent.Machine, MachineName.Current, StringComparison.Ordinal))
-        {
-            return new IncludePick(name, null, $"It is on another machine, {agent.Machine}. Include it from there: this console writes nothing for another machine.");
-        }
-
-        var found = registered
-            .Where(entry => string.Equals(entry.Name, agent.Role, StringComparison.Ordinal))
-            .ToList();
-
-        // The last arm is the Register dialog's rule for a box (EnrollCommand.NameIsUnique, exactly one entry): a name several
-        // entries share is refused, so the page never includes an agent the dialog would not have offered a box for.
-        return found switch
-        {
-            [] => new IncludePick(name, null, "This machine's agent list has no agent of that name."),
-            [{ Problem: { } problem }] => new IncludePick(name, null, $"This machine cannot use its entry: {problem}"),
-            [{ Row: null }] => new IncludePick(name, null, "This machine cannot use its entry."),
-            [var one] when Found is not null && one.Projects.Contains(Found.Name.Value, StringComparer.Ordinal) =>
-                new IncludePick(name, one, $"It is already in {Found.Name.Value}."),
-            [var one] => new IncludePick(name, one, null),
-            // Several entries share the name.
-            _ => new IncludePick(name, null, SharedName),
-        };
+        Picks = [.. names.Select(name => IncludePick.Of(name, registered, Found?.Name.Value))];
     }
 }

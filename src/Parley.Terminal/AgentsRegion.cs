@@ -111,6 +111,13 @@ internal sealed class AgentsRegion : FrameView
     private string? _problem;
     private string? _project;
 
+    /// <summary>Held while the rows are built and swapped, so a key pressed during a read never draws older ticks or rows over newer ones.</summary>
+    /// <remarks>Never taken by the drawing thread's draw, which takes only the list's own guard.</remarks>
+    private readonly Lock _showing = new();
+
+    /// <summary>The agents that are ticked, by the name on their row, in the project shown. Replaced whole, never changed.</summary>
+    private HashSet<string> _ticks = new(StringComparer.Ordinal);
+
     internal AgentsRegion()
     {
         HotKeySpecifier = Plain.NoHotKey;
@@ -139,6 +146,78 @@ internal sealed class AgentsRegion : FrameView
     /// they now are, never a half-swapped pair.
     /// </remarks>
     internal IReadOnlyList<AgentRecord> Registry { get; private set; } = [];
+
+    /// <summary>Every agent as every project that could be read has it.</summary>
+    /// <remarks>Set by the surface with <see cref="Holds"/>, from the same read: one process serves an agent in all its projects, so
+    /// what may be done to it is decided from all of them (SPEC.md §14).</remarks>
+    internal IReadOnlyList<AgentEverywhere> Everywhere { get; set; } = [];
+
+    /// <summary>The agents that are ticked, in the order drawn.</summary>
+    internal IReadOnlyList<AgentEverywhere> Ticked => [.. _rows.Where(row => _ticks.Contains(row.Name)).Select(Of).OfType<AgentEverywhere>()];
+
+    /// <summary>Every agent on this list that can be ticked, in the order drawn: not a person, and not an entry that cannot be used.</summary>
+    internal IReadOnlyList<AgentEverywhere> Tickable => [.. _rows.Select(Of).OfType<AgentEverywhere>()];
+
+    /// <summary>The agent under the cursor, as every project has it, or null.</summary>
+    internal AgentEverywhere? SelectedEverywhere => Selected is { } row ? Of(row) : null;
+
+    /// <summary>Whether the agent under the cursor is ticked.</summary>
+    internal bool SelectedTicked => Selected is { } row && _ticks.Contains(row.Name);
+
+    /// <summary>Ticks exactly the agents chosen and draws the boxes again.</summary>
+    /// <param name="which">Whether an agent is to be ticked.</param>
+    /// <param name="catalogue">What this machine can start now.</param>
+    internal void Tick(Func<AgentEverywhere, bool> which, NodeCatalogue catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(which);
+
+        lock (_showing)
+        {
+            _ticks = [.. _rows.Where(row => Of(row) is { } agent && which(agent)).Select(row => row.Name)];
+            Redraw(catalogue);
+        }
+    }
+
+    /// <summary>Ticks the agent under the cursor, or takes its tick off.</summary>
+    /// <param name="catalogue">What this machine can start now.</param>
+    internal void ToggleSelected(NodeCatalogue catalogue)
+    {
+        lock (_showing)
+        {
+            if (Selected is { } row && Of(row) is not null)
+            {
+                _ticks = [.. _ticks.Contains(row.Name) ? _ticks.Where(name => name != row.Name) : _ticks.Append(row.Name)];
+                Redraw(catalogue);
+            }
+        }
+    }
+
+    /// <summary>A row's agent, as every project has it; from this project's row alone where no read of them all has it.</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The agent, or null for a person and for an entry that cannot be used.</returns>
+    private AgentEverywhere? Of(AgentRow row)
+    {
+        if (row.Seat || (!AgentName.TryCreate(row.Name, out var name) && !MachineName.TryNameHere(row.Name, out name)))
+        {
+            return null;
+        }
+
+        if (Registry.FirstOrDefault(agent => agent.Name.Value == row.Name) is not { } record)
+        {
+            // Known to this machine alone, so it never ran, unless the project could not be read. An entry that cannot be used has no standing.
+            return _problem is null && _standing.Any(standing => standing.Name == row.Name) ? new AgentEverywhere(name, []) : null;
+        }
+
+        // Retired here is retired to this project, whatever another one says of it.
+        if (record.Status == AgentStatus.Retired)
+        {
+            return new AgentEverywhere(name, []) { Retired = true };
+        }
+
+        return Anywhere(record) ?? new AgentEverywhere(name, [new AgentIn(_project ?? string.Empty, record)]);
+    }
+
+    private AgentEverywhere? Anywhere(AgentRecord record) => Everywhere.FirstOrDefault(agent => agent.Is(record));
 
     /// <summary>What is said above the rows while an agent is being added, or null when none is.</summary>
     internal string? Enrolling { get; set; }
@@ -212,7 +291,13 @@ internal sealed class AgentsRegion : FrameView
 
     /// <summary>Draws the rows last shown again, with what is said above and on them as it stands now.</summary>
     /// <param name="catalogue">What this machine can start now.</param>
-    internal void Redraw(NodeCatalogue catalogue) => Show(Registry, catalogue, _problem, _project);
+    internal void Redraw(NodeCatalogue catalogue)
+    {
+        lock (_showing)
+        {
+            Show(Registry, catalogue, _problem, _project);
+        }
+    }
 
     /// <summary>Takes every activity off the rows, once whatever was working has finished.</summary>
     /// <remarks>
@@ -365,6 +450,14 @@ internal sealed class AgentsRegion : FrameView
         string? problem,
         string? project = null)
     {
+        lock (_showing)
+        {
+            ShowLocked(registry, catalogue, problem, project);
+        }
+    }
+
+    private void ShowLocked(IReadOnlyList<AgentRecord>? registry, NodeCatalogue catalogue, string? problem, string? project)
+    {
         var keep = Selected?.Name;
 
         // Built into locals and swapped in together. Assigned to the fields as they are computed,
@@ -376,9 +469,24 @@ internal sealed class AgentsRegion : FrameView
         // row are all built from this, and a row for Parley would offer it retire, purge, instruct and "ask what it
         // owns" — each of which the broker refuses. It is shown where it acts: as the sender of its questions, and in
         // the ownership review. The filter comes before the rows are joined, so it is absent from them too.
-        registry = registry?.Where(record => !record.Facilitator).ToList();
+        // One stopped in another project is stopped: its node starts it for none (SPEC.md §14).
+        registry = registry?.Where(record => !record.Facilitator)
+            .Select(record => !record.Stopped && record.Status != AgentStatus.Retired && Anywhere(record) is { Stopped: true } elsewhere
+                ? record with { HeldUtc = elsewhere.StoppedUtc, HeldFor = HoldReason.Person }
+                : record)
+            .ToList();
 
         var rows = Join(registry, catalogue, project);
+
+        // Ticks are for the project shown, and a broker that did not answer takes none away.
+        if (!string.Equals(_project, project, StringComparison.Ordinal))
+        {
+            _ticks = new HashSet<string>(StringComparer.Ordinal);
+        }
+        else if (registry is not null)
+        {
+            _ticks = [.. rows.Select(row => row.Name).Where(_ticks.Contains)];
+        }
 
         Registry = registry ?? [];
         _problem = problem;
@@ -449,7 +557,7 @@ internal sealed class AgentsRegion : FrameView
 
                 foreach (var row in group.Rows)
                 {
-                    lines.Add(Line(row) + Doing(row));
+                    lines.Add(Line(row, registry is not null && standing.Any(one => one.Name == row.Name)) + Doing(row));
                     map.Add(row);
                     tone.Add(null);
                 }
@@ -556,6 +664,7 @@ internal sealed class AgentsRegion : FrameView
             : standing.Seat ? Colours.Seated
             : standing.Retired ? Colours.Bad
             : standing.Held || standing.Standing == Standing.Moving ? Colours.Warn
+            : standing.Standing == Standing.Stopped ? Colours.Quiet
             : standing.Running ? Colours.Good
             : standing.StartableHere ? Colours.Warn
             : Colours.Quiet;
@@ -576,12 +685,14 @@ internal sealed class AgentsRegion : FrameView
         Standing.Working => 1,
         Standing.StoppedRefused => 1,
         Standing.Moving => 1,
+        Standing.Stopping => 1,
         MemoryHolds.Reason => 1,
         RunnerHolds.SignedOutReason or RunnerHolds.OutOfCreditReason or RunnerHolds.UsageLimitReason => 1,
         Standing.Ready => 2,
         Standing.Running => 2,
         Standing.NeverRun => 3,
         Standing.Idle => 4,
+        Standing.Stopped => 4,
         Standing.OnlyWhenOpened => 6,
         Standing.NoMachine => 7,
         Standing.NeverRunStuck => 8,
@@ -595,10 +706,12 @@ internal sealed class AgentsRegion : FrameView
 
     /// <summary>How one row reads.</summary>
     /// <param name="row">The row.</param>
+    /// <param name="known">Whether it is an agent that can be ticked.</param>
     /// <returns>The line: the agent's name, indented under its group.</returns>
     /// <remarks>
     /// <para>
-    /// <b>The name and nothing else.</b> The standing is the group's heading, and the ownership
+    /// <b>Its box and its name, and nothing else.</b> A person has no box, nor has an entry that cannot be used: nothing can be done
+    /// to either together with others. The standing is the group's heading, and the ownership
     /// line and workspace are on the agent's own screen rather than crushed into a list in a pane
     /// half a screen wide.
     /// </para>
@@ -608,8 +721,8 @@ internal sealed class AgentsRegion : FrameView
     /// stripped — which is what makes it a rule rather than a decoration.
     /// </para>
     /// </remarks>
-    private string Line(AgentRow row) =>
-        "  " + row.Name + (Coordinator is { } coordinator && string.Equals(coordinator.Value, row.Name, StringComparison.Ordinal)
+    private string Line(AgentRow row, bool known) =>
+        "  " + (row.Seat || !known ? string.Empty : _ticks.Contains(row.Name) ? "[x] " : "[ ] ") + row.Name + (Coordinator is { } coordinator && string.Equals(coordinator.Value, row.Name, StringComparison.Ordinal)
             ? CoordinatorMark
             : string.Empty);
 
@@ -646,6 +759,12 @@ internal sealed class AgentsRegion : FrameView
         if (MoveOf(row) is { } move)
         {
             return "  — " + Safe.Text(Client.Views.Moves.InALine(move));
+        }
+
+        // Under its own heading, and why it could not run otherwise is no news while the person keeps it stopped.
+        if (record is { Stopped: true, Unsupervised: false, OpenOutside: false } && turns is not { RunningSince: not null })
+        {
+            return string.Empty;
         }
 
         // Its runner cannot take turns (feature 049): the reason, by the one rule every surface uses, after a running turn.

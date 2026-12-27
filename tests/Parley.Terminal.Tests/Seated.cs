@@ -45,6 +45,11 @@ internal sealed class Seated : IAsyncDisposable
     /// <summary>A peer that is in the project and not in the conversation.</summary>
     internal static AgentName Billing { get; } = AgentName.Create("billing@test");
 
+    /// <summary>What the menu of an agent’s row is called: its role, since its machine is the one the tests run as.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <returns>The title.</returns>
+    internal static string MenuOf(AgentName agent) => agent.Role;
+
     private static readonly DateTimeOffset T0 = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly SqliteConnection _connection;

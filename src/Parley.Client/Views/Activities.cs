@@ -20,7 +20,7 @@ public enum Doing
     /// waits until its machine has memory for it (feature 078).</summary>
     Waiting = 4,
 
-    /// <summary>Its last turn ended after it picked up work in this conversation that it still owes.</summary>
+    /// <summary>The person stopped it, or its last turn ended after it picked up work in this conversation that it still owes.</summary>
     Stopped = 5,
 
     /// <summary>
@@ -53,6 +53,7 @@ public enum Doing
 /// </param>
 /// <param name="Tasks">Each of those background tasks that its node named, or null when it has none running.</param>
 /// <param name="Memory">When <see cref="Doing.Waiting"/>: the memory it waits for, when it waits on that and not on somebody.</param>
+/// <param name="ByYou">When <see cref="Doing.Stopped"/>: the person stopped it, rather than its turn ending with work still owed.</param>
 public sealed record Activity(
     Doing Doing,
     DateTimeOffset? Since = null,
@@ -63,7 +64,8 @@ public sealed record Activity(
     RunnerProblem? Problem = null,
     SetupProblem? Setup = null,
     IReadOnlyList<BackgroundTask>? Tasks = null,
-    MemoryWait? Memory = null);
+    MemoryWait? Memory = null,
+    bool ByYou = false);
 
 /// <summary>What a list of agents says about one.</summary>
 /// <param name="Words">What it is doing.</param>
@@ -73,7 +75,8 @@ public sealed record Activity(
 /// The mark that stands for what it is doing, whether or not <paramref name="Words"/> begins with it: the web console's
 /// agents list draws the mark alone where the words do not fit (feature 042), so a state is never told by its wording.
 /// </param>
-public sealed record AgentNow(string Words, int Rank, bool Working = false, string Mark = Activities.NotRunningMark);
+/// <param name="AsAsked">Whether it is stopped because the person stopped it, which is no trouble to draw their eye to.</param>
+public sealed record AgentNow(string Words, int Rank, bool Working = false, string Mark = Activities.NotRunningMark, bool AsAsked = false);
 
 /// <summary>
 /// Derives what each participant in a conversation is doing, and how both surfaces say it.
@@ -178,6 +181,7 @@ public static class Activities
             { Doing: Doing.Working, Since: { } since } => "working " + For(since, now),
             { Doing: Doing.Waiting, Memory: { } wait } => MemoryHolds.State(wait, now),
             { Doing: Doing.Waiting, WaitingOn: { } on } => "waiting on " + on.Role,
+            { Doing: Doing.Stopped, ByYou: true } => "stopped by you",
             { Doing: Doing.Stopped, Since: { } since, PermissionDenials: > 0 } =>
                 $"stopped {For(since, now)} — {Refused(activity.PermissionDenials)}",
             { Doing: Doing.Stopped, Since: { } since } => "stopped " + For(since, now),
@@ -279,11 +283,24 @@ public static class Activities
             return new AgentNow("left running by a node that is gone", 2, Mark: OutsideMark);
         }
 
+        if (agent.OpenOutside && agent.Stopped)
+        {
+            return new AgentNow($"{OutsideMark} open, then stops", 2, Mark: OutsideMark);
+        }
+
         if (agent.OpenOutside)
         {
             return MemoryHolds.HeldBy(agent) is { } held
                 ? new AgentNow($"{OutsideMark} {MemoryHolds.State(held, now)}", 1, Mark: OutsideMark)
                 : new AgentNow("open outside Parley", 2, Mark: OutsideMark);
+        }
+
+        // Whatever else is wrong with it, nothing starts it until the person does (SPEC.md §14).
+        if (agent.Stopped)
+        {
+            return turns is { Reported: true, RunningSince: { } ending }
+                ? new AgentNow($"{WorkingMark} stopping, {For(ending, now)}", 0, Working: true, Mark: WorkingMark)
+                : new AgentNow($"{StoppedMark} stopped", 1, Mark: StoppedMark, AsAsked: true);
         }
 
         if (!turns.Reported)
@@ -346,6 +363,12 @@ public static class Activities
 
         var presence = agent.Presence == AgentPresence.Running ? Doing.Running : Doing.NotRunning;
         var turns = agent.Turns ?? TurnStanding.Unreported;
+
+        // The person's own stop, which is known whether or not anybody reports its turns; one that still works says so below.
+        if (agent.Stopped && turns.RunningSince is null)
+        {
+            return new Activity(Doing.Stopped, agent.HeldUtc, ByYou: true);
+        }
 
         // Nobody reports this agent's turns, so working and stopped would both be guesses.
         if (!turns.Reported)

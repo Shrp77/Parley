@@ -419,7 +419,8 @@ internal sealed class ChoiceDialog : TableDialog<ChoiceDialog>, IKeyTable<Choice
         Title = title;
         Width = Dim.Percent(70);
 
-        var wants = Prompting.Rows(description);
+        // A menu whose title says it all has no description, and then no row for one.
+        var wants = description.Length == 0 ? 0 : Prompting.Rows(description);
 
         // **As tall as it needs and never taller than the screen.** A dialog asking a question with no
         // visible answers is worse than one that is cramped.
@@ -446,7 +447,7 @@ internal sealed class ChoiceDialog : TableDialog<ChoiceDialog>, IKeyTable<Choice
             // readable is the ideal; only one of them can be guaranteed.
             // `view` here is the dialog, so its own viewport is the content area the label and the
             // list share, not the screen.
-            Height = Dim.Func(view => Math.Max(1, Math.Min(wants, Content(view) - 1)), this),
+            Height = Dim.Func(view => Math.Min(wants, Math.Max(1, Content(view) - 1)), this),
         };
 
         said.TextFormatter.WordWrap = true;

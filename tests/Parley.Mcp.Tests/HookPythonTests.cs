@@ -61,8 +61,17 @@ public sealed class HookPythonTests : IDisposable
         start.Environment["LOCALAPPDATA"] = Path.Combine(_root, "Local");
 
         using var ran = Process.Start(start)!;
-        ran.StandardInput.Write(payload);
-        ran.StandardInput.Close();
+
+        try
+        {
+            ran.StandardInput.Write(payload);
+            ran.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // With no Python to pass it to, the launcher ends without reading this, and may do so before it is written.
+        }
+
         var said = ran.StandardOutput.ReadToEndAsync();
         Assert.True(ran.WaitForExit(30_000));
         Assert.Equal(0, ran.ExitCode);

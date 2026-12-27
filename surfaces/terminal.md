@@ -102,6 +102,15 @@ its own thread in the same breath: call the handler and `await shell.Settled`.
   message's foot, so what is held is the first message that starts on screen, unless the one before it takes up more than half of
   the room. A reader at the end is tailed instead. The web page's `parleyReading` is the same rule: change them together.
 
+## Acting on agents
+
+- **Space ticks the agent under the cursor, and Enter opens what can be done** with the ticked ones, or with the row when none is ticked
+  (`TickedAgents`, `specs/079-stop-the-ticked-agents/`). Space is this list's own key because nothing types there. The ticks are cleared after an act.
+- **Whom an act reaches and its words are `AgentActs`'**, as on the web page. This surface only leaves out an act that reaches nobody.
+- **`ActQuestion` is the one question**, for a row and for ticks. Its choices are in view at 80 by 24 whatever the length of the text above them: the frame
+  and its shadow take three lines, so measure a change on the drawn screen.
+- **Who is stopping or stopped is said on the message line only while nothing else is.** What an act came to, and any refusal, takes its place.
+
 ## Reads, screens and text
 
 - **A read can land after the person has moved on.** Enter and Escape read a project off the work queue, so

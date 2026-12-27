@@ -3062,15 +3062,17 @@ public sealed class ParleyTools
         // SPEC.md §11.7: somebody has that repository open in an editor, and only they can make it read.
         Wire.WakeOutcome.OpenOutside =>
             "open in a session Parley did not start; it reads your request when somebody there prompts it",
-        Wire.WakeOutcome.Frozen =>
-            "frozen by the person: it is not started, and it gets your request when it is unfrozen. Nothing is lost",
+        Wire.WakeOutcome.Stopped =>
+            "stopped by the person: it gets your request once they start it. Nothing is lost",
         Wire.WakeOutcome.BeingMoved =>
             "stopped while the person moves its repository to another folder: it gets your request once that is done. Nothing is lost",
+        Wire.WakeOutcome.Restarting =>
+            "waiting while Parley restarts: it is started for your request once Parley is back. Nothing is lost",
 
         // SPEC.md §11.1: nobody has a left process open, so nobody will prompt it; it is started once it has gone.
         Wire.WakeOutcome.LeftRunning =>
             "still finishing in a process left from before Parley restarted; it is started for your request once that " +
-            "process ends, unless the person freezes or ends it first",
+            "process ends, unless the person ends it first",
         _ => "unknown"
     };
 

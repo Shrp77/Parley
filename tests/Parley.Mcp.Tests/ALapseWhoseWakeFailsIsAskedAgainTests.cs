@@ -9,7 +9,7 @@ using Wire = Parley.Transport;
 namespace Parley.Mcp.Tests;
 
 /// <summary>
-/// That the start a lapsed freeze owes is asked for again at the machine's next join when the asking fails (SPEC.md §14).
+/// That the start a lapsed hold owes is asked for again at the machine's next join when the asking fails (SPEC.md §14).
 /// </summary>
 /// <remarks>
 /// The lapse is taken off the broker's list at the join and paid from the delayed wake. A read that fails there (the resume
@@ -46,7 +46,7 @@ public sealed class ALapseWhoseWakeFailsIsAskedAgainTests : IDisposable
     [Fact]
     public async Task A_lapse_whose_wake_failed_is_paid_at_the_next_join()
     {
-        await FrozenWithMailAsync();
+        await HeldWithMailAsync();
 
         // The restart wake asks the gate first, about the Request orders owes, and is told no; the lapse's asking is the
         // second, and fails.
@@ -81,8 +81,8 @@ public sealed class ALapseWhoseWakeFailsIsAskedAgainTests : IDisposable
         }
     }
 
-    // The first run: billing asks orders something, and the person freezes orders with nothing running.
-    private async Task FrozenWithMailAsync()
+    // The first run: billing asks orders something, and a safe restart holds orders with nothing running.
+    private async Task HeldWithMailAsync()
     {
         await using var runtime = BrokerRuntime.Open(ProjectName.Create("test"), Store, BrokerOptions.Default, TimeProvider.System);
 
@@ -101,7 +101,7 @@ public sealed class ALapseWhoseWakeFailsIsAskedAgainTests : IDisposable
                     Billing, Orders, "claude-opus-5", new JsonObject { ["ask"] = "price?" }.ToJsonString(), now, "pricing", ct);
                 Assert.True(sent.Succeeded);
 
-                Assert.Equal(1, await new AgentRepository(connection).FreezeAsync(Orders, now, run: runtime.RunId, cancellationToken: ct));
+                Assert.Equal(1, await new AgentRepository(connection).HoldForRestartAsync(Orders, now, runtime.RunId, ct));
                 return true;
             },
             Ct);

@@ -7,7 +7,7 @@ namespace Parley.Server.Tests;
 
 /// <summary>
 /// That what a wake passed over because an agent was left running is asked for once that process has gone (SPEC.md §11.1,
-/// §14), and that a freeze or a person's kill still holds.
+/// §14), and that a hold and a person's kill still stand.
 /// </summary>
 /// <remarks>
 /// Review, lens 1 run C, Linux, real processes, 5 of 5: a broker that died hard under an agent's turn found its process
@@ -85,7 +85,7 @@ public sealed class ALeftProcessIsStartedOnceItGoesTests
     }
 
     [Fact]
-    public async Task A_frozen_agent_is_not_started_when_the_left_process_goes()
+    public async Task A_held_agent_is_not_started_when_the_left_process_goes()
     {
         await using var broker = await StartAsync();
         await using var docs = await AttachedClient.AttachAsync(broker, Docs, cancellationToken: Ct);
@@ -95,8 +95,8 @@ public sealed class ALeftProcessIsStartedOnceItGoesTests
 
         await using (node)
         {
-            Assert.True((await broker.ConnectAsOperator().FreezeAsync(
-                new Wire.FreezeRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
+            Assert.True((await broker.ConnectAsOperator().HoldAsync(
+                new Wire.AgentRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
 
             await again.DisposeAsync();
             await broker.WaitUntilDetachedAsync(Billing, Patience);

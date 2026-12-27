@@ -40,17 +40,13 @@
             }
             else if (GraphMenus.Start(agent) is { } start)
             {
-                <a class="button" href="@start.Href"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
-            }
-            @foreach (var unfreeze in GraphMenus.Unfreezes(agent))
-            {
-                <a class="button tonal" href="@unfreeze.Href"><span class="icon" aria-hidden="true">@unfreeze.Icon</span>@unfreeze.Label<span class="visually-hidden">: @agent.Name</span></a>
+                <a class="button" href="@start.Href" data-act-ask="@(start.Asks ? "true" : "false")"><span class="icon" aria-hidden="true">@start.Icon</span>@start.Label<span class="visually-hidden">: @agent.Name</span></a>
             }
         </div>
     </div>
     @if (GraphMenus.Unknown(agent, startOnly: true) is { } unknown)
     {
-        @* A registry that could not be read, or a project that could not be listed, may hold a freeze on it, so Start is not
+        @* A registry that could not be read, or a project that could not be listed, may have it stopped, so Start is not
            offered (FR-025); said, not left out. *@
         <p class="held-unknown" data-held-unknown><a href="@unknown.Href">@unknown.Label</a></p>
     }

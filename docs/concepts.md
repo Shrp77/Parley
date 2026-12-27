@@ -105,18 +105,17 @@ goes, the agent reads as left running until a node comes back and claims it. One
 launch was left running by a node that is gone: you can end it with Kill. One that connects with no
 token was opened some other way, such as by you in an editor. Parley does not start a second copy
 beside either. A message to one opened in an editor waits until somebody there takes a turn. One
-left running is started for it once that process ends, unless you freeze or kill it first.
+left running is started for it once that process ends, unless you end that process first, with *Kill process*, or the agent was stopped already.
 
-## Stopping, freezing and background work
+## Stopping, starting and background work
 
-You can **stop** or **restart** an agent a node started. Its node lets the current turn finish
-first, for up to 20 minutes, but not background work: anything the agent started in the background ends with its process,
-at once if no turn is running. What the agent owes stays owed, so the next work for it starts it again, unless you froze it.
+You can **stop** an agent. Its node lets the current turn finish first, however long that takes, but not background work:
+anything the agent started in the background ends with its process, at once if no turn is running. You can also choose not to
+wait. The agent then stays stopped until you **start** it. Nothing else starts it: not a message, not an
+update, not a restart of the computer. What it owes stays owed, its messages are kept, and anybody who writes to it is told that it is stopped.
 
-To keep an agent stopped, **freeze** it. Nothing starts a frozen agent until you unfreeze it, or
-until the broker next starts, which a logon, a reboot, an install or a crash does. You can ask for
-a freeze that outlasts that too. Its work waits, and anybody who writes to it is told it is frozen. See
-[Running a deployment](operating.md#freezing-an-agent-to-keep-it-stopped).
+**Restart** ends the process in the same way and starts it again at once, with a fresh session. See
+[Running a deployment](operating.md#stopping-and-restarting-an-agent).
 
 An agent can end its turn while work it started carries on in the background, such as a
 sub-agent or a long command. Parley shows it as *waiting on its background work*, not idle. When

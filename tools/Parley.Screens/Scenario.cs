@@ -148,10 +148,10 @@ internal sealed record Scenario(
                 }
             }
 
-            if (step.Agent is { } subject && step.Do is StepKind.Freeze or StepKind.Collect or StepKind.Turn or StepKind.Leave or StepKind.Coordinate or StepKind.Move
+            if (step.Agent is { } subject && step.Do is StepKind.Stop or StepKind.Collect or StepKind.Turn or StepKind.Leave or StepKind.Coordinate or StepKind.Move
                 && string.Equals(subject, Person, StringComparison.Ordinal))
             {
-                yield return $"{at}: the person cannot be frozen, made to collect, given turns, made to leave, named coordinator or moved";
+                yield return $"{at}: the person cannot be stopped, made to collect, given turns, made to leave, named coordinator or moved";
             }
 
             if (step.Exchange is { } reference && !exchanges.Contains(reference) && !long.TryParse(reference, out _))
@@ -257,8 +257,8 @@ internal static class StepKind
     /// <summary>The person confirming a proposal.</summary>
     public const string Confirm = "confirm";
 
-    /// <summary>The person freezing an agent.</summary>
-    public const string Freeze = "freeze";
+    /// <summary>The person stopping an agent, until they start it.</summary>
+    public const string Stop = "stop";
 
     /// <summary>An agent collecting what waits for it (parley_inbox).</summary>
     public const string Collect = "collect";
@@ -304,7 +304,7 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="From">Who speaks, for request, clarify and result.</param>
 /// <param name="To">Who a request is for.</param>
 /// <param name="By">Who places a file or proposes a roadmap.</param>
-/// <param name="Agent">The agent a freeze, a turn or leaving is about.</param>
+/// <param name="Agent">The agent a stop, a turn or leaving is about.</param>
 /// <param name="Conversation">The conversation, for a request, a placement or a proposal.</param>
 /// <param name="Exchange">The exchange a clarify or result is on: an earlier request's label, or a number.</param>
 /// <param name="Proposal">The proposal a confirm accepts: an earlier propose step's label.</param>
@@ -318,7 +318,6 @@ internal sealed record ScenarioAgent(string Role, string Owns, string Started, s
 /// <param name="Height">The rendered image's height.</param>
 /// <param name="Title">A roadmap's title.</param>
 /// <param name="Items">A roadmap's items, one line each.</param>
-/// <param name="Keep">Whether a freeze outlasts the broker's next start.</param>
 /// <param name="Phase">A turn's phase: <c>working</c>, <c>ended</c>, <c>background</c>, or <c>signed-out</c> for a turn
 /// that failed because Claude is signed out on the machine, with <see cref="Text"/> as the runner's words.</param>
 /// <param name="Tasks">How many background tasks, for the background phase.</param>
@@ -358,7 +357,6 @@ internal sealed record ScenarioStep(
     int Height = 0,
     string? Title = null,
     IReadOnlyList<string>? Items = null,
-    bool Keep = false,
     string? Phase = null,
     int Tasks = 0,
     string? Label = null,
@@ -387,7 +385,7 @@ internal sealed record ScenarioStep(
                                Render is not null && (Width is <= 0 or > 4000 || Height is <= 0 or > 4000) ? "render needs width and height, 1 to 4000" : null],
             StepKind.Propose => [Need(By, "by"), Need(Title, "title"), Items is { Count: > 0 } ? null : "needs items", Need(Label, "label")],
             StepKind.Confirm => [Need(Proposal, "proposal")],
-            StepKind.Freeze or StepKind.Collect or StepKind.Leave or StepKind.Move => [Need(Agent, "agent")],
+            StepKind.Stop or StepKind.Collect or StepKind.Leave or StepKind.Move => [Need(Agent, "agent")],
             StepKind.Turn => [Need(Agent, "agent"), Phase is "working" or "ended" or "background" or "signed-out" or "not-set-up" or "folder-missing" ? null
                                   : "phase must be working, ended, background, signed-out, not-set-up or folder-missing",
                               Labels is { Count: > 0 } && Labels.Count > Tasks ? "labels cannot outnumber tasks" : null],

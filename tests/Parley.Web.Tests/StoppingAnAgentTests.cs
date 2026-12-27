@@ -26,6 +26,11 @@ public sealed class StoppingAnAgentTests
             new Uri($"/Projects/Agent?project={RoadmapConsole.Project}&agent={Agent}", UriKind.Relative), Ct));
     }
 
+    private const string StartButton = "data-act=\"start\"";
+
+    /// <summary>The link that opens the question about an act on the agent.</summary>
+    private static string Asks(string act) => $"/Projects/ActMany?act={act}&agent={Agent}&";
+
     private static Wire.RegistryRow Row(Wire.AgentPresence presence, bool openOutside) => new()
     {
         Name = Agent,
@@ -44,26 +49,27 @@ public sealed class StoppingAnAgentTests
 
         var page = await AgentPageAsync(console);
 
-        Assert.Contains("action=stop&subject=" + Agent, page, StringComparison.Ordinal);
-        Assert.Contains("action=restart&subject=" + Agent, page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start&subject=" + Agent, page, StringComparison.Ordinal);
+        Assert.Contains(Asks("stop"), page, StringComparison.Ordinal);
+        Assert.Contains(Asks("restart"), page, StringComparison.Ordinal);
+        Assert.DoesNotContain(StartButton, page, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(Wire.AgentPresence.Running, true)]
-    [InlineData(Wire.AgentPresence.Startable, false)]
-    [InlineData(Wire.AgentPresence.Stranded, false)]
-    public async Task One_open_outside_Parley_or_not_running_offers_start_and_no_stop(
-        Wire.AgentPresence presence, bool openOutside)
+    [InlineData(Wire.AgentPresence.Running, true, false, true)]
+    [InlineData(Wire.AgentPresence.Startable, false, true, true)]
+    [InlineData(Wire.AgentPresence.Stranded, false, false, false)]
+    public async Task What_is_offered_is_what_each_act_would_reach(
+        Wire.AgentPresence presence, bool openOutside, bool start, bool stop)
     {
         using var console = new RoadmapConsole();
         console.Broker.Registry.Add(Row(presence, openOutside));
 
         var page = await AgentPageAsync(console);
 
-        Assert.Contains("action=start&subject=" + Agent, page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=stop&", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=restart&", page, StringComparison.Ordinal);
+        // One open in an editor is not started; a stop of it, or of one that is not running, holds: nothing starts it then.
+        Assert.Equal(start, page.Contains(StartButton, StringComparison.Ordinal));
+        Assert.Equal(stop, page.Contains(Asks("stop"), StringComparison.Ordinal));
+        Assert.DoesNotContain(Asks("restart"), page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,48 +83,8 @@ public sealed class StoppingAnAgentTests
 
         var page = await AgentPageAsync(console);
 
-        Assert.Contains("action=stop&subject=" + Agent, page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=restart&", page, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("stop", "next work for it starts it again")]
-    [InlineData("restart", "Agents registry afresh")]
-    public async Task Each_is_described_and_nothing_is_asked_until_it_is_posted(string action, string said)
-    {
-        using var console = new RoadmapConsole();
-        using var client = console.CreateClient();
-        var path = $"/Projects/Act?project={RoadmapConsole.Project}&action={action}&subject={Agent}";
-
-        using var page = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
-        var html = await page.Content.ReadAsStringAsync(Ct);
-
-        Assert.Contains(said, WebUtility.HtmlDecode(html), StringComparison.Ordinal);
-        Assert.Contains("What it owes stays owed", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
-        Assert.Empty(console.Broker.Stopped);
-        Assert.Empty(console.Broker.Restarted);
-
-        var token = Regex.Match(
-            html, """name="__RequestVerificationToken"[^>]*value="([^"]+)""", RegexOptions.None, TimeSpan.FromSeconds(2))
-            .Groups[1].Value;
-
-        using var posting = new HttpRequestMessage(HttpMethod.Post, path)
-        {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }),
-        };
-
-        if (page.Headers.TryGetValues("Set-Cookie", out var cookies))
-        {
-            posting.Headers.Add("Cookie", string.Join("; ", cookies.Select(c => c.Split(';')[0])));
-        }
-
-        using var done = await client.SendAsync(posting, Ct);
-        var outcome = WebUtility.HtmlDecode(await done.Content.ReadAsStringAsync(Ct));
-
-        var asked = action == "stop" ? console.Broker.Stopped : console.Broker.Restarted;
-
-        Assert.Equal(Agent, Assert.Single(asked).Agent);
-        Assert.Contains($"node to {action} it once its current turn is over", outcome, StringComparison.Ordinal);
+        Assert.Contains(Asks("stop"), page, StringComparison.Ordinal);
+        Assert.DoesNotContain(StartButton, page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -133,9 +99,9 @@ public sealed class StoppingAnAgentTests
         var page = await AgentPageAsync(console);
 
         Assert.Contains("action=kill&subject=" + Agent, page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=start&", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=stop&", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("action=restart&", page, StringComparison.Ordinal);
+        Assert.DoesNotContain(StartButton, page, StringComparison.Ordinal);
+        Assert.DoesNotContain(Asks("stop"), page, StringComparison.Ordinal);
+        Assert.DoesNotContain(Asks("restart"), page, StringComparison.Ordinal);
         Assert.Contains("Nobody opened it in an editor.", page, StringComparison.Ordinal);
     }
 

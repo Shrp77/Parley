@@ -16,7 +16,7 @@ public sealed class RepositoryMoveTests
         new(AgentName.Create(name), "mcp", AgentTier.Full, folder, null, null, false, AgentStatus.Active,
             Presence: AgentPresence.Startable,
             Turns: new TurnStanding(true, working ? Now : null, Now.AddHours(-1), true, 0, Setup: setup, SetupRight: setup is null),
-            FrozenUtc: step is null ? null : Now,
+            HeldUtc: step is null ? null : Now,
             Move: step is { } at ? new AgentMove(Now, "C:/src/billing", at, at == MoveStep.Safe ? Now.AddMinutes(17) : null) : null);
 
     private static RepositoryMove One(string[] unread, params AgentRecord[] rows) => Assert.Single(RepositoryMove.Every(
@@ -170,7 +170,7 @@ public sealed class RepositoryMoveTests
     }
 
     [Fact]
-    public void An_agent_being_moved_heads_every_list_as_moving_and_never_as_frozen()
+    public void An_agent_being_moved_heads_every_list_as_moving_and_never_as_stopped()
     {
         var agent = Agent(MoveStep.Safe);
 
@@ -248,7 +248,7 @@ public sealed class RepositoryMoveTests
             Since(One(["alpha"], Agent(MoveStep.Safe))), StringComparison.Ordinal);
         Assert.EndsWith(
             "by itself once a project can be read. If that takes long, a project’s file on this computer may be damaged.",
-            Since(One([AgentFreezing.Unlisted], Agent(MoveStep.Safe))), StringComparison.Ordinal);
+            Since(One([AgentProjects.Unlisted], Agent(MoveStep.Safe))), StringComparison.Ordinal);
         Assert.EndsWith("This changes by itself.", Since(One([], Agent(MoveStep.Stopping))), StringComparison.Ordinal);
         Assert.Empty(Since(One([], Agent(MoveStep.Safe))));
     }
@@ -274,7 +274,7 @@ public sealed class RepositoryMoveTests
     {
         // Review, lens 2 run 4 on fa026562: a project whose file is half written was left out of the list, and so counted as read.
         var shown = One([], Agent(MoveStep.Safe), Agent(MoveStep.Safe));
-        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = [AgentFreezing.Unlisted], Listed = ["project0"] };
+        var read = new RunnerRead([], new HashSet<string>(), Complete: false) { Unread = [AgentProjects.Unlisted], Listed = ["project0"] };
 
         Assert.Equal(MoveWait.Unread, Assert.Single(RunnerReading.KeptMoves(read, [shown])).Wait);
         Assert.Empty(RunnerReading.KeptMoves(read with { Listed = ["project0", "project1"] }, [shown]));
@@ -284,41 +284,41 @@ public sealed class RepositoryMoveTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void An_agent_the_person_had_frozen_before_is_never_said_to_work_again(bool frozen)
+    public void An_agent_the_person_had_stopped_before_is_never_said_to_work_again(bool stopped)
     {
         // Review, lens 3 run 4 on fa026562.
-        const string Still = "You froze billing in project1 before the move, and it is still frozen there. It works there again once you unfreeze it.";
+        const string Still = "You stopped billing in project1, and it stays stopped until you start it.";
         var there = Agent(MoveStep.Safe);
-        var move = One([], Agent(MoveStep.Safe), there with { Move = there.Move! with { StaysFrozen = frozen } });
+        var move = One([], Agent(MoveStep.Safe), there with { Move = there.Move! with { StaysStopped = stopped } });
         var done = new RepositoryMoveOutcome(move.Name, [new MovedIn("project0", true, null)]);
         string[] said =
         [
             Moves.Done(new RepositoryMoved(move, "D:/work/billing")).Then,
             Moves.Cancelled(move.Role, done, move),
             Moves.Steps(move, PersonClock.Utc)[2].After,
-            Moves.Before(move.Role, ["project0", "project1"], working: false, move.FrozenIn)[3].Then,
+            Moves.Before(move.Role, ["project0", "project1"], working: false, move.StoppedIn)[3].Then,
         ];
 
-        Assert.Equal(frozen ? ["project1"] : [], move.FrozenIn);
-        Assert.All(said, words => Assert.Equal(frozen, words.EndsWith(Still, StringComparison.Ordinal)));
+        Assert.Equal(stopped ? ["project1"] : [], move.StoppedIn);
+        Assert.All(said, words => Assert.Equal(stopped, words.EndsWith(Still, StringComparison.Ordinal)));
         Assert.All(
             [Moves.Why(move).Then, Moves.Why(move with { Wait = MoveWait.Gone }).Then],
             words => Assert.Contains("until you run the command", words, StringComparison.Ordinal));
-        Assert.DoesNotContain("until", Moves.Why(move with { FrozenIn = ["project0", "project1"] }).Then, StringComparison.Ordinal);
+        Assert.DoesNotContain("until", Moves.Why(move with { StoppedIn = ["project0", "project1"] }).Then, StringComparison.Ordinal);
 
-        // It works where it was not frozen, and only there.
+        // It works where it was not stopped, and only there.
         Assert.StartsWith(
-            frozen ? "billing works from D:/work/billing now, in project0. You froze" : "billing works from D:/work/billing now, in project0 and project1.",
+            stopped ? "billing works from D:/work/billing now, in project0. You stopped" : "billing works from D:/work/billing now, in project0 and project1.",
             said[0], StringComparison.Ordinal);
         Assert.Equal(
             "Nothing was cancelled: the move had ended already.",
             Moves.Cancelled(move.Role, new RepositoryMoveOutcome(move.Name, [new MovedIn("project0", false, null)]), move with { Wait = MoveWait.Gone }));
-        Assert.Contains("can’t start", Moves.Cancelled(move.Role, done, move with { Wait = MoveWait.Gone, FrozenIn = [] }), StringComparison.Ordinal);
-        Assert.Equal(!frozen, Moves.BannerBody(move with { Wait = MoveWait.Gone }).Contains("works again", StringComparison.Ordinal));
+        Assert.Contains("can’t start", Moves.Cancelled(move.Role, done, move with { Wait = MoveWait.Gone, StoppedIn = [] }), StringComparison.Ordinal);
+        Assert.Equal(!stopped, Moves.BannerBody(move with { Wait = MoveWait.Gone }).Contains("works again", StringComparison.Ordinal));
 
-        // One whose part ended before the others' has no move any more, and is frozen on its row.
+        // One whose part ended before the others' has no move any more, and is stopped on its row.
         Assert.Equal(
-            ["project1"], One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing") with { FrozenUtc = Now }).FrozenIn);
+            ["project1"], One([], Agent(MoveStep.Safe), Agent(null, folder: "D:/work/billing") with { HeldUtc = Now }).StoppedIn);
     }
 
     [Fact]

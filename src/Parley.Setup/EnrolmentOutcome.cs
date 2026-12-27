@@ -56,6 +56,9 @@ public sealed class EnrolmentOutcome(Action<string, string>? progress = null)
     /// <summary>What is said of an agent once it has registered.</summary>
     public const string Running = "running";
 
+    /// <summary>What is said of an agent the person stopped, which was not started.</summary>
+    public const string Stopped = "stopped by you";
+
     /// <summary>What is said of an agent that was started and had not registered when the wait ran out.</summary>
     public const string NotYet = "not registered yet";
 

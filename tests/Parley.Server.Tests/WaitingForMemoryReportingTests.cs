@@ -84,7 +84,7 @@ public sealed class WaitingForMemoryReportingTests
     }
 
     [Fact]
-    public async Task Start_anyway_asks_only_while_something_waits_and_never_for_a_frozen_agent()
+    public async Task Start_anyway_asks_only_while_something_waits_and_never_ends_a_stop()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisteredAsync(broker);
@@ -97,14 +97,40 @@ public sealed class WaitingForMemoryReportingTests
         await SayAsync(node, 1, Waits());
         Assert.True((await person.StartAsync(anyway, cancellationToken: Ct)).Changed);
 
-        _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
-        var refused = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () => await person.StartAsync(anyway, cancellationToken: Ct));
-        Assert.Contains("frozen", refused.Status.Detail, StringComparison.Ordinal);
+        // Pressed on a page left open from before the stop (review, lens 3 run 1 on ff24de61).
+        _ = await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
+        Assert.False((await person.StartAsync(anyway, cancellationToken: Ct)).NoLongerStopped);
+        Assert.Equal(
+            Wire.HoldReason.Person,
+            Assert.Single((await person.DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows, row => row.Name == Agent).HeldFor);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // the node's word crosses the session as it opens
+    public async Task A_start_its_node_keeps_for_another_projects_stop_is_taken_back_when_somebody_opens_the_agent(bool openedFirst)
+    {
+        // The node made it beside that session once the stop ended (review, lens 2 run 2 on ff24de61).
+        await using var broker = await LoopbackBroker.StartAsync(Ct);
+        await RegisteredAsync(broker);
+        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
+
+        await using (var first = openedFirst ? await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct) : null)
+        {
+            _ = await node.Nodes.ReportTurnAsync(
+                new Wire.TurnReport { Machine = Here, Agent = Agent, Setup = new Wire.SetupStanding { Sequence = 1, Kept = true } }, cancellationToken: Ct);
+
+            await using var second = openedFirst ? null : await AttachedClient.AttachAsync(broker, Agent, cancellationToken: Ct);
+            var told = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, told.CommandCase);
+            Assert.True(told.ForgetWaiting.StartOnly);
+        }
     }
 
     [Theory]
     [InlineData("stop")]
-    [InlineData("freeze")]
+    [InlineData("hold")]
     [InlineData("retire")]
     [InlineData("purge")]
     public async Task What_a_node_kept_while_it_was_away_is_taken_back_when_it_says_so(string act)
@@ -117,7 +143,7 @@ public sealed class WaitingForMemoryReportingTests
         _ = act switch
         {
             "stop" => (object)await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct),
-            "freeze" => await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct),
+            "hold" => await person.HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
             _ => await person.RetireAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
         };
 

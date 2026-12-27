@@ -197,7 +197,7 @@ Open a project and its own pages appear under its name:
   Start a new one with *New conversation*.
 - **Agents**: who is in the project, what each owns, and whether it is running. Register an agent
   here. Open an agent for its own page: what it is responsible for, and the buttons to start,
-  stop, restart, freeze, retire, reinstate or purge it.
+  stop, restart, retire, reinstate or purge it.
 - **Roadmaps**: your confirmed roadmaps, and proposals waiting for you.
 - **Files**: what agents have placed, and who placed each.
 - **Health**: flagged work (including a turn stopped on a refused permission), who is waiting on
@@ -223,7 +223,7 @@ phone it is under *More*.
 - Agents with work under way are drawn: one with a turn running, or one waiting on its own
   background work. So is an agent that owes an answer on an open exchange while nothing runs
   for it. Whether an agent is at work is decided across every project it serves, so under a project filter an agent at work in another project is drawn at work, holding nothing in what is chosen. Every other agent is counted as hidden.
-- An agent that owes work and that nothing will move on its own is **stalled**: frozen, not
+- An agent that owes work and that nothing will move on its own is **stalled**: stopped by you, not
   running, idle, stranded because its machine's node is gone, stopped on a refused
   permission, held because Claude can't take its turns (signed out, out of credit or at its
   usage limit), or not started because its setup is wrong. It is drawn first, in the error colors, with *OWES 3 · NOT BEING WORKED ON* and
@@ -233,12 +233,12 @@ phone it is under *More*.
   would not. The box at the top counts it as stalled.
 - Some agents owe work but are not stalled. One whose repository you are moving is drawn calm, with *its repository is being moved*.
   One waiting on somebody else has done what it
-  should, unless it is also frozen, stranded or stopped on a refused permission, which only you
+  should, unless it is also stopped by you, stranded or stopped on a refused permission, which only you
   can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected: then
   it is stalled, and says why. Where not everything it owes could be read, waiting no longer
   counts, so an idle one is stalled; it says it owes N, not all read. For one open outside Parley, left running by a node that is gone, or whose turns
   nobody reports, Parley cannot see whether it is working, so it says so. That holds even when
-  you froze it, and then it says frozen too. These are drawn calm, after the agents at work.
+  you stopped it, and then it says so too. These are drawn calm, after the agents at work.
 - One agent is judged across every project it serves. If it is at work in one project, it is
   not stalled in another, even when the filter shows only the other.
 - Under each agent, **NOW** is work it has collected and not yet answered. A turn does not say
@@ -268,17 +268,13 @@ phone it is under *More*.
   which agents you folded.
 - Select any box for an agent or a piece of work (click it, tap it, or focus it and press Enter or Space) to open its menu: links
   to the pages that act on it. Counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. For an agent that is its page, a request to it, what it is
-  responsible for, its conversations, Stop and Restart where Parley started it, Start where a
-  stalled one can be started, and Freeze or Unfreeze. One agent in several projects is one
-  program, so what its menu offers is decided from all of them, whatever the filter shows. Start
-  and Restart are not offered while, in any project it serves, it is frozen, open outside Parley
-  (somebody opened it themselves) or left running by a node that is gone. Start is not offered
-  while it is running in any project. Neither is offered while any project's registry could not
-  be read, or a project could not be listed, because a freeze there would not be known; the menu
-  of an agent that would otherwise have them then says why and points to the agent's page. It
-  names a project whose registry could not be read, and where a project could not be listed it
-  says "a project, or more than one", since an unlisted project has no name to give. Freeze or Unfreeze is offered once for each project. While its
-  repository is being moved, Start, Restart, Freeze and Unfreeze are not offered, and the menu has *See the steps* instead. Where it serves more
+  responsible for, its conversations, and *Start*, *Stop* or *Restart*. One agent in several projects is one
+  program, so what its menu offers is decided from all of them, whatever the filter shows. *Stop* and *Restart* are there while
+  Parley runs it, and *Start* on a stalled agent that a start can help, or that you stopped. None of them is there while its
+  repository is being moved, and the menu has *See the steps* instead. *Start* and *Restart* are not there either while a project
+  could not be read, because you may have stopped the agent there; the menu then says why and points to the
+  agent's page. *Stop* and *Restart* open the question described in [Stopping and restarting an
+  agent](#stopping-and-restarting-an-agent). Where it serves more
   than one project, each link says which project it opens in. For a piece of work it is its
   conversation at that exchange, moving it, or a new conversation spun off from it. A background
   task offers the link the agent gave and the agent's page; Parley's own box offers the Inbox
@@ -292,9 +288,7 @@ phone it is under *More*.
   count of hidden agents at the bottom covers only the agents in it.
 - The same facts are also kept as a list after the picture, for a screen reader and the
   keyboard. It is not shown on screen: press Tab past the picture and it appears while the
-  focus is in it. It has *Freeze* or *Unfreeze* for each working agent in each project it serves.
-  Any agent can be frozen from its own page, and *Freeze all* and *Unfreeze all* for a whole
-  project are on that project's *Agents* page.
+  focus is in it. To stop every agent of a project, tick them all on that project's *Agents* page.
 
 The *Graph* tab on the panel's edge opens and closes it, pinned or not. Where the panel fills
 the screen, as on a phone, it has a *Close* button instead. *Pin* keeps the graph open as you
@@ -345,9 +339,9 @@ in the same conversation. The facilitator's rows have none.
 A row in *In flight* also has **Ask to look now**. It starts that agent, or gives it a turn if it
 is already running, so that it collects what is waiting for it. Use it when an agent has not
 picked something up. It writes no message and changes nothing the agent owes. It costs the agent
-a turn. If the agent is frozen, open in an editor Parley did not start, or left running by a node
-that is gone, the page says so instead. It is not offered while Claude cannot take turns on the
-agent's machine, or while the agent's setup is wrong: the row says why, and the agent takes the work up once that is put right.
+a turn. If the agent is open in an editor Parley did not start, or left running by a node
+that is gone, the page says so instead. It is not offered for an agent you stopped, which reads what waits when you start it, nor while Claude cannot take turns on the
+agent's machine or the agent's setup is wrong: the row says why, and the agent takes the work up once that is put right.
 
 **Ask which are still open**, in the Inbox, sends each agent that has questions waiting on you one request per
 conversation, listing them. The agent can then say which ones a later message already answered.
@@ -542,9 +536,11 @@ request.*
   room. *Start anyway* does not wait.
 - **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
   it*. Otherwise it is likely to stop at the same place.
+- **You stopped it.** The notice says *billing is stopped, so this waits*, and the line above the message box has *Start billing*. Press it
+  and the agent reads what waits.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
-  and Parley is running there, or unfreeze it, in the project it names. When another project could not be read, the
-  agent may be frozen there, so it is not started until that project answers.
+  and Parley is running there. When another project could not be read, you may have stopped the agent there, so it is
+  not started from here until that project answers.
 - **Claude couldn't take its turn.** It is signed out, out of credit, or at a usage limit. There is no button,
   because a turn would stop the same way. The banner at the top of the page says what to do, and Parley starts
   the agent again by itself once Claude works.
@@ -592,7 +588,9 @@ plain letters, so a look-alike name shows as what it is.
   one project shows as working in every project it is attached to, because it is one process. An agent enrolled
   on this machine that no project lists yet is a row too, saying *In no project yet*.
 - **Tick agents to act on several at once.** Once a box is ticked, a bar over the list says how many
-  and offers **Add to project** and **Start a conversation**. *Add to project* asks which project,
+  and offers **Start**, **Stop** and **Restart**, each with how many of the ticked agents it reaches (see [Stopping and
+  restarting an agent](#stopping-and-restarting-an-agent)), and **Add to project** and **Start a
+  conversation**. The box in the list's heading ticks every agent shown. *Add to project* asks which project,
   shows what happens to each agent, and includes them only when you press *Include*. An agent on
   another machine is left out: add it from that machine. *Start a conversation* offers only a
   project every ticked agent is in, asks for the conversation's name, and opens it with them ticked.
@@ -601,8 +599,8 @@ plain letters, so a look-alike name shows as what it is.
   that way.
 
 *Idle* means attached with no turn and no background work running. *Running* on its own means
-attached, and nobody reports whether it is in a turn, so Parley will not guess. *Frozen* means you
-froze it (the terminal says *frozen by you*, the web lists say *frozen*). *Moving* means you are moving its repository,
+attached, and nobody reports whether it is in a turn, so Parley will not guess. *Stopped by you* means it stays
+stopped until you start it. *Moving* means you are moving its repository,
 and beside it is whether its folder may be moved yet. These lists show who is working and for how long, not on which conversation:
 Parley does not record which conversation a turn is for. The conversation's page shows it on the requests the agent holds.
 
@@ -647,12 +645,12 @@ Each of those agents' rows says why too.
   started again and how much they are collecting. It goes after two minutes. In the terminal the
   line above the agents just goes.
 - *Start everything that is held up*, at the top of *Held-up work*, lists what it would start,
-  what waits for Claude, what waits for its setup to be put right, what stays frozen, and what is left alone because no node here runs it:
+  what waits for Claude, what waits for its setup to be put right, what stays stopped because you stopped it, and what is left alone because no node here runs it:
   open outside Parley, or left running by a node that has gone. The card shows those only while
   the calm cases are shown; the page its button opens lists them all. One press starts the ones it
   can. In the terminal, `Alt+h` on the agents pane starts them at
   once and then says what became of each, and `Alt+l` there opens the sign-in steps. While a
-  project cannot be read, neither starts any agent, since a freeze there may be on any of them: both
+  project cannot be read, neither starts any agent, since you may have stopped any of them there: both
   name that project, and say nothing is held up only of what they could read.
 
 The terminal uses colour, but no fact rests on it. A project is green because the line says
@@ -697,75 +695,61 @@ same typed name, because both run one implementation.
 
 ### Stopping and restarting an agent
 
-Press Enter on a running agent's row in the terminal, or open its page in the web console, and
-choose **Stop** or **Restart**. An agent whose repository you moved needs neither, once you have run
+**Stop** an agent when you want it to do nothing until you say so: for example, while you work in its repository yourself, or
+before you turn the computer off for the holidays. **Restart** it when it should begin afresh: for example, after you changed what
+it is allowed to do.
+
+- **One agent:** open its page in the web console, or press Enter on its row in the terminal, and choose *Stop*, *Restart* or *Start*.
+- **Several agents:** in the web console, tick them on *All Agents* or on a project's *Agents* page. A bar shows *Start*, *Stop* and *Restart*,
+  each with how many of the ticked agents it reaches. On a phone the bar is at the bottom of the screen. In the terminal,
+  press Space on each agent to tick it, then Enter.
+- **On the command line:** `parley agents stop orders billing`. See [Listing, starting and stopping
+  agents](#listing-starting-and-stopping-agents).
+
+*Stop* and *Restart* ask first. The question names each agent, says who is working and for how long, and what background work ends
+with it. Under *Left alone* it names the ticked agents it does not touch, and why, such as one whose computer is not connected.
+
+- **Let agents finish first** is on. Each agent then finishes its current turn, however long that takes. Work it left running in the
+  background is not waited for, and ends with it.
+- Turn it off when an agent is stuck, or when you can't wait. The agents at work are then cut off after about ten seconds, and what they were
+  doing is lost.
+- What an agent owes stays owed, and its conversations are untouched. Only what the running session had learned is lost.
+
+**While agents are stopping**, a line above the list says who and for how long. *Stop now* cuts them off, after asking once more. *Let
+them carry on* takes the stop back.
+
+**A stopped agent stays stopped until you start it.** Nothing else starts it: not a message, not a request, not an update of Parley, not a crash and not
+a restart of the computer. Messages for it are kept, and whoever sends one is told that it is stopped. The agents pages say how
+many agents are stopped and how many messages wait for them, and *Tick them* ticks them all, so that one press of *Start* starts them. Other
+pages say it only when a message waits for a stopped agent.
+
+**Start** asks nothing. The agent starts at once, whether or not anything waits for it, and reads what came for it meanwhile. When the
+computer is short of memory some agents wait their turn (see [When the computer is short of
+memory](#when-the-computer-is-short-of-memory)).
+
+One agent process serves every project this machine includes the agent in, so a stop or a start counts for all of them, even where
+the agent goes by another name. Another repository's agent with the same name is left alone. A project that could not be reached is named in the answer. The
+agent stays stopped as long as one of its projects says so, also a project on another computer's Parley: if you stopped it there, start it there.
+
+**An agent you opened in an editor** can be stopped too. Parley cannot end your session, so that goes on, and nothing starts the agent once you
+close it. It cannot be restarted from here. One left running by a node that is gone is ended with *Kill process* (below).
+
+**An agent whose repository you moved** needs neither, once you have run
 `parley enroll .` in its new folder (see "Moving a repository" below): it finishes the turn it is
 on and any work it left running in the background, and Parley then starts it in the new folder by itself. If it keeps
 something running for good, such as a server, restart it, after closing any session you opened yourself in the old folder.
-
-- The node lets the current turn finish, for up to 20 minutes. An agent still in the same turn after
-  that counts as stuck, and is ended in the middle of it. If messages reached it while it was stuck,
-  each can add up to 20 minutes more.
-- Then it ends the agent's process. For a restart, it starts it again, so the agent starts afresh,
-  under the name this machine's Agents registry gives it now.
-- Work the agent left running in the background is not waited for. It ends with the agent, at once if
-  no turn is running.
-- What the agent owes stays owed, and its conversations are untouched. Only what the running
-  session had learned is lost.
-
-A stopped agent does not stay stopped. The next work for it starts it again, unless it is frozen. A message that
-arrives while it is finishing its turn is not lost either: the agent is started again for it. To
-keep an agent from starting, freeze it (below), or retire it for good.
-
-Neither is offered for an agent somebody opened in an editor. Parley did not start that process,
-so it cannot stop it.
-
-### Freezing an agent, to keep it stopped
-
-Freeze an agent when you want it to stay stopped: for example, while you work in its repository
-yourself. To keep it stopped through a logon or a reboot, see the last point in the list below.
-
-- **Where:** Enter on its row in the terminal, the *Freeze* button on its page in the web console,
-  or *Freeze* on it in the graph's list, or `parley agents freeze <agent>`. *Freeze all* on a project's
-  *Agents* page freezes a whole project.
-- **What happens:** the agent stops once its current turn ends, however long that takes. Then nothing
-  starts it: not new work, not a Start, not a Restart. What it owes stays open and waits. Anybody who sends it a
-  message is told it is frozen. It reads as frozen in the agents lists.
-- **If it is stuck:** an agent stuck in a turn never ends it, so it goes on running. Run
-  `parley agents stop <agent>`, which ends it as described above and leaves it frozen. On the screens, unfreeze
-  it and press *Stop*. If it owes work, it is then started again. Freeze it again if you want it kept stopped.
-- **How it ends:** *Unfreeze* ends it by hand. The next start of the broker also ends it, and a
-  logon or a reboot starts the broker. Either way, the agent is then started if it owes work, or if
-  a message or a closing vote reached it while it was frozen.
-- **To keep it frozen through a logon:** tick *Do not unfreeze on logon* on the web console's
-  confirmation page, or choose the second Freeze entry in the terminal's row menu. It then stays
-  frozen until you unfreeze it yourself.
-
-Anything that restarts the broker lifts an ordinary freeze, such as installing a new build, or a
-crash. The broker treats them all as a logon.
-
-One agent process serves every project this machine includes it in. So a freeze covers the
-agent in each project that lists it, even where it goes by another name. Another repository's
-agent with the same name is left alone. The page names those projects before you agree. A project
-that cannot be reached is named and left unfrozen. *Freeze all* says how many agents it froze out
-of how many it tried.
-
-A frozen agent cannot be restarted, because a restart starts it again. Unfreeze it first. An agent
-somebody opened in an editor can be frozen, so that nothing starts it again, but Parley cannot end
-that session. One left running by a node that is gone is frozen too, but keeps running until you end
-it with Kill (below).
 
 ### When the broker starts again
 
 When a machine's node joins a broker that has just started (after an install, a reboot, or
 `parley serve` run again), each active agent on that machine that owes an open exchange is started,
 once. So an unattended machine that takes a forced update gets its work going again with nobody
-there. It does not start an agent you froze with *Do not unfreeze on logon*, one open outside
+there. It does not start an agent you stopped, one open outside
 Parley, or one left running by a node that is gone, which is started once that process ends. It
 waits five seconds after the node joins, so such a process can connect again first.
 
 Work stays open whatever happens. Stopping an agent, or ending the broker, decides only whether
-anybody is working on it right now. To end work, close its conversation.
+anybody works on it. To end work, close its conversation.
 
 ### An agent left running by a node that is gone
 
@@ -785,12 +769,12 @@ Sometimes a node ends and the agents it started keep running, with nothing holdi
 Such an agent reads *left running by a node that is gone*. (An agent somebody opened in an editor
 reads *open outside Parley* instead.) Nothing can stop a left process at the end of its turn, give
 it a turn, or report its status. It ends by itself only once its work does. Work it owes, and
-messages sent to it while it ran, start it again once it has ended, unless you froze, retired or killed it.
+messages sent to it while it ran, start it again once it has ended, unless you stopped, retired or killed it.
 
 To end it now, press Enter on its row in the terminal, or open its page in the web console, and
 choose **Kill process**. The page first says what is lost: whatever it is part-way through, and
 what the session had learned. What it owes stays owed, and the next work for it starts it again,
-unless you froze it.
+unless you stopped it.
 Only a process a node left behind is offered this. Never one somebody opened, and never one a node
 still holds: stop that one instead.
 
@@ -807,7 +791,7 @@ Parley starts what waits, one at a time, and what you asked for goes first.
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
-- **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. The next work for it asks again.
+- **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
@@ -891,9 +875,9 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
 
 1. Open the agent's page in the web console and choose **Move this repository**. In the terminal, press Enter on the agent's row and choose
    the same. Parley says what will happen. Nothing starts until you choose **Start the move**.
-2. Wait until Parley says **It is safe to move the folder now**. The agent finishes its turn first, so this can take a while. If it is stuck in a turn that never ends, run `parley agents stop <agent>`, which ends the turn once it has run for 20 minutes. You can close the page: once it
+2. Wait until Parley says **It is safe to move the folder now**. The agent finishes its turn first, so this can take a while. If it is stuck in a turn that never ends, cancel the move, stop the agent with *Let agents finish first* off, and start the move again. Press *Start* on the agent when the move is over. You can close the page: once it
    is safe, every page says so, and so does the line above the agents in the terminal. If you have the repository open in a session of your own, Parley asks you to close that one, because it won't.
-   If the agent is also in a project on another computer's Parley, freeze it there first: this computer can't stop work that comes from there.
+   If the agent is also in a project on another computer's Parley, stop it there first, or work that comes from there can start it again.
    `parley agents` names such a project.
 3. Move the folder to where you want it. Parley does not move it for you.
 4. Open a terminal in the new folder and run this:
@@ -902,8 +886,8 @@ is working in a folder, Windows won't let you move it, and a Mac or Linux lets y
    parley enroll .
    ```
 
-The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in. If you had frozen the agent
-before the move, it is still frozen afterwards, until you unfreeze it or the broker next starts. A start does not lift a freeze you made with *Do not unfreeze on logon*.
+The move ends by itself, and the agent picks up what came for it meanwhile. It works in every project the agent is in. If you had stopped the agent
+before the move, it is still stopped afterwards, until you start it.
 
 - There is no hurry. The move stays as it is for days, and when the machine or the broker restarts.
 - **Cancel the move** puts the agent back as it was, at any step. If you have already moved the folder, put it back first.
@@ -1187,7 +1171,7 @@ parley autostart install|status|remove
 parley broker start|stop|restart    the broker this machine starts at logon (below)
                                     (--safe lets every agent finish its turn first)
 parley broker status|log            whether it runs and who is in a turn; the end of its log
-parley agents ...                   list, start, stop, restart, freeze or unfreeze agents (below)
+parley agents ...                   list, start, stop or restart agents (below)
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
 parley enroll ...                   enrol repositories and add them to projects (below)
@@ -1225,27 +1209,27 @@ From a copy of the Parley repository, `./parley-broker.ps1 -Restart -Safe` on Wi
 Use `--safe` when agents may be working. For example, you want to restart the broker after changing
 a setting, and one agent is halfway through a task. With `--safe`:
 
-1. Every agent in every project is frozen, so no new work starts one.
+1. Every agent in every project is held, so no new work starts one.
 2. The command names each agent that is still working, and waits for its turn to end. There is no
    time limit. Once nobody is working it watches for ten seconds more, in case an agent was just
    being started. Work an agent left running in the background is not waited for, and ends with it.
 3. The broker stops. For a restart it starts again, and the command says which projects answer.
-4. The start unfreezes the agents, and starts each one that owes work. An agent you froze with *Do
-   not unfreeze on logon* stays frozen.
+4. The start lets the agents go, and starts each one that owes work. An agent you stopped yourself
+   stays stopped.
 
-**To give up waiting**, press Ctrl+C. The broker keeps running, and the agents this froze are
-unfrozen: wait until the command ends. If you press Ctrl+C again or close the window instead, they
-stay frozen until you unfreeze them or the broker next starts.
+**To give up waiting**, press Ctrl+C. The broker keeps running, and the agents are let
+go: wait until the command ends. If you press Ctrl+C again or close the window instead, they
+stay held until you start them or the broker next starts.
 
-Nothing is stopped, and the agents are unfrozen, if a project on this computer does not answer or no project is found,
+Nothing is stopped, and the agents are let go, if a project on this computer does not answer or no project is found,
 because then nobody can say whether an agent is working. While it waits it gives a project a short while to come
-back. An agent in a project that cannot be reached is named as still frozen. Leave out `--safe` to
+back. An agent in a project that cannot be reached is named as still held. Leave out `--safe` to
 restart anyway.
 
 The command asks the broker itself which agents it is running and which of them are in the middle of
 something. So it also waits for an agent you retired, purged or took out of a project while it was
 working, and for one that works on this computer for a project on another machine (included with
-`parley enroll <folder> --into <project> --broker <address>`). These are not frozen, so a message that
+`parley enroll <folder> --into <project> --broker <address>`). These are not held, so a message that
 reaches one in the last moment before the broker stops can still be cut off.
 
 An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
@@ -1274,10 +1258,9 @@ parley agents                       every agent in this machine's projects: what
                                     how many exchanges wait on its next word, and its projects,
                                     with (retired) beside one it is retired in while active elsewhere
 parley agents start <agent>...      start the agents named
-parley agents stop <agent>...       stop each one once its current turn is over
+parley agents stop <agent>...       stop each one once its current turn is over; it stays stopped
+                                    until you start it
 parley agents restart <agent>...    stop each one once its turn is over, and start it again
-parley agents freeze <agent>...     stop each one, and let nothing start it again
-parley agents unfreeze <agent>...   let it start again
 parley agents start-anyway <agent>...
                                     start one that waits because this computer is short of memory
 ```
@@ -1292,29 +1275,22 @@ For example, you have changed the permissions of two agents and want them to pic
 - **One agent, all its projects.** An agent runs once however many projects it is in, so it is listed
   once, and anything you do reaches it in all of this machine's projects.
 - **Projects on another machine's broker are named, not listed.** An agent here may also be in one
-  (added with `parley enroll <folder> --into <project> --broker <address>`). A freeze does not reach it
-  there, and the command says so, because work from there can still start the agent.
-- **A stop or a restart lets the current turn finish**, for up to 20 minutes, as *Stopping and
-  restarting an agent* above describes. A freeze waits however long the turn runs. The command
-  returns as soon as it has asked. What the agent owes stays owed.
-- **Just after the broker starts, all of these but `freeze` wait a few seconds**, about 15, and say so. An agent that was
+  (added with `parley enroll <folder> --into <project> --broker <address>`). A stop made here
+  keeps it from starting for them too. A stop you made on that machine ends only when you start the agent there.
+- **A stop or a restart lets the current turn finish**, however long that takes, as *Stopping and
+  restarting an agent* above describes. The command returns as soon as it has asked. What the agent owes stays owed. To cut off an agent
+  that is stuck, use the terminal or the web console, and turn off *Let agents finish first*.
+- **A stopped agent stays stopped** until you start it, also after an update or a restart of the computer.
+- **Just after the broker starts, a start, a start-anyway and a restart wait a few seconds**, about 15, and say so. An agent that was
   already open needs that long to connect again, and starting it before then would open a second copy.
-  If the broker starts again while one of them is working, the command stops there and names the agent it
-  had reached. `parley agents` then shows which ones still need it. `freeze` carries on instead.
-- **Stopped one too soon?** Type `parley agents start <agent>`. If it is still finishing its turn, it
-  normally starts again once it has stopped. If another turn was already waiting for it, it may not, so look
-  with `parley agents` afterwards. On an agent that is simply running, `start` gives it a turn. If
-  Claude cannot take turns on its machine, it still asks its node, since a stop may be waiting for it,
-  and says that until Claude works a turn stops the same way.
-  `start --all` leaves the running ones as they are.
+  If the broker keeps starting again while the command waits, nothing is asked, and it says so: type it again.
+- **Stopped one too soon?** Type `parley agents start <agent>` once it has stopped. While it is still finishing its turn, *Let it carry
+  on* on its page in the web console, or in its menu in the terminal, takes the stop back. An agent that is running already is left as it is.
 - **One that has never run is not listed.** To start one for the first time, open a conversation in its
   project in the terminal, go to the Room pane and press Space on its name. To start every agent in a
   project that has never run, open the project's Agents list and press Alt+u.
-- **A stopped agent starts again when work arrives.** To keep it stopped, freeze it. The next start of
-  the broker lifts the freeze. To keep one frozen through that, use *Do not unfreeze on logon* in the
-  web console, or the second Freeze entry in the terminal's menu for the agent. `unfreeze` lifts that kind too.
 - **A mistyped name does nothing to anybody**, including the other agents you named.
-- An agent open in your own editor is not stopped, and the command says so. Ending an agent in the
+- An agent open in your own editor goes on until you close it, and then nothing starts it. Ending an agent in the
   middle of its turn, and retiring or purging one, stay in the terminal and the web console.
 
 In the list, a number under *OWES* followed by `+?` means there may be more than it says, because a
@@ -1324,8 +1300,8 @@ and with 69 when it did not, such as when a project did not answer, and it says 
 setting it does not understand exits with 64, and nothing is done.
 
 From a copy of the Parley repository, `./parley-broker.ps1 -Restart orders, billing` or
-`./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`,
-`-Freeze`, `-Unfreeze` and `-All`. With no agent named, `-Start`, `-Stop` and `-Restart` are about the
+`./parley-broker.sh --restart orders billing` does the same, and so do `-List`, `-Start`, `-Stop`
+and `-All`. With no agent named, `-Start`, `-Stop` and `-Restart` are about the
 broker.
 
 `--project` and `--broker` are refused here, and a project chosen with `parley use` makes no difference. If `PARLEY_BROKER`
@@ -1362,7 +1338,8 @@ parley enroll --move [--apply]                   bring this machine's repositori
                                                  the Agents registry up to date (see Upgrading)
 parley enroll <folder> --move [--name <role>]    the same for one checkout. --name keeps that
               [--apply]                          name when its old entries named it differently
-parley repair [<agent>...]                       put an agent's setup right and start it. With no
+parley repair [<agent>...]                       put an agent's setup right and start it, unless
+                                                 you stopped it: then it stays stopped. With no
                                                  name, choose from a list
 ```
 
@@ -1370,7 +1347,7 @@ parley repair [<agent>...]                       put an agent's setup right and 
 `.mcp.json` went back to the old format, or is missing. `parley repair` lists this machine's agents
 and marks the ones that need it; type a number or a name. Parley already knows the folder and the
 projects, so you type neither. It puts that file right, keeps the agent's projects as they are, and
-starts the agent. Anything it takes out of the file is named. If Claude Code had approved the old
+starts the agent. An agent you stopped stays stopped until you start it. Anything it takes out of the file is named. If Claude Code had approved the old
 entries, the approval is carried to the new one, in `.claude/settings.local.json` and your
 `~/.claude.json` ([what that means for open sessions](launch-configuration.md#upgrading-from-an-older-build)).
 "needs you" in the list means it cannot be put right for you, and says what to do. If the repository keeps `.mcp.json` in git, commit it afterwards: until then a

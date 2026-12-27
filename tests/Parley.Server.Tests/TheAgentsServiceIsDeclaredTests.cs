@@ -9,8 +9,8 @@ namespace Parley.Server.Tests;
 /// <remarks>
 /// <para>
 /// In process, <c>SurfaceBoundaryTests</c> makes a new public method on the broker a decision. On the wire nothing did: the
-/// per-operation guards (<c>ArchiveBoundaryTests</c> for archive, destroy, start and force-conclude; <c>FreezingAnAgentTests</c>
-/// for freeze) name the operator operations that existed when each was written, and none names the ones SPEC.md §10.2 gained
+/// per-operation guards (<c>ArchiveBoundaryTests</c> for archive, destroy, start and force-conclude; <c>HoldingAnAgentTests</c>
+/// for stop, hold and release) name the operator operations that existed when each was written, and none names the ones SPEC.md §10.2 gained
 /// since: <c>stop</c>, <c>restart</c>, <c>kill</c>, <c>locate_exchange</c> and <c>read_shared_file</c>. <c>Kill</c> added to
 /// <c>service Agents</c> and served by <c>AgentsService</c> passed every boundary test, though it lets an agent end another
 /// agent's process.
@@ -77,7 +77,8 @@ public sealed class TheAgentsServiceIsDeclaredTests
         Assert.Contains("Kill", operators);
         Assert.Contains("LocateExchange", operators);
         Assert.Contains("ReadSharedFile", operators);
-        Assert.Contains("Freeze", operators);
-        Assert.Contains("Unfreeze", operators);
+        Assert.Contains("CarryOn", operators);
+        Assert.Contains("Hold", operators);
+        Assert.Contains("Release", operators);
     }
 }

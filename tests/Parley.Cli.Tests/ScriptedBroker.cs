@@ -8,6 +8,8 @@ namespace Parley.Cli.Tests;
 /// <summary>One project's broker, scripted over gRPC, for the commands that read and act across projects.</summary>
 internal sealed class ScriptedBroker : HttpMessageHandler
 {
+    private const string Since = "2026-12-13T09:00:00.0000000Z";
+
     public Func<bool> Answering { get; init; } = () => true;
 
     public List<string> Asked { get; } = [];
@@ -19,12 +21,14 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
     public List<Wire.HostedAgent> Hosted { get; } = [];
 
-    public List<string> Frozen { get; } = [];
+    /// <summary>Every agent a person stopped here.</summary>
+    public List<string> Stopped { get; } = [];
 
-    public List<string> Unfrozen { get; } = [];
+    /// <summary>Every agent the safe restart held here, which is never a person's stop.</summary>
+    public List<string> Holds { get; } = [];
 
-    /// <summary>Every unfreeze asked for, whether or not there was a freeze to lift.</summary>
-    public List<string> UnfreezesAsked { get; } = [];
+    /// <summary>Every agent let go of by the safe restart that held it.</summary>
+    public List<string> Released { get; } = [];
 
     /// <summary>Whether no node of the agent's machine is here to be asked anything.</summary>
     public bool HoldsNoNode { get; set; }
@@ -41,18 +45,16 @@ internal sealed class ScriptedBroker : HttpMessageHandler
     /// <summary>The run each start named.</summary>
     public List<string> StartedFrom { get; } = [];
 
-    public bool KeptFrozen { get; private set; }
-
     public bool Down { get; set; }
 
-    /// <summary>Whether it goes down on a freeze, having made it and said nothing.</summary>
-    public bool LosesTheFreeze { get; set; }
+    /// <summary>Whether it goes down on a safe restart's hold, having made it and said nothing.</summary>
+    public bool LosesTheHold { get; set; }
 
     public bool ByHand { get; set; }
 
     public string Process { get; set; } = "stopping";
 
-    public Wire.RegistryRow Add(string agent, bool running, bool frozen = false, string identity = "")
+    public Wire.RegistryRow Add(string agent, bool running, bool stopped = false, string identity = "")
     {
         var row = new Wire.RegistryRow
         {
@@ -63,7 +65,8 @@ internal sealed class ScriptedBroker : HttpMessageHandler
             Connected = running,
             Presence = running ? Wire.AgentPresence.Running : Wire.AgentPresence.Startable,
             Identity = identity,
-            FrozenUtc = frozen ? "2026-12-13T09:00:00.0000000Z" : string.Empty,
+            HeldUtc = stopped ? Since : string.Empty,
+            HeldFor = stopped ? Wire.HoldReason.Person : Wire.HoldReason.Unspecified,
         };
 
         Rows.Add(row);
@@ -85,7 +88,8 @@ internal sealed class ScriptedBroker : HttpMessageHandler
         {
             "Implements" => new Wire.ImplementsReply { ProtocolVersion = "0.26", BrokerVersion = "0.0.0", Hosted = { Hosted } },
             "DescribeRegistry" => new Wire.RegistryReply { Rows = { Rows }, BrokerRun = Run },
-            "Freeze" => Freeze(Wire.FreezeRequest.Parser.ParseFrom(payload)),
+            "Hold" => Hold(Wire.AgentRequest.Parser.ParseFrom(payload).Agent),
+            "Release" => Release(Wire.AgentRequest.Parser.ParseFrom(payload).Agent),
             "DescribeWaiting" => new Wire.WaitingReply
             {
                 Edges =
@@ -96,10 +100,10 @@ internal sealed class ScriptedBroker : HttpMessageHandler
                 },
             },
             "Start" when Wire.StartRequest.Parser.ParseFrom(payload) is { Anyway: true } let => Ask("start-anyway", let.Agent),
+            "Start" when Wire.StartRequest.Parser.ParseFrom(payload) is { EndStopOnly: true } ended => EndStop(ended.Agent),
             "Start" => Start(Wire.StartRequest.Parser.ParseFrom(payload)),
-            "Stop" => Ask("stop", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
+            "Stop" => Stop(Wire.StopRequest.Parser.ParseFrom(payload).Agent),
             "Restart" => Ask("restart", Wire.StopRequest.Parser.ParseFrom(payload).Agent),
-            "Unfreeze" => Unfreeze(Wire.AgentRequest.Parser.ParseFrom(payload)),
             var other => throw new InvalidOperationException($"{other} is not something this command asks."),
         };
 
@@ -132,7 +136,28 @@ internal sealed class ScriptedBroker : HttpMessageHandler
 
         var changed = Ask("start", asked.Agent).Changed;
 
-        return new Wire.StartReply { Changed = changed && NotSetUp is null, SetupProblem = NotSetUp };
+        return new Wire.StartReply
+        {
+            Changed = changed && NotSetUp is null, SetupProblem = NotSetUp, NoLongerStopped = Lift(asked.Agent, Wire.HoldReason.Person),
+        };
+    }
+
+    private Wire.StartReply EndStop(string agent)
+    {
+        Asked.Add($"end-stop {agent}");
+
+        return new Wire.StartReply { NoLongerStopped = Lift(agent, Wire.HoldReason.Person) };
+    }
+
+    private Wire.StopReply Stop(string agent)
+    {
+        _ = Ask("stop", agent);
+        Stopped.Add(agent);
+
+        // With no node of its machine here it changes nothing, as for one that is not running.
+        return HoldsNoNode
+            ? new Wire.StopReply { Process = "no_node" }
+            : new Wire.StopReply { Changed = Mark(agent, Wire.HoldReason.Person), Process = Process };
     }
 
     private Wire.DidItReply Ask(string act, string agent)
@@ -142,36 +167,57 @@ internal sealed class ScriptedBroker : HttpMessageHandler
         return new Wire.DidItReply { Changed = !HoldsNoNode };
     }
 
-    private Wire.FreezeReply Freeze(Wire.FreezeRequest asked)
+    private Wire.StopReply Hold(string agent)
     {
-        var row = Rows.Single(r => r.Name == asked.Agent);
-        var changed = row.FrozenUtc.Length == 0;
-        row.FrozenUtc = "2026-12-13T09:00:00.0000000Z";
-        Frozen.Add(asked.Agent);
-        KeptFrozen |= asked.KeepFrozen;
+        var changed = Mark(agent, Wire.HoldReason.Restart);
+        Holds.Add(agent);
 
-        if (LosesTheFreeze)
+        if (LosesTheHold)
         {
             Down = true;
 
             throw new HttpRequestException("The answer was lost.");
         }
 
-        return new Wire.FreezeReply { Changed = changed, Process = Process };
+        return new Wire.StopReply { Changed = changed, Process = Process };
     }
 
-    private Wire.DidItReply Unfreeze(Wire.AgentRequest asked)
+    private Wire.DidItReply Release(string agent)
     {
-        UnfreezesAsked.Add(asked.Agent);
+        var lifted = Lift(agent, Wire.HoldReason.Restart);
 
-        var row = Rows.SingleOrDefault(r => r.Name == asked.Agent && r.FrozenUtc.Length > 0);
-
-        if (row is not null)
+        if (lifted)
         {
-            row.FrozenUtc = string.Empty;
-            Unfrozen.Add(asked.Agent);
+            Released.Add(agent);
         }
 
-        return new Wire.DidItReply { Changed = row is not null };
+        return new Wire.DidItReply { Changed = lifted };
+    }
+
+    // As the store does it: one already held keeps the reason it has.
+    private bool Mark(string agent, Wire.HoldReason reason)
+    {
+        var row = Rows.Single(r => r.Name == agent);
+
+        if (row.HeldUtc.Length > 0)
+        {
+            return false;
+        }
+
+        (row.HeldUtc, row.HeldFor) = (Since, reason);
+
+        return true;
+    }
+
+    private bool Lift(string agent, Wire.HoldReason reason)
+    {
+        if (Rows.SingleOrDefault(r => r.Name == agent && r.HeldFor == reason) is not { } row)
+        {
+            return false;
+        }
+
+        (row.HeldUtc, row.HeldFor) = (string.Empty, Wire.HoldReason.Unspecified);
+
+        return true;
     }
 }

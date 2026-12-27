@@ -34,14 +34,14 @@ public sealed record RepositoryMoveOutcome(AgentName Agent, IReadOnlyList<MovedI
 /// <param name="Owes">How many open exchanges wait on it, across the projects read.</param>
 public sealed record MoveReach(AgentRecord Agent, IReadOnlyList<string> Projects, IReadOnlyList<string> Unread, int Owes)
 {
-    /// <summary>Gets the projects where the person has frozen it, which a move leaves frozen.</summary>
-    public IReadOnlyList<string> FrozenIn { get; init; } = [];
+    /// <summary>Gets the projects where the person has stopped it, which a move leaves stopped.</summary>
+    public IReadOnlyList<string> StoppedIn { get; init; } = [];
 }
 
 /// <summary>Starts and cancels a move of an agent's repository in every project that lists the agent (SPEC.md §14).</summary>
 /// <remarks>
-/// The surface loops, not the broker, for the reasons <see cref="AgentFreezing"/> gives, whose reading of which projects serve the
-/// agent this uses: a folder free in one project's eyes is not free while another's work can start the agent in it.
+/// The surface loops, not the broker, for the reason <see cref="RestartHold"/> gives, over the projects <see cref="AgentProjects"/>
+/// finds: a folder free in one project's eyes is not free while another's work can start the agent in it.
 /// </remarks>
 public static class AgentMoving
 {
@@ -55,7 +55,7 @@ public static class AgentMoving
         BrokerDirectory directory, string project, AgentName agent, CancellationToken cancellationToken = default) =>
         ActAsync(directory, project, agent, (broker, named, token) => broker.StartMoveAsync(named, token), cancellationToken, WhereStarted);
 
-    /// <summary>Cancels a move: the freeze it made is lifted, and the agent starts if work waits for it.</summary>
+    /// <summary>Cancels a move: its own hold is lifted, and the agent starts if work waits for it.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="project">The project the person acts in.</param>
     /// <param name="agent">The agent, by its name in that project.</param>
@@ -77,7 +77,7 @@ public static class AgentMoving
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(agent);
 
-        var (listing, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent.Name, cancellationToken).ConfigureAwait(false);
+        var (listing, unreachable) = await AgentProjects.ServedByAsync(directory, project, agent.Name, cancellationToken).ConfigureAwait(false);
         var serving = WhereStarted(listing);
         var owes = await Task.WhenAll(serving.Select(async at => directory.Find(at.Project) is not { } settings
             ? 0
@@ -91,7 +91,7 @@ public static class AgentMoving
             [.. unreachable.Select(one => one.Project).Order(StringComparer.Ordinal)],
             owes.Sum())
         {
-            FrozenIn = [.. serving.Where(at => at.Frozen).Select(at => at.Project).Order(StringComparer.Ordinal)],
+            StoppedIn = [.. serving.Where(at => at.Held).Select(at => at.Project).Order(StringComparer.Ordinal)],
         };
     }
 
@@ -109,7 +109,7 @@ public static class AgentMoving
     {
         ArgumentNullException.ThrowIfNull(directory);
 
-        var (serving, unreachable) = await AgentFreezing.ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
+        var (serving, unreachable) = await AgentProjects.ServedByAsync(directory, project, agent, cancellationToken).ConfigureAwait(false);
         var done = unreachable.Select(one => new MovedIn(one.Project, false, one.Problem)).ToList();
 
         foreach (var (name, named) in among?.Invoke(serving) ?? serving)

@@ -73,11 +73,18 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
-            Read(row.FrozenUtc),
-            row.KeepFrozen,
+            Read(row.HeldUtc),
+            row.HeldFor switch
+            {
+                Wire.HoldReason.Person => HoldReason.Person,
+                Wire.HoldReason.Restart => HoldReason.Restart,
+                Wire.HoldReason.Move => HoldReason.Move,
+                _ => null,
+            },
             Move(row.Move))
         {
             NotStartedHere = row.NotStartedHere,
+            MessagesWaiting = Math.Max(0, row.MessagesWaiting),
         })];
     }
 
@@ -97,7 +104,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         },
         Read(move.StoppedUtc))
     {
-        StaysFrozen = move.StaysFrozen,
+        StaysStopped = move.StaysStopped,
     };
 
     /// <summary>Reads how an accepted line was arrived at, off a registry row.</summary>
@@ -207,7 +214,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             new Wire.StartRequest { Agent = agent.Value, Because = because ?? string.Empty, BrokerRun = readFrom ?? string.Empty },
             cancellationToken: cancellationToken);
 
-        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem), Memory(reply.MemoryWait));
+        return new StartAnswer(reply.Changed, Setup(reply.SetupProblem), Memory(reply.MemoryWait), reply.NoLongerStopped);
     }
 
     /// <summary>Lets an agent's start or turn go on now, though its machine is short of memory.</summary>
@@ -231,39 +238,64 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         wait is not null && Read(wait.SinceUtc) is { } since ? new MemoryWait(since, wait.FreeBytes, wait.NeedsBytes, wait.Opened) : null;
 
     /// <inheritdoc/>
-    public async Task<bool> StopAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
-    {
-        var reply = await _operators.StopAsync(
-            new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty },
-            cancellationToken: cancellationToken);
+    public async Task<StopResult> StopAsync(
+        AgentName agent, string because, bool now = false, CancellationToken cancellationToken = default) =>
+        Stopped(await _operators.StopAsync(
+            new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty, Now = now },
+            cancellationToken: cancellationToken));
 
-        return reply.Changed;
-    }
+    private static StopResult Stopped(Wire.StopReply reply) => new(reply.Changed, reply.Process switch
+    {
+        "stopping" => StopProcess.Stopping,
+        "open_outside" => StopProcess.OpenOutside,
+        "left_running" => StopProcess.LeftRunning,
+        "no_node" => StopProcess.NoNode,
+        _ => StopProcess.NotRunning
+    });
 
     /// <inheritdoc/>
-    public async Task<StartAnswer> RestartAsync(AgentName agent, string because, CancellationToken cancellationToken = default)
+    public async Task<StartAnswer> RestartAsync(
+        AgentName agent, string because, bool now = false, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.RestartAsync(
-            new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty },
+            new Wire.StopRequest { Agent = agent.Value, Because = because ?? string.Empty, Now = now },
             cancellationToken: cancellationToken);
 
         return new StartAnswer(reply.Changed, Setup(reply.SetupProblem));
     }
 
     /// <inheritdoc/>
-    public async Task<FreezeResult> FreezeAsync(AgentName agent, bool keepFrozen = false, CancellationToken cancellationToken = default)
+    public async Task<bool> CarryOnAsync(AgentName agent, CancellationToken cancellationToken = default)
     {
-        var reply = await _operators.FreezeAsync(
-            new Wire.FreezeRequest { Agent = agent.Value, KeepFrozen = keepFrozen }, cancellationToken: cancellationToken);
+        var reply = await _operators.CarryOnAsync(
+            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
 
-        return new FreezeResult(reply.Changed, reply.Process switch
-        {
-            "stopping" => FreezeProcess.Stopping,
-            "open_outside" => FreezeProcess.OpenOutside,
-            "left_running" => FreezeProcess.LeftRunning,
-            "no_node" => FreezeProcess.NoNode,
-            _ => FreezeProcess.NotRunning
-        });
+        return reply.Changed;
+    }
+
+    /// <summary>Ends a person's stop here and starts nothing for it: the surface starts the agent in another of its projects next.</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether it was stopped. Work or mail that waits here is asked for, as when any hold ends.</returns>
+    public async Task<bool> EndStopAsync(AgentName agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.StartAsync(
+            new Wire.StartRequest { Agent = agent.Value, EndStopOnly = true }, cancellationToken: cancellationToken);
+
+        return reply.NoLongerStopped;
+    }
+
+    /// <inheritdoc/>
+    public async Task<StopResult> HoldAsync(AgentName agent, CancellationToken cancellationToken = default) =>
+        Stopped(await _operators.HoldAsync(new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken));
+
+    /// <inheritdoc/>
+    public async Task<bool> ReleaseAsync(AgentName agent, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.ReleaseAsync(
+            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
+
+        return reply.Changed;
     }
 
     /// <inheritdoc/>
@@ -279,15 +311,6 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     public async Task<bool> CancelMoveAsync(AgentName agent, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.CancelMoveAsync(
-            new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
-
-        return reply.Changed;
-    }
-
-    /// <inheritdoc/>
-    public async Task<bool> UnfreezeAsync(AgentName agent, CancellationToken cancellationToken = default)
-    {
-        var reply = await _operators.UnfreezeAsync(
             new Wire.AgentRequest { Agent = agent.Value }, cancellationToken: cancellationToken);
 
         return reply.Changed;

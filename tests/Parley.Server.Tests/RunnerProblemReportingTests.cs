@@ -168,24 +168,6 @@ public sealed class RunnerProblemReportingTests
     }
 
     [Fact]
-    public async Task A_restart_asked_after_a_stop_keeps_it_when_the_stopped_process_goes()
-    {
-        await using var broker = await LoopbackBroker.StartAsync(Ct);
-        await using var node = await JoinedNodeClient.JoinAsync(broker, Here, ["billing"], Ct, reportsTurns: true);
-        var agent = await LaunchedAsync(broker, node);
-        var operators = broker.ConnectAsOperator();
-
-        await SayAsync(node, 1, SignedOut());
-        _ = await operators.StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
-        _ = await operators.RestartAsync(new Wire.StopRequest { Agent = Agent, Because = "try" }, cancellationToken: Ct);
-
-        // The node does the latest ending asked: a process follows, so the reason stands until it says.
-        await agent.DisposeAsync();
-        await GoneFromTheBrokerAsync(broker);
-        Assert.NotNull(await ProblemAsync(broker));
-    }
-
-    [Fact]
     public async Task A_stopped_process_that_goes_after_the_next_one_started_does_not_take_the_new_ones_reason()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
@@ -304,7 +286,7 @@ public sealed class RunnerProblemReportingTests
         await GoneFromTheBrokerAsync(broker);
 
         var reply = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent, Because = "enough" }, cancellationToken: Ct);
-        Assert.False(reply.Changed);
+        Assert.Equal("not_running", reply.Process);
 
         var command = await node.WaitForCommandAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Stop, command.CommandCase);

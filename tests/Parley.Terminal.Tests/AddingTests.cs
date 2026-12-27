@@ -105,6 +105,24 @@ public sealed class AddingTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task One_the_person_stopped_is_added_and_stays_stopped()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var orders = AgentName.Create("orders@" + MachineName.Current);
+        await _broker.Runtime.UseConnectionAsync((connection, _, token) => new AgentRepository(connection).RegisterIfAbsentAsync(
+            new AgentRecord(orders, "claude-code", AgentTier.Full, Workspace, null, null, false, AgentStatus.Active), token), ct);
+        var broker = new BrokerClient(_broker.Operators);
+        _ = await broker.StopAsync(orders, "to work there", cancellationToken: ct);
+
+        using var driving = Driving.Open();
+        using var shell = await OpenAsync(driving, catalogued: true);
+        await AddAsync(driving, shell, Workspace, "orders");
+
+        Assert.Contains("You stopped it, so it was not started, and it stays stopped until you start it.", shell.Said, StringComparison.Ordinal);
+        Assert.True(Assert.Single(await broker.RegistryAsync(ct), row => row.Name == orders).Stopped);
+    }
+
+    [Fact]
     public async Task Adding_an_agent_Antigravity_runs_puts_the_pointer_where_Antigravity_reads_it()
     {
         // The registry already starts this checkout with `agy` (docs/runners.md). Antigravity reads AGENTS.md or GEMINI.md,

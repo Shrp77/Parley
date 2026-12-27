@@ -39,7 +39,7 @@ It also asks how many open exchanges wait on this agent's next word
 (``--with-owed``), and tells it only at ``Stop``. The broker counts every one,
 leaving out only an exchange whose message is still uncollected (that is mail),
 the facilitator's question, and one in a conversation where the agent is waiting
-on an agent a person has frozen. It does not try to tell an agent rightly waiting
+on an agent a person has stopped. It does not try to tell an agent rightly waiting
 on somebody else's answer from one that stopped half way: which owed exchange a
 request is for is recorded nowhere, and every rule that tried went quiet on real
 work in some case. So a waiting agent is told too, and says so in one line and

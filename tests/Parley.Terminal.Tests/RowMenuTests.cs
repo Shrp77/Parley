@@ -62,10 +62,10 @@ public sealed class RowMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_running_agent_offers_stop_and_restart_only_when_Parley_started_it(bool startedByParley)
+    public async Task A_running_agent_offers_stop_and_only_one_Parley_started_offers_restart(bool startedByParley)
     {
         // SPEC.md §11.1's third way an agent ends. One open outside Parley belongs to whoever opened it: no node holds
-        // its process, so the menu leaves both out rather than offering what the broker would refuse.
+        // its process, so nothing here can start it again. A stop still means that no work starts it once it is closed.
         await using var seated = await OnAgentsAsync();
         using var channel = Grpc.Net.Client.GrpcChannel.ForAddress(seated.Address);
         var nodes = new Parley.Transport.Nodes.NodesClient(channel);
@@ -111,8 +111,8 @@ public sealed class RowMenuTests
 
         var offered = Open(seated, orders.Value);
 
-        Assert.Equal(startedByParley, offered.Contains(Shell.StopThisTitle + orders.Value));
-        Assert.Equal(startedByParley, offered.Contains(Shell.RestartThisTitle + orders.Value));
+        Assert.Contains(Shell.StopThisTitle, offered);
+        Assert.Equal(startedByParley, offered.Contains(Shell.RestartThisTitle));
 
         // Neither a supervised process nor somebody's editor is one to kill.
         Assert.DoesNotContain(Shell.KillThisTitle + orders.Value, offered);
@@ -121,10 +121,10 @@ public sealed class RowMenuTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task One_a_node_that_is_gone_left_running_offers_kill_and_neither_stop_nor_restart(bool frozen)
+    public async Task One_a_node_that_is_gone_left_running_offers_kill_and_neither_stop_nor_restart(bool stopped)
     {
-        // Frozen too: a freeze does not make a left process anybody's to stop, and its row once offered Stop and Restart and
-        // no Kill (review, lens 3 run B on d99806d9).
+        // Stopped too: a stop does not make a left process anybody's to end at its turn's end, and its row once offered Stop and
+        // Restart and no Kill (review, lens 3 run B on d99806d9).
         // SPEC.md §11.1. It carries a launch token no node now holds: nothing holds its process to wait for a turn, so
         // the menu offers the one thing that can be done, and not what the broker would refuse.
         await using var seated = await OnAgentsAsync();
@@ -159,9 +159,9 @@ public sealed class RowMenuTests
 
         Assert.True(await attached.ResponseStream.MoveNext(Ct), "the attach stream said nothing");
 
-        if (frozen)
+        if (stopped)
         {
-            Assert.True((await seated.Operators.FreezeAsync(orders, cancellationToken: Ct)).Changed);
+            Assert.True((await seated.Operators.StopAsync(orders, "a test", cancellationToken: Ct)).Changed);
         }
 
         await seated.Shell.RefreshAsync(Ct);
@@ -172,9 +172,9 @@ public sealed class RowMenuTests
         var offered = Open(seated, orders.Value);
 
         Assert.Contains(Shell.KillThisTitle + orders.Value, offered);
-        Assert.DoesNotContain(Shell.StopThisTitle + orders.Value, offered);
-        Assert.DoesNotContain(Shell.RestartThisTitle + orders.Value, offered);
-        Assert.DoesNotContain("Start " + orders.Value, offered);
+        Assert.DoesNotContain(Shell.StopThisTitle, offered);
+        Assert.DoesNotContain(Shell.RestartThisTitle, offered);
+        Assert.DoesNotContain(Shell.StartThisTitle, offered);
     }
 
     [Fact]
@@ -233,13 +233,16 @@ public sealed class RowMenuTests
         return seated;
     }
 
+    private static string TitleOf(string row) =>
+        Parley.Core.AgentName.Create(row) is { } name && Parley.Core.PersonSeat.Is(name) ? row : Seated.MenuOf(name);
+
     /// <summary>Puts the cursor on a row, presses Enter, and reads what the menu offers.</summary>
     private static IReadOnlyList<string> Open(Seated seated, string row)
     {
         seated.Session.Row(seated.Shell.Agents.List, row);
         seated.Session.Enter();
 
-        var menu = (ChoiceDialog)seated.Session.Find(row);
+        var menu = (ChoiceDialog)seated.Session.Find(TitleOf(row));
 
         return [.. menu.Choices.Source!.ToList().Cast<object?>().Select(choice => choice?.ToString() ?? string.Empty)];
     }
@@ -249,7 +252,7 @@ public sealed class RowMenuTests
     {
         Open(seated, row);
 
-        var menu = (ChoiceDialog)seated.Session.Find(row);
+        var menu = (ChoiceDialog)seated.Session.Find(TitleOf(row));
 
         seated.Session.Row(menu.Choices, entry);
         seated.Session.Enter();

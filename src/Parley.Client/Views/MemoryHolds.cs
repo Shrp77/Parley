@@ -45,13 +45,13 @@ public static class MemoryHolds
 
     /// <summary>Whatever waits for an agent, so what <see cref="Act"/> would let through, or null.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>Null while a turn runs, since it is then at work, and for one frozen, retired or being moved. A session a person opened
+    /// <returns>Null while a turn runs, since it is then at work, and for one held, retired or being moved. A session a person opened
     /// has one when a command of its waits.</returns>
     public static MemoryWait? AnyFor(AgentRecord agent)
     {
         ArgumentNullException.ThrowIfNull(agent);
 
-        return agent is { Frozen: false, Move: null, Turns: { RunningSince: null, Memory: { } wait } }
+        return agent is { Held: false, Move: null, Turns: { RunningSince: null, Memory: { } wait } }
             && agent.Status != AgentStatus.Retired
                 ? wait
                 : null;

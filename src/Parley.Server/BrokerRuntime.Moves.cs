@@ -117,7 +117,7 @@ public sealed partial class BrokerRuntime
         return new AgentMove(
             move.Started, SetupProblem.Create(SetupProblemKind.FolderMissing, move.From).Path, StepOf(agent, place), place?.Stopped)
         {
-            StaysFrozen = move.StaysFrozen,
+            StaysStopped = move.StaysStopped,
         };
     }
 
@@ -150,18 +150,23 @@ public sealed partial class BrokerRuntime
         }
     }
 
-    // Why a frozen agent is not started: the person's freeze, which outlasts a move they start after it, or the move that made one.
-    private WakeOutcome Held(AgentName agent) => _moves.TryGetValue(agent, out var move) && !move.StaysFrozen ? WakeOutcome.BeingMoved : WakeOutcome.Frozen;
+    // What a sender is told: a move and a restart of Parley end by themselves, and a stop is the person's to end.
+    private WakeOutcome WhyHeld(AgentName agent) => HeldFor(agent) switch
+    {
+        HoldReason.Move => WakeOutcome.BeingMoved,
+        HoldReason.Restart => WakeOutcome.Restarting,
+        _ => WakeOutcome.Stopped,
+    };
 
-    /// <summary>Whether the freeze an agent is under is to stop this session's process.</summary>
+    /// <summary>Whether the hold an agent is under is to stop this session's process.</summary>
     /// <remarks>
-    /// <b>A move's own freeze stops only what works in the folder being moved.</b> Another project may have ended its part and started the
+    /// <b>A move's own hold stops only what works in the folder being moved.</b> Another project may have ended its part and started the
     /// agent in the new folder before this one's node says where it is now, which ends the move here too (review, lens 1 run 21 on 58fbf704).
     /// </remarks>
-    private bool FreezeStops(AttachedAgent session) =>
+    private bool HoldStops(AttachedAgent session) =>
         session.StartedByParley
         && !(_moves.TryGetValue(session.Name, out var move)
-            && !move.StaysFrozen
+            && !move.StaysStopped
             && session.Folder is { Length: > 0 } folder
 
             // In any case: a folder typed another way is the same one on most machines, and taken for another it would never be let go of.
@@ -196,28 +201,28 @@ public sealed partial class BrokerRuntime
         }
 
         // **Not safe while a session may only be on its way back**: one open in the folder reads as none until then.
-        return _placesAsked.ContainsKey(agent) || !IsFrozen(agent) || MayBeReattaching(node)
+        return _placesAsked.ContainsKey(agent) || !IsHeld(agent) || MayBeReattaching(node)
             ? MoveStep.Stopping
             : MoveStep.Safe;
     }
 
-    /// <summary>Starts a move: freezes the agent, kept through a start of the broker, and has its node stop it once its turn ends.</summary>
+    /// <summary>Starts a move: holds the agent, kept through a start of the broker, and has its node stop it once its turn ends.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="from">The folder it is leaving.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>Whether it was started; false when one stands already, or there is no agent to move.</returns>
     internal async Task<bool> StartMoveAsync(AgentName agent, string from, CancellationToken cancellationToken)
     {
-        // Marked in the same turn at the store as the write, as a freeze is, so the two never tell different stories.
+        // Marked in the same turn at the store as the write, as a hold is, so the two never tell different stories.
         var started = await UseConnectionAsync(
             async (connection, now, ct) =>
             {
-                if (await new MovedFolderRepository(connection).BeginAsync(agent, from, now, RunId, ct).ConfigureAwait(false) is not { } begun)
+                if (await new MovedFolderRepository(connection).BeginAsync(agent, from, now, ct).ConfigureAwait(false) is not { } begun)
                 {
                     return false;
                 }
 
-                MarkFrozen(agent, true);
+                MarkHeld(agent, begun.StaysStopped ? HoldReason.Person : HoldReason.Move);
                 _moves[agent] = begun;
 
                 return true;
@@ -227,7 +232,7 @@ public sealed partial class BrokerRuntime
         // Asked again by a person who presses it again, since a node may have left and come back between.
         if (_moves.ContainsKey(agent))
         {
-            _ = RequestStop(agent, restart: false, "a person is moving its repository", freeze: true);
+            _ = RequestStop(agent, restart: false, "a person is moving its repository");
 
             if (_nodes.TryGetValue(agent.Machine, out var node))
             {
@@ -249,14 +254,14 @@ public sealed partial class BrokerRuntime
         }
     }
 
-    /// <summary>Ends a move, finished or cancelled: lifts the freeze it made, and asks the agent to start if anything waits for it.</summary>
+    /// <summary>Ends a move, finished or cancelled: lifts the hold it made, and asks the agent to start if anything waits for it.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why it is started, for the node's log.</param>
     /// <returns>Whether one stood.</returns>
     /// <remarks>
-    /// <para>Not cancelled with the caller, as an unfreeze is not (<see cref="UnfrozenAsync"/>).</para>
+    /// <para>Not cancelled with the caller, as a lift is not (<see cref="LiftedAsync"/>).</para>
     /// <para>
-    /// <b>The start waits as a lapsed freeze's does</b> (<see cref="WakeOnceReattachedAsync"/>): a node says where its agents are as it joins,
+    /// <b>The start waits as a lapsed hold's does</b> (<see cref="WakeOnceReattachedAsync"/>): a node says where its agents are as it joins,
     /// and a session open in the new folder attaches after it, so one asked for at once put two sessions in one checkout (review, lens 1 run 10
     /// on 2269f9f0). It is owed in the store until it is asked for, through a machine that is away and a start of the broker too.
     /// </para>
@@ -264,16 +269,16 @@ public sealed partial class BrokerRuntime
     internal async Task<bool> EndMoveAsync(AgentName agent, string because)
     {
         var spared = false;
-        var (ended, frozen) = await UseConnectionAsync(
+        var (ended, stopped) = await UseConnectionAsync(
             async (connection, _, ct) =>
             {
-                var outcome = await new MovedFolderRepository(connection).EndAsync(agent, RunId, ct).ConfigureAwait(false);
+                var outcome = await new MovedFolderRepository(connection).EndAsync(agent, ct).ConfigureAwait(false);
 
-                // The freeze first: without its move it would read as the person's, which stops the agent wherever it works.
-                if (outcome is { Ended: true, Frozen: false })
+                // The hold first: without its move it would read as the person's, which stops the agent wherever it works.
+                if (outcome is { Ended: true, Stopped: false })
                 {
-                    MarkFrozen(agent, false);
-                    _lapsed[agent.Value] = true;
+                    MarkHeld(agent, null);
+                    _owed[agent.Value] = true;
                 }
 
                 spared = ForgetMove(agent);
@@ -282,17 +287,17 @@ public sealed partial class BrokerRuntime
             },
             CancellationToken.None).ConfigureAwait(false);
 
-        if (ended && !frozen)
+        if (ended && !stopped)
         {
-            NoteUnfrozenWhileUp(agent, spared);
+            NoteLiftedWhileUp(agent, spared);
 
-            if ((!_nodes.TryGetValue(agent.Machine, out var node) || !MayBeReattaching(node)) && _lapsed.TryRemove(agent.Value, out _))
+            if ((!_nodes.TryGetValue(agent.Machine, out var node) || !MayBeReattaching(node)) && _owed.TryRemove(agent.Value, out _))
             {
-                await PayLapseAsync(agent, because).ConfigureAwait(false);
+                await PayOwedAsync(agent, because).ConfigureAwait(false);
             }
 
             // Not asked for yet. With no node the next join asks for it. One that has just joined has had its look already.
-            if (_lapsed.ContainsKey(agent.Value) && _nodes.ContainsKey(agent.Machine))
+            if (_owed.ContainsKey(agent.Value) && _nodes.ContainsKey(agent.Machine))
             {
                 ScheduleWake(agent.Machine, restart: false);
             }
@@ -304,14 +309,14 @@ public sealed partial class BrokerRuntime
     // A broker that has just started, or a connection that dropped, has the node again before the adapters (SPEC.md §11.1).
     private bool MayBeReattaching(JoinedNode node) => Clock.GetElapsedTime(node.Joined) < RestartWakeDelay;
 
-    /// <summary>Forgets a move the store no longer has: the agent was unfrozen, or purged.</summary>
+    /// <summary>Forgets a move the store no longer has: the agent was let go, or purged.</summary>
     /// <param name="agent">The agent.</param>
-    /// <returns>Whether its freeze left the agent's process alone, which nobody has asked to stop either (<see cref="FreezeStops"/>).</returns>
+    /// <returns>Whether its hold left the agent's process alone, which nobody has asked to stop either (<see cref="HoldStops"/>).</returns>
     internal bool ForgetMove(AgentName agent)
     {
         var spared = _attached.TryGetValue(agent.Value, out var sessions)
             && sessions.Any(static session => session.StartedByParley)
-            && !sessions.Any(FreezeStops)
+            && !sessions.Any(HoldStops)
             && !(_stopAsked.TryGetValue(agent.Value, out var asked) && IsCurrentLaunch(agent, asked.Launch));
 
         _ = _moves.TryRemove(agent, out _);
@@ -379,7 +384,7 @@ public sealed partial class BrokerRuntime
         }
     }
 
-    /// <summary>Carries a move and a place to an agent's new name, as its freeze is.</summary>
+    /// <summary>Carries a move and a place to an agent's new name, as its hold is.</summary>
     private void RenameMove(AgentName from, AgentName to)
     {
         if (_places.TryRemove(from, out var place))

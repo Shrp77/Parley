@@ -7,7 +7,7 @@ namespace Parley.Server.Tests;
 
 /// <summary>
 /// That the wakes a broker's start owes a machine are still paid when its node leaves inside the wait before them and joins
-/// again afterwards: the start a lapsed freeze owes, and the restart wake (SPEC.md §14).
+/// again afterwards: the start a lapsed hold owes, and the restart wake (SPEC.md §14).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -49,7 +49,7 @@ public sealed class AWakeOutlastsANodeThatLeavesTests : IDisposable
     [Fact]
     public async Task A_lapse_whose_node_leaves_inside_the_wait_is_paid_when_it_joins_again()
     {
-        await FrozenWithMailAsync();
+        await HeldWithMailAsync();
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: Wait);
 
@@ -103,8 +103,8 @@ public sealed class AWakeOutlastsANodeThatLeavesTests : IDisposable
         await broker.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
     }
 
-    // Frozen by the person (not kept) and written to while frozen, with nothing of it running.
-    private async Task FrozenWithMailAsync()
+    // Held for a safe restart, and written to while held, with nothing of it running.
+    private async Task HeldWithMailAsync()
     {
         await using var first = await LoopbackBroker.StartOnAsync(Store, Ct);
         await using var docs = await AttachedClient.AttachAsync(first, "docs@m1", cancellationToken: Ct);
@@ -115,13 +115,13 @@ public sealed class AWakeOutlastsANodeThatLeavesTests : IDisposable
 
         await first.WaitUntilDetachedAsync(Billing, Patience);
 
-        Assert.True((await first.ConnectAsOperator().FreezeAsync(
-            new Wire.FreezeRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
+        Assert.True((await first.ConnectAsOperator().HoldAsync(
+            new Wire.AgentRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
 
         var sent = Assert.Single((await docs.Client.RequestAsync(
-            Requests.Open("docs@m1", Billing, "while frozen", "c1"), cancellationToken: Ct)).Outcomes);
+            Requests.Open("docs@m1", Billing, "while held", "c1"), cancellationToken: Ct)).Outcomes);
 
         Assert.True(sent.Ok);
-        Assert.Equal(Wire.WakeOutcome.Frozen, sent.Wake);
+        Assert.Equal(Wire.WakeOutcome.Restarting, sent.Wake);
     }
 }

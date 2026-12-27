@@ -140,7 +140,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         return true;
     }
 
-    /// <summary>Takes work out without doing it, as a stop or a freeze of its agent does.</summary>
+    /// <summary>Takes work out without doing it, as a stop of its agent does.</summary>
     /// <param name="key">What it is for.</param>
     /// <returns>Whether any waited.</returns>
     public bool Remove(string key)

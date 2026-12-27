@@ -57,10 +57,10 @@ public sealed class ALapseWaitsForItsOwnMachinesWaitTests : IDisposable
                 }
 
                 await first.WaitUntilDetachedAsync(agent, Patience);
-                Assert.True((await first.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = agent }, cancellationToken: Ct)).Changed);
+                Assert.True((await first.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = agent }, cancellationToken: Ct)).Changed);
                 Assert.Equal(
-                    Wire.WakeOutcome.Frozen,
-                    Assert.Single((await docs.Client.RequestAsync(Requests.Open(Docs, agent, "while frozen", "c-" + agent.Replace('@', '-')), cancellationToken: Ct)).Outcomes).Wake);
+                    Wire.WakeOutcome.Restarting,
+                    Assert.Single((await docs.Client.RequestAsync(Requests.Open(Docs, agent, "while held", "c-" + agent.Replace('@', '-')), cancellationToken: Ct)).Outcomes).Wake);
             }
         }
 

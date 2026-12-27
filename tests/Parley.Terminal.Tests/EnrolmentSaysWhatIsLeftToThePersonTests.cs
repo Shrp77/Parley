@@ -138,7 +138,7 @@ public sealed class EnrolmentSaysWhatIsLeftToThePersonTests : IDisposable
         await Adding.IncludeAsync(
             Alpha,
             new Catalogue(_root, Registry),
-            picked,
+            [picked],
             done => Task.FromResult(said = done),
             enrolling: null,
             Ct);

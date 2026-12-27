@@ -541,6 +541,38 @@ public sealed partial class InboxFollowsExchangesTests
     }
 
     [Fact]
+    public async Task Asking_an_agent_to_look_never_ends_the_persons_stop()
+    {
+        // The broker takes a person's start as the end of a stop, and in its own project alone (SPEC.md §14).
+        using var console = Console();
+
+        WaitingOn(console, Orders, 40);
+        WaitingOn(console, Billing, 41);
+        console.Broker.Registry.Add(new Wire.RegistryRow
+        {
+            Name = Orders,
+            Adapter = "claude-code",
+            Tier = Wire.AgentTier.Headless,
+            Status = Wire.AgentStatus.Active,
+            Presence = Wire.AgentPresence.Startable,
+            TurnsReported = true,
+            HeldUtc = DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O", CultureInfo.InvariantCulture),
+            HeldFor = Wire.HoldReason.Person,
+        });
+
+        var flight = await GetAsync(console, "/Inbox?view=flight");
+
+        Assert.Contains("Stopped by you", flight, StringComparison.Ordinal);
+        Assert.Equal(1, Regex.Count(flight, "Ask to look now", RegexOptions.None, TimeSpan.FromSeconds(2)));
+
+        // A page drawn before the stop still asks.
+        var after = await NudgeAsync(console, Orders);
+
+        Assert.Empty(console.Broker.Started);
+        Assert.Contains("Nothing was asked: orders is stopped, and only you start it.", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Asking_an_agent_to_look_starts_it_through_the_operators_start_and_says_so()
     {
         using var console = Console();
@@ -576,8 +608,8 @@ public sealed partial class InboxFollowsExchangesTests
     [Fact]
     public async Task A_start_the_broker_refuses_is_said_in_the_brokers_own_sentence_and_not_claimed()
     {
-        // A frozen agent: the broker refuses the start with a failed precondition whose detail says what to do about it.
-        const string Why = "orders is frozen, so nothing starts it. Unfreeze it first.";
+        // The broker refuses the start with a failed precondition whose detail says what to do about it.
+        const string Why = "orders is open in an editor, so nothing here starts it. Close it first.";
 
         using var console = Console();
         console.Broker.StartRefusal = Why;

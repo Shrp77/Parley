@@ -27,7 +27,7 @@ internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool 
 /// </para>
 /// <para>
 /// <b>Nothing here starts an agent.</b> It says the setup is right, and the broker, which knows what waits and who is
-/// frozen, asks for the start.
+/// stopped, asks for the start.
 /// </para>
 /// <para>Parley writes none of these files: it reads them, and the person puts them right.</para>
 /// </remarks>

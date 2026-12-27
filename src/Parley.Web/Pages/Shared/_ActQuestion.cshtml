@@ -1,0 +1,99 @@
+@model Parley.Web.Pages.Projects.ActManyModel
+@using Parley.Client.Views
+@using Parley.Core
+@using Parley.Web.Pages.Shared
+@* What a start, a stop or a restart would do to the ticked agents (feature 079, US1): each by name, who works and for how long, who is
+   left alone and why, and whether to wait. One piece of markup for the dialog and for the page. The switch shows the red words by the
+   stylesheet alone, so it does with no script what it does with one. *@
+@{
+    var plan = Model.Plan;
+    var act = plan?.Act.ToString().ToLowerInvariant() ?? string.Empty;
+}
+<form method="post" class="act-question" asp-page="/Projects/ActMany" data-act-question>
+    @if (plan is not { Who.Count: > 0 })
+    {
+        <h2 id="act-title">@(plan is null ? "No agent was ticked" : $"Nothing to {act}")</h2>
+    }
+    else
+    {
+        // The word a person presses stands out, as it does on the button.
+        var lead = plan.Lead().Split(" Start,", 2);
+
+        <h2 id="act-title">@plan.Title</h2>
+        @if (lead[0].Length > 0)
+        {
+            <p>@lead[0]@if (lead.Length > 1) {<text> <b>Start</b>,@lead[1]</text>}</p>
+        }
+        <ul class="act-who">
+            @foreach (var on in plan.Who)
+            {
+                <li>
+                    <partial name="_ActIcon" model='on.Mark switch { ActMark.Working => "working", ActMark.Editor => "editor", _ => "idle" }' />
+                    <div title="@on.Agent.Name.Value">@AgentActs.Called(on.Agent, MachineName.Current)<small>@on.Says</small></div>
+                </li>
+            }
+        </ul>
+    }
+    @if (plan is { Left.Count: > 0 })
+    {
+        <div class="act-left">
+            <p>Left alone</p>
+            @foreach (var left in plan.Left)
+            {
+                <div>@left.Why</div>
+            }
+        </div>
+    }
+    @foreach (var note in Model.Notes)
+    {
+        <p class="act-note" role="alert">@note</p>
+    }
+    @if (plan is { Who.Count: > 0 })
+    {
+        var asks = plan.Act != AgentAct.Start && plan.Working.Count > 0;
+
+        <input type="hidden" name="act" value="@act" />
+        <input type="hidden" name="within" value="@Model.Within" />
+        <input type="hidden" name="back" value="@Model.Back" />
+        @* Those left alone too: what they do when the answer arrives decides, not what this page read. *@
+        @foreach (var name in TickedAgents.Read(Model.Agent).Names)
+        {
+            <input type="hidden" name="agent" value="@name" />
+        }
+        @if (Model.Cut)
+        {
+            <input type="hidden" name="cut" value="true" />
+        }
+        @if (asks)
+        {
+            <input type="hidden" name="offered" value="true" />
+            @if (!Model.Cut)
+            {
+                <label class="switch act-wait"><input type="checkbox" role="switch" name="finish" value="true" checked autocomplete="off" aria-describedby="act-waits" /><span>@ActPlan.FinishFirst</span></label>
+                <p class="act-waits" id="act-waits">@plan.Waits</p>
+            }
+            <div class="act-cuts" role="status">
+                <partial name="_ActIcon" model='"warning"' />
+                <div><p><strong>@plan.Cuts</strong></p><p>@plan.Loses</p></div>
+            </div>
+        }
+        <div class="dialog-actions">
+            <a class="button text" href="@Model.Return" data-act-cancel>Cancel</a>
+            <button type="submit" class="act-go">
+                <partial name="_ActIcon" model="act" />
+                @if (asks)
+                {
+                    <span class="act-later">@plan.Button(now: false)</span><span class="act-now">@plan.Button(now: true)</span>
+                }
+                else
+                {
+                    <span>@plan.Button(now: false)</span>
+                }
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="dialog-actions"><a class="button text" href="@Model.Return" data-act-cancel>Back</a></div>
+    }
+</form>

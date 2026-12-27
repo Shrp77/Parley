@@ -525,11 +525,11 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
                 async (connection, _, ct) =>
                 {
                     var exchanges = new ExchangeRepository(connection);
-                    var frozen = _runtime.FrozenNames();
+                    var held = _runtime.HeldNames();
 
                     return (
-                        await exchanges.ListWorkToCarryOnAsync(agent, frozen, StillOwedPerCollection, ct).ConfigureAwait(false),
-                        await exchanges.CountWorkToCarryOnAsync(agent, frozen, ct).ConfigureAwait(false));
+                        await exchanges.ListWorkToCarryOnAsync(agent, held, StillOwedPerCollection, ct).ConfigureAwait(false),
+                        await exchanges.CountWorkToCarryOnAsync(agent, held, ct).ConfigureAwait(false));
                 },
                 context.CancellationToken).ConfigureAwait(false);
 
@@ -683,7 +683,7 @@ public sealed class AgentsService : Wire.Agents.AgentsBase
                 MoveNoticesWaiting = await new ConversationMoveRepository(connection)
                     .CountNoticesAsync(agent, [], ct).ConfigureAwait(false),
                 ExchangesOwed = await new ExchangeRepository(connection)
-                    .CountWorkToCarryOnAsync(agent, _runtime.FrozenNames(), ct).ConfigureAwait(false),
+                    .CountWorkToCarryOnAsync(agent, _runtime.HeldNames(), ct).ConfigureAwait(false),
             },
             context.CancellationToken).ConfigureAwait(false);
     }

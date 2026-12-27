@@ -59,7 +59,7 @@ public enum LocalOpenStatus
 /// <para>
 /// <b>Elsewhere only an ordinary file is opened, and the open never waits.</b> An agent can make its <c>.mcp.json</c>, or
 /// a link to one, a named pipe; an ordinary open of a pipe waits for a writer, cannot be cancelled, and the node reads
-/// every catalogued repository's file one after another, so one agent froze its machine's node for every agent (review,
+/// every catalogued repository's file one after another, so one agent held up its machine's node for every agent (review,
 /// lens 2, Linux). See <see cref="NotAFile"/>.
 /// </para>
 /// </remarks>

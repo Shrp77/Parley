@@ -106,7 +106,7 @@ public sealed class MovingARepositoryTests : IDisposable
         var started = await RowAsync(broker);
         Assert.Equal(Wire.MoveStep.Stopping, started.Move.Step);
         Assert.Equal(Old, started.Move.From);
-        Assert.True(started.KeepFrozen);
+        Assert.Equal(Wire.HoldReason.Move, started.HeldFor);
 
         // That start arrived, and the process has not gone.
         await PlaceAsync(node, 2, Old, running: true, answers: await AskedAsync(node));
@@ -127,13 +127,13 @@ public sealed class MovingARepositoryTests : IDisposable
         await PlaceAsync(node, 5, New);
         var ended = await RowAsync(broker);
         Assert.Null(ended.Move);
-        Assert.Empty(ended.FrozenUtc);
+        Assert.Empty(ended.HeldUtc);
     }
 
     [Fact]
     public async Task Another_checkout_that_took_its_name_on_the_machine_neither_ends_the_move_nor_is_taken_for_it()
     {
-        // Review, lens 2 run 2 on 5a24f95d: renamed on its machine while frozen, its row keeps the old name, which a new clone then had.
+        // Review, lens 2 run 2 on 5a24f95d: renamed on its machine while stopped, its row keeps the old name, which a new clone then had.
         var (mine, other) = (Guid.NewGuid().ToString(), Guid.NewGuid().ToString());
         await using var broker = await LoopbackBroker.StartAsync(Ct);
 
@@ -215,19 +215,17 @@ public sealed class MovingARepositoryTests : IDisposable
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
         Assert.Equal(Wire.MoveStep.NoNode, (await RowAsync(second)).Move.Step);
-        Assert.NotEmpty((await RowAsync(second)).FrozenUtc);
+        Assert.NotEmpty((await RowAsync(second)).HeldUtc);
 
         // The machine comes back with the folder moved and enrolled meanwhile.
         await using var back = await JoinAsync(second);
         await PlaceAsync(back, 1, New);
         Assert.Null((await RowAsync(second)).Move);
-        Assert.Empty((await RowAsync(second)).FrozenUtc);
+        Assert.Empty((await RowAsync(second)).HeldUtc);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Cancelling_it_or_unfreezing_the_agent_ends_it(bool cancel)
+    [Fact]
+    public async Task Cancelling_it_ends_it_and_neither_a_start_nor_the_end_of_a_stop_does()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisterAsync(broker);
@@ -236,13 +234,21 @@ public sealed class MovingARepositoryTests : IDisposable
         var person = broker.ConnectAsOperator();
         _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
 
-        Assert.True((cancel
-            ? await person.CancelMoveAsync(Billing, cancellationToken: Ct)
-            : await person.UnfreezeAsync(Billing, cancellationToken: Ct)).Changed);
+        // Stopped by the person while it is moved, and that taken back: the move's own hold stands (FR-006).
+        Assert.True((await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct)).Changed);
+        Assert.True((await RowAsync(broker)).Move.StaysStopped);
+        _ = await Assert.ThrowsAsync<RpcException>(
+            async () => await person.StartAsync(new Wire.StartRequest { Agent = Agent, EndStopOnly = true }, cancellationToken: Ct));
+        Assert.False((await person.ReleaseAsync(Billing, cancellationToken: Ct)).Changed);
+        Assert.NotNull((await RowAsync(broker)).Move);
+
+        Assert.True((await person.CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
+        Assert.Equal(Wire.HoldReason.Person, (await RowAsync(broker)).HeldFor);
+        Assert.True((await person.StartAsync(new Wire.StartRequest { Agent = Agent, EndStopOnly = true }, cancellationToken: Ct)).Changed);
 
         var row = await RowAsync(broker);
         Assert.Null(row.Move);
-        Assert.Empty(row.FrozenUtc);
+        Assert.Empty(row.HeldUtc);
         Assert.False((await person.CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
     }
 
@@ -273,7 +279,7 @@ public sealed class MovingARepositoryTests : IDisposable
         var row = await RowAsync(broker);
         Assert.True(row.NotStartedHere);
         Assert.Null(row.Move);
-        Assert.Empty(row.FrozenUtc);
+        Assert.Empty(row.HeldUtc);
 
         var refused = await Assert.ThrowsAsync<RpcException>(
             async () => await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct));
@@ -326,7 +332,7 @@ public sealed class MovingARepositoryTests : IDisposable
 
         var row = await RowAsync(second);
         Assert.Null(row.Move);
-        Assert.Empty(row.FrozenUtc);
+        Assert.Empty(row.HeldUtc);
         Assert.Equal(0, Starts(back));
 
         await using var session = there switch
@@ -373,13 +379,13 @@ public sealed class MovingARepositoryTests : IDisposable
             }
 
             Assert.True((await broker.ConnectAsOperator().CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
-            Assert.Empty((await RowAsync(broker)).FrozenUtc);
+            Assert.Empty((await RowAsync(broker)).HeldUtc);
 
             if (brokerStartsAgain)
             {
                 await broker.DisposeAsync();
                 broker = await LoopbackBroker.StartOnAsync(Store, Ct);
-                Assert.Empty((await RowAsync(broker)).FrozenUtc);
+                Assert.Empty((await RowAsync(broker)).HeldUtc);
             }
 
             await using var back = await JoinAsync(broker);
@@ -394,7 +400,7 @@ public sealed class MovingARepositoryTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task It_says_whether_the_agent_is_still_frozen_when_it_ends(bool frozenBefore)
+    public async Task It_says_whether_the_agent_is_still_stopped_when_it_ends(bool stoppedBefore)
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisterAsync(broker);
@@ -402,42 +408,44 @@ public sealed class MovingARepositoryTests : IDisposable
         await PlaceAsync(node, 1, Old);
         var person = broker.ConnectAsOperator();
 
-        if (frozenBefore)
+        if (stoppedBefore)
         {
-            _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
         }
 
         _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
-        Assert.Equal(frozenBefore, (await RowAsync(broker)).Move.StaysFrozen);
+        Assert.Equal(stoppedBefore, (await RowAsync(broker)).Move.StaysStopped);
 
         _ = await person.CancelMoveAsync(Billing, cancellationToken: Ct);
-        Assert.Equal(frozenBefore, (await RowAsync(broker)).FrozenUtc.Length > 0);
+        Assert.Equal(stoppedBefore, (await RowAsync(broker)).HeldUtc.Length > 0);
     }
 
     [Fact]
-    public async Task A_freeze_made_before_it_stands_when_it_ends_after_the_broker_started_again_and_nothing_starts_the_agent()
+    public async Task A_stop_made_before_it_stands_when_it_ends_after_the_broker_started_again_and_nothing_starts_the_agent()
     {
-        // Review, lens 3 run 8 on 33a8428b: told that it stays frozen, the person restarted the machine, and the end of the move started it.
+        // Review, lens 3 run 8 on 33a8428b: told that it stays stopped, the person restarted the machine, and the end of the move started it.
         await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
             await RegisterAsync(first);
             await using var node = await JoinAsync(first);
             await PlaceAsync(node, 1, Old);
-            _ = await first.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await first.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
             _ = await first.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct);
         }
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
         await using var again = await JoinAsync(second);
         await PlaceAsync(again, 1, Old);
-        Assert.True((await RowAsync(second)).Move.StaysFrozen);
+        Assert.True((await RowAsync(second)).Move.StaysStopped);
 
         await PlaceAsync(again, 2, New, found: true);
 
         Assert.Null((await RowAsync(second)).Move);
-        Assert.NotEmpty((await RowAsync(second)).FrozenUtc);
-        _ = await Assert.ThrowsAsync<RpcException>(
-            async () => await second.ConnectAsOperator().StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct));
+        Assert.NotEmpty((await RowAsync(second)).HeldUtc);
+        Assert.Equal(0, Starts(again));
+        Assert.Equal(
+            Parley.Core.WakeOutcome.Stopped,
+            second.Runtime.RequestAttentionForMail(Parley.Core.AgentName.Create(Agent), "after the move"));
     }
 
     [Theory]
@@ -490,13 +498,13 @@ public sealed class MovingARepositoryTests : IDisposable
 
         var gone = await Assert.ThrowsAsync<RpcException>(async () => await person.StartMoveAsync(Billing, cancellationToken: Ct));
         Assert.Contains("parley enroll .", gone.Status.Detail, StringComparison.Ordinal);
-        Assert.Empty((await RowAsync(broker)).FrozenUtc);
+        Assert.Empty((await RowAsync(broker)).HeldUtc);
     }
 
     [Theory]
     [InlineData(false, Wire.WakeOutcome.BeingMoved)]
-    [InlineData(true, Wire.WakeOutcome.Frozen)] // the move's end does not start it, so its sender is not told to wait for that
-    public async Task Work_for_it_and_a_start_of_it_are_told_of_the_move_and_never_to_unfreeze_it(bool frozenBefore, Wire.WakeOutcome told)
+    [InlineData(true, Wire.WakeOutcome.Stopped)] // the move's end does not start it, so its sender is not told to wait for that
+    public async Task Work_for_it_and_a_start_of_it_are_told_of_the_move_and_never_to_start_it(bool stoppedBefore, Wire.WakeOutcome told)
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await RegisterAsync(broker);
@@ -504,9 +512,9 @@ public sealed class MovingARepositoryTests : IDisposable
         await PlaceAsync(node, 1, Old);
         var person = broker.ConnectAsOperator();
 
-        if (frozenBefore)
+        if (stoppedBefore)
         {
-            _ = await person.FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
         }
 
         _ = await person.StartMoveAsync(Billing, cancellationToken: Ct);
@@ -520,7 +528,6 @@ public sealed class MovingARepositoryTests : IDisposable
             async () => await person.StartAsync(new Wire.StartRequest { Agent = Agent }, cancellationToken: Ct));
 
         Assert.Contains("its repository is moved", refused.Status.Detail, StringComparison.Ordinal);
-        Assert.DoesNotContain("nfreeze", refused.Status.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -567,8 +574,8 @@ public sealed class MovingARepositoryTests : IDisposable
     [InlineData("c:/SRC/billing", true, false, true)]
     [InlineData("c:/SRC/billing", false, false, true)]
     [InlineData(New, true, true, true)]
-    public async Task Its_freeze_stops_what_works_in_the_old_folder_and_not_what_another_project_started_in_the_new_one(
-        string folder, bool attachedFirst, bool frozenBefore, bool stops)
+    public async Task Its_hold_stops_what_works_in_the_old_folder_and_not_what_another_project_started_in_the_new_one(
+        string folder, bool attachedFirst, bool stoppedBefore, bool stops)
     {
         // Review, lens 1 run 21 on 58fbf704: a project whose broker had been away stopped the agent another one had started in its new folder.
         var identity = Guid.NewGuid().ToString();
@@ -581,9 +588,9 @@ public sealed class MovingARepositoryTests : IDisposable
         await using var node = await JoinAsync(broker);
         await PlaceAsync(node, 1, Old);
 
-        if (frozenBefore)
+        if (stoppedBefore)
         {
-            _ = await broker.ConnectAsOperator().FreezeAsync(new Wire.FreezeRequest { Agent = Agent }, cancellationToken: Ct);
+            _ = await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct);
         }
 
         Assert.True((await broker.ConnectAsOperator().StartMoveAsync(Billing, cancellationToken: Ct)).Changed);
@@ -619,9 +626,9 @@ public sealed class MovingARepositoryTests : IDisposable
     [InlineData(New, true, 0)]
     [InlineData(Old, false, 1)]
     [InlineData(Old, true, 1)]
-    public async Task Its_end_has_an_agent_started_again_only_when_its_freeze_was_stopping_it(string folder, bool unfreeze, int starts)
+    public async Task Its_end_has_an_agent_started_again_only_when_its_hold_was_stopping_it(string folder, bool cancel, int starts)
     {
-        // Review, lens 1 run 22 on ef3ad74f: a process the freeze had left alone was noted as one its stop waited for, so the person's next
+        // Review, lens 1 run 22 on ef3ad74f: a process the hold had left alone was noted as one its stop waited for, so the person's next
         // stop of it was followed by a start.
         var identity = Guid.NewGuid().ToString();
         await using var broker = await LoopbackBroker.StartAsync(Ct);
@@ -639,9 +646,9 @@ public sealed class MovingARepositoryTests : IDisposable
 
         await using (await AttachedClient.AttachAsync(broker, Agent, folder, Ct, identity: identity, launchToken: "t-1"))
         {
-            if (unfreeze)
+            if (cancel)
             {
-                Assert.True((await broker.ConnectAsOperator().UnfreezeAsync(Billing, cancellationToken: Ct)).Changed);
+                Assert.True((await broker.ConnectAsOperator().CancelMoveAsync(Billing, cancellationToken: Ct)).Changed);
             }
             else
             {
@@ -650,7 +657,7 @@ public sealed class MovingARepositoryTests : IDisposable
 
             Assert.Null((await RowAsync(broker)).Move);
 
-            // The freeze's own stop is on its way to what works in the old folder. What works in the new one the person stops, later.
+            // The hold's own stop is on its way to what works in the old folder. What works in the new one the person stops, later.
             if (folder == New)
             {
                 await broker.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
@@ -681,7 +688,7 @@ public sealed class MovingARepositoryTests : IDisposable
         _ = await person.RetireAsync(Billing, cancellationToken: Ct);
 
         Assert.Null((await RowAsync(broker)).Move);
-        Assert.Empty((await RowAsync(broker)).FrozenUtc);
+        Assert.Empty((await RowAsync(broker)).HeldUtc);
     }
 
     [Theory]

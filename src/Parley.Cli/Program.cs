@@ -88,12 +88,12 @@ const string Help = """
       parley broker stop [--safe]                      stop it, and the web UI with it; it still
                                                        starts when you next log in. Without --safe it
                                                        names who is working and asks first
-      parley broker restart [--safe]                   stop it and start it again. --safe freezes
+      parley broker restart [--safe]                   stop it and start it again. --safe holds
                                                        every agent so no new work starts it, waits
                                                        for each turn under way to end, then acts; the
-                                                       next start unfreezes them. Ctrl+C while it
-                                                       waits leaves the broker running and unfreezes
-                                                       them at once
+                                                       next start lets them go. Ctrl+C while it
+                                                       waits leaves the broker running and lets them
+                                                       go at once
 
       parley broker status                             whether it runs, its version, which projects
                                                        answer, and who is in a turn
@@ -102,19 +102,19 @@ const string Help = """
       parley agents                                    every agent in this machine's projects, once
                                                        each: what it is doing, how many exchanges
                                                        wait on its next word, and its projects
-      parley agents start <agent>...                   start, stop, restart, freeze or unfreeze the
-                    stop <agent>...                    agents named, or with --all in their place,
-                    restart <agent>...                 every one. A name is the role, or role@machine
-                    freeze <agent>...                  where two share it. A stop or a restart waits
-                    unfreeze <agent>...                for the turn under way, up to 20 minutes; a
-                                                       freeze waits however long. A stopped agent
-                                                       starts again when work arrives; a frozen one does not,
-                                                       until you unfreeze it or the broker next starts
+      parley agents start <agent>...                   start, stop or restart the agents named, or
+                    stop <agent>...                    with --all in their place, every one. A name is
+                    restart <agent>...                 the role, or role@machine where two share it.
+                                                       A stop or a restart waits for the turn under
+                                                       way, however long it takes. A stopped agent
+                                                       stays stopped until you start it, even after an
+                                                       update; its messages are kept
       parley agents start-anyway <agent>...            start one that waits because this machine is
                                                        short of memory, without waiting any longer
       parley repair [<agent>...]                       put an agent's setup right when Parley refuses
-                                                       it, by its name, and start it. With no name,
-                                                       lists this machine's agents to choose from
+                                                       it, by its name, and start it unless you
+                                                       stopped it. With no name, lists this
+                                                       machine's agents to choose from
 
       parley use [<project>] [--shell <name>]          choose the project this terminal's commands act
                  [--clear]                             on: prints the line that sets PARLEY_PROJECT, or
@@ -646,10 +646,11 @@ if (Moved.Contains(verb, StringComparer.Ordinal))
         $"'{verb}' is not a command here. Reading and changing a deployment happens in the "
         + "terminal, which shows the lists it works on:"
         + $"{Environment.NewLine}{Environment.NewLine}    parley{Environment.NewLine}"
-        + (verb is "start" or "stop" or "restart" or "freeze" or "unfreeze"
+        + (AgentsCommand.InsteadOf(verb) is not null
+            ? $"{Environment.NewLine}For agents, `parley agents {(verb == "freeze" ? "stop" : "start")} <agent>` does it from here.{Environment.NewLine}"
+            : verb is "start" or "stop" or "restart"
             ? $"{Environment.NewLine}For agents, `parley agents {verb} <agent>` does it from here"
-                + (verb is "freeze" or "unfreeze" ? string.Empty : $", and for the broker, `parley broker {verb}`")
-                + $".{Environment.NewLine}"
+                + $", and for the broker, `parley broker {verb}`.{Environment.NewLine}"
             : string.Empty)
         + $"{Environment.NewLine}The web console does the same, at {WebUiAddress.Loopback} on this machine; "
         + "from another machine, forward its port over SSH.").ConfigureAwait(false);
@@ -928,7 +929,7 @@ if (verb == "serve" && rest.Length == 0)
         Task<int> HostingByAddress(TextWriter reporting, CancellationToken stopping) =>
             MachineNode.RunAsync(
                 Path.GetFullPath(machineCatalogue),
-                () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+                MachineNode.Described(manifestPath),
                 reporting,
                 onlyByAddress: true,
                 residents: residents,
@@ -1292,6 +1293,7 @@ if (verb == "serve" && rest.Length == 0)
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
             running: () => NodeCommand.Hosted(residents),
+            gone: project => NodeCommand.ForgetProject(project, residents),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1461,7 +1463,7 @@ if (verb == "broker")
 
     using var givenUp = new CancellationTokenSource();
 
-    // The first Ctrl+C gives up the wait, and the command then unfreezes what it froze; a second ends it as it always does.
+    // The first Ctrl+C gives up the wait, and the command then lets go of the agents it held; a second ends it as it always does.
     Console.CancelKeyPress += (_, pressed) =>
     {
         pressed.Cancel = !givenUp.IsCancellationRequested;
@@ -1493,7 +1495,7 @@ if (verb == "broker")
 var resolvedNodeConfig = ProjectResolution.NodeConfig(
     nodeConfigPath, Environment.GetEnvironmentVariable, manifestPath);
 
-// **`agents` reads and acts across every project**, as a stop and a freeze reach every project an agent is in, so one project
+// **`agents` reads and acts across every project**, as a stop reaches every project an agent is in, so one project
 // beside it would be a promise it does not keep.
 if (verb == "agents")
 {
@@ -1517,7 +1519,7 @@ if (verb == "agents")
     }
 
     // Refused rather than passed over: this terminal's other commands reach the broker it names, and an agent of the same
-    // role here would be frozen or stopped in its place.
+    // role here would be stopped in its place.
     if (Environment.GetEnvironmentVariable(BrokerEndpoint.Variable) is { Length: > 0 })
     {
         await Console.Error.WriteLineAsync(
@@ -1579,19 +1581,21 @@ if (verb == "repair")
             {
                 // A session already running reads its setup again every few seconds, and a turn given before it does is
                 // refused as the last one was.
-                await Console.Out.WriteLineAsync("Waiting a few seconds for the new setup to be read, then starting.")
+                await Console.Out.WriteLineAsync("Waiting a few seconds for the new setup to be read.")
                     .ConfigureAwait(false);
                 await Task.Delay(AgentsCommand.Settling, token).ConfigureAwait(false);
 
                 var notStarted = new List<string>();
 
-                // One at a time: the command does nothing for anyone when one name is not at a broker.
+                // One at a time: the command does nothing for anyone when one name is not at a broker. The person asked for the setup
+                // to be put right, so one they stopped stays stopped.
                 foreach (var name in names)
                 {
                     if (await new AgentsCommand(
                                 () => BrokerDirectory.FollowingRoot(manifestPath, BrokerDirectory.Connect), enrolled, Console.Out, Console.Error)
                             {
                                 Checkout = enrolled.TryResolve(name, project: null, out var repaired, out _) ? repaired : default,
+                                KeepsStops = true,
                             }
                             .RunAsync(["start", $"{name}@{NodeCatalogue.Machine}"], everyone: false, launchedByParley: false, token)
                             .ConfigureAwait(false) != 0)
@@ -1682,7 +1686,7 @@ if (verb == "up" && rest.Length == 0
 
     return await NodeHereAsync((report, token) => MachineNode.RunAsync(
             Path.GetFullPath(registryFile),
-            () => ProjectManifest.TryRead(manifestPath, out var described, out _) ? described : [],
+            MachineNode.Described(manifestPath),
             report,
             residents: null,
             keepTrying: keepTrying,

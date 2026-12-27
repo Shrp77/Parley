@@ -22,7 +22,7 @@ namespace Parley.Web;
 /// <para>
 /// <b>A banner that goes says so for a short while</b>, as the confirmation the owner approved: the console remembers what it
 /// last showed, and a banner missing from the next read becomes a line naming who were restarted. Only the agents that are
-/// working again are named, and with none, nothing is said: a banner also goes when the person stops or freezes an agent,
+/// working again are named, and with none, nothing is said: a banner also goes when the person stops an agent,
 /// when a node or broker goes, or when the reason changes, and none of those is Claude working again.
 /// </para>
 /// <para>Beside them, the moves of a repository that stand, and the ones that have just ended (SPEC.md §14, feature 067).</para>
@@ -111,7 +111,7 @@ public sealed class RunnerBanners(BrokerDirectory directory, TimeProvider? clock
                     .Select(done => (done, now)))
                 .ToList();
 
-            _shown = new Shown(new BannersShown(holds, cleared) { Moves = moves }, moved, now);
+            _shown = new Shown(new BannersShown(holds, cleared) { Moves = moves, Stops = read.Stops }, moved, now);
         }
     }
 
@@ -177,4 +177,7 @@ public sealed record BannersShown(IReadOnlyList<WorkHold> Holds, IReadOnlyList<R
 {
     /// <summary>Gets the moves of a repository that stand. One is a banner only while the person has something to do.</summary>
     public IReadOnlyList<RepositoryMove> Moves { get; init; } = [];
+
+    /// <summary>Gets who is stopping and who is stopped, or null where the page says it itself.</summary>
+    public StopNotice? Stops { get; init; }
 }

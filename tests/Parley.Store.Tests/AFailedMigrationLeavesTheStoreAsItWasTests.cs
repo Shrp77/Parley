@@ -93,10 +93,12 @@ public sealed class AFailedMigrationLeavesTheStoreAsItWasTests : IDisposable
 
         // Back to schema 7, with a name 008's last statement wants already taken, so 008 fails at its end.
         Exec(connection, """
+            ALTER TABLE agents DROP COLUMN held_run;
+            ALTER TABLE agents DROP COLUMN held_for;
+            ALTER TABLE agents DROP COLUMN held_utc;
             ALTER TABLE agents DROP COLUMN folder_missing_path;
             ALTER TABLE agents DROP COLUMN folder_missing_utc;
             ALTER TABLE agents DROP COLUMN moving_from;
-            ALTER TABLE agents DROP COLUMN moving_froze;
             ALTER TABLE agents DROP COLUMN moving_utc;
             DROP TRIGGER tr_a_deleted_roadmap_is_not_reused;
             DROP TABLE deleted_roadmaps;
@@ -106,9 +108,6 @@ public sealed class AFailedMigrationLeavesTheStoreAsItWasTests : IDisposable
             DROP TRIGGER tr_a_retired_agent_coordinates_nothing;
             DROP TABLE coordinator;
             DROP TABLE history_reads;
-            ALTER TABLE agents DROP COLUMN keep_frozen;
-            ALTER TABLE agents DROP COLUMN frozen_run;
-            ALTER TABLE agents DROP COLUMN frozen_utc;
             DROP INDEX ix_conversation_move_exchanges_exchange;
             ALTER TABLE conversation_moves DROP COLUMN last_message;
             CREATE INDEX ix_conversation_move_exchanges_exchange ON conversation_moves(moved_utc);

@@ -678,7 +678,10 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
                 var said = new StringWriter();
                 await NodeCommand.StopAsync(
                     new Wire.StopAgent { Agent = Billing.Value, Identity = _identity.ToString(), Restart = true, Because = "asked" },
-                    catalogue, "alpha", residents, said, Ct, null, Registry).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+                    catalogue, "alpha", residents, said, Ct, null, Registry)
+
+                    // The reading is given up on after 3 seconds, and the lock for starts and stops is shared with every test of this run.
+                    .WaitAsync(TimeSpan.FromSeconds(30), Ct);
                 Assert.Contains("not restarted, and left running: its setup is held open", said.ToString(), StringComparison.Ordinal);
             }
 

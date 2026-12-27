@@ -2,6 +2,7 @@
 @model Parley.Web.Pages.IndexModel
 @using Parley.Core
 @using Parley.Web.Pages.Shared
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
     // Not reloaded by the frame: the page refreshes its own grid in place (below), sooner on the agents tab, which is where a
     // person looks to see who is working. A reload drew every placeholder again before it filled them, which flashed.
@@ -11,6 +12,7 @@
     // Stamped in the title row below rather than above the grid, where the frame would put it and cost the grid a line.
     ViewData["Grid"] = true;
     ViewData["Deferred"] = true;
+    ViewData["StopsSaid"] = Model.SaysWhoIsStopped;
 
     // What the list is filtered on, as chips that each take one filter off (the person's feedback on feature 042).
     var filters = new List<(string Says, string Key)>();
@@ -50,6 +52,15 @@
    same reason. *@
 
 <div class="view">
+    @if (Model.SaysWhoIsStopped)
+    {
+        @* Who is stopping or stopped, from the read the list below is drawn from; the page's script fills it with the list. *@
+        <div class="stop-slot" data-stop-slot>@if (Model.Table is { } drawn) {<partial name="_StopNotice" model="drawn.Stops" />}</div>
+        <form id="@StopShown.CarryOnForm" method="post" asp-page="/Projects/ActMany" asp-page-handler="CarryOn" hidden>
+            <input type="hidden" name="within" value="@Model.InProject?.Name.Value" />
+            <input type="hidden" name="back" value="@Model.Here" />
+        </form>
+    }
     <div class="view-title">
         <h1>@(Model.AgentsTab ? (Model.InProject is null ? "All Agents" : "Agents") : "Projects")</h1>
         <p class="as-of" role="status">As of @ViewData["AsOf"].</p>
@@ -170,15 +181,31 @@
         }
         else
         {
-        @* What the ticked agents are for (the owner, exchange #91). The boxes are in the rows the page refreshes, so they belong
-           to this form by name rather than by being inside it. Both pages it leads to are GETs that say what would happen and
-           change nothing; the form carries only the agents' names. With script the bar shows once a box is ticked; without,
-           it is always there. *@
-        <form id="agent-pick" method="get" action="/Conversations/Start" hidden></form>
+        @* What the ticked agents are for (the owner, exchanges 91 and 412). The boxes are in the rows the page refreshes, so they
+           belong to this form by name rather than by being inside it. Its pages are GETs that say what would happen and change
+           nothing, Stop's and Restart's among them; the form carries the agents' names and where to come back to. Start alone
+           is a POST, and its token is the button's own value, so no other button puts it in an address. With script the bar
+           shows once a box is ticked, with a count on each button; without, it is always there.
+           Enter on a tick box presses a form's first button, which would be Start: the first is one that can't be pressed. *@
+        <form id="agent-pick" method="get" action="/Conversations/Start" hidden>
+            <button type="submit" disabled hidden></button>
+            <input type="hidden" name="within" value="@Model.InProject?.Name.Value" />
+            <input type="hidden" name="back" value="@Model.Here" />
+        </form>
         <div class="pick-bar" data-pick-bar role="region" aria-label="Ticked agents">
             <span class="pick-count" data-pick-count aria-live="polite">Tick agents, then:</span>
+            <div class="pick-acts">
+                <button type="submit" form="agent-pick" formmethod="post" formaction="/Projects/ActMany?handler=Start" name="__RequestVerificationToken" value="@Antiforgery.GetAndStoreTokens(HttpContext).RequestToken" class="tonal pick-act" data-act="start"><partial name="_ActIcon" model='"start"' /> <span>Start<span data-act-count></span></span></button>
+                <button type="submit" form="agent-pick" formaction="/Projects/ActMany" name="act" value="stop" class="tonal pick-act" data-act="stop"><partial name="_ActIcon" model='"stop"' /> <span>Stop<span data-act-count></span></span></button>
+                <button type="submit" form="agent-pick" formaction="/Projects/ActMany" name="act" value="restart" class="tonal pick-act" data-act="restart"><partial name="_ActIcon" model='"restart"' /> <span>Restart<span data-act-count></span></span></button>
+            </div>
+            <span class="pick-rule" aria-hidden="true"></span>
+            @* A phone has room for the three acts alone: the other two are a menu above these dots, which its script puts there. *@
+            <button type="button" class="quiet pick-more" data-pick-more aria-expanded="false" aria-controls="pick-others" aria-label="More for the ticked agents" title="More" hidden><partial name="_ActIcon" model='"more"' /></button>
+            <div class="pick-others" id="pick-others">
             <button type="submit" form="agent-pick" formaction="/Projects/IncludeMany" class="tonal"><span class="icon" aria-hidden="true">add</span> Add to project</button>
             <button type="submit" form="agent-pick" formaction="/Conversations/Start" class="tonal"><span class="icon" aria-hidden="true">chat_bubble</span> Start a conversation</button>
+            </div>
             <button type="reset" form="agent-pick" class="quiet" data-pick-clear>Clear</button>
         </div>
 
@@ -201,7 +228,7 @@
         <section class="view-card dgrid" data-load="agents" data-coordinated="@(Model.InProject is null ? null : "")" aria-label="Agents">
             <div class="dgrid-inner" role="table">
                 <div class="dgrid-head" role="row">
-                    <span role="columnheader" class="pick-cell"><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></span>
+                    <span role="columnheader" class="pick-cell"><label><input type="checkbox" data-pick-all aria-label="Tick every agent shown" hidden /></label></span>
                     <span role="columnheader">Agent</span>
                     <span role="columnheader">Machine</span>
                     <span role="columnheader">Projects</span>
@@ -216,7 +243,16 @@
                    brokers have answered and then refreshes it in place, swapping it only when it changed. A broker that is down
                    is said and delays the lines by no more than a few seconds. *@
                 <div class="dgrid-group" style="display: contents;" data-agent-table>
-                    <p class="dgrid-empty faint" role="status">Reading the agents…</p>
+                    @if (Model.Table is { } table)
+                    {
+                        <partial name="_AgentLines" model="table" />
+                    }
+                    else
+                    {
+                        <p class="dgrid-empty faint" role="status">Reading the agents…</p>
+                        @* The script fills the list; a browser with none asks for it drawn. *@
+                        <noscript><p class="dgrid-empty"><a class="button" href="@($"{Model.Here}{(Model.Here.Contains('?', StringComparison.Ordinal) ? "&" : "?")}drawn=true{(Model.Tick is { Length: > 0 } ? "&tick=" + Uri.EscapeDataString(Model.Tick) : "")}")">Show the agents</a></p></noscript>
+                    }
                 </div>
 
                 @* As on Held-up work: none named only when the projects were read; otherwise the grid's own fragment says a
@@ -241,7 +277,6 @@
                 {
                     <li><span class="state-mark @Parley.Web.Pages.Shared.AgentStateMark.Tint(mark)" aria-hidden="true">@mark</span> @means</li>
                 }
-                <li><span class="state-mark" aria-hidden="true">❄</span> @Parley.Client.Views.Standing.Frozen</li>
             </ul>
         </details>
         }
@@ -353,7 +388,8 @@
         var runnerLast = null;
         function runnerRefresh() {
             if (!runnerBanners) { return; }
-            var q = new URLSearchParams();
+            // With which view this is, since the agents list says itself who is stopped.
+            var q = new URLSearchParams(location.search);
             q.set('handler', 'RunnerBanners');
             fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
                 .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
@@ -535,6 +571,25 @@
             var pickForm = document.getElementById('agent-pick');
             if (all) { all.hidden = false; }
 
+            // The menu above the bar on a phone. A button in it leaves the page, so what closes it is a press outside or Escape.
+            var more = bar ? bar.querySelector('[data-pick-more]') : null;
+            var closeMore = function () { if (more) { more.setAttribute('aria-expanded', 'false'); } };
+            if (more) {
+                more.hidden = false;
+                more.addEventListener('click', function () {
+                    more.setAttribute('aria-expanded', more.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+                });
+                document.addEventListener('click', function (e) { if (!more.contains(e.target)) { closeMore(); } });
+                bar.addEventListener('keydown', function (e) {
+                    if (e.key !== 'Escape' || more.getAttribute('aria-expanded') !== 'true') { return; }
+                    e.stopPropagation();
+                    closeMore();
+                    more.focus();
+                });
+            }
+
+            var acts = bar ? Array.prototype.slice.call(bar.querySelectorAll('[data-act]')) : [];
+
             var picks = function () {
                 var boxes = holder.querySelectorAll('input[data-pick]');
                 var shown = new Set();
@@ -555,7 +610,20 @@
                 var away = picked.size - n;
                 if (bar) { bar.hidden = n === 0; }
                 // Only the ticked rows shown are sent, so only they are counted; the rest are said apart.
+                if (bar) { bar.classList.toggle('pick-away', away > 0); }
+                if (n === 0) { closeMore(); }
                 if (said) { said.textContent = n + ' selected' + (away > 0 ? ' (' + away + ' more kept, not shown now)' : ''); }
+                // Each button says how many of the ticked agents it reaches, and one that reaches none cannot be pressed. By the
+                // rows as last read: the page that answers looks again.
+                acts.forEach(function (button) {
+                    var act = button.getAttribute('data-act');
+                    var reached = 0;
+                    boxes.forEach(function (box) {
+                        if (box.checked && (' ' + box.getAttribute('data-acts') + ' ').indexOf(' ' + act + ' ') >= 0) { reached++; }
+                    });
+                    button.disabled = reached === 0;
+                    button.querySelector('[data-act-count]').textContent = reached > 0 ? ' ' + reached : '';
+                });
                 if (all) {
                     all.checked = n > 0 && n === boxes.length;
                     all.indeterminate = n > 0 && n < boxes.length;
@@ -589,7 +657,39 @@
                 // Clear is the form's own reset, so it works with no script; here it also forgets the ticks.
                 pickForm.addEventListener('reset', function () { picked.clear(); setTimeout(picks, 0); });
             }
+            // A link can open the list with the stopped agents ticked, once: what the person ticks afterwards stands.
+            var toTick = new URLSearchParams(location.search).get('tick') === 'stopped';
+            if (toTick) { history.replaceState(history.state, '', document.getElementById('agent-pick').elements.back.value); }
+            var tickStopped = function () {
+                holder.querySelectorAll('input[data-pick][data-at-rest="true"]').forEach(function (box) { picked.add(box.value); });
+                picks();
+            };
             picks();
+
+            // Who is stopping or stopped comes with the rows, so the two never disagree, and is drawn above the title. Its Tick
+            // them ticks here when every one of them is in the list; a filter that leaves one out lets the link open the whole list.
+            var stopSlot = document.querySelector('[data-stop-slot]');
+            var stopLast = null;
+            var stopNotice = function (fresh) {
+                var held = fresh.querySelector('template[data-stops]');
+                if (!held) { return; }
+                held.remove();
+                if (!stopSlot || held.innerHTML === stopLast) { return; }
+                stopLast = held.innerHTML;
+                var had = stopSlot.contains(document.activeElement) ? document.activeElement.getAttribute('data-keep') : null;
+                stopSlot.replaceChildren(held.content);
+                var again = had && stopSlot.querySelector('[data-keep="' + had + '"]');
+                if (again) { again.focus({ preventScroll: true }); }
+            };
+            if (stopSlot) {
+                stopSlot.addEventListener('click', function (e) {
+                    var link = e.target.closest ? e.target.closest('a[data-tick-stopped]') : null;
+                    if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+                    if (holder.querySelectorAll('input[data-pick][data-at-rest="true"]').length < Number(link.getAttribute('data-tick-stopped'))) { return; }
+                    e.preventDefault();
+                    tickStopped();
+                });
+            }
 
             // Refreshed in place: the lines are swapped only when they differ from what is drawn, and what the person had
             // opened, ticked and where they had scrolled to are put back, so a refresh that changes nothing changes nothing.
@@ -608,6 +708,7 @@
                             function (d) { return d.getAttribute('data-agent'); });
                         var top = grid.scrollTop;
                         var fresh = parse(text);
+                        stopNotice(fresh);
 
                         fresh.querySelectorAll('details[data-agent]').forEach(function (d) {
                             if (opened.indexOf(d.getAttribute('data-agent')) >= 0) { d.open = true; }
@@ -617,6 +718,7 @@
                         grid.scrollTop = top;
                         count();
                         picks();
+                        if (toTick) { toTick = false; tickStopped(); }
                     })
                     .catch(function () {
                         // Said only when nothing has been drawn yet; a refresh that fails leaves the last lines where they are.
@@ -1227,13 +1329,6 @@
                     });
                 })();
             </script>
-            @* Every agent of the project at once, beside the list of them; each leads to the page that says what it does
-               and does nothing until it is confirmed. *@
-            var everyone = Uri.EscapeDataString(here.Name.Value);
-            <a class="rail-link" href="/Projects/Act?project=@everyone&amp;action=freezeall&amp;subject=@everyone"
-               title="Freeze every agent in @here.Name.Value: each stops once its turn ends, and nothing starts it until you unfreeze it."><span class="icon" aria-hidden="true">warning</span><span class="rail-label">Freeze all</span></a>
-            <a class="rail-link" href="/Projects/Act?project=@everyone&amp;action=unfreezeall&amp;subject=@everyone"
-               title="Unfreeze every agent in @here.Name.Value, so work waiting for it can start it again."><span class="icon" aria-hidden="true">check</span><span class="rail-label">Unfreeze all</span></a>
         }
     }
     else

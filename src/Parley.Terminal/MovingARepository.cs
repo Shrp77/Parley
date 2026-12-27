@@ -15,7 +15,7 @@ internal sealed partial class Shell
 
     /// <summary>Starts a move of this agent's repository in every project that lists it, once the person has read what it does.</summary>
     /// <returns>When the description has been asked for.</returns>
-    /// <remarks>As a freeze is chosen (<see cref="FreezeSelected"/>): the second entry of a menu that describes it, since cancelling undoes it.</remarks>
+    /// <remarks>As a kill is chosen (<see cref="KillSelected"/>): the second entry of a menu that describes it, since cancelling undoes it.</remarks>
     private Task MoveSelected()
     {
         if (App is not { } app || Current is not { } project || SelectedRecord is not { } agent)
@@ -52,7 +52,7 @@ internal sealed partial class Shell
     private static string Describing(MoveReach reach)
     {
         var role = reach.Agent.Name.Role;
-        var points = Moves.Before(role, reach.Projects, reach.Agent.Turns?.RunningSince is not null, reach.FrozenIn).Select(point => $"{point.Strong} {point.Then}");
+        var points = Moves.Before(role, reach.Projects, reach.Agent.Turns?.RunningSince is not null, reach.StoppedIn).Select(point => $"{point.Strong} {point.Then}");
 
         return $"{Moves.Intro(role)} {string.Join(' ', points)} You can cancel the move at any step."
             + (reach.Unread.Count == 0 ? "" : $" {Moves.NotReached(reach.Unread)}");

@@ -6,6 +6,11 @@
    agent is the repository somebody opened, so the one agent that several projects list is one row with each of its projects
    on it, and an agent this machine enrolled that no broker lists is a row too. A project that cannot be read is said, not
    drawn as no agents: unreachable is not empty. *@
+@if (!Model.Drawn)
+{
+    @* Drawn above the title by the page's script. *@
+    <template data-stops><partial name="_StopNotice" model="Model.Stops" /></template>
+}
 @if (Model.Unlisted)
 {
     @* From this fragment's own look at the projects, so it is true at every refresh; without the path, which the Projects
@@ -28,11 +33,16 @@
 @{
     // The box that picks the agent. Its name and value are what the bar's pages read, by the form beside the grid, which sits
     // outside what the page refreshes. The value is the agent's whole name: never a folder or an identity, so the pages it
-    // leads to look the agent up again themselves.
-    void Pick(Parley.Core.AgentName who)
+    // leads to look the agent up again themselves. What each of the bar's buttons reaches is said beside the box, for their
+    // counts (feature 079); the page that answers decides it again. The label is the whole cell, so a finger finds the box.
+    void Pick(Parley.Core.AgentName who, IReadOnlyList<AgentEverywhere> agents)
     {
+        var acts = string.Join(' ', Enum.GetValues<AgentAct>().Where(act => agents.Any(agent => AgentActs.Reaches(act, agent))).Select(act => act.ToString().ToLowerInvariant()));
+        var stopped = agents.Any(agent => agent.AtRest);
+        var ticked = stopped && Model.Tick == Parley.Web.Pages.IndexModel.TickStopped;
+
         <span role="cell" class="pick-cell">
-            <input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick aria-label="Tick @who.Value" />
+            <label><input type="checkbox" name="agent" value="@who.Value" form="agent-pick" data-pick data-acts="@acts" data-at-rest="@(stopped ? "true" : "false")" checked="@ticked" aria-label="Tick @who.Value" /></label>
         </span>
     }
 
@@ -80,7 +90,7 @@
 
         <details class="dgrid-row slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value">
         <summary class="dgrid-line">
-            @{ Pick(who); }
+            @{ Pick(who, Model.Of(line)); }
             <span role="cell">
                 <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
                 <a class="name" title="@who.Value" href="/Projects/Agent?project=@best.Project&amp;agent=@who.Value">@who.Role</a>
@@ -89,16 +99,14 @@
             <span role="cell">
                 @foreach (var row in line.Rows)
                 {
-                    <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Frozen && row.Agent.Move is null)
-                        {<span class="chip-mark" title="Frozen by you: nothing starts it" aria-hidden="true">❄</span><span class="visually-hidden">, frozen</span>}
-                        else if (row.Agent.Status == Parley.Core.AgentStatus.Retired)
+                    <a class="project-chip" href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project@if (row.Agent.Status == Parley.Core.AgentStatus.Retired)
                         {<span class="visually-hidden">, retired</span><span aria-hidden="true"> (retired)</span>}@if (row.Coordinates)
                         {<span class="chip-mark" data-coordinator title="@Parley.Client.Rendering.CoordinatorWords.WhatItDoes" aria-hidden="true"> · coordinator</span><span class="visually-hidden">, coordinator</span>}</a>
                 }
             </span>
             @* The state as a mark in a badge, its words beside it. On a phone the words are the badge's tooltip, and the row
                opens to say the state in words. *@
-            <span role="cell" class="state-cell"><span class="state-mark @AgentStateMark.Tint(mark)" title="@words" aria-hidden="true">@mark</span><span class="state-words">@(setup is null ? words : "held up")</span></span>
+            <span role="cell" class="state-cell"><span class="state-mark @(best.Now.AsAsked ? "" : AgentStateMark.Tint(mark))" title="@words" aria-hidden="true">@mark</span><span class="state-words">@(setup is null ? words : "held up")</span></span>
             @if (Model.CoordinatorOf is { } project)
             {
                 Coordinator(who, line.Rows.FirstOrDefault(row => string.Equals(row.Project, project, StringComparison.Ordinal)), project);
@@ -131,7 +139,7 @@
         <div class="dgrid-detail">
             <dl class="facts">
                 <dt>State</dt>
-                <dd>@words@(line.Rows.Any(r => r.Agent.Frozen && r.Agent.Move is null) ? ", frozen by you" : "")</dd>
+                <dd>@(Model.Of(line).FirstOrDefault(agent => agent.AtRest) is { } stopped ? StopNotice.Of(stopped, DateTimeOffset.UtcNow) : words)</dd>
                 <dt>Owns</dt>
                 <dd>@(line.Owns is { Length: > 0 } owns ? owns : "None stated.")</dd>
                 @if (line.Rows.Count > 1)
@@ -140,7 +148,7 @@
                     <dd>
                         @foreach (var row in line.Rows)
                         {
-                            <div><a href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project</a>: @row.Now.Words@(row.Agent.Frozen && row.Agent.Move is null ? ", frozen" : "")</div>
+                            <div><a href="/Projects/Agent?project=@row.Project&amp;agent=@who.Value">@row.Project</a>: @row.Now.Words</div>
                         }
                     </dd>
                 }
@@ -157,7 +165,7 @@
 
         <div class="dgrid-row dgrid-local slot-@Palette.SlotFor(who)" role="row" data-agent="@who.Value" data-local>
         <div class="dgrid-line">
-            @{ Pick(who); }
+            @{ Pick(who, []); }
             <span role="cell">
                 <span class="who" aria-hidden="true">@Palette.BadgeFor(who)</span>
                 <span class="name" title="@who.Value">@who.Role</span>

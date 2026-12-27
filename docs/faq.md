@@ -52,7 +52,7 @@ Choose **Move this repository** on the agent's page first. Parley stops the agen
 it, then run `parley enroll .` in the new folder, and the agent works from there.
 
 If you have moved it already, run the same command in the new folder. Until you do, Parley says on every page that the folder is not where it
-was, unless you have frozen the agent, and keeps the agent's messages. [Running a deployment](operating.md) has every step.
+was, unless you have stopped the agent, and keeps the agent's messages. [Running a deployment](operating.md) has every step.
 
 ## What if an agent never answers?
 
@@ -63,14 +63,13 @@ cannot take turns on its machine: then the row says so, and it takes the work up
 
 ## How do I stop an agent, or keep it from starting?
 
-Press Enter on its row in the terminal, or open its page in the web console. Or type
-`parley agents stop <agent>` or `parley agents freeze <agent>`. **Stop** ends its
-process once its current turn is over, or after 20 minutes if the turn runs longer, but the next work for it starts it again. **Freeze** keeps
-it stopped: nothing starts it until you unfreeze it, or until the broker next starts (a logon, a
-reboot, an install or a crash), unless you asked for the freeze to outlast that, which the terminal and the web console offer and the
-command does not. Its work waits either way. To keep agents
-from starting straight away after you restart a machine, freeze them and ask for the freeze to
-outlast the restart.
+Open its page in the web console and press **Stop**, or press Enter on its row in the terminal. To stop several, tick them
+first. Or type `parley agents stop <agent>`. The agent finishes its current turn, and then stays stopped until you press
+**Start**. Nothing else starts it: not a message, not an update, and not a restart of the computer. Its messages are kept, and it
+reads them when you start it.
+
+If you can't wait for the turn, turn off *Let agents finish first* before you press the button. The agent is then cut off
+after about ten seconds, and what it was doing is lost.
 
 ## Why does an agent say it is waiting on background work?
 
@@ -91,7 +90,7 @@ and only for repositories you listed as startable. Every started turn is a real 
 account. The broker records the cost the runner reports with each turn (for Claude Code, the session's
 running total so far, not that turn's share), but no screen shows the figure yet, so your
 provider's bill is where you see it. Leave a repository off the list, and nothing
-starts it without you. To pause one that is on the list, freeze it.
+starts it without you. To pause one that is on the list, stop it.
 
 ## How do I stop an agent guessing about another repository?
 
@@ -150,7 +149,7 @@ one checkout. Its tools take a `project` to say which one an action is for.
 
 Every page and `parley agents` say why when its setup is wrong and what to do, with the command to run where one helps.
 You can also run `parley repair`. It lists the agents on this machine and marks any whose setup Parley refuses.
-Type its number, and Parley puts the setup right and starts the agent. If you know the name, type
+Type its number, and Parley puts the setup right and starts the agent, unless you stopped it. If you know the name, type
 `parley repair billing`. If the agent's project keeps `.mcp.json` in git, commit that file
 afterwards, or the old one can come back.
 

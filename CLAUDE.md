@@ -7,7 +7,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
 
 ## State
 
-- Version 0.84.0, protocol 0.36, schema 18. Nothing has been released, but **live stores hold work in flight and are kept**:
+- Version 0.85.0, protocol 0.37, schema 19. Nothing has been released, but **live stores hold work in flight and are kept**:
   schema 1 is fixed (`SchemaOneIsFrozenTests`), and every schema change is a new migration that upgrades a store in place and
   keeps its rows. The wire, enums and protocol still change freely. Install a new build with `install.ps1 -Force -Hidden`,
   never `-Reset`. `-Force` ends the broker and every `parley-mcp`, so other open sessions lose their Parley tools.
@@ -25,7 +25,7 @@ These are as binding as this file. A new rule for one area goes there, not here.
 | Before changing | Read |
 |---|---|
 | where code lives, a project, an operation, what a surface offers, any destructive act | `surfaces/architecture.md` |
-| exchanges, seats, ownership, turns, freezes, roadmaps, names, a migration | `surfaces/broker.md` |
+| exchanges, seats, ownership, turns, stops, roadmaps, names, a migration | `surfaces/broker.md` |
 | enrolment, or a writer of `.mcp.json`, `node.json`, `project.json`, `settings.json` | `surfaces/broker.md` |
 | how a node starts or speaks to an agent (Claude Code, Antigravity), `--command` | `surfaces/runners.md` |
 | the terminal | `surfaces/terminal.md` |

@@ -1,0 +1,9 @@
+@page
+@model Parley.Web.Pages.Projects.ActManyModel
+@{
+    ViewData["Title"] = Model.Plan is { Who.Count: > 0 } plan ? plan.Title : "Agents";
+}
+@* The question as a page, for a browser with no script; the bar shows the same markup as a dialog. *@
+<div class="act-page">
+    <partial name="_ActQuestion" model="Model" />
+</div>

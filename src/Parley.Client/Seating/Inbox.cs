@@ -55,6 +55,9 @@ public enum AgentState
 
     /// <summary>Its start or turn waits until its machine has memory for it, and goes on by itself (SPEC.md §11.6).</summary>
     WaitsForMemory = 10,
+
+    /// <summary>The person stopped it and nothing of it runs: nothing but the person's Start starts it (SPEC.md §14).</summary>
+    Stopped = 11,
 }
 
 /// <summary>A flag the broker raised on an exchange (SPEC.md §6).</summary>
@@ -107,6 +110,7 @@ public sealed record InFlightStanding(
         AgentState.CannotWork when Setup is { } setup => Capitalised(SetupHolds.Reason(setup.Kind)),
         AgentState.CannotWork => "Claude can't work",
         AgentState.WaitsForMemory => Capitalised(MemoryHolds.Reason),
+        AgentState.Stopped => "Stopped by you",
         _ => "Unknown",
     };
 
@@ -126,6 +130,7 @@ public sealed record InFlightStanding(
             "It can’t collect this until that is fixed. The banner at the top says what to do. Parley then starts it by itself.",
         AgentState.WaitsForMemory when Memory is { } wait => $"{Capitalised(MemoryHolds.State(wait))}. {MemoryHolds.Amounts(wait)} {MemoryHolds.Next}",
         AgentState.Running => "Its turns are not reported, so Parley cannot say whether it is working.",
+        AgentState.Stopped => "It reads this when you start it. Nothing else starts it.",
         AgentState.NotRunning => "A node can start it; Parley starts it when a message waits for it.",
         AgentState.CannotStart => "Nothing happens until somebody starts it.",
         AgentState.OpenOutside => "It reads this when it is prompted where it is open.",
@@ -161,6 +166,7 @@ public sealed record InFlightStanding(
             null => AgentState.Unknown,
             { Unsupervised: true } => AgentState.Left,
             { OpenOutside: true } => AgentState.OpenOutside,
+            { Stopped: true, Move: null, Turns: not { RunningSince: not null } } => AgentState.Stopped,
             { Presence: AgentPresence.Stranded } => AgentState.CannotStart,
             { } unready when SetupHolds.HeldBy(unready) is not null => AgentState.CannotWork,
             { } held when MemoryHolds.HeldBy(held) is not null && RunnerHolds.HeldBy(held) is null => AgentState.WaitsForMemory,

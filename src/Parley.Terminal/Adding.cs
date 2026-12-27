@@ -242,6 +242,7 @@ internal static class Adding
     /// something; whether the adapter attached and registered itself is a different question, and
     /// the registry is the only thing that answers it.
     /// </param>
+    /// <param name="stopped">Asks whether the person stopped it, or null when nothing can.</param>
     /// <param name="queue">Runs the writes, so the caller can wait for them.</param>
     /// <param name="done">Told what to say when it is over.</param>
     /// <param name="lastAdded">
@@ -265,6 +266,7 @@ internal static class Adding
         Catalogue catalogue,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? stopped,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
         string? lastAdded = null,
@@ -294,12 +296,12 @@ internal static class Adding
         if (offered.Count > 0)
         {
             Pick(app, project, catalogue, onThisMachine, offered, queue, done, enrolling, () => Browse(
-                app, project, catalogue, start, registered, queue, done, lastAdded, remember, startedIn, enrolling));
+                app, project, catalogue, start, registered, stopped, queue, done, lastAdded, remember, startedIn, enrolling));
 
             return Task.CompletedTask;
         }
 
-        Browse(app, project, catalogue, start, registered, queue, done, lastAdded, remember, startedIn, enrolling);
+        Browse(app, project, catalogue, start, registered, stopped, queue, done, lastAdded, remember, startedIn, enrolling);
 
         return Task.CompletedTask;
     }
@@ -423,14 +425,14 @@ internal static class Adding
                 return;
             }
 
-            queue(cancellationToken => IncludeAsync(project, catalogue, picked, done, enrolling, cancellationToken));
+            queue(cancellationToken => IncludeAsync(project, catalogue, [picked], done, enrolling, cancellationToken));
         };
     }
 
-    /// <summary>Includes a picked agent in the project, starts it once there, and says what came of it.</summary>
+    /// <summary>Includes picked agents in the project, starts each once there, and says what came of it.</summary>
     /// <remarks>
-    /// <b>The command line's own enrolment, handed the row the registry gave</b>, so there is one implementation of
-    /// including an agent in a project. It writes this machine's registry, and in the repository only what enrolment
+    /// <b>The command line's own enrolment, handed the rows the registry gave</b>, so there is one implementation of
+    /// including agents in a project. It writes this machine's registry, and in the repository only what enrolment
     /// writes where it is missing: the <c>.parley</c> files and the line pointing to <c>.parley/peers.md</c>. What that
     /// leaves to the person (an older Peers section to move, a <c>.parley</c> left alone) is said after the line saying it
     /// was added, in the command's own words (<see cref="Onboarding.ToDo"/>).
@@ -438,11 +440,12 @@ internal static class Adding
     internal static async Task IncludeAsync(
         ProjectSettings project,
         Catalogue catalogue,
-        RegisteredAgent picked,
+        IReadOnlyList<RegisteredAgent> picked,
         Func<string, Task> done,
         Func<string?, Task>? enrolling,
         CancellationToken cancellationToken)
     {
+        var names = Safe.Text(string.Join(", ", picked.Select(agent => $"'{agent.Name}'")));
         var said = new StringWriter();
         var complained = new StringWriter();
         var outcome = new EnrolmentOutcome(
@@ -450,12 +453,12 @@ internal static class Adding
 
         if (enrolling is not null)
         {
-            await enrolling($"Including '{Safe.Text(picked.Name)}' in '{Safe.Text(project.Name.Value)}'...")
+            await enrolling($"Including {names} in '{Safe.Text(project.Name.Value)}'...")
                 .ConfigureAwait(false);
         }
 
         var code = await EnrollCommand.EnrolAsync(
-            [picked.Row!],
+            [.. picked.Select(agent => agent.Row!)],
             describe: false,
             new Resolved(catalogue.Required(), ValueSource.Argument),
             said,
@@ -477,7 +480,7 @@ internal static class Adding
             .ToList();
 
         await done(Reports.Sentences(code == 0
-            ? [$"{Added}'{Safe.Text(picked.Name)}' to '{Safe.Text(project.Name.Value)}'.",
+            ? [$"{Added}{names} to '{Safe.Text(project.Name.Value)}'.",
                .. Onboarding.ToDo(outcome),
                .. outcome.Unregistered.Select(missed => $"{Safe.Text(missed.Role)}: {Safe.Text(missed.Why)}")]
             : [.. why, NothingWritten])).ConfigureAwait(false);
@@ -490,6 +493,7 @@ internal static class Adding
         Catalogue catalogue,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? stopped,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
         string? lastAdded,
@@ -511,7 +515,7 @@ internal static class Adding
                 return;
             }
 
-            Ask(app, project, catalogue, folder, start, registered, queue, done, remember, enrolling);
+            Ask(app, project, catalogue, folder, start, registered, stopped, queue, done, remember, enrolling);
         };
     }
 
@@ -523,6 +527,7 @@ internal static class Adding
         string workspace,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? stopped,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
         Action<string>? remember,
@@ -558,7 +563,7 @@ internal static class Adding
                 return;
             }
 
-            Confirm(app, project, catalogue, values, start, registered, queue, done, remember, enrolling);
+            Confirm(app, project, catalogue, values, start, registered, stopped, queue, done, remember, enrolling);
         };
     }
 
@@ -570,6 +575,7 @@ internal static class Adding
         IReadOnlyList<string> values,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? stopped,
         Action<Func<CancellationToken, Task>> queue,
         Func<string, Task> done,
         Action<string>? remember,
@@ -603,7 +609,7 @@ internal static class Adding
             }
 
             queue(token2 => WriteAsync(
-                project, catalogue, workspace, role, values[2].Trim(), start, registered, token2,
+                project, catalogue, workspace, role, values[2].Trim(), start, registered, stopped, token2,
                 done, remember, enrolling));
         };
     }
@@ -720,6 +726,7 @@ internal static class Adding
         string owns,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<StartAnswer>>>? start,
         Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? registered,
+        Func<ProjectSettings, AgentName, CancellationToken, Task<ProjectRead<bool>>>? stopped,
         CancellationToken cancellationToken,
         Func<string, Task> done,
         Action<string>? remember,
@@ -768,8 +775,14 @@ internal static class Adding
                 $"Adding '{role}': its files are written. Starting it and waiting up to "
                 + $"{(int)Starting.Patience.TotalSeconds} seconds for it to register...").ConfigureAwait(false);
 
-            said.Add(await StartAsync(start, registered, role, project, cancellationToken)
-                .ConfigureAwait(false));
+            // Only the person's own start ends a stop (SPEC.md §14), and this one is the enrolment's.
+            var held = stopped is not null && AgentName.TryCreate($"{role}@{MachineName.Current}", out var agent)
+                ? await stopped(project, agent, cancellationToken).ConfigureAwait(false)
+                : ProjectRead<bool>.Read(false);
+
+            said.Add(held.Value ? EnrollCommand.LeftStopped
+                : held.Problem is { } unsaid ? $"{Safe.Text(unsaid)} {NotStarted}"
+                : await StartAsync(start, registered, role, project, cancellationToken).ConfigureAwait(false));
         }
         catch (InterruptedEnrolment interrupted)
         {

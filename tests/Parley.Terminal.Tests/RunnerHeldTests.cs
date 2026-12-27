@@ -40,7 +40,7 @@ public sealed class RunnerHeldTests
 
         Assert.StartsWith("! Claude is signed out on devbox: billing and orders can't take a turn.", rows[0], StringComparison.Ordinal);
         Assert.EndsWith("Sign in again (Alt+l)", rows[0], StringComparison.Ordinal);
-        Assert.Contains(rows, row => row.StartsWith("  billing@devbox  — can't sign in to Claude", StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.StartsWith("  [ ] billing@devbox  — can't sign in to Claude", StringComparison.Ordinal));
 
         // The line is no agent, so the cursor never rests on it.
         Assert.Equal("billing@devbox", region.Selected?.Name);
@@ -66,7 +66,7 @@ public sealed class RunnerHeldTests
         Assert.StartsWith("! billing’s setup is out of date on devbox: billing can’t work until this is fixed.", rows[0], StringComparison.Ordinal);
         Assert.EndsWith("What to do (Alt+l)", rows[0], StringComparison.Ordinal);
         Assert.Contains("its setup is out of date", rows);
-        Assert.Contains("  billing@devbox  — its setup is out of date · owes 1", rows);
+        Assert.Contains("  [ ] billing@devbox  — its setup is out of date · owes 1", rows);
         Assert.Contains("       parley repair billing", RunnerHelpView.Lines(region.Holds, Parley.Client.Rendering.PersonClock.Utc));
         Assert.Equal("parley repair billing", RunnerHelpView.OnlyCommand(region.Holds));
 

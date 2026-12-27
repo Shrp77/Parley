@@ -26,6 +26,6 @@ public enum MoveStep
 /// <param name="Stopped">When the broker heard the agent's process go, or null when it did not hear it, as after a start of the broker.</param>
 public sealed record AgentMove(DateTimeOffset Started, string From, MoveStep Step, DateTimeOffset? Stopped = null)
 {
-    /// <summary>Gets whether the agent is still frozen when the move ends, because the person had frozen it before they started it.</summary>
-    public bool StaysFrozen { get; init; }
+    /// <summary>Gets whether the agent is still stopped when the move ends, because the person stopped it.</summary>
+    public bool StaysStopped { get; init; }
 }

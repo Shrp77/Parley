@@ -59,6 +59,14 @@
                 }
             </div>
         }
+        else if (entry.Resting?.Reason == RestReason.ByThePerson)
+        {
+            @* The bar above the message box says the rest, and starts it. *@
+            <div class="work-agent work-stopped" id="@($"work-{entry.Agent.Value}")" data-work="@entry.Agent.Value" data-name="@name">
+                <div class="work-row"><span class="who-mini slot-@Palette.SlotFor(entry.Agent)" aria-hidden="true">@Palette.BadgeFor(entry.Agent)</span>
+                    <span class="work-what"><strong>@HeaderNames.Each([name])</strong> is stopped, so this waits</span></div>
+            </div>
+        }
         else if (Model.Page.NotWorkingNow.FirstOrDefault(rest => rest.Who.Agent == entry.Agent) is { } rest)
         {
             @* An agent that read the person's message and stopped (feature 059). Its button belongs to a form outside this region, so

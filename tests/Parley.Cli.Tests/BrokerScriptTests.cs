@@ -19,8 +19,6 @@ public sealed class BrokerScriptTests
     [InlineData("Status")]
     [InlineData("Log")]
     [InlineData("List")]
-    [InlineData("Freeze")]
-    [InlineData("Unfreeze")]
     [InlineData("All")]
     public void Both_scripts_offer_the_choice(string choice)
     {

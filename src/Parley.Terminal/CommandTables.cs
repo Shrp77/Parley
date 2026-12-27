@@ -28,6 +28,7 @@ internal static class CommandTables
         Listed<ResponsibilityDialog>(),
         Listed<TextDialog>(),
         Listed<ChoiceDialog>(),
+        Listed<ActQuestion>(),
         Listed<FormDialog>(),
         Listed<Browsing>(),
         Listed<LogView>(),

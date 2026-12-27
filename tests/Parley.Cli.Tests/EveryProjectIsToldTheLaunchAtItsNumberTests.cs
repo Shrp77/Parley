@@ -155,7 +155,7 @@ public sealed class EveryProjectIsToldTheLaunchAtItsNumberTests : IAsyncDisposab
             Assert.Equal(Parley.Server.StopOutcome.Sent, _brokers[0].Runtime.RequestStop(names[0], restart: true, "a test restarts it"));
 
             await UntilAsync(
-                () => said[0].Text.Contains("restarted once its turn was over, as a person asked.", StringComparison.Ordinal),
+                () => said[0].Text.Contains("restarted, as a person asked.", StringComparison.Ordinal),
                 "alpha's node never restarted the checkout");
 
             var restarted = Assert.Single(residents.Values);

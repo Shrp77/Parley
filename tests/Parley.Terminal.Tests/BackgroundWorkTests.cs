@@ -36,7 +36,7 @@ public sealed class BackgroundWorkTests
 
         var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
 
-        Assert.Contains(rows, row => row.StartsWith("  billing@test  — Checking VAT on gift cards, +2 more", StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.StartsWith("  [ ] billing@test  — Checking VAT on gift cards, +2 more", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -54,8 +54,8 @@ public sealed class BackgroundWorkTests
 
         var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
 
-        Assert.Contains(rows, row => row.StartsWith("  billing@test  — Checking VAT on gift cards, +1 more", StringComparison.Ordinal));
-        var orders = Assert.Single(rows, row => row.StartsWith("  orders@test  — Running the tax tests", StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.StartsWith("  [ ] billing@test  — Checking VAT on gift cards, +1 more", StringComparison.Ordinal));
+        var orders = Assert.Single(rows, row => row.StartsWith("  [ ] orders@test  — Running the tax tests", StringComparison.Ordinal));
         Assert.DoesNotContain("more", orders, StringComparison.Ordinal);
     }
 
@@ -72,7 +72,7 @@ public sealed class BackgroundWorkTests
 
         var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
 
-        Assert.Contains(rows, row => row.StartsWith("  billing@test  — Checking VAT", StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.StartsWith("  [ ] billing@test  — Checking VAT", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public sealed class BackgroundWorkTests
 
         var rows = Drawn.Rows(region.List).Select(row => row.TrimEnd()).ToList();
 
-        Assert.Contains(rows, row => row.StartsWith("  billing@test  — Background task", StringComparison.Ordinal));
+        Assert.Contains(rows, row => row.StartsWith("  [ ] billing@test  — Background task", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class BackgroundWorkTests
             null);
 
         var rows = Drawn.Rows(region.List);
-        var billing = Assert.Single(rows, row => row.StartsWith("  billing@test  — Name", StringComparison.Ordinal));
+        var billing = Assert.Single(rows, row => row.StartsWith("  [ ] billing@test  — Name", StringComparison.Ordinal));
 
         Assert.DoesNotContain(billing, c => char.IsControl(c) || c == (char)0x2028);
         Assert.Contains("next", billing, StringComparison.Ordinal);

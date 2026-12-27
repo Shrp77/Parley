@@ -20,8 +20,8 @@ namespace Parley.Web.Pages;
 /// </para>
 /// <para>
 /// A fragment with no layout, fetched by the console's own script and put in place. The filter's choices are sent back as
-/// <c>project</c> and <c>agent</c>; the panel's script keeps them. Freeze and Unfreeze are links to the console's own
-/// confirmation page, so the picture posts nothing itself.
+/// <c>project</c> and <c>agent</c>; the panel's script keeps them. Start, Stop and Restart are links to the console's own
+/// question, so the picture posts nothing itself.
 /// </para>
 /// </remarks>
 /// <param name="directory">The projects and their brokers.</param>
@@ -85,7 +85,7 @@ public sealed class GraphModel(BrokerDirectory directory) : PageModel
         // could be drawn is looked up.
         var folded = (fold ?? []).Where(WorkNow.IsAgentKey).Distinct(StringComparer.Ordinal).Take(200).ToHashSet(StringComparer.Ordinal);
 
-        // A project the list of projects left out could not be read at all, so a freeze in it is not known (FR-025); taken
+        // A project the list of projects left out could not be read at all, so whether an agent is stopped in it is not known (FR-025); taken
         // from the look that chose what to read, never asked again.
         Picture = WorkNow.Build(inputs, now, ChosenProjects, ChosenAgents, narrow, folded, unlisted);
         AsOf = DateTimeOffset.Now;

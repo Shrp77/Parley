@@ -486,7 +486,7 @@ public sealed class InboxModel(
     /// </para>
     /// <para>
     /// Not offered for the facilitator, which no node runs, or for the person's seat, and refused here too should a form ask. The
-    /// broker's own refusals (a frozen agent, one open in somebody's editor) are said in its words, since each says what to do.
+    /// broker's own refusals (an agent the person stopped, one open in somebody's editor) are said in its words, since each says what to do.
     /// </para>
     /// </remarks>
     public async Task<IActionResult> OnPostNudgeAsync()
@@ -502,8 +502,15 @@ public sealed class InboxModel(
             // In any project: the broker of one a move has not reached would start the agent in the folder being moved.
             _ = await banners.NowAsync(wait: true, HttpContext.RequestAborted).ConfigureAwait(false);
 
+            // The broker takes a person's start as the end of a stop, in its own project alone. Asking an agent to look is not that.
+            var read = await AgentActing.ReadAsync(directory, settings.Name.Value, HttpContext.RequestAborted).ConfigureAwait(false);
+            var stopped = read.Agents.Any(one => one.Stopped && one.In.Any(at =>
+                string.Equals(at.Project, settings.Name.Value, StringComparison.Ordinal) && at.Agent.Name == agent));
+
             Outcome = banners.MoveOf(settings.Name.Value, agent.Value) is not null
                 ? $"Nothing was asked. {Parley.Client.Views.Moves.Held}"
+                : stopped
+                ? $"Nothing was asked: {agent.Role} is stopped, and only you start it. Press Start on its page."
                 : await NudgeAsync(new BrokerClient(directory.ClientFor(settings)), agent).ConfigureAwait(false);
         }
 
@@ -531,7 +538,7 @@ public sealed class InboxModel(
         }
         catch (Grpc.Core.RpcException refused) when (refused.StatusCode == Grpc.Core.StatusCode.FailedPrecondition)
         {
-            // The broker says why in words a person can act on: frozen, or open in an editor Parley did not start.
+            // The broker says why in words a person can act on: stopped, or open in an editor Parley did not start.
             return refused.Status.Detail;
         }
         catch (Grpc.Core.RpcException failure)

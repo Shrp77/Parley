@@ -1,0 +1,22 @@
+@model Parley.Web.Pages.Conversations.DetailModel
+@using Parley.Client.Views
+@using Parley.Web.Pages.Projects
+@* The agents of this conversation that the person stopped, where they would write to them (feature 079): what they write waits. Its
+   button belongs to a form outside what the page refreshes, for its token. *@
+@if (Model.StoppedHere.Count > 0)
+{
+    var one = Model.StoppedHere.Count == 1;
+    var names = Model.StoppedHere.Select(agent => Model.ShortName(agent.Name)).ToList();
+    var said = names.Count > AgentActs.MostNames ? $"{string.Join(", ", names.Take(3))} and {names.Count - 3} more"
+        : one ? names[0] : $"{string.Join(", ", names[..^1])} and {names[^1]}";
+
+    <div class="work-bar stop-bar" data-stop-bar>
+        <partial name="_ActIcon" model='"stop"' />
+        <p><b>@said @(one ? "is" : "are") stopped.</b> Messages wait until you start @(one ? "it" : "them").</p>
+        @foreach (var agent in Model.StoppedHere)
+        {
+            <input type="hidden" name="agent" value="@agent.Name.Value" form="act-start" />
+        }
+        <button type="submit" form="act-start" class="button tonal" data-act="start"><partial name="_ActIcon" model='"start"' /> <span>Start<span class="stop-bar-who"> @(one ? names[0] : names.Count)</span></span></button>
+    </div>
+}

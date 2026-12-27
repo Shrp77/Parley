@@ -35,7 +35,7 @@ public sealed class DetailModel(
     /// <param name="anyway">The same agent, when the button pressed was the one that lets it start though memory is short.</param>
     /// <returns>Nothing for the script; the way back to the conversation otherwise.</returns>
     /// <remarks>
-    /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before somebody froze the agent, or
+    /// <b>Decided again here</b>, from the same reading the notice was drawn from: a page open since before the person stopped the agent, or
     /// since before it began to work, asks for nothing. What became of it is said by the notice, and kept in the bell.
     /// </remarks>
     public async Task<IActionResult> OnPostStartAsync([FromForm] string? agent, [FromForm] bool followed = false, [FromForm] string? anyway = null)
@@ -344,7 +344,11 @@ public sealed class DetailModel(
     public IReadOnlyList<WorkHere> AtWork => [.. Work.Where(entry => entry.Busy is not null)];
 
     /// <summary>Those of <see cref="Work"/> who owe a word and are not working, which the bar names on a line of their own.</summary>
-    public IReadOnlyList<WorkHere> AtRest => [.. Work.Where(entry => entry.Resting is not null)];
+    /// <remarks>Not one the person stopped, which <see cref="StoppedHere"/> says.</remarks>
+    public IReadOnlyList<WorkHere> AtRest => [.. Work.Where(entry => entry.Resting is { Reason: not RestReason.ByThePerson })];
+
+    /// <summary>The agents in this conversation that the person stopped, whether or not they owe a word here (feature 079).</summary>
+    public IReadOnlyList<AgentEverywhere> StoppedHere { get; private set; } = [];
 
     /// <summary>Who read the person's message here, owes the answer and is not working (feature 059).</summary>
     public IReadOnlyList<RestingHere> NotWorkingNow { get; private set; } = [];
@@ -1722,7 +1726,7 @@ public sealed class DetailModel(
 
             // **What each participant is doing, from the same derivation as the terminal's room**:
             // working only while a turn runs, stopped with what it was refused, waiting on somebody. Read here, which is
-            // the follow's path too, so it refreshes with the transcript rather than freezing at page load.
+            // the follow's path too, so it refreshes with the transcript rather than staying as it was at page load.
             var waiting = await BrokerDirectory.ReadAsync(async () =>
                 await new BrokerClient(directory.ClientFor(project))
                     .WaitingAsync(HttpContext.RequestAborted).ConfigureAwait(false))
@@ -1739,6 +1743,12 @@ public sealed class DetailModel(
                 ? await TurnsElsewhere.AddAsync(directory, project, own, HttpContext.RequestAborted).ConfigureAwait(false)
                 : null);
 
+            // A stop is kept in every project the agent is in, so this project's rows say it.
+            StoppedHere = Destroyed is not null ? [] :
+            [
+                .. AgentEverywhere.Of((rows ?? []).Where(row => Participants.Contains(row.Name)).Select(row => new AgentIn(project.Name.Value, row)))
+                    .Where(agent => agent.AtRest),
+            ];
             ParticipantActivity = Activities.Of(read.Value, edges, rows);
             NotWorkingNow = everywhere is null
                 ? []

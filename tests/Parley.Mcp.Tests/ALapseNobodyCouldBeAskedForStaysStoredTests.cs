@@ -9,7 +9,7 @@ using Wire = Parley.Transport;
 namespace Parley.Mcp.Tests;
 
 /// <summary>
-/// That a lapsed freeze whose start could not be asked for, because its node left as it was asked, stays in the store, so a
+/// That a lapsed hold whose start could not be asked for, because its node left as it was asked, stays in the store, so a
 /// broker that starts again before the next join still owes it (SPEC.md §14).
 /// </summary>
 /// <remarks>
@@ -46,7 +46,7 @@ public sealed class ALapseNobodyCouldBeAskedForStaysStoredTests : IDisposable
     [Fact]
     public async Task A_lapse_whose_node_left_as_it_was_asked_is_paid_by_the_next_broker_too()
     {
-        await FrozenWithMailAsync();
+        await HeldWithMailAsync();
 
         var gate = new LeavingAtTheSecondGate();
 
@@ -72,7 +72,7 @@ public sealed class ALapseNobodyCouldBeAskedForStaysStoredTests : IDisposable
             Assert.False(first.Commands.TryRead(out var early), $"nothing could have been asked, but {early} was");
 
             var stored = await runtime.UseConnectionAsync(
-                async (connection, _, ct) => await new AgentRepository(connection).LapsedAsync(runtime.RunId, ct),
+                async (connection, _, ct) => await new AgentRepository(connection).OwedAsync(runtime.RunId, ct),
                 Ct);
 
             Assert.Equal([Orders], stored);
@@ -102,8 +102,8 @@ public sealed class ALapseNobodyCouldBeAskedForStaysStoredTests : IDisposable
         }
     }
 
-    // The first run: billing asks orders something, and the person freezes orders with nothing running.
-    private async Task FrozenWithMailAsync()
+    // The first run: billing asks orders something, and a safe restart holds orders with nothing running.
+    private async Task HeldWithMailAsync()
     {
         await using var runtime = BrokerRuntime.Open(ProjectName.Create("test"), Store, BrokerOptions.Default, TimeProvider.System);
 
@@ -122,7 +122,7 @@ public sealed class ALapseNobodyCouldBeAskedForStaysStoredTests : IDisposable
                     Billing, Orders, "claude-opus-5", new JsonObject { ["ask"] = "price?" }.ToJsonString(), now, "pricing", ct);
                 Assert.True(sent.Succeeded);
 
-                Assert.Equal(1, await new AgentRepository(connection).FreezeAsync(Orders, now, run: runtime.RunId, cancellationToken: ct));
+                Assert.Equal(1, await new AgentRepository(connection).HoldForRestartAsync(Orders, now, runtime.RunId, ct));
                 return true;
             },
             Ct);
