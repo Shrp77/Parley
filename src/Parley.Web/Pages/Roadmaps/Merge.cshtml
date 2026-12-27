@@ -54,7 +54,8 @@
             }
         </p>
 
-        <form method="post" class="move-form" enctype="multipart/form-data">
+        @* Its address is written out, so a page answering Merge now does not send this to that button. *@
+        <form method="post" asp-page="/Roadmaps/Merge" asp-route-project="@Model.Project" asp-route-id="@roadmap.Id" asp-route-from="@Model.From" class="move-form" enctype="multipart/form-data">
             <p>
                 <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
                     "Says", Model.Says, Id: "says", Rows: 18, Label: "The message. Change it if you want to ask something else.", Attach: true,

@@ -747,9 +747,14 @@ public sealed class DetailModel(
     /// <summary>Refuses a one-press post whose form is not the handler's own, and draws the page again.</summary>
     /// <param name="nothing">What did not happen, such as "Nothing was closed".</param>
     /// <returns>The page, saying so.</returns>
+    /// <remarks>
+    /// A form that names no button is the message box's, so what did not happen is the send: the person who pressed Send was
+    /// told that nothing was marked done (exchange 428).
+    /// </remarks>
     private async Task<IActionResult> NotPressedAsync(string nothing)
     {
-        SendProblem = $"{nothing}: the page's address asked for a different button than the one you pressed. Press it again.";
+        SendProblem = $"{(Pressed is null ? "Your message was not sent" : nothing)}, because this page's address belongs to another button. "
+            + "Open the conversation again from the list, then try again.";
 
         await OnGetAsync().ConfigureAwait(false);
 

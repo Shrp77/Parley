@@ -348,7 +348,7 @@ public sealed partial class MarkingATodoDoneFromTheInboxTests
 
             Assert.Empty(console.Broker.Resulted);
             Assert.Empty(console.Broker.ClosedUnanswered);
-            Assert.Contains("asked for a different button than the one you pressed", after, StringComparison.Ordinal);
+            Assert.Contains("because this page's address belongs to another button", System.Net.WebUtility.HtmlDecode(after), StringComparison.Ordinal);
         }
     }
 

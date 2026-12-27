@@ -208,6 +208,27 @@ public sealed class TheCoordinatorMergesACheckTests
     }
 
     [Fact]
+    public async Task The_page_that_refuses_merge_now_does_not_send_its_own_message_to_that_button()
+    {
+        // As the conversation's message box (exchange 428): a form with no address is given the one the page was asked for.
+        using var console = Console(coordinator: "orders@test");
+        console.Broker.Checks[Check] = new Wire.RoadmapCheckReply { Found = true, RoadmapId = 1, Merge = true, MergedExchange = 40 };
+
+        using var client = console.CreateClient();
+        var token = TokenIn(await client.GetStringAsync(MergePage, Ct));
+
+        using var posted = await client.PostAsync(
+            new Uri(MergePage + "&handler=Now", UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }),
+            Ct);
+        var form = Regex.Match(
+            await posted.Content.ReadAsStringAsync(Ct), "<form[^>]*class=\"move-form\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(2)).Value;
+
+        Assert.Contains($"from={Check}", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("handler", form, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task A_check_that_could_not_merge_says_why_on_the_roadmap_page()
     {
         using var console = Console();

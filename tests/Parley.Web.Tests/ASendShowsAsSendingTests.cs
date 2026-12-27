@@ -289,6 +289,62 @@ public sealed partial class ASendShowsAsSendingTests
         Assert.Contains(went ? "<div class=\"conversation\">" : "<div class=\"conversation only-worked\">", after, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("MarkDone")]
+    [InlineData("CloseTodo")]
+    [InlineData("StillOpen")]
+    public async Task A_message_can_be_sent_from_the_page_that_answers_another_button(string button)
+    {
+        // Exchange 428: the page that answered Mark done gave the message box that button's address, so nothing could be sent
+        // from it, and Retry sent it to the same place.
+        using var console = Seated();
+        using var client = console.CreateClient();
+        var first = await client.GetStringAsync(new Uri(Conversation, UriKind.Relative), Ct);
+
+        using var press = new FormUrlEncodedContent(
+        [
+            new("__RequestVerificationToken", Token().Match(first).Groups[1].Value),
+            new("Finishing", Asked.ToString(CultureInfo.InvariantCulture)),
+            new("Pressed", button),
+        ]);
+        using var answer = await client.PostAsync(new Uri($"{Conversation}&handler={button}", UriKind.Relative), press, Ct);
+        var page = await answer.Content.ReadAsStringAsync(Ct);
+        var form = Regex.Match(page, """<form method="post" id="composer".*?</form>""", RegexOptions.Singleline, TimeSpan.FromSeconds(2)).Value;
+        var action = System.Net.WebUtility.HtmlDecode(Regex.Match(form, "\\baction=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(2)).Groups[1].Value);
+
+        Assert.Equal(Conversation, action);
+
+        using var sent = Message(form);
+        using var response = await client.PostAsync(new Uri(action, UriKind.Relative), sent, Ct);
+
+        Assert.Equal("all", Header(response, Parley.Web.Pages.Conversations.DetailModel.SendHeader));
+        Assert.Contains(console.Broker.Requested, request => request.To == Orders);
+    }
+
+    [Fact]
+    public async Task A_message_that_reaches_another_buttons_address_is_told_it_was_not_sent()
+    {
+        using var console = Seated();
+        using var client = console.CreateClient();
+        var first = await client.GetStringAsync(new Uri(Conversation, UriKind.Relative), Ct);
+
+        using var sent = Message(first);
+        using var response = await client.PostAsync(new Uri($"{Conversation}&handler=MarkDone", UriKind.Relative), sent, Ct);
+        var after = System.Net.WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+
+        Assert.Empty(console.Broker.Requested);
+        Assert.Contains("Your message was not sent, because this page's address belongs to another button.", after, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing was marked done", after, StringComparison.Ordinal);
+        Assert.Contains("Commit the installer fix.", after, StringComparison.Ordinal);
+    }
+
+    private static MultipartFormDataContent Message(string form) => new()
+    {
+        { new StringContent(Token().Match(form).Groups[1].Value), "__RequestVerificationToken" },
+        { new StringContent("Commit the installer fix.", Encoding.UTF8), "Says" },
+        { new StringContent(Orders), "Targets" },
+    };
+
     [Fact]
     public void A_box_that_keeps_its_draft_until_told_is_not_emptied_by_its_send()
     {

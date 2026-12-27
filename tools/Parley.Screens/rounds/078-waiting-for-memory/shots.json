@@ -9,7 +9,7 @@
       "width": 1440,
       "height": 900,
       "path": "/?tab=agents",
-      "shows": "All Agents: inventory is waiting for memory, with how much is free and how much it needs, while orders and billing work.",
+      "shows": "All Agents: inventory is waiting for memory while orders and billing work. The amounts are on its own page.",
       "actions": [ { "pause": 1500 } ]
     },
     {
