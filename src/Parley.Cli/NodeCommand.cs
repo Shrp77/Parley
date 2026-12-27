@@ -1107,6 +1107,12 @@ public static class NodeCommand
                 replacing = true;
             }
 
+            // Once more, after the setup was found right: that reading takes the folder from the registry itself, so an agent
+            // enrolled in a new one since the copy above was right there, and was then dropped for the old folder in the copy. The
+            // broker had been told that it was starting, and nothing asked again.
+            asker = await asker.AfreshAsync(SetupsOf(residents)).ConfigureAwait(false);
+            catalogue = asker.Catalogue;
+
             if (catalogue.CommandFor(identity) is not { } command)
             {
                 await output.WriteLineAsync(
@@ -2888,6 +2894,9 @@ public static class NodeCommand
             {
                 return;
             }
+
+            // Once more, as at a start: the folder just found right is the registry's own, which can be newer than the copy above.
+            catalogue = (await (asker with { Catalogue = catalogue }).AfreshAsync(SetupsOf(residents)).ConfigureAwait(false)).Catalogue;
 
             if (catalogue.CommandFor(identity) is not { } command)
             {
