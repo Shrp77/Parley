@@ -820,7 +820,8 @@ test runs ends, the fourth starts by itself.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.
 - **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
   yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
-  above half the computer's memory counts as half. On Linux, run `systemctl --user edit parley-broker`, add these two lines, and save:
+  above half the computer's memory counts as half. On Linux, run `systemctl --user edit parley-broker`, add these two lines, and save (on a
+  machine set up with `--agent-only` the name is `parley-node`):
 
   ```
   [Service]
@@ -857,6 +858,9 @@ several gigabytes. Right-click it and choose *Go to service(s)*: if AppXSvc is m
 When it starts at logon, Parley starts itself again after a crash, usually within seconds, and its agents carry on. On Windows
 the project's **Health** page then says when it crashed, and `parley broker log` shows what is known about it. On Linux and
 macOS the system starts it again, and the system's own log says when.
+
+That is for a machine with a Parley broker of its own. On a machine that only runs agents, set up with `--agent-only`, only Linux
+starts it again. On Windows and macOS it stays down until you next log in, or until you run `parley up` there.
 
 ### When an agent cannot be started
 
