@@ -97,7 +97,7 @@ The broker provides two participants in every project, neither with a machine:
   an agent (`BrokerRuntime.Ask`).
 - **A stop holds in every project.** One process serves them and no broker sees another's store, so each tells its nodes whom
   the person stopped, and the node (`StoppedHere`) starts nobody while any of them says so. A surface ends the stop in every
-  project and asks for the start in the last (`AgentFreezing`).
+  project and asks for the start in the last (`AgentActing`).
 - **Background work** is held in the broker's memory, names beside the count, and nothing is stored (SPEC.md §11.6).
 - **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that
   changes nothing, and the person is shown each reader (SPEC.md §5.8).

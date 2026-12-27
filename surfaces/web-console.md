@@ -189,6 +189,21 @@ Read this before adding or changing a page, a box or a handler in the web consol
   way (FR-009): the card's *Start it* and the Inbox's *Ask to look now* are withheld; *Restart* stays. *Start everything* is a page (`/StartHeld`), because
   the held-up region is refreshed and holds no form; it plans with `StartEverything` and starts with `StartEverything.PressAsync`, the press the terminal's Alt+h uses too.
 
+## Start, Stop and Restart
+
+- **The bar over the ticked agents acts by `AgentActs` and `AgentActing`** (`specs/079-stop-the-ticked-agents/`; [architecture.md](architecture.md)). Its counts are
+  drawn by the server for each row and added up by the script, never worked out in the script. On a phone it stays above the bottom navigation,
+  with one act on it and the other two in a menu; every target there is at least 44 px, the tick boxes included.
+- **The question is one partial, `_ActQuestion`, and one address, `/Projects/ActMany`.** A link marked `data-act-ask` opens it in a dialog, from the bar, an
+  agent's page, the graph and a held-up card alike; with no script the same link is the page. *Start* asks nothing: it is a POST
+  with the antiforgery token.
+- **A notice says who is stopping, or who is stopped** (`_StopNotice`, `StopShown`): on the agents pages always, on other pages only while messages wait for a stopped
+  agent, in a conversation only of its own agents, beside the message box (`_StopBar`). While any agent is stopping it speaks of
+  those alone.
+- **A stop is never ended by accident.** Only a button that says *Start* ends one. *Start everything* and the Inbox's *Ask to look now* leave a stopped
+  agent stopped, because the broker takes a person's start as the end of a stop.
+- **A project that could not be read may hold a stop**, so *Start it* and *Restart* are not offered in the graph and on a held-up card while there is one.
+
 ## Somebody else's text
 
 - **Anything drawing somebody else's text** (a payload, a broker detail, a path, a log line)

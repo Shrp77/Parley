@@ -4,12 +4,12 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// That a freeze the broker's next start lifted pays what it put off: an answer that arrived while its asker was frozen
-/// gets the asker a turn when its machine's node joins, and a freeze the person kept pays nothing (SPEC.md §14).
+/// That a hold the broker's next start lifted pays what it put off: an answer that arrived while its asker was held
+/// gets the asker a turn when its machine's node joins, and a stop of the person's pays nothing (SPEC.md §14).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>A lapse is an unfreeze nobody was there to act on.</b> The broker lifts the freeze as it starts, before any node has
+/// <b>A lapse is a release nobody was there to act on.</b> The broker lifts the hold as it starts, before any node has
 /// joined, so nothing can be started then. The asker owes nothing on its own question, so the wake a restart gives agents
 /// that owe open work passes it by, under any resume policy: without the turn asked for here its answer waits until
 /// something unrelated arrives.
@@ -21,7 +21,7 @@ namespace Parley.Server.Tests;
 /// </remarks>
 [Integration]
 [Slow]
-public sealed class ALapsedFreezePaysItsMailTests : IDisposable
+public sealed class ALapsedHoldPaysItsMailTests : IDisposable
 {
     private const string Here = "alpha";
     private const string Orders = "orders@alpha";
@@ -30,7 +30,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Briefly = TimeSpan.FromMilliseconds(400);
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("parley-freeze-lapse").FullName;
+    private readonly string _folder = Directory.CreateTempSubdirectory("parley-hold-lapse").FullName;
 
     private string Store => Path.Combine(_folder, "parley.db");
 
@@ -49,13 +49,13 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     [Fact]
-    public async Task An_answer_that_arrived_under_a_freeze_the_restart_lifted_gets_its_asker_one_start_when_its_node_joins()
+    public async Task An_answer_that_arrived_under_a_hold_the_restart_lifted_gets_its_asker_one_start_when_its_node_joins()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
-        Assert.False(await FrozenAsync(second), "the restart did not lift the freeze");
+        Assert.False(await HeldAsync(second), "the restart did not lift the hold");
 
         await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["orders"], Ct, reportsTurns: true);
 
@@ -67,7 +67,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
         Assert.Equal(Orders, command.Start.Agent);
 
-        // Nobody unfroze it: the broker's start lifted the freeze, and the node's log says so (review, lens 1 run 2 on 6fde4ef3).
+        // Nobody released it: the broker's start lifted the hold, and the node's log says so (review, lens 1 run 2 on 6fde4ef3).
         Assert.Contains("stopped being held", command.Start.Because, StringComparison.Ordinal);
     }
 
@@ -77,11 +77,11 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         // The lapse's start waits as the restart wake does: an editor session that outlived the broker attaches again inside
         // the wait, and the agent is then open outside Parley, which nobody starts beside (SPEC.md §11.7, §14). Woken at the
         // join it was started 28 ms in, two sessions in one checkout (review, lens 3 run B on d99806d9).
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: TimeSpan.FromSeconds(2));
 
-        Assert.False(await FrozenAsync(second), "the restart did not lift the freeze");
+        Assert.False(await HeldAsync(second), "the restart did not lift the hold");
 
         // Not waiting for the wake at the join, which is the wait the editor attaches inside.
         await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["orders"], Ct, reportsTurns: true, waitForRestartWake: false);
@@ -93,13 +93,13 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     [Fact]
-    public async Task An_answer_that_arrived_under_a_freeze_the_person_kept_starts_nobody_when_the_node_joins()
+    public async Task An_answer_that_arrived_under_a_persons_stop_starts_nobody_when_the_node_joins()
     {
-        await AnsweredWhileFrozenAsync(keep: true, answer: true);
+        await AnsweredWhileHeldAsync(keep: true, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
-        Assert.True(await FrozenAsync(second), "the restart lifted a freeze the person asked to keep");
+        Assert.True(await HeldAsync(second), "the restart ended the person's stop");
 
         await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["orders"], Ct, reportsTurns: true);
 
@@ -107,14 +107,14 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     [Fact]
-    public async Task A_lapsed_freeze_with_nothing_waiting_starts_nobody()
+    public async Task A_lapsed_hold_with_nothing_waiting_starts_nobody()
     {
         // The question is still open with the other agent, so nothing has arrived for the asker: there is nothing to pay.
-        await AnsweredWhileFrozenAsync(keep: false, answer: false);
+        await AnsweredWhileHeldAsync(keep: false, answer: false);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
-        Assert.False(await FrozenAsync(second));
+        Assert.False(await HeldAsync(second));
 
         await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["orders"], Ct, reportsTurns: true);
 
@@ -124,7 +124,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     [Fact]
     public async Task Another_machines_node_joining_first_starts_nobody_and_leaves_the_start_for_the_agents_own_machine()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
@@ -148,7 +148,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     [Fact]
     public async Task A_node_that_leaves_and_joins_again_is_not_asked_for_a_second_start()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
@@ -188,13 +188,13 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     [Fact]
     public async Task A_lapse_outlives_a_second_start_before_its_node_joins()
     {
-        // Review, lens 1 run A on 6257cf80: the start cleared the stored freeze at once and kept what it owed only in memory, so
+        // Review, lens 1 run A on 6257cf80: the start cleared the stored hold at once and kept what it owed only in memory, so
         // a second start before the node joined found nothing lapsed and the answer waited for something unrelated.
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
-            Assert.False(await FrozenAsync(second), "the restart did not lift the freeze");
+            Assert.False(await HeldAsync(second), "the restart did not lift the hold");
         }
 
         await using var third = await LoopbackBroker.StartOnAsync(Store, Ct);
@@ -211,7 +211,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     [Fact]
     public async Task A_lapse_whose_broker_stopped_inside_the_wait_is_paid_once_by_the_next_start()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: TimeSpan.FromSeconds(30)))
         {
@@ -224,7 +224,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
 
         await using var third = await LoopbackBroker.StartOnAsync(Store, Ct);
 
-        Assert.False(await FrozenAsync(third), "the lapse read as a freeze");
+        Assert.False(await HeldAsync(third), "the lapse read as a hold");
 
         await using var node = await JoinedNodeClient.JoinAsync(third, Here, ["orders"], Ct, reportsTurns: true);
 
@@ -235,7 +235,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     [Fact]
     public async Task A_lapse_paid_at_one_start_is_not_paid_again_at_the_next()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
@@ -250,33 +250,33 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         await using var again = await JoinedNodeClient.JoinAsync(third, Here, ["orders"], Ct, reportsTurns: true);
 
         Assert.Equal(0, await again.CountCommandsAsync(Briefly));
-        Assert.False(await FrozenAsync(third));
+        Assert.False(await HeldAsync(third));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_freeze_made_while_a_lapse_is_owed_takes_and_holds_across_a_restart_only_if_kept(bool keep)
+    public async Task A_hold_made_while_a_lapse_is_owed_takes_and_only_a_persons_stop_lasts_across_a_restart(bool keep)
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
-            var frozen = await HoldAsync(second, keep);
+            var held = await HoldAsync(second, keep);
 
-            Assert.True(frozen.Changed, "a freeze over a lapse was taken for one already made");
-            Assert.True(await FrozenAsync(second));
+            Assert.True(held.Changed, "a hold over a lapse was taken for one already made");
+            Assert.True(await HeldAsync(second));
 
-            // The lapse's payment at the join starts nothing and does not clear the person's new freeze.
+            // The lapse's payment at the join starts nothing and does not clear the new one.
             await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["orders"], Ct, reportsTurns: true);
 
             Assert.Equal(0, await node.CountCommandsAsync(Briefly));
-            Assert.True(await FrozenAsync(second), "the lapse's payment cleared the person's new freeze");
+            Assert.True(await HeldAsync(second), "the lapse's payment cleared the new one");
         }
 
         await using var third = await LoopbackBroker.StartOnAsync(Store, Ct);
 
-        Assert.Equal(keep, await FrozenAsync(third));
+        Assert.Equal(keep, await HeldAsync(third));
 
         await using var later = await JoinedNodeClient.JoinAsync(third, Here, ["orders"], Ct, reportsTurns: true);
 
@@ -284,11 +284,11 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     [Fact]
-    public async Task A_freeze_made_inside_the_lapses_wait_is_not_cleared_by_the_lapses_payment()
+    public async Task A_hold_made_inside_the_lapses_wait_is_not_cleared_by_the_lapses_payment()
     {
-        // The node has joined and the lapse's start is waiting for sessions to attach again when the person freezes the agent,
-        // kept. The payment that follows finds it frozen, starts nothing, and must leave the person's freeze stored.
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        // The node has joined and the lapse's start is waiting for sessions to attach again when the person stops the agent.
+        // The payment that follows finds it held, starts nothing, and must leave the person's stop stored.
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: TimeSpan.FromSeconds(1)))
         {
@@ -300,12 +300,12 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
             await second.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
 
             Assert.Equal(0, await node.CountCommandsAsync(Briefly));
-            Assert.True(await FrozenAsync(second), "the lapse's payment cleared the person's new freeze");
+            Assert.True(await HeldAsync(second), "the lapse's payment cleared the new one");
         }
 
         await using var third = await LoopbackBroker.StartOnAsync(Store, Ct);
 
-        Assert.True(await FrozenAsync(third), "the person's kept freeze did not outlast the restart");
+        Assert.True(await HeldAsync(third), "the person's stop did not outlast the restart");
 
         await using var later = await JoinedNodeClient.JoinAsync(third, Here, ["orders"], Ct, reportsTurns: true);
 
@@ -313,15 +313,15 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     [Fact]
-    public async Task An_unfreeze_of_a_lapse_still_owed_leaves_it_to_be_paid_once_the_wait_is_over()
+    public async Task A_release_of_a_lapse_still_owed_leaves_it_to_be_paid_once_the_wait_is_over()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: TimeSpan.FromSeconds(1));
         await using var node = await JoinedNodeClient.JoinAsync(
             second, Here, ["orders"], Ct, reportsTurns: true, waitForRestartWake: false);
 
-        // Before the lapse's wait is over: there is no freeze to lift (SPEC.md §14), and a start made now would be beside any
+        // Before the lapse's wait is over: there is no hold to lift (SPEC.md §14), and a start made now would be beside any
         // session that has not attached again yet (exchange #57, review round 8). The join that owes the start makes it.
         var lifted = await second.ConnectAsOperator().ReleaseAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
 
@@ -331,13 +331,13 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         await second.Runtime.RestartWakeOf(Here).WaitAsync(Patience, Ct);
 
         Assert.Equal(1, await node.CountCommandsAsync(1, Briefly, Patience));
-        Assert.False(await FrozenAsync(second));
+        Assert.False(await HeldAsync(second));
     }
 
     [Fact]
-    public async Task The_registry_and_a_persons_start_read_a_lapse_still_owed_as_not_frozen()
+    public async Task The_registry_and_a_persons_start_read_a_lapse_still_owed_as_not_held()
     {
-        await AnsweredWhileFrozenAsync(keep: false, answer: true);
+        await AnsweredWhileHeldAsync(keep: false, answer: true);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
@@ -347,7 +347,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         Assert.Empty(row.HeldUtc);
         Assert.False(second.Runtime.IsHeld(Parley.Core.AgentName.Create(Orders)));
 
-        // No node is here, so nothing starts, but it is not refused as frozen.
+        // No node is here, so nothing starts, but it is not refused as held.
         var started = await second.ConnectAsOperator().StartAsync(new Wire.StartRequest { Agent = Orders }, cancellationToken: Ct);
 
         Assert.False(started.Changed);
@@ -358,7 +358,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     {
         // Taken by another machine's wake, the lapse was paid with nothing owed and cleared, so the answer that arrived before
         // the agent's own node joined started nobody (review, lens 3 sweep A on 44c8e1e6).
-        await AnsweredWhileFrozenAsync(keep: false, answer: false);
+        await AnsweredWhileHeldAsync(keep: false, answer: false);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
         await using var elsewhere = await JoinedNodeClient.JoinAsync(second, "beta", ["orders"], Ct, reportsTurns: true);
@@ -382,7 +382,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     {
         // Taken with nobody to ask, the lapse was paid with nothing owed and cleared, so the answer that arrived while the node
         // was away started nobody when it came back (review, lens 3 sweep A on 44c8e1e6).
-        await AnsweredWhileFrozenAsync(keep: false, answer: false);
+        await AnsweredWhileHeldAsync(keep: false, answer: false);
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: TimeSpan.FromSeconds(1));
 
@@ -404,7 +404,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
         Assert.Equal(Orders, command.Start.Agent);
     }
 
-    /// <summary>Billing answers the frozen agent's question on a later run, while no node of the asker's machine is joined.</summary>
+    /// <summary>Billing answers the held agent's question on a later run, while no node of the asker's machine is joined.</summary>
     private static async Task AnswerAsync(LoopbackBroker broker)
     {
         await using var billing = await AttachedClient.AttachAsync(broker, Billing, cancellationToken: Ct);
@@ -417,10 +417,10 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
     }
 
     /// <summary>
-    /// The first run of the broker: one agent asks another a question and is frozen, and the other answers or does not. No node
+    /// The first run of the broker: one agent asks another a question and is held, and the other answers or does not. No node
     /// is joined, so nothing is started and nothing is collected.
     /// </summary>
-    private async Task AnsweredWhileFrozenAsync(bool keep, bool answer)
+    private async Task AnsweredWhileHeldAsync(bool keep, bool answer)
     {
         await using var first = await LoopbackBroker.StartOnAsync(Store, Ct);
         await using var billing = await AttachedClient.AttachAsync(first, Billing, cancellationToken: Ct);
@@ -438,9 +438,9 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
 
         await first.WaitUntilDetachedAsync(Orders, Patience);
 
-        var frozen = await HoldAsync(first, keep);
+        var held = await HoldAsync(first, keep);
 
-        Assert.True(frozen.Changed);
+        Assert.True(held.Changed);
 
         if (answer)
         {
@@ -448,7 +448,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
 
             var answered = await billing.Client.ResultAsync(Requests.Result(Billing, exchange), cancellationToken: Ct);
 
-            Assert.True(answered.Ok, "the answer was refused, so nothing arrived while the asker was frozen");
+            Assert.True(answered.Ok, "the answer was refused, so nothing arrived while the asker was held");
         }
     }
 
@@ -458,7 +458,7 @@ public sealed class ALapsedFreezePaysItsMailTests : IDisposable
             ? await broker.ConnectAsOperator().StopAsync(new Wire.StopRequest { Agent = Orders }, cancellationToken: Ct)
             : await broker.ConnectAsOperator().HoldAsync(new Wire.AgentRequest { Agent = Orders }, cancellationToken: Ct);
 
-    private static async Task<bool> FrozenAsync(LoopbackBroker broker) =>
+    private static async Task<bool> HeldAsync(LoopbackBroker broker) =>
         (await broker.ConnectAsOperator().DescribeRegistryAsync(new Wire.Empty(), cancellationToken: Ct)).Rows
             .Single(r => r.Name == Orders).HeldUtc.Length > 0;
 }

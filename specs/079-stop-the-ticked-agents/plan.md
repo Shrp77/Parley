@@ -33,13 +33,13 @@ project the agent was taken out of on this machine does not count, since nothing
 seconds after no project says stopped, unless the person's own start came first or they stopped it again.
 
 **D7. One rule for who is acted on**, in `Parley.Client/Views`: for a set of agents and an act, who is reached, who is left alone and the
-sentence for each. The wording sits beside it, replacing `FreezingWords` and joining `StoppingWords`.
+sentence for each. The wording sits beside it, and the words for a process left running stay in `StoppingWords`.
 A surface draws the question from what it read; `AgentActing` reads every project again when the act arrives, decides again by the same rule, acts in each project
 that lists the agent, and says by name what was done, what was not, and which project could not be asked. An agent whose computer is not connected is left alone, as the
 boards have it, though a broker would record the stop. *Start* reaches an agent that was stopped and is open in an editor, since nothing else ends that stop: it is not
 started. The registry row gains `messages_waiting`, the messages an agent has not collected, for the notices and the question.
 
-**D8. Stopping several is asked at once**, not one after another, with each project's answer gathered by agent (`AgentFreezing` already does this for a freeze).
+**D8. Stopping several is asked at once**, not one after another, with each project's answer gathered by agent (as `RestartHold` does for a safe restart).
 
 ## What must keep working
 

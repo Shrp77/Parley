@@ -25,7 +25,7 @@ These are as binding as this file. A new rule for one area goes there, not here.
 | Before changing | Read |
 |---|---|
 | where code lives, a project, an operation, what a surface offers, any destructive act | `surfaces/architecture.md` |
-| exchanges, seats, ownership, turns, freezes, roadmaps, names, a migration | `surfaces/broker.md` |
+| exchanges, seats, ownership, turns, stops, roadmaps, names, a migration | `surfaces/broker.md` |
 | enrolment, or a writer of `.mcp.json`, `node.json`, `project.json`, `settings.json` | `surfaces/broker.md` |
 | how a node starts or speaks to an agent (Claude Code, Antigravity), `--command` | `surfaces/runners.md` |
 | the terminal | `surfaces/terminal.md` |

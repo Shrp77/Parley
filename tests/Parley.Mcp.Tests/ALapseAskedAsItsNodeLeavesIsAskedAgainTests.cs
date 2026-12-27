@@ -9,7 +9,7 @@ using Wire = Parley.Transport;
 namespace Parley.Mcp.Tests;
 
 /// <summary>
-/// That the start a lapsed freeze owes is asked for again at the machine's next join when its node leaves as it is asked,
+/// That the start a lapsed hold owes is asked for again at the machine's next join when its node leaves as it is asked,
 /// so the asking comes back unreachable (SPEC.md §14).
 /// </summary>
 /// <remarks>
@@ -47,7 +47,7 @@ public sealed class ALapseAskedAsItsNodeLeavesIsAskedAgainTests : IDisposable
     [Fact]
     public async Task A_lapse_whose_node_left_as_it_was_asked_is_paid_at_the_next_join()
     {
-        await FrozenWithMailAsync();
+        await HeldWithMailAsync();
 
         // The restart wake asks the gate first and is told no; the lapse's asking is the second, and the node leaves there,
         // after the wake has seen it joined and before it asks.
@@ -94,8 +94,8 @@ public sealed class ALapseAskedAsItsNodeLeavesIsAskedAgainTests : IDisposable
         }
     }
 
-    // The first run: billing asks orders something, and the person freezes orders with nothing running.
-    private async Task FrozenWithMailAsync()
+    // The first run: billing asks orders something, and a safe restart holds orders with nothing running.
+    private async Task HeldWithMailAsync()
     {
         await using var runtime = BrokerRuntime.Open(ProjectName.Create("test"), Store, BrokerOptions.Default, TimeProvider.System);
 

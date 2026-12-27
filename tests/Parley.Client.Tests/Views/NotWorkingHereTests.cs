@@ -20,9 +20,9 @@ public sealed class NotWorkingHereTests
 
     private static AgentRecord Row(
         TurnStanding? turns, AgentPresence presence = AgentPresence.Running, string name = "billing@server-b",
-        bool outside = false, bool left = false, bool frozen = false) =>
+        bool outside = false, bool left = false, bool held = false) =>
         new(AgentName.Create(name), "mcp", AgentTier.Pull, null, null, null, true, AgentStatus.Active, Presence: presence, Turns: turns,
-            OpenOutside: outside, Identity: Identity, Unsupervised: left, HeldUtc: frozen ? Now.AddHours(-1) : null);
+            OpenOutside: outside, Identity: Identity, Unsupervised: left, HeldUtc: held ? Now.AddHours(-1) : null);
 
     private static Message Sent(long id, long exchange, AgentName from, AgentName to, DateTimeOffset? delivered) =>
         new(id, exchange, MessageType.Request, from, to, "", """{"ask":"Pay refunds as store credit."}""", "refunds", Read.AddMinutes(-1), delivered);
@@ -142,7 +142,7 @@ public sealed class NotWorkingHereTests
         Assert.Empty(Said(Alone(busy)));
         Assert.Equal(Activities.Now(Row(Ended with { BackgroundTasks = 2 }), Now), Activities.Now(busy, Now));
 
-        // At work or frozen says that instead.
+        // At work or held says that instead.
         Assert.Null(MemoryHolds.HeldBy(row with { Turns = row.Turns! with { RunningSince = Now } }));
         Assert.Null(MemoryHolds.HeldBy(row with { HeldUtc = Now }));
     }
@@ -364,7 +364,7 @@ public sealed class NotWorkingHereTests
     [Fact]
     public void One_the_restart_holds_is_not_said_to_be_stopped_by_the_person()
     {
-        var said = Assert.Single(Said(Alone(Row(Ended, AgentPresence.Startable, frozen: true) with { HeldFor = HoldReason.Restart })));
+        var said = Assert.Single(Said(Alone(Row(Ended, AgentPresence.Startable, held: true) with { HeldFor = HoldReason.Restart })));
 
         Assert.Equal(RestReason.Held, said.Reason);
         Assert.StartsWith("Parley is restarting. It can start once that is done. ", said.Why(Now), StringComparison.Ordinal);
@@ -377,7 +377,7 @@ public sealed class NotWorkingHereTests
     {
         // Review, lens 3 run 2 on 5a24f95d: a move raises no alarm, so the conversation said nothing at all.
         var move = new AgentMove(Now.AddMinutes(-5), "C:/src/billing", MoveStep.Safe);
-        var said = Assert.Single(Said(Alone(Row(Ended, AgentPresence.Startable, frozen: true) with { Move = move })));
+        var said = Assert.Single(Said(Alone(Row(Ended, AgentPresence.Startable, held: true) with { Move = move })));
 
         Assert.True(said.Moving);
         Assert.Null(said.Start);
@@ -385,14 +385,14 @@ public sealed class NotWorkingHereTests
         Assert.StartsWith("Its repository is being moved. See the steps on billing’s page, or in its menu. It read this", said.Why(Now), StringComparison.Ordinal);
 
         // Open in the person's own window, where whether it works is not known.
-        Assert.Empty(Said(Alone(Row(Ended, outside: true, frozen: true) with { Move = move with { Step = MoveStep.OpenOutside } })));
+        Assert.Empty(Said(Alone(Row(Ended, outside: true, held: true) with { Move = move with { Step = MoveStep.OpenOutside } })));
     }
 
     [Fact]
     public void An_attached_agent_may_not_be_working_while_a_project_that_may_be_running_its_turn_could_not_be_read()
     {
         // Held or not: Parley's own hold does not end the turn under way.
-        foreach (var here in new[] { Row(Ended), Row(Ended, frozen: true) })
+        foreach (var here in new[] { Row(Ended), Row(Ended, held: true) })
         {
             var said = Assert.Single(Said(new RowsEverywhere([here], [new ProjectRows("alpha", [here]), new ProjectRows("beta", null)], false)));
 

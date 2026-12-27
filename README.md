@@ -200,7 +200,7 @@ parley broker start | stop | restart             the broker on this machine; add
                                                  and every agent finishes its turn first
 parley broker status | log                       whether it runs and who is in a turn; the end of its log
 parley agents                                    every agent, what it is doing and how much waits on it
-parley agents start | stop | restart <agent>...  one agent, several, or --all; also freeze and unfreeze
+parley agents start | stop | restart <agent>...  one agent, several, or --all; a stopped one stays stopped
 parley waiting                                   run in a repository: how much is waiting for its agent
 ```
 
@@ -245,7 +245,7 @@ A machine that only runs agents, and reaches its brokers through a tunnel, insta
 | [Launch configuration](docs/launch-configuration.md) | What a repository's `.mcp.json` holds, and moving one from an older build |
 | [Runners](docs/runners.md) | Running agents with Claude Code or Google's Antigravity CLI, and what each one gets |
 | [Your phone or tablet](docs/remote-access.md) | Opening the web console from another of your devices with Tailscale, step by step, and choosing which folders it can browse |
-| [Running a deployment](docs/operating.md) | The web console, the terminal, your seat, stopping and freezing agents, roadmaps, files, health, and the commands |
+| [Running a deployment](docs/operating.md) | The web console, the terminal, your seat, stopping and starting agents, roadmaps, files, health, and the commands |
 | [Security](docs/security.md) | What Parley protects, what it doesn't, and why it only listens on loopback |
 | [FAQ](docs/faq.md) | Short answers to common questions |
 | [Contributing](docs/contributing.md) | Building from source, the layout, and how changes are made |
@@ -278,17 +278,18 @@ Parley is early. The specification is settling down, and the code is still movin
   already done or no longer matters, the agent takes it back and the conversation says why.
   Steps that must be done in order come one at a time: the next waits for you when you mark the one before it done.
   If the agents have asked to close that conversation, marking done or closing the last thing you owe or are owed there says yes for you, and so does the agent closing that last to-do with a short note after your reply.
-- You can stop or restart an agent, and freeze one so nothing starts it. A freeze lasts until
-  you lift it or the broker next starts. You can ask for it to last through a broker restart too.
+- You can stop, start or restart one agent or many at once: tick them and press the button. Each one finishes its turn
+  first, unless you say not to wait. A stopped agent stays stopped until you press *Start*, also after an update or a
+  restart of the computer. Its messages are kept for it.
 - A graph, on every page of the web console, shows what is being worked on now: each working
   agent, the work it holds, the work queued for it and its background tasks, each by name, with what the agent says it is doing. You can filter it by
   project and agent. An agent that owes work and that nothing will move on its own, because it is
-  frozen, not running, idle, stranded because its machine's node is gone, stopped on a refused
+  stopped by you, not running, idle, stranded because its machine's node is gone, stopped on a refused
   permission, held because Claude can't take its turns (signed out, out of credit or at its usage
   limit), or held because its setup is wrong, is drawn first as stalled, with that reason. One whose repository is being moved is drawn calmly. One that owes work while it waits on somebody
-  else is too, unless it is also frozen, stranded or stopped on a refused permission, which
+  else is too, unless it is also stopped by you, stranded or stopped on a refused permission, which
   only you can clear, or its setup is wrong, or Claude can't take its turns for it, or work sent to it is still uncollected, or not everything it owes could be read. So is one Parley cannot see into: open outside Parley, left running by a node
-  that has gone, frozen or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
+  that has gone, stopped by you or not, or one whose turns nobody reports. The filter only chooses what is drawn: whether an agent is
   stalled is worked out from every project it is in. Every box for an agent or a piece of work opens a menu of links to the pages that act
   on it; counters and placeholders, such as "N more queued", "and more not read" or "Nothing it holds", open no menu. Nothing happens from the menu itself, and a page that changes something asks first.
 - *Held-up work*, in All Agents, lists every stalled agent and each piece of work it owes, with who

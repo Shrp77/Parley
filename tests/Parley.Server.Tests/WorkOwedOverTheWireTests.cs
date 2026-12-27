@@ -5,7 +5,7 @@ namespace Parley.Server.Tests;
 
 /// <summary>
 /// The waiting count of work owed, as a session about to stop asks it: every exchange waiting on the agent, less work
-/// waiting on an agent the broker holds frozen now (SPEC.md §10.1, §14).
+/// waiting on an agent the broker holds held now (SPEC.md §10.1, §14).
 /// </summary>
 [Integration]
 public sealed class WorkOwedOverTheWireTests : IDisposable
@@ -30,10 +30,10 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
     }
 
     [Fact]
-    public async Task A_freeze_that_lapsed_at_a_start_excuses_nothing_though_its_row_still_holds_it()
+    public async Task A_hold_that_lapsed_at_a_start_excuses_nothing_though_its_row_still_holds_it()
     {
-        // A freeze not kept lapses when the broker starts again, and stays on the agent's row until the start it owes is
-        // asked, which needs the agent's node: none joins here. Every surface shows it unfrozen, so the count must too.
+        // A safe restart's hold lapses when the broker starts again, and stays on the agent's row until the start it owes is
+        // asked, which needs the agent's node: none joins here. Every surface shows it released, so the count must too.
         await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
             await using var orders = await AttachedClient.AttachAsync(first, "orders@test", cancellationToken: Ct);
@@ -57,7 +57,7 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
         // A debt collected by a session that has ended is handed over again (§6), so it is mail until collected once more.
         _ = await back.Client.DrainInboxAsync(new Wire.DrainInboxRequest { Agent = back.Name }, cancellationToken: Ct);
 
-        Assert.False(again.Runtime.IsHeld(Parley.Core.AgentName.Create("inventory@test")), "the fixture's freeze did not lapse");
+        Assert.False(again.Runtime.IsHeld(Parley.Core.AgentName.Create("inventory@test")), "the fixture's hold did not lapse");
         Assert.Equal(1, await OwedAsync(back));
     }
 
@@ -65,7 +65,7 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
         (await agent.Client.WaitingAsync(new Wire.WaitingRequest { Agent = agent.Name }, cancellationToken: Ct)).ExchangesOwed;
 
     [Fact]
-    public async Task A_freeze_the_broker_honours_excuses_the_work_waiting_on_it_and_an_unfreeze_ends_that()
+    public async Task A_hold_the_broker_honours_excuses_the_work_waiting_on_it_and_a_release_ends_that()
     {
         await using var broker = await LoopbackBroker.StartAsync(Ct);
         await using var orders = await AttachedClient.AttachAsync(broker, "orders@test", cancellationToken: Ct);
@@ -86,7 +86,7 @@ public sealed class WorkOwedOverTheWireTests : IDisposable
         Assert.Equal(1, await OwedAsync(billing));
 
         _ = await operators.HoldAsync(new Wire.AgentRequest { Agent = inventory.Name }, cancellationToken: Ct);
-        Assert.True(broker.Runtime.IsHeld(Parley.Core.AgentName.Create(inventory.Name)), "the fixture's freeze did not take");
+        Assert.True(broker.Runtime.IsHeld(Parley.Core.AgentName.Create(inventory.Name)), "the fixture's hold did not take");
 
         Assert.Equal(0, await OwedAsync(billing));
 

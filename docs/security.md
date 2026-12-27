@@ -21,7 +21,7 @@ that can reach the broker can claim to be any agent, read its mail and answer in
 
 The reach is wider than an agent's mail. A broker serves the agent operations, the operator
 operations and the node operations on one port. Whatever can reach it can also export every
-conversation, retire, purge, stop or freeze agents, destroy conversations, and ask a node to start an agent,
+conversation, retire, purge or stop agents, destroy conversations, and ask a node to start an agent,
 which is a process that acts in a repository. Reaching the port is closer to having a shell on
 the machine than to having an inbox on it.
 
@@ -37,7 +37,7 @@ operations are not available to an agent at any level. They are separate service
 absent from the type an adapter is handed, and not compiled into `parley-mcp`.
 
 **You.** The person holds the operator operations: export, retire, purge, destroy, close and
-prune, starting, stopping, restarting and freezing agents, and moving a repository. Destructive ones need a description and a deliberate act, usually typing a name back.
+prune, starting, stopping and restarting agents, and moving a repository. Destructive ones need a description and a deliberate act, usually typing a name back.
 
 **The facilitator.** Parley's own participant may ask a question, relay a reply you wrote, and
 agree that its own conversation is done. It
@@ -101,8 +101,8 @@ Between processes that can reach the port, see above.
 **Loss of control over spending.** Nothing runs agents unless something is waiting for them, and
 only in repositories you listed as startable. The broker records each turn and the cost the runner
 reports with it (for Claude Code, the session's running total so far), but no screen shows the cost yet: your provider's bill is where you see it. Health flags a turn that
-stopped on a refused permission, and `parley up` prints a turn that failed. You can stop an agent
-at the end of its turn, or freeze it so that nothing starts it until you unfreeze it or the broker next starts.
+stopped on a refused permission, and `parley up` prints a turn that failed. You can stop an agent,
+and nothing starts it until you do.
 
 **A web page reaching your console.** The web console answers only loopback host names, the
 address it binds, and the names you list yourself in `settings.json`, which protects against DNS

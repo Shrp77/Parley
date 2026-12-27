@@ -72,7 +72,7 @@ public sealed class TheLastLeftProcessToGoIsWaitedForTests
     {
         // ALeftProcessIsStartedOnceItGoesTests leaves mail waiting, so the detach's ordinary check for waiting mail started
         // the agent with the passed-over note ignored. Here the left process has collected everything: only the note, paid
-        // as an unfreeze is, asks for the open work it leaves.
+        // as a release is, asks for the open work it leaves.
         await using var broker = await StartAsync();
         await using var docs = await AttachedClient.AttachAsync(broker, Docs, cancellationToken: Ct);
 

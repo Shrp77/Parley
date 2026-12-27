@@ -175,7 +175,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             public static class GraphMenus
             {
                 public static string Agent(WorkingAgent agent, bool external) =>
-                    $"{(external ? "https://example.test/" : "/")}x{agent.Posts[0].Frozen}"; // Posts in a comment reads nothing
+                    $"{(external ? "https://example.test/" : "/")}x{agent.Posts[0].Stopped}"; // Posts in a comment reads nothing
             }
             """;
 
@@ -312,9 +312,9 @@ public sealed partial class OfferedActsReadOneDecisionTests
 
             public sealed record WorkingAgent(string Name, IReadOnlyList<AgentPost> Posts, AgentOffers Offers)
             {
-                public bool HomeFrozen => Posts[0].Frozen;
+                public bool HomeStopped => Posts[0].Stopped;
 
-                public (string Project, bool Frozen) Home() => (Posts[0].Project, Posts[0].Frozen);
+                public (string Project, bool Stopped) Home() => (Posts[0].Project, Posts[0].Stopped);
             }
             """;
 
@@ -324,7 +324,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
             new (int, string?)[]
             {
                 (3, "Parley.Client.Views.WorkingAgent.(primary constructor)"),
-                (5, "Parley.Client.Views.WorkingAgent.HomeFrozen"),
+                (5, "Parley.Client.Views.WorkingAgent.HomeStopped"),
                 (7, "Parley.Client.Views.WorkingAgent.Home()"),
                 (7, "Parley.Client.Views.WorkingAgent.Home()"),
             },
@@ -486,7 +486,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
     [Fact]
     public void The_agent_is_built_from_no_rows_fact_but_its_name_and_turns()
     {
-        // A new positional field on WorkingAgent filled from one row's fact (HomeFrozen from best.Agent.Held) would hand a
+        // A new positional field on WorkingAgent filled from one row's fact (HomeStopped from best.Agent.Held) would hand a
         // surface that fact under a name the scan cannot see (lens 3 on PR 120). Every argument and initialiser of whatever
         // could build or rebuild the agent in WorkNow may read a row's record only for its name and its turns. Held by syntax,
         // and only that far: a fact copied to a local first and the local passed is not seen. A new property on WorkingAgent
@@ -497,7 +497,7 @@ public sealed partial class OfferedActsReadOneDecisionTests
     }
 
     [Theory]
-    [InlineData("var a = new WorkingAgent(best.Agent.Name.Value, busiest.Now, HomeFrozen: best.Agent.Held);")]
+    [InlineData("var a = new WorkingAgent(best.Agent.Name.Value, busiest.Now, HomeStopped: best.Agent.Held);")]
     [InlineData("var a = new Parley.Client.Views.WorkingAgent(best.Agent.Held);")]
     [InlineData("WorkingAgent a = new(best.Agent.Held);")]
     [InlineData("var a = new WorkingAgent(x) { Folded = best.Agent.Held };")]

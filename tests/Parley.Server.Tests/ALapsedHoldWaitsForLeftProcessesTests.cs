@@ -4,12 +4,12 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// That a freeze the broker's next start lifted is paid only once a process that outlived the broker has had time to attach
+/// That a hold the broker's next start lifted is paid only once a process that outlived the broker has had time to attach
 /// again, so it is never started a second time beside itself (SPEC.md §14, §11.1).
 /// </summary>
 /// <remarks>Review, lens 1 run A on d99806d9: the lapse was paid 47 ms after the join, before the left process's adapter was back.</remarks>
 [Integration]
-public sealed class ALapsedFreezeWaitsForLeftProcessesTests : IDisposable
+public sealed class ALapsedHoldWaitsForLeftProcessesTests : IDisposable
 {
     private const string Here = "m1";
     private const string Billing = "billing@m1";
@@ -38,7 +38,7 @@ public sealed class ALapsedFreezeWaitsForLeftProcessesTests : IDisposable
     [Fact]
     public async Task A_left_process_that_attaches_again_inside_the_wait_is_not_started_beside_itself()
     {
-        await FrozenWithMailAsync();
+        await HeldWithMailAsync();
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: Wait);
         await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["billing"], Ct, reportsTurns: true, waitForRestartWake: false);
@@ -55,7 +55,7 @@ public sealed class ALapsedFreezeWaitsForLeftProcessesTests : IDisposable
     [Fact]
     public async Task A_lapse_with_no_process_back_is_still_paid_once_after_the_wait()
     {
-        await FrozenWithMailAsync();
+        await HeldWithMailAsync();
 
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: Wait);
         await using var node = await JoinedNodeClient.JoinAsync(second, Here, ["billing"], Ct, reportsTurns: true, waitForRestartWake: false);
@@ -64,8 +64,8 @@ public sealed class ALapsedFreezeWaitsForLeftProcessesTests : IDisposable
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, node.Commands[0].CommandCase);
     }
 
-    // Left running by a node that is gone, frozen by the person (not kept), and written to while frozen.
-    private async Task FrozenWithMailAsync()
+    // Left running by a node that is gone, held for a safe restart, and written to while held.
+    private async Task HeldWithMailAsync()
     {
         await using var first = await LoopbackBroker.StartOnAsync(Store, Ct);
         await using var docs = await AttachedClient.AttachAsync(first, "docs@m1", cancellationToken: Ct);
@@ -76,7 +76,7 @@ public sealed class ALapsedFreezeWaitsForLeftProcessesTests : IDisposable
             new Wire.AgentRequest { Agent = Billing }, cancellationToken: Ct)).Changed);
 
         var sent = Assert.Single((await docs.Client.RequestAsync(
-            Requests.Open("docs@m1", Billing, "while frozen", "c1"), cancellationToken: Ct)).Outcomes);
+            Requests.Open("docs@m1", Billing, "while held", "c1"), cancellationToken: Ct)).Outcomes);
 
         Assert.True(sent.Ok);
         Assert.Equal(Wire.WakeOutcome.Stopped, sent.Wake);

@@ -6,7 +6,7 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// That a lapsed freeze whose start was passed over because the agent ran as a left process stays in the store until that
+/// That a lapsed hold whose start was passed over because the agent ran as a left process stays in the store until that
 /// process has gone and the start has been asked for, so a broker restarted meanwhile still owes it (SPEC.md §14, §11.1).
 /// </summary>
 /// <remarks>
@@ -48,9 +48,9 @@ public sealed class ALapseOwedToALeftProcessOutlivesARestartTests : IDisposable
     {
         var options = BrokerOptions.Default with { ResumePolicy = ResumePolicy.Always };
 
-        await FrozenWithAResultWaitingAsync(options);
+        await HeldWithAResultWaitingAsync(options);
 
-        // The freeze lapses; orders' old process attaches inside the wait, so the lapse's start is passed over. Broker B then
+        // The hold lapses; orders' old process attaches inside the wait, so the lapse's start is passed over. Broker B then
         // stops gracefully while that process is still attached: its detach finds no node to ask, which pays nothing.
         await PassedOverAsync(options);
 
@@ -79,7 +79,7 @@ public sealed class ALapseOwedToALeftProcessOutlivesARestartTests : IDisposable
         // Never, so the restart wake starts nobody and only a lapse still stored could start orders afterwards.
         var options = BrokerOptions.Default with { ResumePolicy = ResumePolicy.Never };
 
-        await FrozenWithAResultWaitingAsync(options);
+        await HeldWithAResultWaitingAsync(options);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: Wait, options: options))
         {
@@ -116,7 +116,7 @@ public sealed class ALapseOwedToALeftProcessOutlivesARestartTests : IDisposable
         // Never, so the restart wake starts nobody and only a lapse still stored could start orders afterwards.
         var options = BrokerOptions.Default with { ResumePolicy = ResumePolicy.Never };
 
-        await FrozenWithAResultWaitingAsync(options);
+        await HeldWithAResultWaitingAsync(options);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: Wait, options: options))
         {
@@ -151,7 +151,7 @@ public sealed class ALapseOwedToALeftProcessOutlivesARestartTests : IDisposable
     {
         var options = BrokerOptions.Default with { ResumePolicy = ResumePolicy.Never };
 
-        await FrozenWithAResultWaitingAsync(options);
+        await HeldWithAResultWaitingAsync(options);
 
         await using (var second = await LoopbackBroker.StartOnAsync(Store, Ct, restartWakeDelay: Wait, options: options))
         {
@@ -185,9 +185,9 @@ public sealed class ALapseOwedToALeftProcessOutlivesARestartTests : IDisposable
     private static Func<Wire.NodeCommand, bool> StartOf(string agent) =>
         command => command.CommandCase == Wire.NodeCommand.CommandOneofCase.Start && command.Start.Agent == agent;
 
-    // Broker A: orders asks billing and goes; the person freezes orders (not kept); billing answers, so a Result waits for a
-    // frozen agent and its wake is declined.
-    private async Task FrozenWithAResultWaitingAsync(BrokerOptions options)
+    // Broker A: orders asks billing and goes; a safe restart holds orders; billing answers, so a Result waits for a
+    // held agent and its wake is declined.
+    private async Task HeldWithAResultWaitingAsync(BrokerOptions options)
     {
         await using var first = await LoopbackBroker.StartOnAsync(Store, Ct, options: options);
         await using var billing = await AttachedClient.AttachAsync(first, Billing, cancellationToken: Ct);

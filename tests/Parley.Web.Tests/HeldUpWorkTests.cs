@@ -64,7 +64,7 @@ public sealed class HeldUpWorkTests
     }
 
     /// <summary>In shop, orders is not running and owes exchange 5 (the person's, collected) and 6 (billing's, not); billing
-    /// works and owes exchange 8. In warehouse, stock is frozen and owes exchange 7.</summary>
+    /// works and owes exchange 8. In warehouse, stock is stopped and owes exchange 7.</summary>
     private static void Script(TwoProjectConsole console)
     {
         var now = DateTimeOffset.UtcNow;

@@ -41,8 +41,8 @@ Parley lets the agents talk to each other directly, and puts a few firm rules ar
   with the blocker named, or closed by you. A question to you that a later request answers is
   closed as settled. A request an agent sent you may be closed by that agent after your reply,
   with a short note, or withdrawn while it waits on you, with the reason, when it is done or no longer matters.
-- You can read all of it, and take part. You can stop any agent Parley started, or freeze it so
-  it stays stopped.
+- You can read all of it, and take part. You can stop any agent, and it
+  stays stopped until you start it.
 
 ## Who it is for
 

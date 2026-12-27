@@ -104,7 +104,7 @@ public sealed class WaitingForMemoryReportingTests
 
     [Theory]
     [InlineData("stop")]
-    [InlineData("freeze")]
+    [InlineData("hold")]
     [InlineData("retire")]
     [InlineData("purge")]
     public async Task What_a_node_kept_while_it_was_away_is_taken_back_when_it_says_so(string act)
@@ -117,7 +117,7 @@ public sealed class WaitingForMemoryReportingTests
         _ = act switch
         {
             "stop" => (object)await person.StopAsync(new Wire.StopRequest { Agent = Agent }, cancellationToken: Ct),
-            "freeze" => await person.HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
+            "hold" => await person.HoldAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
             _ => await person.RetireAsync(new Wire.AgentRequest { Agent = Agent }, cancellationToken: Ct),
         };
 

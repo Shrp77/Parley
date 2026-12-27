@@ -342,14 +342,14 @@ parley up
 With no project named, it joins every project this machine's agents are in, each at its own
 broker. Leave it running. Ctrl+C stops the node and every agent it started. An agent is also told
 to quit when you retire it. Taking an agent out of a project disconnects it from that project
-within a minute. You can also stop, restart or freeze one
-agent from the terminal or the web console, or with `parley agents`; see
+within a minute. You can also stop, start or restart
+agents from the terminal or the web console, or with `parley agents`; see
 [Running a deployment](operating.md#stopping-and-restarting-an-agent).
 
 **It responds and does not initiate.** A node starts agents that have something waiting: a result
 they owe, or any message they have not collected. With nothing waiting it starts nobody. When the
 broker has just started, each agent that owes open work is started once, so work interrupted by a
-reboot or an install carries on. While an agent is frozen, nothing starts it. The first
+reboot or an install carries on. An agent you stopped is not started until you start it. The first
 request still comes from a person or an agent with a reason to ask. After that the loop needs no
 one: the receiver is started to do the work, a clarification hands the turn back, and the
 requester is started in its turn.

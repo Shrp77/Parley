@@ -4,11 +4,11 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// That the start a lapsed freeze owes goes with the agent when it is renamed before its node joins (SPEC.md §14, §4.1.1).
+/// That the start a lapsed hold owes goes with the agent when it is renamed before its node joins (SPEC.md §14, §4.1.1).
 /// </summary>
 /// <remarks>
 /// Review, lens 3 on fc26cb8a: the rename carries the lapse from the old name to the new, and every test passed with that
-/// carry removed. Without it the answer that arrived while the agent was frozen waits for something unrelated.
+/// carry removed. Without it the answer that arrived while the agent was held waits for something unrelated.
 /// </remarks>
 [Integration]
 public sealed class ALapseGoesWithARenameTests : IDisposable
@@ -44,7 +44,7 @@ public sealed class ALapseGoesWithARenameTests : IDisposable
     [Fact]
     public async Task A_lapse_owed_under_the_old_name_is_paid_under_the_new_one()
     {
-        // The first run: orders asks billing, is frozen with nothing running, and billing answers.
+        // The first run: orders asks billing, is held with nothing running, and billing answers.
         await using (var first = await LoopbackBroker.StartOnAsync(Store, Ct))
         {
             await using var billing = await AttachedClient.AttachAsync(first, Billing, cancellationToken: Ct);
@@ -69,7 +69,7 @@ public sealed class ALapseGoesWithARenameTests : IDisposable
             Assert.True((await billing.Client.ResultAsync(Requests.Result(Billing, exchange), cancellationToken: Ct)).Ok);
         }
 
-        // The second run lapses the freeze; the agent is opened once under a new name, which renames it, and closed.
+        // The second run lapses the hold; the agent is opened once under a new name, which renames it, and closed.
         await using var second = await LoopbackBroker.StartOnAsync(Store, Ct);
 
         await using (var renamed = await AttachedClient.AttachAsync(

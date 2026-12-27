@@ -25,6 +25,6 @@ Each guard is seen to fail before its fix. Each step leaves the build green.
 - [x] T016 The command line and `parley-broker.ps1`.
 
 ## Documents and release
-- [ ] T017 SPEC.md 9, 10.2, 11 and 14; docs, surfaces, the operator skill, the hooks' words. No *freeze* left (FR-011).
+- [x] T017 SPEC.md 9, 10.2, 11 and 14; docs, surfaces, the operator skill, the hooks' words. No *freeze* left (FR-011).
 - [ ] T018 Version, every suite, the 3x Green review.
 - [ ] T019 The website's agent, once it is on main.

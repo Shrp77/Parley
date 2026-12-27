@@ -43,15 +43,15 @@ public sealed class WorkToCarryOnTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // Who is frozen as the broker honours it now, which the broker passes in; the row's own freeze is not consulted.
-    private readonly HashSet<string> _frozen = new(StringComparer.Ordinal);
+    // Who is held as the broker honours it now, which the broker passes in; the row's own hold is not consulted.
+    private readonly HashSet<string> _held = new(StringComparer.Ordinal);
 
     // Every rule here holds for the list a collection carries as for the count: they are one rule (SPEC.md §10.1).
     private async Task<int> CountAsync(AgentName agent)
     {
-        var count = await _exchanges.CountWorkToCarryOnAsync(agent, _frozen, Token);
+        var count = await _exchanges.CountWorkToCarryOnAsync(agent, _held, Token);
 
-        Assert.Equal(count, (await _exchanges.ListWorkToCarryOnAsync(agent, _frozen, 50, Token)).Count);
+        Assert.Equal(count, (await _exchanges.ListWorkToCarryOnAsync(agent, _held, 50, Token)).Count);
 
         return count;
     }
@@ -65,8 +65,8 @@ public sealed class WorkToCarryOnTests : IDisposable
 
         Assert.Equal(
             [new OwedExchange(theirs.Id, "rounding", Orders, false), new OwedExchange(own.Id, "prices", Inventory, true)],
-            await _exchanges.ListWorkToCarryOnAsync(Billing, _frozen, 50, Token));
-        Assert.Equal(theirs.Id, Assert.Single(await _exchanges.ListWorkToCarryOnAsync(Billing, _frozen, 1, Token)).Id);
+            await _exchanges.ListWorkToCarryOnAsync(Billing, _held, 50, Token));
+        Assert.Equal(theirs.Id, Assert.Single(await _exchanges.ListWorkToCarryOnAsync(Billing, _held, 1, Token)).Id);
     }
 
     private async Task<Exchange> CollectedAsync(AgentName from, AgentName to, string conversation, string text)
@@ -92,22 +92,22 @@ public sealed class WorkToCarryOnTests : IDisposable
         Assert.True(await _messages.MarkDeliveredAsync(sent.Message.Id, T0.AddMinutes(2), Token));
     }
 
-    // The broker's own set of who is frozen, as it passes it in.
-    private void Freeze(AgentName agent) => _frozen.Add(agent.Value);
+    // The broker's own set of who is held, as it passes it in.
+    private void Hold(AgentName agent) => _held.Add(agent.Value);
 
-    private Task FreezeOnTheRowOnlyAsync(AgentName agent) =>
+    private Task HoldOnTheRowOnlyAsync(AgentName agent) =>
         _connection.ExecuteAsync(
             "UPDATE agents SET held_utc = '2026-01-01T00:00:00.000Z', held_for = 'owed' WHERE name = @Name;", new { Name = agent.Value });
 
     [Fact]
-    public async Task A_freeze_still_on_the_row_but_lapsed_excuses_nothing()
+    public async Task A_hold_still_on_the_row_but_lapsed_excuses_nothing()
     {
-        // A freeze that lapsed at a broker's start stays on the row until the start it owes is asked, which may be days;
+        // A hold that lapsed at a broker's start stays on the row until the start it owes is asked, which may be days;
         // the broker no longer honours it and no surface shows it, so it must not hide work either.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
 
-        await FreezeOnTheRowOnlyAsync(Inventory);
+        await HoldOnTheRowOnlyAsync(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
@@ -192,61 +192,61 @@ public sealed class WorkToCarryOnTests : IDisposable
     }
 
     [Fact]
-    public async Task Waiting_on_a_frozen_agent_leaves_the_conversation_s_work_out()
+    public async Task Waiting_on_a_held_agent_leaves_the_conversation_s_work_out()
     {
-        // Nothing can answer a frozen agent's part until a person unfreezes it, and that person knows; holding the stop
+        // Nothing can answer a held agent's part until the person starts it, and that person knows; holding the stop
         // would cost a turn and change nothing.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
 
-        Freeze(Inventory);
+        Hold(Inventory);
 
         Assert.Equal(0, await CountAsync(Billing));
     }
 
     [Fact]
-    public async Task A_frozen_agent_in_another_conversation_excuses_nothing_here()
+    public async Task A_held_agent_in_another_conversation_excuses_nothing_here()
     {
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Billing, Inventory, "stock-levels", "how many are left?");
 
-        Freeze(Inventory);
+        Hold(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
 
     [Fact]
-    public async Task A_frozen_agent_it_is_not_waiting_on_excuses_nothing()
+    public async Task A_held_agent_it_is_not_waiting_on_excuses_nothing()
     {
-        // Orders is frozen, but billing asked nothing of orders; what orders asked of billing is still billing's to do.
+        // Orders is held, but billing asked nothing of orders; what orders asked of billing is still billing's to do.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
 
-        Freeze(Orders);
+        Hold(Orders);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
 
     [Fact]
-    public async Task Somebody_else_s_request_to_a_frozen_agent_excuses_nothing()
+    public async Task Somebody_else_s_request_to_a_held_agent_excuses_nothing()
     {
-        // Orders asked billing, and asked inventory too; inventory is frozen. Billing asked nothing of inventory, so its
-        // own work is not waiting on the freeze.
+        // Orders asked billing, and asked inventory too; inventory is held. Billing asked nothing of inventory, so its
+        // own work is not waiting on the hold.
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         _ = await CollectedAsync(Orders, Inventory, "rounding", "what does the price table say?");
 
-        Freeze(Inventory);
+        Hold(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }
 
     [Fact]
-    public async Task A_frozen_agent_that_has_answered_excuses_nothing()
+    public async Task A_held_agent_that_has_answered_excuses_nothing()
     {
         _ = await CollectedAsync(Orders, Billing, "rounding", "is the total gross or net?");
         var asked = await CollectedAsync(Billing, Inventory, "rounding", "what does the price table say?");
 
         _ = await Work.CloseAsync(_connection, asked, T0.AddMinutes(5), cancellationToken: Token);
-        Freeze(Inventory);
+        Hold(Inventory);
 
         Assert.Equal(1, await CountAsync(Billing));
     }

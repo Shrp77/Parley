@@ -202,9 +202,9 @@ public sealed class AMessageThatArrivesAsTheStopIsPressedTests
         Assert.Equal(0, Enumerable.Range(0, Rounds).Count(round => coming[round] != (last[round] == "Start")));
     }
 
-    // The node makes a start asked after a stop, so one that reached it behind a freeze's stop would give a frozen agent a turn.
+    // The node makes a start asked after a stop, so one that reached it behind a hold's stop would give a held agent a turn.
     [Fact]
-    public async Task No_start_reaches_the_node_behind_the_stop_of_a_freeze()
+    public async Task No_start_reaches_the_node_behind_the_stop_of_a_hold()
     {
         const int Rounds = 10000;
         var agent = AgentName.Create($"worker@{Here}");

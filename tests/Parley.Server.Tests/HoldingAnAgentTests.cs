@@ -7,16 +7,16 @@ using Wire = Parley.Transport;
 namespace Parley.Server.Tests;
 
 /// <summary>
-/// That a person's freeze on an agent keeps it from being started by anything, and that unfreezing it undoes only that (SPEC.md §14).
+/// That a safe restart's hold on an agent keeps it from being started by anything, and that releasing it undoes only that (SPEC.md §14).
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>What is frozen is the choke point, not each caller.</b> The restart wake, new work and a person's Start all come to
+/// <b>What is held is the choke point, not each caller.</b> The restart wake, new work and a person's Start all come to
 /// one method, so these tests drive each of them and expect the node to hear nothing. A test of one would pass if a
 /// second path were left open.
 /// </para>
 /// <para>
-/// <b>Nothing is lost.</b> A freeze closes, moves and answers nothing, so every test that freezes an agent with work waiting
+/// <b>Nothing is lost.</b> A hold closes, moves and answers nothing, so every test that holds an agent with work waiting
 /// checks the work is still there afterwards.
 /// </para>
 /// </remarks>
@@ -39,7 +39,7 @@ public sealed class HoldingAnAgentTests
     
 
     [Fact]
-    public async Task Work_for_a_frozen_agent_does_not_start_it_and_the_sender_is_told_why()
+    public async Task Work_for_a_held_agent_does_not_start_it_and_the_sender_is_told_why()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -48,15 +48,15 @@ public sealed class HoldingAnAgentTests
 
         await RegisterAndCloseAsync(broker, "orders@alpha", token);
 
-        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
+        var held = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
-        Assert.True(frozen.Changed);
-        Assert.Equal("not_running", frozen.Process);
+        Assert.True(held.Changed);
+        Assert.Equal("not_running", held.Process);
 
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: token);
 
         var sent = await docs.Client.RequestAsync(
-            Requests.Open("docs@alpha", "orders@alpha", "while you are frozen", "c1"), cancellationToken: token);
+            Requests.Open("docs@alpha", "orders@alpha", "while you are held", "c1"), cancellationToken: token);
 
         Assert.Equal(Wire.WakeOutcome.Stopped, Assert.Single(sent.Outcomes).Wake);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
@@ -81,7 +81,7 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Freezing_twice_says_it_changed_nothing_and_unfreezing_says_whether_it_was_frozen()
+    public async Task Holding_twice_says_it_changed_nothing_and_releasing_says_whether_it_was_held()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -97,7 +97,7 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Nothing_unregistered_and_neither_participant_the_broker_provides_can_be_frozen()
+    public async Task Nothing_unregistered_and_neither_participant_the_broker_provides_can_be_held()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -123,7 +123,7 @@ public sealed class HoldingAnAgentTests
     private const string DeadProject = "alpha";
 
     [Fact]
-    public async Task Unfreezing_an_agent_that_owes_work_starts_it_as_a_restart_would()
+    public async Task Releasing_an_agent_that_owes_work_starts_it_as_a_restart_would()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -148,9 +148,9 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Unfreezing_an_agent_that_collected_its_work_before_it_was_frozen_starts_it()
+    public async Task Releasing_an_agent_that_collected_its_work_before_it_was_held_starts_it()
     {
-        // The Request was collected, so it is work owed and no longer mail waiting: the half of the unfreeze's wake that asks
+        // The Request was collected, so it is work owed and no longer mail waiting: the half of the release's wake that asks
         // about open work is the only one that can see it.
         var token = TestContext.Current.CancellationToken;
 
@@ -162,7 +162,7 @@ public sealed class HoldingAnAgentTests
         await using (var orders = await AttachedClient.AttachAsync(broker, "orders@alpha", cancellationToken: token))
         {
             var sent = Assert.Single((await docs.Client.RequestAsync(
-                Requests.Open("docs@alpha", "orders@alpha", "collected, then frozen", "c1"), cancellationToken: token)).Outcomes);
+                Requests.Open("docs@alpha", "orders@alpha", "collected, then held", "c1"), cancellationToken: token)).Outcomes);
 
             Assert.True(sent.Ok, sent.Rejection.ToString());
 
@@ -191,10 +191,10 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Unfreezing_an_agent_a_closure_poll_waits_on_for_nothing_but_its_vote_starts_it()
+    public async Task Releasing_an_agent_a_closure_poll_waits_on_for_nothing_but_its_vote_starts_it()
     {
-        // The agent answered what it was asked and went away without voting, and was then frozen. It has no mail and owes no
-        // work, so the poll is the only thing the unfreeze's wake can find; the broker's default policy wakes nobody for
+        // The agent answered what it was asked and went away without voting, and was then held. It has no mail and owes no
+        // work, so the poll is the only thing the release's wake can find; the broker's default policy wakes nobody for
         // open work, so nothing else could start it either.
         var token = TestContext.Current.CancellationToken;
 
@@ -224,7 +224,7 @@ public sealed class HoldingAnAgentTests
         }
 
         // The Result asked for the silent voter once, while it was open outside Parley, and that asking holds the bound on
-        // waking it until the ceiling passes. Moved past it, so the unfreeze below is asking about the poll and nothing else.
+        // waking it until the ceiling passes. Moved past it, so the release below is asking about the poll and nothing else.
         clock.Advance(TimeSpan.FromMinutes(3));
 
         await broker.WaitUntilDetachedAsync("orders@alpha", Patience);
@@ -233,7 +233,7 @@ public sealed class HoldingAnAgentTests
 
         Assert.True((await console.HoldAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
 
-        // It was open outside Parley until it went, and frozen since: nothing has been asked of the node.
+        // It was open outside Parley until it went, and held since: nothing has been asked of the node.
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
 
         Assert.True((await console.ReleaseAsync(Agent("orders@alpha"), cancellationToken: token)).Changed);
@@ -247,10 +247,10 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Mail_that_arrived_while_the_agent_was_open_outside_Parley_is_paid_by_an_unfreeze_soon_after()
+    public async Task Mail_that_arrived_while_the_agent_was_open_outside_Parley_is_paid_by_a_release_soon_after()
     {
         // The agent was open in somebody's editor when the Request arrived, so no node was asked and nothing was coming. It
-        // went away without collecting, and was frozen and unfrozen. The mail is still waiting, so the unfreeze owes it a
+        // went away without collecting, and was held and released. The mail is still waiting, so the release owes it a
         // start, however soon after the Request it comes.
         var token = TestContext.Current.CancellationToken;
 
@@ -278,10 +278,10 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Unfreezing_an_agent_that_was_not_frozen_starts_nobody_even_with_mail_waiting_for_it()
+    public async Task Releasing_an_agent_that_was_not_held_starts_nobody_even_with_mail_waiting_for_it()
     {
-        // The mail arrived before any node had joined, so nothing was asked for it. An unfreeze that lifted nothing is not a
-        // reason to ask now: only a freeze that was lifted has a debt to pay.
+        // The mail arrived before any node had joined, so nothing was asked for it. A release that lifted nothing is not a
+        // reason to ask now: only a hold that was lifted has a debt to pay.
         var token = TestContext.Current.CancellationToken;
 
         await using var broker = await LoopbackBroker.StartAsync(token);
@@ -291,20 +291,20 @@ public sealed class HoldingAnAgentTests
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: token);
 
         var sent = Assert.Single((await docs.Client.RequestAsync(
-            Requests.Open("docs@alpha", "orders@alpha", "waiting, and you were never frozen", "c1"), cancellationToken: token)).Outcomes);
+            Requests.Open("docs@alpha", "orders@alpha", "waiting, and you were never held", "c1"), cancellationToken: token)).Outcomes);
 
         Assert.True(sent.Ok, sent.Rejection.ToString());
 
         await using var node = await JoinedNodeClient.JoinAsync(broker, "alpha", ["orders"], token);
 
-        var unfrozen = await broker.ConnectAsOperator().ReleaseAsync(Agent("orders@alpha"), cancellationToken: token);
+        var released = await broker.ConnectAsOperator().ReleaseAsync(Agent("orders@alpha"), cancellationToken: token);
 
-        Assert.False(unfrozen.Changed);
+        Assert.False(released.Changed);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(400)));
     }
 
     [Fact]
-    public async Task Unfreezing_an_agent_that_owes_nothing_starts_nobody()
+    public async Task Releasing_an_agent_that_owes_nothing_starts_nobody()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -322,7 +322,7 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task A_freeze_is_read_back_by_the_registry()
+    public async Task A_hold_is_read_back_by_the_registry()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -346,7 +346,7 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Freezing_closes_nothing_and_answers_nothing()
+    public async Task Holding_closes_nothing_and_answers_nothing()
     {
         var token = TestContext.Current.CancellationToken;
 
@@ -399,7 +399,7 @@ public sealed class HoldingAnAgentTests
         await using var docs = await AttachedClient.AttachAsync(broker, "docs@alpha", cancellationToken: token);
 
         var sent = await docs.Client.RequestAsync(
-            Requests.Open("docs@alpha", "payments@alpha", "you were renamed while frozen", "c1"), cancellationToken: token);
+            Requests.Open("docs@alpha", "payments@alpha", "you were renamed while held", "c1"), cancellationToken: token);
 
         Assert.Equal(Wire.WakeOutcome.Stopped, Assert.Single(sent.Outcomes).Wake);
 
@@ -410,10 +410,10 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task A_name_whose_frozen_agent_was_purged_is_not_frozen_for_whoever_registers_under_it_next()
+    public async Task A_name_whose_held_agent_was_purged_is_not_held_for_whoever_registers_under_it_next()
     {
-        // A freeze is a column of the row. The purge took the row and left the name frozen in the broker's memory, so the next
-        // agent under that name could not be started and no surface showed a freeze to lift (review, lens 2 run 1 on 0.64.3).
+        // A hold is a column of the row. The purge took the row and left the name held in the broker's memory, so the next
+        // agent under that name could not be started and no surface showed a hold to lift (review, lens 2 run 1 on 0.64.3).
         var token = TestContext.Current.CancellationToken;
 
         await using var broker = await LoopbackBroker.StartAsync(token);
@@ -435,10 +435,10 @@ public sealed class HoldingAnAgentTests
     }
 
     [Fact]
-    public async Task Freezing_an_agent_open_outside_Parley_says_no_node_holds_its_process()
+    public async Task Holding_an_agent_open_outside_Parley_says_no_node_holds_its_process()
     {
-        // SPEC.md §10.2: freeze returns what became of the agent's process, and for one somebody opened in an editor that is
-        // "open outside Parley": the freeze stands, no node is asked, and the surfaces say its process stays until it is
+        // SPEC.md §10.2: hold returns what became of the agent's process, and for one somebody opened in an editor that is
+        // "open outside Parley": the hold stands, no node is asked, and the surfaces say its process stays until it is
         // closed there. Nothing held this arm: answered as "not running", every test passed.
         var token = TestContext.Current.CancellationToken;
 
@@ -446,15 +446,15 @@ public sealed class HoldingAnAgentTests
         await using var node = await JoinedNodeClient.JoinAsync(broker, "alpha", ["orders"], token);
         await using var editor = await AttachedClient.AttachAsync(broker, "orders@alpha", cancellationToken: token);
 
-        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
+        var held = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
-        Assert.True(frozen.Changed);
-        Assert.Equal("open_outside", frozen.Process);
+        Assert.True(held.Changed);
+        Assert.Equal("open_outside", held.Process);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]
-    public async Task Freezing_a_process_a_node_that_is_gone_left_says_so_and_blames_no_editor()
+    public async Task Holding_a_process_a_node_that_is_gone_left_says_so_and_blames_no_editor()
     {
         // A left process is nobody's editor, and only a person's kill ends it: answered "open_outside", the person was told to
         // wait for somebody to close it (review, lens 3 run 2 on 6fde4ef3).
@@ -465,18 +465,18 @@ public sealed class HoldingAnAgentTests
         await using var left = await AttachedClient.AttachAsync(
             broker, "orders@alpha", cancellationToken: token, launchToken: "from-a-node-that-is-gone", processId: 4242);
 
-        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
+        var held = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
-        Assert.True(frozen.Changed);
-        Assert.Equal("left_running", frozen.Process);
+        Assert.True(held.Changed);
+        Assert.Equal("left_running", held.Process);
         Assert.Equal(0, await node.CountCommandsAsync(TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]
-    public async Task Freezing_an_agent_whose_node_has_gone_says_it_was_left_running()
+    public async Task Holding_an_agent_whose_node_has_gone_says_it_was_left_running()
     {
         // The node that started it has left and its token went with it, so the process is left running (SPEC.md §11.1) and
-        // only a person's kill ends it: the freeze says so. Answered as "not running", the person was told nothing of a
+        // only a person's kill ends it: the hold says so. Answered as "not running", the person was told nothing of a
         // process still up; answered "no_node", the token was still read as held by a node that had gone (review, lens 1 run
         // C on 5de89187).
         var token = TestContext.Current.CancellationToken;
@@ -488,19 +488,20 @@ public sealed class HoldingAnAgentTests
         await node.DisposeAsync();
         await broker.WaitUntilNodeGoneAsync("alpha", Patience);
 
-        var frozen = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
+        var held = await broker.ConnectAsOperator().HoldAsync(Agent("orders@alpha"), cancellationToken: token);
 
-        Assert.True(frozen.Changed);
-        Assert.Equal("left_running", frozen.Process);
+        Assert.True(held.Changed);
+        Assert.Equal("left_running", held.Process);
     }
 
     [Fact]
-    public void An_agent_cannot_freeze_or_unfreeze_anybody()
+    public void An_agent_cannot_stop_hold_or_release_anybody()
     {
         // The Agents service is what an adapter binds. The operations are the person's alone (SPEC.md §10.2).
         var agentOperations = typeof(Wire.Agents.AgentsClient).GetMethods().Select(m => m.Name);
 
-        Assert.DoesNotContain(agentOperations, name => name.StartsWith("Freeze", StringComparison.Ordinal));
-        Assert.DoesNotContain(agentOperations, name => name.StartsWith("Unfreeze", StringComparison.Ordinal));
+        Assert.DoesNotContain(agentOperations, name => name.StartsWith("Stop", StringComparison.Ordinal));
+        Assert.DoesNotContain(agentOperations, name => name.StartsWith("Hold", StringComparison.Ordinal));
+        Assert.DoesNotContain(agentOperations, name => name.StartsWith("Release", StringComparison.Ordinal));
     }
 }

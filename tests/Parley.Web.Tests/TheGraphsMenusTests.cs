@@ -29,7 +29,7 @@ public sealed partial class TheGraphsMenusTests
         Presence = presence, Connected = presence == Wire.AgentPresence.Running, TurnsReported = true,
     };
 
-    /// <summary>billing works; orders is not running and owes exchanges 5 (collected) and 6; stock is frozen, running, and
+    /// <summary>billing works; orders is not running and owes exchanges 5 (collected) and 6; stock is stopped, running, and
     /// owes exchange 7; idle owes nothing.</summary>
     private static void Script(ScriptedExport broker)
     {
