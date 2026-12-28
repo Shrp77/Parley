@@ -40,7 +40,7 @@ public sealed class FetchDestinationListsAgreeTests
 
         Assert.True(to >= 0, $"nothing after \"{start}\" ends with \"{end}\"");
 
-        return [.. Regex.Matches(text[from..to], @"\.[a-z]+").Select(match => match.Value)];
+        return [.. Regex.Matches(text[from..to], @"[._][a-z]+").Select(match => match.Value)];
     }
 
     [Fact]
