@@ -594,8 +594,8 @@ public static class EnrollmentPlan
         "for you to do: in ~/.gemini/antigravity-cli/settings.json, add mcp(parley/*) to permissions.allow, once on this machine. "
         + "Unless a rule allows them, Antigravity refuses the agent's Parley tools. Parley never writes that file. "
         + "A command with its own --settings does not use that list, so add the rule to those settings too. "
-        + "Allow the commands and file edits its work needs as well, or it stops at the first one: docs/runners.md in Parley's "
-        + "repository shows how";
+        + "Allow the commands and file edits its work needs as well, or it stops at the first one. Unless you set \"agentMode\": \"\" there, "
+        + "it may start in auto mode and do more than your rules allow. docs/runners.md in Parley's repository shows both";
 
     private static string? DescribeClientMcp(string? clientMcpConfiguration, List<string> notes)
     {

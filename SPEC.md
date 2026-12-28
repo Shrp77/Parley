@@ -4564,7 +4564,7 @@ next word on (§10.1), and that each is to be carried on, or, where its work is 
 closes. Nothing in Parley tells an agent there is nothing to do while it owes a word. An agent may leave
 an exchange to another session of its own only when it has checked that that session is running: one
 that has ended does no work, and nobody else would say so. It may also end its turn while a sub-agent or a
-command that it started for the exchange still runs: the runner gives it a turn when that ends (§11.6).
+command that it started for the exchange still runs: Claude Code gives it a turn when that ends (§11.6). Whether Antigravity does has not been checked (`docs/runners.md`).
 
 **What makes an agent a candidate is anything waiting on it.** Any uncollected message, whatever its
 type, together with any exchange the agent owes. A Result closes the exchange it answers, so the
