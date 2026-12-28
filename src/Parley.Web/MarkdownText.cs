@@ -30,9 +30,9 @@ namespace Parley.Web;
 /// one exception, and only for an image its own conversation holds, served by this console.
 /// </para>
 /// <para>
-/// <b>A reference to an exchange becomes a button</b> (spec 036, FR-020): <c>exchange #351</c>, in the one form
+/// <b>A reference to an exchange becomes a button</b> (spec 036, FR-020): <c>exchange #351</c> or <c>alpha#351</c>, in the forms
 /// <see cref="ExchangeReferences"/> reads, opens that exchange under the line it is on. Only in plain text: code and the
-/// words of a link stay as written. The button carries the number and nothing else the agent wrote, so it can do nothing
+/// words of a link stay as written. The button carries the number, and this machine's own spelling of a project, and nothing else, so it can do nothing
 /// but ask this console to show that exchange.
 /// </para>
 /// </remarks>
@@ -245,6 +245,10 @@ public static class MarkdownText
         try
         {
             var document = Markdown.Parse(text, Pipeline);
+
+            // While the tree is as the parser made it: a walk after the passes below, which take pieces out and put others in, does not
+            // reach every piece, and a right-to-left override beside a button reached the page.
+            Neutralise(document);
 
             if (LinksTooLong(document, limit))
             {
@@ -649,7 +653,7 @@ public static class MarkdownText
     private static string Shown(string value) => PlacedText.Neutralised(value);
 
     /// <summary>Makes every piece of text the parser produced safe to show, after it has decoded entities.</summary>
-    /// <param name="document">The parsed text, after every other pass.</param>
+    /// <param name="document">The parsed text, as the parser made it, and again after every other pass for what those made.</param>
     /// <remarks>
     /// Text is neutralised before it is parsed, but Markdown turns <c>&amp;#x202E;</c> into the character it names, so a
     /// right-to-left override, an escape or an isolate written as an entity would reach the page. Each place the parser
