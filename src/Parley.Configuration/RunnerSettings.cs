@@ -88,6 +88,12 @@ public static class RunnerSettings
                 ? string.Create(CultureInfo.InvariantCulture, $"the mistake is on line {line + 1} or just before it")
                 : "it is not written as JSON"), false);
         }
+        catch (InvalidOperationException)
+        {
+            // Half a character written as an escape, such as "\uD800", which the runtime refuses only once it is read. Uncaught it ended
+            // the node, and every agent there, over one file any program can write.
+            return (Dropped("a name or text in it is not valid Unicode"), false);
+        }
         catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return (CheckoutSetup.InUse(file)

@@ -2533,7 +2533,7 @@ public static class NodeCommand
         {
             // Told once, not at every message: the reason stands on every screen until it is put right, unless a session of it is attached.
             await asker.Output.WriteLineAsync(
-                $"  {asker.Agent.Value}: {(goesOn ? "was moved, and goes on as it is because of its new folder" : "not started")}: "
+                $"  {asker.Agent.Value}: {(goesOn ? "was moved, and goes on as it is, since it cannot be started again yet" : "not started")}: "
                 + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))} ({Inert.Line(standing.Problem.Path)}). It is read again "
                 + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and "
                 + (goesOn ? "the agent is started there" : "starts by itself for what is waiting")

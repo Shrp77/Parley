@@ -182,6 +182,8 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     [InlineData("{ \"permissions\": { \"allow\": [\"write_file(C:\\src\\orders)\"] } }", "line 1")]
     [InlineData("", "line 1")]
     [InlineData("[]", "no settings")]
+    [InlineData("""{ "agentMode": "\uD800" }""", "not valid Unicode")]
+    [InlineData("""{ "permis\uD800ns1": {}, "agentMode": "" }""", "not valid Unicode")]
     [InlineData("{ // mine\n  \"agentMode\": \"\"\n}", "line 1")]
     [InlineData("""{ "permissions": { "allow": ["mcp(parley/*)",] } }""", "line 1")]
     [InlineData("""{ "agentMode": "", "permissions": "all" }""", "\"permissions\" has to be a group")]
