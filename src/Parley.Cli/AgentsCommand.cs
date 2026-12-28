@@ -581,7 +581,11 @@ internal sealed class AgentsCommand(Func<BrokerDirectory> open, NodeCatalogue ca
 
         var (steps, command) = SetupHolds.Steps(hold);
         var renamed = SetupHolds.Renamed(hold);
-        var first = SetupHolds.Mends(hold.Kind) ? renamed.Length > 0 ? $"On {hold.Machine}, run this. {renamed}" : $"On {hold.Machine}, run:" : $"{hold.Why} {steps[0]}";
+
+        // A command that names no agent is run in the agent's folder, which the first step says.
+        var first = !SetupHolds.Mends(hold.Kind) || command == Moves.Command ? $"{hold.Why} {steps[0]}"
+            : renamed.Length > 0 ? $"On {hold.Machine}, run this. {renamed}"
+            : $"On {hold.Machine}, run:";
 
         return command is null ? first : $"{first}{Environment.NewLine}    {command}";
     }

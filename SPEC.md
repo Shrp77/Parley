@@ -504,7 +504,8 @@ that one is there. The file holds no identifier, project, machine or name: `.mcp
 and is still the one file that says which agent the repository is. It sits where its runner reads it, outside `.parley`,
 for the reason `.mcp.json` does. Nothing is written through a `.agents` that is a link, a file or a folder off this
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
-no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own.
+no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own. An agent whose
+runner's file is missing or starts no adapter is not set up, and is not started (§11.6).
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
@@ -5027,12 +5028,16 @@ The node then gets the work going again without being asked (§11.1).
 **An agent whose checkout is not set up is not started, and the node says why.** An adapter that finds no name for itself
 (§4.1.2) starts with none, and its tools refuse. Started there, an agent takes a turn, collects nothing and ends cleanly,
 so it reads as one with nothing to do, at every wake, for as long as nobody reads its transcript. So before a node launches an
-agent it reads the agent's folder as the adapter would, by the same rule:
+agent it reads the agent's folder as the adapter would, by the same rule. For an agent whose runner reads its servers from
+a file of its own (§4.1.2) it then reads that file too: with no usable `parley` server there, the session would have no
+Parley tools at all.
 
 - **Twelve reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
   the *Agents registry cannot be read*; either file is *held open* by another program; the *folder is not there* (§14); or it is there and *cannot be opened*. A
   `.mcp.json` with no `parley` entry is none of them: the adapter may be configured elsewhere, and takes its name all the same.
+  Three of them are also said of the runner's own file, and the path says which file it is: *missing*, *held open*, and
+  *unreadable*, which there includes a file with no `parley` server that has a command.
 - **The reason is the node's own reading, never an agent's words.** It travels with the path it is about, at most 400
   characters, and the setting's name (only when it is letters, digits and underscores, at most 64) or the reader's complaint, at most 200, each held to one neutralised line by the node and again by the broker.
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
@@ -5053,7 +5058,8 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   surface says a setup was put right on that alone: a node that has only just joined has read nothing. A purge clears it, and a kind the broker does not know is ignored.
 - **Each surface says the reason where the person looks**, in the words and places a runner's is said: a banner a machine and
   reason, the held-up state after a stop, the agents list, the graph and the conversation. With it goes the one thing to do,
-  a command where one helps (`parley repair`, §4.1.2), in place of *Start it*, which can't help. *Start* on the agent's own page, its
+  a command where one helps (`parley repair`, §4.1.2, or `parley enroll .` in the agent's folder for the runner's own file, which a
+  repair does not write), in place of *Start it*, which can't help. *Start* on the agent's own page, its
   terminal row and the command line stays: it has the node read the setup again at once, and answers with the reason. A conversation says it of an agent that has not collected the person's message too,
   which such an agent never can. Parley enrols, moves and commits nothing by itself.
 

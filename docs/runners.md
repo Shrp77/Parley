@@ -84,6 +84,17 @@ never be read.
   `.mcp.json`. `parley repair` does not write it, so a hand-edited one is put right by enrolling
   again.
 
+**An agent whose `.agents/mcp_config.json` is missing, or has no usable `parley` server, is not
+started.** It would run with no Parley tools and look like an agent with nothing to do. Parley says
+its setup file is missing or can't be read, names the file, and gives the command that puts it right:
+open a terminal in the agent's folder and run
+
+```text
+parley enroll .
+```
+
+You don't need `--command agy` again. Parley then starts the agent for whatever waits for it.
+
 If `.agents` is a link, a file, or a folder on another machine, the enrolment is refused and nothing
 is written through it. This is stricter than for `.parley`, where Parley skips the folder and carries
 on: an agent whose runner finds no `parley` server has no tools at all, not even ones that say what

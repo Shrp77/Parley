@@ -1093,7 +1093,7 @@ public static class NodeCommand
 
                     if (waits
                         || hasTools
-                        || !StartsAdapter(catalogue.WorkspaceFor(identity)))
+                        || !StartsAdapter(catalogue.WorkspaceFor(identity), catalogue.CommandFor(identity)))
                     {
                         // A restart that waits, the person's or the node's own, gives the new process its turn. The turn asked here is
                         // for when that restart is given up, and who asked it is kept to be told if a stop undoes both.
@@ -1178,7 +1178,7 @@ public static class NodeCommand
                 var launched = reporter is null
                     ? null
                     : await reporter.LaunchAsync(agent, launch, freshStart: true).ConfigureAwait(false);
-                var adapter = StartsAdapter(workspace);
+                var adapter = StartsAdapter(workspace, command);
                 var resident = Watched(
                     ResidentAgent.Start(agent, invocation, workspace, TimeProvider.System, launched), identity, residents, output);
 
@@ -2299,8 +2299,10 @@ public static class NodeCommand
     /// <summary>The processes whose client read a setup that starts no adapter, so they have no Parley tools while they run.</summary>
     private static readonly ConditionalWeakTable<ResidentAgent, object> LaunchedWithoutParley = new();
 
-    private static bool StartsAdapter(string? workspace) =>
-        LaunchConfiguration.TryRead(workspace, out var setup, out _) && setup.StartsAdapter;
+    // Asked of the file its own runner reads: .mcp.json names the agent for every runner, and starts the adapter only for one that reads it.
+    private static bool StartsAdapter(string? workspace, string? command) =>
+        LaunchConfiguration.TryRead(workspace, out var setup, out _)
+        && (RunnerServers.FileOf(command, workspace!) is { } servers ? RunnerServers.Problem(servers) is null : setup.StartsAdapter);
 
     private static void NoteLaunch(ResidentAgent resident, bool adapter)
     {
@@ -2517,7 +2519,7 @@ public static class NodeCommand
             // Told once, not at every message: the reason stands on every screen until it is put right, unless a session of it is attached.
             await asker.Output.WriteLineAsync(
                 $"  {asker.Agent.Value}: {(goesOn ? "was moved, and goes on as it is because of its new folder" : "not started")}: "
-                + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))}. It is read again "
+                + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))} ({Inert.Line(standing.Problem.Path)}). It is read again "
                 + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and "
                 + (goesOn ? "the agent is started there" : "starts by itself for what is waiting")
                 + " once that is put right.").ConfigureAwait(false);
@@ -3015,7 +3017,7 @@ public static class NodeCommand
                 ? null
                 : await reporter.LaunchAsync(agent, launch, freshStart).ConfigureAwait(false);
             ResidentAgent restarted;
-            var adapter = StartsAdapter(catalogue.WorkspaceFor(identity));
+            var adapter = StartsAdapter(catalogue.WorkspaceFor(identity), command);
             var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
 
             try
@@ -3167,7 +3169,8 @@ public static class NodeCommand
                     waiting.Latest = waiting.Latest.Restarts ? waiting.Latest : Ending.Moved;
                     waiting.Asker = start;
                 }
-                else if (LaunchedWithoutParley.TryGetValue(resident, out _) && StartsAdapter(start.Catalogue.WorkspaceFor(identity)))
+                else if (LaunchedWithoutParley.TryGetValue(resident, out _)
+                    && StartsAdapter(start.Catalogue.WorkspaceFor(identity), start.Catalogue.CommandFor(identity)))
                 {
                     // Given the start as a turn, it would have no tools for it (StartAsync).
                     waiting.Latest = Ending.SetUp;

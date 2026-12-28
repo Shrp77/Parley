@@ -379,6 +379,41 @@ public sealed class RepairCommandTests : IDisposable
         Assert.DoesNotContain("Claude Code", complained, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, "its .agents/mcp_config.json is missing")]
+    [InlineData("""{ "mcpServers": {} }""", "its .agents/mcp_config.json can't be used (it has no parley server with a command)")]
+    public async Task An_agent_whose_runner_has_no_server_is_sent_to_enrol_and_not_called_right(string? held, string says)
+    {
+        await File.WriteAllTextAsync(
+            Registry,
+            (await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken))
+                .Replace("\"command\": \"claude\"", "\"command\": \"agy\"", StringComparison.Ordinal),
+            TestContext.Current.CancellationToken);
+        Put(Billing, Old("acme"));
+        PutRunnerFile(Billing);
+        _ = await RunAsync(null, "billing");
+        _started.Clear();
+
+        var file = Path.Combine(Billing, ".agents", "mcp_config.json");
+
+        File.Delete(file);
+
+        if (held is not null)
+        {
+            await File.WriteAllTextAsync(file, held, TestContext.Current.CancellationToken);
+        }
+
+        var (code, said, complained) = await RunAsync(null, "billing");
+
+        Assert.NotEqual(0, code);
+        Assert.Contains(says, said + complained, StringComparison.Ordinal);
+        Assert.Contains("parley enroll .", said + complained, StringComparison.Ordinal);
+        Assert.Empty(_started);
+
+        // A repair never writes this file.
+        Assert.Equal(held, File.Exists(file) ? await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken) : null);
+    }
+
     private static void PutRunnerFile(string folder)
     {
         Directory.CreateDirectory(Path.Combine(folder, ".agents"));

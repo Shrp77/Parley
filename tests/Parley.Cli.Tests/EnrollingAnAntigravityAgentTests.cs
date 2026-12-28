@@ -147,6 +147,11 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
         Assert.Equal("agy", await CommandOfAsync(orders));
         Assert.Equal(before, Files(orders));
+
+        // What every screen tells a person to run where the file has gone.
+        File.Delete(Path.Combine(orders, ".agents", "mcp_config.json"));
+        Assert.Equal(0, (await EnrollAsync(orders)).Code);
+        Assert.Equal(before, Files(orders));
     }
 
     [Fact]

@@ -88,7 +88,7 @@
                     @* What to do stands where Start it would be: a start can't help (feature 065). An embedded page has no
                        banner of its own, so there it opens the agent's page, which has one. *@
                     <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(
-                        SetupHolds.KeyFor(setup.Kind, entry.Agent.Machine), SetupHolds.Act, entry.Agent.Value, "tonal",
+                        SetupHolds.KeyFor(setup, entry.Agent.Machine), SetupHolds.Act, entry.Agent.Value, "tonal",
                         ConsoleHost.Embedded(Context) ? $"/Projects/Agent?project={Uri.EscapeDataString(Model.Page.Project ?? string.Empty)}&agent={Uri.EscapeDataString(entry.Agent.Value)}" : null)' />
                 }
                 else if (rest.Who is { Memory: not null, Start: not null })

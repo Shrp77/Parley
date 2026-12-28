@@ -1,7 +1,11 @@
 namespace Parley.Core;
 
 /// <summary>Why an agent's checkout gives its Parley tools no name, so it can collect nothing (SPEC.md §4.1.2, §11.6).</summary>
-/// <remarks>Each is a case in which the agent's own adapter starts with no name or refuses to start, and no other.</remarks>
+/// <remarks>
+/// Each is a case in which the agent's own adapter starts with no name, refuses to start, or is never started, and no other.
+/// The three about a file that is missing, unreadable or held may be about the file the agent's own runner reads its servers
+/// from (<c>.agents/mcp_config.json</c>) in place of <c>.mcp.json</c>; the path says which.
+/// </remarks>
 public enum SetupProblemKind
 {
     /// <summary>The <c>.mcp.json</c> is from before the Agents registry.</summary>

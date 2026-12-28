@@ -617,6 +617,8 @@ out of date on devbox.*
 
 - *What to do* (`Alt+l` on the terminal's agents pane) gives the command, usually `parley repair billing`. Run it on
   the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
+- An agent that runs on Antigravity also needs its `.agents/mcp_config.json`. When that file is missing or can't be used, the command
+  is `parley enroll .`, and you run it in the agent's folder.
 - If the agent was renamed on its machine and Parley's screens still have the old name, the command uses the new one, and the steps
   say so: *billing is now called invoicing there.*
 - Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that

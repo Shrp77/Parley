@@ -52,10 +52,15 @@ internal static partial class Move
         {
             var (status, text) = LocalOpen.ReadText(Enrolment.LaunchPath(folder), json: true);
 
-            return status is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed
-                ? SetupCheck.Stuck(
-                    "its .mcp.json leads to another machine", "Put an ordinary file there, or delete it, then repair it again.")
-                : Decide(identity, registry, text, userSettings, clientState);
+            if (status is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
+            {
+                return SetupCheck.Stuck(
+                    "its .mcp.json leads to another machine", "Put an ordinary file there, or delete it, then repair it again.");
+            }
+
+            var check = Decide(identity, registry, text, userSettings, clientState);
+
+            return check.Wrong is null ? RunnerFile(identity, registry, folder) ?? check : check;
         }
         catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
@@ -139,6 +144,25 @@ internal static partial class Move
     private static SetupCheck Unreadable(Exception why) => SetupCheck.Stuck(
         $"its .mcp.json could not be read ({Quoting.Flat(OneSentence(why.Message).TrimEnd('.'))})",
         "Fix that file, or delete it if nothing else in it matters, then repair it again.");
+
+    /// <summary>What is wrong with the file its own runner reads servers from, which an enrolment writes and a repair does not; null when nothing is.</summary>
+    private static SetupCheck? RunnerFile(AgentIdentity identity, NodeCatalogue registry, string folder)
+    {
+        if (RunnerServers.FileOf(registry.CommandFor(identity), folder) is not { } file || RunnerServers.Problem(file) is not { } problem)
+        {
+            return null;
+        }
+
+        return problem.Kind switch
+        {
+            SetupProblemKind.FileMissing => SetupCheck.Stuck($"its {RunnerFileRefusal.Label} is missing", "Run 'parley enroll .' in its folder."),
+            SetupProblemKind.FileHeld => SetupCheck.Stuck(
+                $"another program has its {RunnerFileRefusal.Label} open", "Close that program, then repair it again."),
+            _ => SetupCheck.Stuck(
+                $"its {RunnerFileRefusal.Label} can't be used ({Quoting.Flat(OneSentence(problem.Detail).TrimEnd('.'))})",
+                "Run 'parley enroll .' in its folder. It puts the file right, or says what to change in it."),
+        };
+    }
 
     /// <summary>Why the folder itself stops it, or null.</summary>
     private static SetupCheck? Misplaced(AgentIdentity identity, NodeCatalogue registry)
