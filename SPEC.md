@@ -4847,18 +4847,19 @@ last reported for that name describes a different process.
 
 **The node's output says why a process ended.** When a process the node started ends without being told to, the node
 writes its exit code and the end of what it wrote to standard error: its last 10 lines that are not blank, each cut to
-200 characters and neutralised. That text is the runner's own and may hold a credential (§12), so it is judged before
-it is kept, even in memory. A line that names one (`token`, `password`, `Authorization` and the like) is left out, and so
-is the line after it. On every other line a word is kept only when it is made of ordinary words and numbers of at most
-five digits, alone or joined as in a path or a flag; any other word is written `[…]`. A credential made only of
-ordinary words, on a line that does not say it is one, would pass. The node reports none of this text to a broker.
+200 characters and neutralised. That text is the runner's own and may hold a credential (§12), so it is judged before it
+is kept, even in memory. A line that names one (`token`, `password`, `Authorization` and the like) is left out, and so
+is the line after it. So is the line after one longer than 1,000 characters, of which only the start is judged. On every
+other line a word is kept only when it is made of ordinary words and numbers of at most five digits, alone or joined as
+in a path or a flag; any other word is written `[…]`. A credential made only of ordinary words, on a line that does not
+say it is one, would pass. The node reports none of this text to a broker.
 
 **It also says what kind of tool a turn was refused.** A turn with a refusal is written with how many there were and the
 runner's own name for each kind, once each and at most five, whether or not the runner calls the turn a success, and
-whether the node gave the turn or the agent began it on its own. A turn the node stopped waiting for is written with
-none, because the count comes with the turn's result. A name is taken only when it is at most 64 letters, digits, `_`,
-`-` and `.`. What the call was to do is never written, because a command line may hold a credential. The broker is told
-only how many.
+whether the node gave the turn or the agent began it on its own. The count comes with the turn's result, so a turn the
+node stopped waiting for has none: one the node gave is written with 0, and one the agent began is not written. A name
+is taken only when it is at most 64 letters, digits, `_`, `-` and `.`. What the call was to do is never written, because
+a command line may hold a credential. The broker is told only how many.
 
 **A turn's end is not the end of the agent's work.** A runner can start sub-agents or commands in the
 background and end its turn with its reply while they run; Claude Code does this by default for a sub-agent
