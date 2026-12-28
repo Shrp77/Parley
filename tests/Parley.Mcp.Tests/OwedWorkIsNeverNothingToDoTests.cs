@@ -41,6 +41,7 @@ public sealed class OwedWorkIsNeverNothingToDoTests
             Assert.Equal("their request to you", owed["what"]!.GetValue<string>());
             Assert.Contains(
                 "does not mean there is nothing to do", empty["still_owed_note"]!.GetValue<string>(), StringComparison.Ordinal);
+            Assert.Contains("still runs, leave it open", empty["still_owed_note"]!.GetValue<string>(), StringComparison.Ordinal);
         }
 
         _ = await billing.ResultAsync(exchange, "answered", "Yes, at the time of sale.", cancellationToken: ct);
