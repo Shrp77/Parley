@@ -853,6 +853,11 @@ summary.work-row:hover .busy-chip { background-image: linear-gradient(color-mix(
    folded away. It has no ground of its own: what it says starts where the box does, and its button ends where Send does. */
 .work-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin: 0 0 0.6rem; padding: 0 0 0.5rem; border-bottom: 1px solid var(--md-sys-color-outline-variant); font-size: 0.95rem; color: var(--md-sys-color-on-surface); }
 .work-bar[hidden] { display: none; }
+/* An agent that stopped with nothing sent, at the foot of its Request, and at the end that the conversation is finished: small words
+   with no ground of their own, which ask for nothing (feature 080). */
+.stopped-line { margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--ink-soft); }
+.end-line { align-self: center; list-style: none; margin: 0.75rem 0; font-size: 0.85rem; text-align: center; color: var(--ink-soft); overflow-wrap: anywhere; }
+
 .work-lines { flex: 1 1 10rem; min-width: 0; display: grid; gap: 0.2rem; }
 .work-lines p { position: relative; display: flex; gap: 0.6rem; min-width: 0; margin: 0; }
 /* Two lines of words at most, whatever the width: two for one kind of agent, one each for the two kinds. The names come last, so
@@ -1455,7 +1460,31 @@ details.dgrid-row[open] > summary { position: sticky; top: var(--dgrid-head-h); 
 .roadmap-grid .grid-head, .roadmap-grid .grid-row > summary { grid-template-columns: minmax(0, 1fr) 5.5rem 5.5rem; }
 .roadmap-grid .grid-head span:not(:first-child) { text-align: right; }
 .items-grid .grid-head, .items-grid .grid-row > summary { grid-template-columns: 3.5rem minmax(0, 1fr) minmax(10rem, 16rem); }
-.select-grid .grid-head, .select-grid .grid-row > summary { grid-template-columns: 1.6rem minmax(0, 1fr) 5.5rem minmax(10rem, 14rem) 6.5rem; }
+/* A conversation: its tick, name, state, count, when it was last active, and Archive (feature 080). Each has a column of its own, and
+   every row is as high as the others, so the states of all rows start at one edge whatever is in them. */
+.select-grid .grid-head, .select-grid .grid-row > summary { grid-template-columns: 1.6rem minmax(0, 1fr) 17rem 4.75rem 10rem 6.5rem; gap: 0 0.75rem; align-items: center; }
+.select-grid .grid-row > summary { box-sizing: border-box; min-height: 3.5rem; padding-block: 0; }
+.select-grid .head-num { text-align: right; }
+.row-name { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.select-grid .name { min-width: 0; max-width: 100%; font-size: 0.875rem;
+ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-state { min-width: 0; display: flex; align-items: center; gap: 0.375rem; }
+.select-grid .when { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-grid .row-act { justify-self: end; }
+.select-grid .row-act button { min-width: 6rem; padding-inline: 0.75rem; white-space: nowrap; }
+.select-grid .when .short, .select-grid .row-act svg, .grid-detail .row-more { display: none; }
+
+/* The state a conversation is in, one shape wherever it is said. Waiting on you is never cut; the others are, with dots. */
+.state-tag { box-sizing: border-box; min-width: 0; display: inline-flex; align-items: center; gap: 0.35rem; height: 1.625rem; padding: 0 0.55rem; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-small); font: var(--md-sys-typescale-label-medium); color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
+.state-tag > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.state-tag svg { flex: none; width: 1rem; height: 1rem; }
+.state-tag .busy-dots { height: 1rem; }
+.state-tag .busy-dots i { width: 5px; height: 5px; }
+.state-tag.busy { border-color: transparent; font-weight: 650; color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); }
+.state-tag.you { flex: none; border-color: var(--md-sys-color-on-surface); font-weight: 650; color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-lowest); }
+/* It takes what room the state itself leaves, and two tags leave none: the opened row says it whole. */
+.state-tag.item { flex: 1 1 0; max-width: max-content; }
+.state-tag.item:nth-child(n + 3) { display: none; }
 /* The graph panel (spec 041): a tab at the edge of every page that is not framed, opening a panel the person can pin. */
 .pg-tab { position: fixed; right: 0; top: 40%; z-index: 40; writing-mode: vertical-rl; padding: 0.7rem 0.35rem; border-radius: 10px 0 0 10px; border: 1px solid var(--rule); border-right: 0; background: var(--card); color: var(--ink); cursor: pointer; font: inherit; font-size: 0.85rem; }
 .pg-panel { position: fixed; right: 0; top: 0; bottom: 0; z-index: 41; width: min(46rem, 100vw); display: flex; flex-direction: column; background: var(--page); border-left: 1px solid var(--rule); box-shadow: var(--md-sys-elevation-3); }
@@ -1717,22 +1746,74 @@ body.embed .panel-closed .panel-body:has(.move-bar:not([hidden])) { position: ab
 @container grid (max-width: 40rem) {
     /* A grid whose last column is a date gives the date a row of its own; one of short numbers keeps them in line. */
     .grid-head, .grid-row > summary { grid-template-columns: minmax(0, 1fr) 3.5rem; }
-    .grid:has(.when) .grid-head :last-child, .grid .when { grid-column: 1 / -1; }
+    .grid:not(.select-grid):has(.when) .grid-head :last-child, .grid:not(.select-grid) .when { grid-column: 1 / -1; }
     .grid:not(:has(.when)) :is(.grid-head, .grid-row > summary) { grid-template-columns: minmax(0, 1fr) 3.5rem 3.5rem; }
-    /* The conversations list: its tick, name, count and Archive on one line, when it was last active under the name. */
-    .select-grid .grid-head, .select-grid .grid-row > summary { grid-template-columns: 1.6rem minmax(0, 1fr) auto auto; }
-    .select-grid .grid-head :last-child { grid-column: 4; }
-    .select-grid .when { grid-column: 2 / -1; grid-row: 2; }
-    .select-grid .grid-row > summary .row-act { grid-column: 4; grid-row: 1; }
-    .select-grid .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* The conversations list with no room for a column of states: the state is on a line of its own under the name. A row that has none has
+   its name in the middle, and is as high as the rest. */
+@container grid (max-width: 56rem) {
+    .select-grid .grid-head, .select-grid .grid-row > summary { grid-template-columns: 1.6rem minmax(0, 1fr) 4.75rem 10rem 6.5rem; }
+    .select-grid .head-state { display: none; }
+    .select-grid .grid-row > summary { grid-template-rows: 1.5rem 1.625rem; align-content: center; row-gap: 0.125rem; min-height: 4.75rem; }
+    .select-grid .grid-row > summary > * { grid-row: 1 / 3; }
+    .select-grid .grid-row > summary > .row-name { grid-row: 1; flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.75rem; }
+    /* It may run under the count, short of its figures, so two tags have the room they need. */
+    .select-grid .grid-row > summary > .row-state { grid-column: 2 / 4; grid-row: 2; padding-right: 2.5rem; }
+    .select-grid .grid-row > .no-item > .row-name { grid-row: 1 / 3; }
+    .select-grid .no-item > .row-state { display: none; }
+    .select-grid .between-agents { flex: 1 1 0; max-width: max-content; }
+    .select-grid .bulk-tick { grid-column: 1; }
+    .select-grid .num { grid-column: 3; }
+    .select-grid .when { grid-column: 4; }
+    .select-grid .row-act { grid-column: 5; }
+}
+/* As narrow as a phone: the name and a short time on one line, the state under them, and Archive as an icon. How many messages it has
+   and who is in one between agents are said in the opened row, as the roadmap item is. */
+@container grid (max-width: 40rem) {
+    .select-grid .grid-head, .select-grid .grid-row > summary { grid-template-columns: 1.6rem minmax(0, 1fr) auto 3rem; column-gap: 0.625rem; padding-right: 0.25rem; }
+    .select-grid .grid-row > summary { row-gap: 0.25rem; min-height: 4.5rem; }
+    .select-grid :is(.head-num, .num), .select-grid .between-agents, .row-state .item, .select-grid .no-state > .row-state { display: none; }
+    .select-grid .grid-row > summary > .row-state { padding-right: 0; pointer-events: none; }
+
+    .select-grid .grid-row > .no-state > .row-name { grid-row: 1 / 3; }
+    .select-grid .when { grid-column: 3; font-size: 0.8125rem; }
+    .select-grid .grid-row > summary > .when { grid-row: 1; }
+    .select-grid .grid-row > .no-state > .when { grid-row: 1 / 3; }
+    .select-grid .when .long { display: none; }
+    .select-grid .when .short { display: inline; }
+    /* The link is as tall as a finger needs, over the room round it. */
+    .select-grid .grid-row .name { padding-block: 0.7rem 0.8rem; margin-block: -0.7rem -0.8rem; }
+    .select-grid .row-act { grid-column: 4; }
+    .select-grid .row-act button { display: grid; place-items: center; width: 3rem; min-width: 3rem; min-height: 3rem;
+ padding: 0; background: none; box-shadow: none; color: var(--md-sys-color-primary); }
+    .select-grid .row-act .word { display: none; }
+    .select-grid .row-act svg { display: block; width: 1.5rem; height: 1.5rem; }
+    .grid-detail .row-more { display: block; }
+    .row-state .state-tag { gap: 0.25rem; padding: 0 0.4rem; font-size: 0.71875rem; }
+    .row-state .state-tag svg { width: 0.875rem; height: 0.875rem; }
+    .row-state .busy-dots i { width: 4px; height: 4px; }
+}
+@container grid (max-width: 24rem) {
+    .row-state { gap: 0.25rem; }
+    .row-state .state-tag { padding: 0 0.3125rem; font-size: 0.6875rem; }
+}
+/* A phone set to very large text has no room for a name beside a time: the time is under the name, then the state, which wraps. */
+@container grid (max-width: 17rem) {
+    .select-grid .grid-head, .select-grid .grid-row > summary { grid-template-columns: 1.6rem minmax(0, 1fr) 3rem; column-gap: 0.25rem; padding-left: 0.5rem; }
+    .select-grid .grid-head :last-child { grid-column: 2; }
+    .select-grid .grid-row > summary { grid-template-rows: none; padding-block: 0.75rem; }
+    .select-grid .grid-row > summary > * { grid-row: 1 / 4; }
+    .select-grid .grid-row > :is(summary, .no-state) > .row-name { grid-column: 2; grid-row: 1; }
+    .select-grid .grid-row > :is(summary, .no-state) > .when { grid-column: 2; grid-row: 2; }
+
+    .select-grid .grid-row > summary > .row-state { grid-column: 2; grid-row: 3; flex-wrap: wrap; }
+    .row-state .state-tag { max-width: 100%; }
+    .state-tag.you { flex: 0 1 auto; }
+    .select-grid .row-act { grid-column: 3; }
+}
+
 [data-needs-ticks][hidden] { display: none; }
 
-/* A conversation somebody still owes an answer to. Said in words beside the tint. */
-.tag.open {
-    color: var(--accent);
-    border-color: var(--accent);
-}
 
 h1 .who {
     display: inline-grid;
@@ -2342,7 +2423,7 @@ ol.points .verdict, .tag, .moved-note, .moved-notes li, li.day {
 }
 ol.points .verdict { color: var(--md-sys-color-on-surface-variant); }
 .tag { color: var(--md-sys-color-error); border-color: var(--md-sys-color-error); }
-.tag.open { color: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); }
+
 .moved-note, .moved-notes li, li.day { color: var(--md-sys-color-on-surface-variant); background: var(--md-sys-color-surface-container-low); }
 .moved-note, .moved-notes li { padding: 0.25rem 0.75rem; }
 ol.points .label { font: var(--md-sys-typescale-label-medium); }
@@ -2623,10 +2704,14 @@ header .where-sub .crumb:hover { color: var(--accent); text-decoration: underlin
 header .where-sub .crumb-plain { display: none; }
 header .where-sub .as-of { font: inherit; color: inherit; }
 header .crumb-here { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; color: var(--ink); }
+/* The conversation's state: beside its name, the tags its row in the list has. */
+.where-state { min-width: 0; display: flex; align-items: center; gap: 0.375rem; }
+.where-show { display: none; }
 /* Empty, the state takes no room; and with no connection what it would say is not known. */
 .where-state:empty, .not-connected:has(> span:not([hidden])) ~ .where-state { display: none; }
 @media (min-width: 64.01rem) {
-    header.in-conversation .where { display: grid; grid-template-columns: minmax(0, auto) auto; justify-content: start; align-items: center; gap: 0 0.75rem; }
+    header.in-conversation .where { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, max-content) minmax(0, 1fr); align-items: center; gap: 0 0.75rem; }
+
     .where-sub { grid-column: 1 / -1; }
 }
 /* Below a desktop's width the state is a third line, under the name. */
@@ -2634,6 +2719,10 @@ header .crumb-here { min-width: 0; max-width: 100%; overflow: hidden; white-spac
     header.in-conversation .where { flex: 1 1 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
     header .crumb-here { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 600; }
     header.in-conversation :is(.where-state, .not-connected > span) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 0.75rem; line-height: 1.125rem; }
+    .where-state { gap: 0.75rem; }
+    .where-state .state-tag { height: 1.125rem; padding: 0; border: 0; background: none; font-size: 0.75rem; line-height: 1.125rem; color: var(--ink-soft); }
+    .where-state .state-tag.busy { color: var(--md-sys-color-primary); }
+    .where-state .state-tag svg { width: 0.875rem; height: 0.875rem; }
 }
 @media (min-width: 37.5rem) and (max-width: 64rem) { header.in-conversation { padding-block: 0; } }
 /* The way into the panel from the top bar is a phone's. */
@@ -4373,12 +4462,9 @@ html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-a
 /* ---- The Conversations list: what it leaves out, and who is in one between agents (feature 068) ---- */
 .not-shown { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 1.25rem; margin: 0; }
 .not-shown a { font-weight: 600; }
-/* Short of the last column, whose button reaches down into this line. */
-.grid .between-agents { grid-column: 2 / -2; grid-row: 2; display: flex; align-items: center; gap: 0.35rem; margin-top: -0.95rem; font-size: 0.85rem; font-weight: 400; color: var(--md-sys-color-on-surface-variant); }
+.between-agents { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; line-height: 1.2rem; color: var(--md-sys-color-on-surface-variant); }
+.between-agents > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .between-agents .icon { flex: none; font-size: 1.1rem; }
-@container grid (max-width: 40rem) {
-    .select-grid .grid-row > summary:has(.between-agents) .when { grid-row: 3; margin-top: -0.4rem; }
-}
 /* The longest of the switches: a phone set to larger text is narrower than its words on one line. */
 .view .conversations .view-filters .toggle { max-width: 100%; white-space: normal; }
 .all-hidden { max-width: 40rem; padding: 1.25rem 1.5rem; }
@@ -4393,8 +4479,6 @@ html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-a
     .conversations :is(.filters-fold > summary, .view-filters button, .view-filters .button, .bulk-bar button, .row-act button, .filter-chips .chip),
     html[data-commands] main:has(.conversations) .page-commands.page-commands .rail-act > summary { min-height: 3rem; }
     .conversations .view-filters .toggle { min-height: 3rem; }
-    .conversations .select-grid .grid-row .name { padding-block: 0.875rem; }
-    .grid .between-agents { margin-top: -1.35rem; }
 }
 @media (max-width: 37.5rem) { .view .conversations .view-filters .toggle { flex: 1 1 100%; } }
 
@@ -4417,6 +4501,11 @@ html[data-commands] .page-commands.page-commands.pc-pinned .rail-act:not(.rail-a
     header.in-conversation .where-sub .crumb-plain { display: inline; }
     header .crumb-here { font-size: 1rem; line-height: 1.25rem; }
     header .crumb-here.long { font-size: 0.875rem; }
+    /* Waiting on you is said by its button beside this. The name and the state are one target, which shows only what is worked on, as
+       the bar above the message box does on a wider page. */
+    .where-state .state-tag.you { display: none; }
+    header.in-conversation .where { position: relative; align-self: stretch; }
+    .where-show:not([hidden]) { position: absolute; inset: 0; display: block; border-radius: var(--md-sys-shape-corner-small); }
     .top-button:not([hidden]) {
         position: relative;
         display: inline-flex;
