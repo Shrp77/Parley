@@ -7,8 +7,10 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
 - **One detection.** Which runner a command starts is `AgentRunner.DetectKind` (Parley.Configuration), from the
   executable's name, and nothing else decides it. Unknown is Claude Code, so every older command keeps working.
 - **What changes together.** A runner is `RunnerKind` + `DetectKind` + `IsAgentProcessName`; its arguments in
-  `InvocationCommand.Parse`; its turn line in `ResidentAgent.BuildTurnMessage`; its reader beside `ReadClaude`; and,
-  when it does not read `.mcp.json` or `CLAUDE.md`, `EnrollCommand.InstructionsFile`, `EnrollmentPlan.DescribeClientMcp`,
+  `InvocationCommand.Parse`; its turn line in `ResidentAgent.BuildTurnMessage`; its reader beside `ReadClaude`;
+  the arguments it cannot take in `AgentRunner.CommandRefusal`; and,
+  when it does not read `.mcp.json` or `CLAUDE.md`, `RunnerServers.FileOf`, `SetupHolds.RunnerFile`,
+  `EnrollCommand.InstructionsFile`, `EnrollmentPlan.DescribeClientMcp`,
   `Enrolment`'s runner-file hold, and the instructions pick `Enrolment.AddAsync` makes under its holds for the terminal
   (`Adding.InstructionsOf`). A change to one without the others is a defect.
 - **Read only fields that are known.** A reader maps a runner's lines onto `RunnerEvent` from the fields its vendor documents,

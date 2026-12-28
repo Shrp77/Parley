@@ -505,9 +505,9 @@ and is still the one file that says which agent the repository is. It sits where
 for the reason `.mcp.json` does. Nothing is written through a `.agents` that is a link, a file or a folder off this
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
 no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own. An agent whose
-runner's file is missing or starts no adapter is not set up, and is not started (§11.6). What a runner lets its agents
-use is the person's to say, in the runner's own settings outside the repository, which Parley never writes or reads. An
-enrolment names the rule Antigravity needs for Parley's tools.
+runner's file is missing or starts no adapter is not set up, and is not started (§11.6). What Antigravity lets
+its agents use is the person's to say, in its own settings outside the repository, which Parley never writes or reads. An
+enrolment names the rule it needs for Parley's tools.
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
@@ -4854,9 +4854,11 @@ five digits, alone or joined as in a path or a flag; any other word is written `
 ordinary words, on a line that does not say it is one, would pass. The node reports none of this text to a broker.
 
 **It also says what kind of tool a turn was refused.** A turn with a refusal is written with how many there were and the
-runner's own name for each kind, once each and at most five, whether or not the runner calls the turn a success. A name is
-taken only when it is at most 64 letters, digits, `_`, `-` and `.`. What the call was to do is never written, because a
-command line may hold a credential. The broker is told only how many.
+runner's own name for each kind, once each and at most five, whether or not the runner calls the turn a success, and
+whether the node gave the turn or the agent began it on its own. A turn the node stopped waiting for is written with
+none, because the count comes with the turn's result. A name is taken only when it is at most 64 letters, digits, `_`,
+`-` and `.`. What the call was to do is never written, because a command line may hold a credential. The broker is told
+only how many.
 
 **A turn's end is not the end of the agent's work.** A runner can start sub-agents or commands in the
 background and end its turn with its reply while they run; Claude Code does this by default for a sub-agent

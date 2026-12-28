@@ -60,7 +60,7 @@ This example is for Windows and an agent that works in `C:\src\orders`:
 ```
 
 - `write_file` lets the agent read and change every file in that folder, and in the folders inside it.
-- The `command` rule allows the three commands it names, with ordinary arguments. It allows no
+- The `command` rule allows the four commands it names, with ordinary arguments. It allows no
   `;`, `|`, `&`, `<`, `>`, `$`, parenthesis or backtick, and no second line. So another command can't be
   added behind an allowed one. Keep that part when you change the names.
 - Name only commands you would let the agent run without asking you. `dotnet build` and `dotnet test`
@@ -216,7 +216,7 @@ failed for`. Parley counts those first, because each one is one refused call. Th
 is the second sign, in case the words of that message change.
 
 For either runner, the node's output names the kind of each refused call: Claude Code's `tool_name`, or the
-`action` in Antigravity's list, or the step's `tool_name` when the list did not grow. It takes only a short
+`action` in Antigravity's list, or the step's `tool_name` when the list grew by fewer than the calls refused. It takes only a short
 name of letters, digits, `_`, `-` and `.`, names each kind once and at most five, and never gives the
 command or its arguments.
 
@@ -288,7 +288,9 @@ A new runner touches these places, and they change together:
    `RunnerEvent`. Read only fields the runner documents.
 4. **Enrolment**, if the runner does not read `.mcp.json` or `CLAUDE.md`:
    `EnrollCommand.InstructionsFile` for the instructions file, and the server file in
-   `AgentRunner`, `EnrollmentPlan.DescribeClientMcp` and `Enrolment`.
+   `AgentRunner`, `RunnerServers.FileOf`, `EnrollmentPlan.DescribeClientMcp`, `Enrolment` and
+   `SetupHolds.RunnerFile`. If the node cannot work with some arguments, `AgentRunner.CommandRefusal`
+   refuses them.
 5. **Tests**: `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` and
    `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` show the set to copy.
 6. **Words**: `SPEC.md` (where it names the runners and how a node starts one), this page, `surfaces/runners.md`, and the `--command`

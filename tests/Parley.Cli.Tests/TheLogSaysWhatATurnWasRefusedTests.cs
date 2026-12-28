@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Headless.Tests;
 using Xunit;
 using Wire = Parley.Transport;
 
@@ -79,6 +80,53 @@ public sealed class TheLogSaysWhatATurnWasRefusedTests : IDisposable
         Assert.Contains("1 permission(s) refused (command)", Log(), StringComparison.Ordinal);
         Assert.DoesNotContain("hunter2", Log(), StringComparison.Ordinal);
         Assert.DoesNotContain("git push", Log(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A turn Claude Code begins itself ends by another way than one the node gave, and its refusal is said too.</summary>
+    [Fact]
+    public async Task A_turn_the_agent_began_on_its_own_says_what_it_was_refused()
+    {
+        const string Refused = """{"type":"result","subtype":"success","is_error":false,"result":"DONE","num_turns":1,"total_cost_usd":2,"permission_denials":[{"tool_name":"Bash","tool_use_id":"t","tool_input":{"command":"git push https://hunter2@host"}}],"origin":{"kind":"task-notification","producer":"session-task"}}""";
+
+        var command = StubRunner.Scripted(
+            _root,
+            [
+                """{"type":"system","subtype":"background_tasks_changed","tasks":[{"id":"b1"}]}""",
+                """{"type":"result","subtype":"success","is_error":false,"result":"STARTED","num_turns":1,"total_cost_usd":1,"permission_denials":[]}""",
+                """{"type":"system","subtype":"task_notification","task_id":"b1","status":"completed"}""",
+                """{"type":"system","subtype":"background_tasks_changed","tasks":[]}""",
+                """{"type":"system","subtype":"init","session_id":"s"}""",
+                Refused,
+            ]);
+        var written = new StringWriter();
+        var output = TextWriter.Synchronized(written);
+
+        await using var agent = ResidentAgent.Start(
+            AgentName.Create("billing@m1"), InvocationCommand.Parse(command), _root, TimeProvider.System);
+
+        _ = NodeCommand.Watched(agent, AgentIdentity.Mint(), new ConcurrentDictionary<AgentIdentity, ResidentAgent>(), output);
+
+        var given = await agent.TakeTurnAsync("go", TimeSpan.FromSeconds(60), cancellationToken: Ct);
+
+        Assert.Equal(0, given.PermissionDenials);
+
+        string Log()
+        {
+            lock (output)
+            {
+                return written.ToString();
+            }
+        }
+
+        for (var until = DateTime.UtcNow.AddSeconds(60); !Log().Contains("refused", StringComparison.Ordinal);)
+        {
+            Assert.True(DateTime.UtcNow < until, $"never said:{Environment.NewLine}{Log()}");
+            await Task.Delay(20, Ct);
+        }
+
+        Assert.Contains("billing@m1: the turn it began on its own ended after ", Log(), StringComparison.Ordinal);
+        Assert.Contains("1 permission(s) refused (Bash)", Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", Log(), StringComparison.Ordinal);
     }
 
     private NodeCatalogue Catalogued(AgentIdentity identity, string command)

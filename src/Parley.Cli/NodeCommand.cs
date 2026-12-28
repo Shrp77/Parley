@@ -3434,6 +3434,14 @@ public static class NodeCommand
             },
             async (began, outcome) =>
             {
+                if (outcome.PermissionDenials > 0)
+                {
+                    await output.WriteLineAsync(
+                            $"  {resident.Name.Value}: the turn it began on its own ended after {outcome.Elapsed.TotalSeconds:0}s, " +
+                            $"{outcome.PermissionDenials} permission(s) refused{WhatWasRefused(outcome)}")
+                        .ConfigureAwait(false);
+                }
+
                 foreach (var (reporter, named) in Projects())
                 {
                     await reporter.EndedOnItsOwnAsync(named, began, outcome).ConfigureAwait(false);
