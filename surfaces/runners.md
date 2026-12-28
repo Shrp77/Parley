@@ -27,9 +27,12 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
   session) and `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` (what enrolment writes, again, described,
   through a link), and the terminal's add in `AddingTests` (the pointer in the runner's file). A new runner gets the same
   set.
-- **What an agent may use is the person's to say, for every runner.** Parley never writes or reads `~/.gemini`, and never
+- **What an agent may use is the person's to say, for every runner.** Parley never writes in `~/.gemini`, and never
   adds a permission to a command: Antigravity's `--settings` replaces the person's own allow list. Enrolment only says which
   rule to add (`EnrollmentPlan.AllowInAntigravity`). A remedy on a surface that does not know the runner is worded for both.
+- **The node reads one file there, `antigravity-cli/settings.json`, and starts no Antigravity agent while it cannot be read** (`RunnerSettings`,
+  the owner, 2026-12-28): Antigravity drops the whole file then, the person's rules too, and says nothing. What counts as unreadable is what
+  `agy` itself drops, no more: a file held for less stops work for nothing. A test gives `SetupWatch.Home` a folder of its own.
 - **Antigravity's `result` totals are the session's.** `AntigravityTurns` turns them into each turn's own, one instance per
   process. A new number read from that line goes through it (`EachAntigravityTurnIsToldItsOwnTests`).
 - **No test starts the real `agy`.** One that needs an Antigravity process gives the full path of a stand-in (`AgyStub`),

@@ -82,7 +82,7 @@ and add `mcp(parley/*)` to `permissions.allow`. If the file isn't there, make it
 }
 ```
 
-If the file already has rules, keep them and add this one to the list. Parley never writes this file and
+If the file already has rules, keep them and add this one to the list. Parley never changes this file and
 never gives a session a permission itself, so the enrolment only reminds you. Without the rule the agent
 starts, but its Parley tools are refused, so it can't collect its messages.
 
@@ -123,11 +123,19 @@ These rules hold for every Antigravity session on the machine, not for one agent
 `command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
 to see it.
 
-**After every change to `settings.json`, check it before an agent starts or restarts.** One typing mistake, such as a
-missing comma or a single `\` in a Windows path, makes Antigravity ignore the whole file: your rules, and the line that
-chooses request review. It then goes back to its defaults, which can be `auto`, and an agent shows no error. Run `agy` in a
-terminal, type `/config`, and see that *Agent Mode* says *request review* (*Default* before version 1.6.2) and that your
-rules are there. If not, correct the file first. This was seen with `agy` 1.6.4 on Windows, run by hand and not by Parley.
+**After every change to `settings.json`, check it.** One typing mistake, such as a missing comma or a single `\` in a Windows
+path, makes Antigravity ignore the whole file: your rules, and the line that chooses request review. It then goes back to its
+defaults, which can be `auto`, and an agent shows no error. This was seen with `agy` 1.6.4 on Windows, run by hand and not by
+Parley.
+
+- **Parley checks the file before it starts an Antigravity agent.** While the file can't be read, no such agent on that computer
+  starts, and Parley says *Antigravity’s settings file can’t be used* and which line to look at. Correct the file, and the agents
+  start by themselves for whatever waits. Agents that already run go on as they are.
+- **Parley can't tell whether your rules are the ones you meant.** To see them, run `agy` in a terminal and type `/config`. *Agent
+  Mode* should say *request review* (*Default* before version 1.6.2). If the file doesn't choose request review, Parley starts the
+  agent all the same, because you may want `auto`, and says so in [the broker's log](operating.md#the-brokers-log).
+- **If `agy` offers to overwrite `settings.json`, say no.** That is how it tells you that the file is broken, and saying yes removes
+  your rules. (From Google's changelog; we have not tried it.)
 
 If an agent stops on a refused permission, [the broker's log](operating.md#the-brokers-log) names the
 kind that was refused, such as `command` or `mcp`. It doesn't show the command itself, because that may
