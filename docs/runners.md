@@ -130,7 +130,9 @@ Parley.
 
 - **Parley checks the file before it starts an Antigravity agent.** While the file can't be read, no such agent on that computer
   starts, and Parley says *Antigravity’s settings file can’t be used* and where to look. The same goes for a file where `permissions`,
-  or a list in it, is written as one word, or `permissions` with a capital letter: Antigravity then ignores all your rules, those that refuse something too. Correct the file, and the agents
+  or a list in it, is written as one word: Antigravity then ignores all your rules, those that refuse something too. It also goes
+  for rules under `Permissions` with a capital letter, which Antigravity never uses. An agent whose command has its own `--settings`
+  waits too, because Parley does not know what `agy` does with a broken file then. Correct the file, and the agents
   start by themselves for whatever waits. Agents that already run go on as they are.
 - **Parley can't tell whether your rules are the ones you meant.** To see them, run `agy` in a terminal and type `/config`. *Agent
   Mode* should say *request review* (*Default* before version 1.6.2). If the file doesn't choose request review, Parley starts the
