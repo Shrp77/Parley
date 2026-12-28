@@ -207,6 +207,7 @@ public static class SetupHolds
     public static string Reason(SetupProblemKind kind) =>
         kind == SetupProblemKind.RegistryUnreadable
             ? "its machine’s list of agents can’t be read"
+            : kind == SetupProblemKind.RunnerSettingsUnreadable ? "Antigravity’s settings file can’t be used"
             : $"its {Subject(kind)} {Predicate(kind)}";
 
     /// <summary>The banner's heading: <c>billing’s setup is out of date on devbox</c>.</summary>
@@ -219,6 +220,11 @@ public static class SetupHolds
         if (hold.Kind == SetupProblemKind.RegistryUnreadable)
         {
             return $"The list of agents on {hold.Machine} can’t be read";
+        }
+
+        if (hold.Kind == SetupProblemKind.RunnerSettingsUnreadable)
+        {
+            return $"Antigravity’s settings file on {hold.Machine} can’t be used";
         }
 
         if (hold.Kind == SetupProblemKind.FolderMissing)
@@ -254,8 +260,8 @@ public static class SetupHolds
         var act = hold.Kind == SetupProblemKind.FileHeld
             ? $"Close the program that has {(One(hold) ? "its file" : "a file of theirs")} open on {hold.Machine}, and Parley starts the work again."
             : Mends(hold.Kind) ? $"Run one command on {hold.Machine}, and Parley starts the work again."
-            : hold.Kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileUnreadable
-                ? $"Put {(One(hold) || hold.Kind == SetupProblemKind.RegistryUnreadable ? "one" : "each")} file right on {hold.Machine}, and Parley starts the work again."
+            : hold.Kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.RunnerSettingsUnreadable or SetupProblemKind.FileUnreadable
+                ? $"Put {(One(hold) || OfTheMachine(hold.Kind) ? "one" : "each")} file right on {hold.Machine}, and Parley starts the work again."
                 : $"What to do says how to put it right on {hold.Machine}. Parley starts the work again after that.";
 
         return $"{Who(hold)} can’t work until this is fixed.{waiting} Nothing is lost. {act}";
@@ -269,6 +275,7 @@ public static class SetupHolds
         ArgumentNullException.ThrowIfNull(hold);
 
         return hold.Kind == SetupProblemKind.RegistryUnreadable ? $"Fix the list of agents on {hold.Machine}"
+            : hold.Kind == SetupProblemKind.RunnerSettingsUnreadable ? $"Fix Antigravity’s settings on {hold.Machine}"
             : hold.Kind == SetupProblemKind.FolderMissing ? MissingFolders.DialogTitle(hold)
             : One(hold) ? $"Fix {Whose(hold, "setup")} on {hold.Machine}"
             : $"Fix the setup of {Who(hold)} on {hold.Machine}";
@@ -287,8 +294,16 @@ public static class SetupHolds
         }
 
         var one = One(hold);
-        var detail = one || hold.Kind == SetupProblemKind.RegistryUnreadable ? hold.Problem.Detail.TrimEnd('.') : "";
+        var detail = one || OfTheMachine(hold.Kind) ? hold.Problem.Detail.TrimEnd('.') : "";
         var said = detail.Length > 0 ? $" ({detail})" : "";
+
+        // The agent would run, and that is what is wrong: on no rules, and nobody told.
+        if (hold.Kind == SetupProblemKind.RunnerSettingsUnreadable)
+        {
+            return $"The file {hold.Problem.Path} can’t be used{said}. Antigravity would ignore all of it, your permission rules too, and "
+                + $"say nothing, so Parley does not start {Who(hold)}.";
+        }
+
         var runners = OfTheRunner(hold.Problem);
         var file = one ? $"The file {hold.Problem.Path}" : $"The {(runners ? RunnerFile : ".mcp.json")} of each of these agents";
         var folder = one ? $"The folder {hold.Problem.Path}" : "The folder of each of these agents";
@@ -364,6 +379,9 @@ public static class SetupHolds
                 + "account may have lost the right to read it. Once it opens, that is all. If the agent works in another folder now, open a "
                 + "terminal there and run this.",
             SetupProblemKind.RegistryUnreadable => $"On {hold.Machine}, fix that file, or put back a copy that works.",
+            SetupProblemKind.RunnerSettingsUnreadable =>
+                $"On {hold.Machine}, fix that file. A missing comma, or one \\ where a Windows path needs two, is often the cause. If Antigravity "
+                + $"offers to overwrite the file, say no, or your rules are gone. Once it is right, Parley starts {who}.",
             SetupProblemKind.FileHeld =>
                 $"On {hold.Machine}, close the program that has {(one ? "that file" : "the file")} open. It may be an editor, a backup or a virus scan. "
                 + $"Nothing in the file needs changing. Parley looks again every ten seconds, then starts {who}.",
@@ -388,7 +406,7 @@ public static class SetupHolds
 
         return hold.Kind switch
         {
-            SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld => null,
+            SetupProblemKind.RegistryUnreadable or SetupProblemKind.RunnerSettingsUnreadable or SetupProblemKind.FileHeld => null,
             SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable => Moves.Command,
 
             // An enrolment writes the runner's file, and a repair does not.
@@ -457,6 +475,7 @@ public static class SetupHolds
         var one = One(hold);
         var opening = hold.Kind == SetupProblemKind.RegistryUnreadable
             ? $"The list of agents on {hold.Machine} can be read again."
+            : hold.Kind == SetupProblemKind.RunnerSettingsUnreadable ? $"Antigravity’s settings file on {hold.Machine} can be used again."
             : hold.Kind is SetupProblemKind.FolderMissing
             ? $"Parley found {(one ? Whose(hold, "folder") : "the folders of " + Who(hold))} again on {hold.Machine}."
             : $"{(one ? Whose(hold, "setup") : "The setup of " + Who(hold))} is right again on {hold.Machine}.";
@@ -489,7 +508,9 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(problem);
 
-        return $"{HistoryText.Neutralised(agent.Role)} was not restarted: {Reason(problem.Kind)}, so it could not have worked again. "
+        var then = problem.Kind == SetupProblemKind.RunnerSettingsUnreadable ? "it would have worked without your permission rules" : "it could not have worked again";
+
+        return $"{HistoryText.Neutralised(agent.Role)} was not restarted: {Reason(problem.Kind)}, so {then}. "
             + $"{InOneLine(agent, problem)} Then restart it, or leave it if it has stopped: it starts by itself for what is waiting.";
     }
 
@@ -513,6 +534,7 @@ public static class SetupHolds
             SetupProblemKind.FolderUnreadable => $"see why the folder {problem.Path} can’t be opened, or run `{Command(hold)}` in the folder where it is now",
             SetupProblemKind.FileHeld => $"close the program that has the file {problem.Path} open",
             SetupProblemKind.RegistryUnreadable => $"fix the file {problem.Path}, or put back a copy that works",
+            SetupProblemKind.RunnerSettingsUnreadable => $"fix the file {problem.Path}, which Antigravity would ignore as it is",
             _ => $"run `{Command(hold)}`",
         };
 
@@ -560,6 +582,10 @@ public static class SetupHolds
         SetupProblemKind.FileHeld => "is held open by another program",
         _ => "names another agent",
     };
+
+    // One file for every agent there, so it is fixed once and said once.
+    private static bool OfTheMachine(SetupProblemKind kind) =>
+        kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.RunnerSettingsUnreadable;
 
     // Told by the file named, which the node reads as missing or unusable only for an agent whose runner reads it.
     private static bool OfTheRunner(SetupProblem problem) =>

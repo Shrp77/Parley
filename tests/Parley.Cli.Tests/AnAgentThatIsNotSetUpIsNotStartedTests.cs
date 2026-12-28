@@ -121,9 +121,11 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
         }
     }
 
-    // FolderMissing and FolderUnreadable the adapter cannot have, with no folder to start in; FileHeld is tried where a file can be held.
+    // FolderMissing and FolderUnreadable the adapter cannot have, with no folder to start in; FileHeld is tried where a file can be held;
+    // RunnerSettingsUnreadable is no fault of the checkout, and its adapter takes its name.
     public static TheoryData<SetupProblemKind> Kinds =>
-        [.. Enum.GetValues<SetupProblemKind>().Where(kind => kind is not (SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable or SetupProblemKind.FileHeld))];
+        [.. Enum.GetValues<SetupProblemKind>().Where(kind => kind is not (SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable or SetupProblemKind.FileHeld
+            or SetupProblemKind.RunnerSettingsUnreadable))];
 
     [Theory]
     [MemberData(nameof(Kinds))]
