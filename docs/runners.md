@@ -24,8 +24,8 @@ parley enroll C:\src\orders --into acme --command agy
 ```
 
 With a project named, Parley also starts the agent once, so that it registers and other agents can reach it. From
-then on it works on whatever it is sent, so **choose its permissions first**, as described below under *First choose how
-Antigravity asks for permission*.
+then on it works on whatever it is sent, so **choose its permissions first and check them**, as described
+below from *First choose how Antigravity asks for permission* on.
 
 **If Parley was already running when you installed Antigravity**, it doesn't know the new folder yet, and the agent
 does not start: the log says `'agy' would not run in …`. *Restart* on the agent's page does not help, because it is
@@ -122,6 +122,12 @@ This example is for Windows and an agent that works in `C:\src\orders`:
 These rules hold for every Antigravity session on the machine, not for one agent. Don't use
 `command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
 to see it.
+
+**After every change to `settings.json`, check it before an agent starts or restarts.** One typing mistake, such as a
+missing comma or a single `\` in a Windows path, makes Antigravity ignore the whole file: your rules, and the line that
+chooses request review. It then goes back to its defaults, which can be `auto`, and an agent shows no error. Run `agy` in a
+terminal, type `/config`, and see that *Agent Mode* says *request review* (*Default* before version 1.6.2) and that your
+rules are there. If not, correct the file first. This was seen with `agy` 1.6.4 on Windows, run by hand and not by Parley.
 
 If an agent stops on a refused permission, [the broker's log](operating.md#the-brokers-log) names the
 kind that was refused, such as `command` or `mcp`. It doesn't show the command itself, because that may
