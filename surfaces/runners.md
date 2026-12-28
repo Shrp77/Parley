@@ -32,7 +32,7 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
   rule to add (`EnrollmentPlan.AllowInAntigravity`). A remedy on a surface that does not know the runner is worded for both.
 - **The node reads one file there, `antigravity-cli/settings.json`, and starts no Antigravity agent while it cannot be read** (`RunnerSettings`,
   the owner, 2026-12-28): Antigravity drops the whole file then, the person's rules too, and says nothing. What counts as unreadable is what
-  `agy` 1.6.4 was seen to drop, no more (strict JSON in UTF-8 with an object at the top; `permissions`, in small letters, an object; its lists hold texts only; the
+  `agy` 1.6.4 was seen to drop, no more (strict JSON in UTF-8 with an object at the top; `permissions`, in small letters, an object, though `Deny` in it is `deny`; its lists hold texts only; the
   website's agent tried each): a file held for less stops work for nothing. A test gives `SetupWatch.Home` a folder of its own.
 - **Antigravity's `result` totals are the session's.** `AntigravityTurns` turns them into each turn's own, one instance per
   process. A new number read from that line goes through it (`EachAntigravityTurnIsToldItsOwnTests`).

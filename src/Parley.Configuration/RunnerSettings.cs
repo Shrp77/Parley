@@ -75,7 +75,7 @@ public static class RunnerSettings
             // The runner reads UTF-8 and nothing else, with or without a mark. Windows PowerShell's own > writes UTF-16.
             if (bytes is [0xFF, 0xFE, ..] or [0xFE, 0xFF, ..])
             {
-                return (Dropped("it is saved as UTF-16, and has to be saved as UTF-8"), false);
+                return (Dropped("it is not saved as UTF-8, and has to be"), false);
             }
 
             var marked = bytes is [0xEF, 0xBB, 0xBF, ..];
@@ -94,7 +94,7 @@ public static class RunnerSettings
         {
             return (Dropped(mistake.LineNumber is { } line
                 ? string.Create(CultureInfo.InvariantCulture, $"the mistake is on line {line + 1} or just before it")
-                : "it is not written as JSON"), false);
+                : "it holds more than 1 MiB, which is more than Parley reads"), false);
         }
         catch (InvalidOperationException)
         {
@@ -113,16 +113,15 @@ public static class RunnerSettings
     // Null is let through: it is no rules, as a file without them is, and nobody loses one.
     private static string? Misshapen(JsonElement settings)
     {
-        if (!settings.TryGetProperty(Rules, out var rules))
+        // The runner tells capitals apart here, and says nothing of a name it does not know: what stands under it is lost, whether
+        // or not the right name is there too.
+        if (settings.EnumerateObject().Any(member =>
+                member.Name != Rules && string.Equals(member.Name, Rules, StringComparison.OrdinalIgnoreCase) && !SaysNothing(member.Value)))
         {
-            // The runner tells capitals apart, and says nothing of a name it does not know.
-            var near = settings.EnumerateObject().Select(member => member.Name)
-                .FirstOrDefault(name => string.Equals(name, Rules, StringComparison.OrdinalIgnoreCase));
-
-            return near is null ? null : $"\"{Rules}\" has to be written in small letters";
+            return $"\"{Rules}\" has to be written in small letters";
         }
 
-        if (rules.ValueKind == JsonValueKind.Null)
+        if (!settings.TryGetProperty(Rules, out var rules) || rules.ValueKind == JsonValueKind.Null)
         {
             return null;
         }
@@ -132,10 +131,15 @@ public static class RunnerSettings
             return $"\"{Rules}\" has to be a group in {{ }}";
         }
 
-        return Lists.FirstOrDefault(name => rules.TryGetProperty(name, out var list) && !HoldsTexts(list)) is { } wrong
+        // And here it does not: "Deny" is its deny list.
+        return Lists.FirstOrDefault(name => rules.EnumerateObject().Any(member =>
+                string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase) && !HoldsTexts(member.Value))) is { } wrong
             ? $"\"{wrong}\" under \"{Rules}\" has to be a list in [ ] of texts in quotes"
             : null;
     }
+
+    private static bool SaysNothing(JsonElement rules) =>
+        rules.ValueKind == JsonValueKind.Null || (rules.ValueKind == JsonValueKind.Object && !rules.EnumerateObject().Any());
 
     private static bool HoldsTexts(JsonElement list) =>
         list.ValueKind == JsonValueKind.Null

@@ -173,6 +173,16 @@ public static class StrictJson
     }
 
     // Refused on the length alone when the stream has one, so a file of a billion characters is never read at all.
+    private static MemoryStream Bounded(Stream stream)
+    {
+        if (stream.CanSeek && stream.Length - stream.Position > MostBytes)
+        {
+            throw new JsonException(TooLargeMessage);
+        }
+
+        return new MemoryStream();
+    }
+
     private static MemoryStream Whole(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -187,16 +197,6 @@ public static class StrictJson
         }
 
         return buffer;
-    }
-
-    private static MemoryStream Bounded(Stream stream)
-    {
-        if (stream.CanSeek && stream.Length - stream.Position > MostBytes)
-        {
-            throw new JsonException(TooLargeMessage);
-        }
-
-        return new MemoryStream();
     }
 
     private static void Append(MemoryStream buffer, byte[] chunk, int read)

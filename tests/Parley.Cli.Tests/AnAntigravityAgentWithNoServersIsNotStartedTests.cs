@@ -194,6 +194,9 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "ask": "all" } }""", "\"ask\" under")]
     [InlineData("""{ "agentMode": "", "permissions": { "allow": ["mcp(parley/*)", 5] } }""", "\"allow\" under")]
     [InlineData("""{ "agentMode": "", "Permissions": { "deny": ["command(rm)"] } }""", "small letters")]
+    [InlineData("""{ "permissions": { "allow": [] }, "Permissions": { "deny": ["command(rm)"] } }""", "small letters")]
+    [InlineData("""{ "Permissions": { "deny": ["command(rm)"] }, "permissions": { "allow": [] } }""", "small letters")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "Deny": "all" } }""", "\"deny\" under")]
     public async Task What_is_wrong_with_the_settings_is_said_by_its_line(string held, string where)
     {
         await WriteSettingsAsync(held);
@@ -230,11 +233,23 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
         foreach (var wide in new[] { Encoding.Unicode, Encoding.BigEndianUnicode })
         {
             await File.WriteAllTextAsync(Settings, "{ \"agentMode\": \"\" }", wide, TestContext.Current.CancellationToken);
-            Assert.Contains("UTF-16", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
+            Assert.Contains("not saved as UTF-8", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
         }
 
-        await File.WriteAllTextAsync(Settings, """{ "agentMode": "", "permissions": null }""", TestContext.Current.CancellationToken);
-        Assert.Equal((null, false), RunnerSettings.Read(Settings));
+        foreach (var losesNoRule in new[]
+        {
+            """{ "agentMode": "", "permissions": null }""",
+            """{ "agentMode": "", "Permissions": null }""",
+            """{ "agentMode": "", "Permissions": {} }""",
+            """{ "agentMode": "", "permissions": { "allow": null, "Deny": ["command(rm)"] } }""",
+        })
+        {
+            await File.WriteAllTextAsync(Settings, losesNoRule, TestContext.Current.CancellationToken);
+            Assert.True(RunnerSettings.Read(Settings) == (null, false), losesNoRule);
+        }
+
+        await File.WriteAllTextAsync(Settings, new string(' ', StrictJson.MostBytes + 1), TestContext.Current.CancellationToken);
+        Assert.Contains("1 MiB", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
 
         using (new FileStream(Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
