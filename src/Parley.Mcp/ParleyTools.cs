@@ -463,6 +463,10 @@ public sealed class ParleyTools
           "missing_information", "conflict" or "permission", and say in text exactly what is needed and
           what you tried.
 
+        Send it when the work is over, not when you hand it on: while a sub-agent or a command you started for
+        it still runs, leave the exchange open, and answer once you have its result. If the person waits, say
+        how it stands with parley_describe_background.
+
         Before reporting blocked, pursue it. If another agent owns part of the work or holds what you
         need, send it a parley_request in this conversation and use its Result. If no agent can, ask the
         person - the participant whose role is human-user - and wait. They may be away;
@@ -1315,8 +1319,8 @@ public sealed class ParleyTools
                 instruments".
           description: optional. One or two short sentences on what it is for, at most 300 characters. No
                 background, no narrative.
-          link: optional. Where the person can read more: exchange #N for the work it is for,
-                conversation:<id>, file:<name> for a file placed in Parley, or an https address of a ticket or
+          link: optional. Where the person can read more: exchange #N for the work it is for, which also
+                shows its conversation as worked on, conversation:<id>, file:<name> for a file placed in Parley, or an https address of a ticket or
                 document.
 
         Only the person sees what you write here; no other agent does. It is kept until that task ends.
