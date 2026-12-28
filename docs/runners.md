@@ -64,7 +64,9 @@ This example is for Windows and an agent that works in `C:\src\orders`:
   `;`, `|`, `&`, `<`, `>`, `$`, parenthesis or backtick, and no second line. So another command can't be
   added behind an allowed one. Keep that part when you change the names.
 - Name only commands you would let the agent run without asking you. `dotnet build` and `dotnet test`
-  run the code in the repository, so whoever can change that code can run a program with them. Some
+  run the code in the repository, so whoever can change that code can run a program with them. The rule
+  doesn't limit the arguments either: a command it allows can be pointed at a project or a folder outside
+  the repository, or on another computer, and `dotnet build` can be told to run a program. Some
   commands that look as if they only read can write a file too, such as `git diff --output`.
 - On Windows, a `command` rule without `regex:` must match the whole line. `command(git status)` allows
   `git status` and not `git status --short`. On macOS and Linux the rules match in another way:

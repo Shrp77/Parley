@@ -4851,7 +4851,7 @@ writes its exit code and the end of what it wrote to standard error: its last 10
 is kept, even in memory. A line that names one (`token`, `password`, `Authorization` and the like) is left out, and so
 is the line after it. So is the line after one longer than 1,000 characters, of which only the start is judged. On every
 other line a word is kept only when it is made of ordinary words and numbers of at most five digits, alone or joined as
-in a path or a flag; any other word is written `[…]`. A credential made only of ordinary words, on a line that does not
+in a path or a flag; any other word is written `[…]`. A credential made only of letters or short numbers, on a line that does not
 say it is one, would pass. The node reports none of this text to a broker.
 
 **It also says what kind of tool a turn was refused.** A turn with a refusal is written with how many there were and the
