@@ -23,6 +23,23 @@ enrol the repository with `--command agy`:
 parley enroll C:\src\orders --command agy
 ```
 
+Then let Antigravity use Parley's tools. An agent often works with nobody there to approve a tool, and
+Antigravity refuses a tool that needs approval and that no rule allows. One way that covers every agent
+on the machine is Antigravity's own settings file. Open `~/.gemini/antigravity-cli/settings.json` (`~`
+is your home folder) and add `mcp(parley/*)` to `permissions.allow`:
+
+```json
+{
+  "permissions": {
+    "allow": ["mcp(parley/*)"]
+  }
+}
+```
+
+If the file already has rules, keep them and add this one to the list. Parley never writes this file,
+so the enrolment only reminds you. If nothing allows them, the agent starts, but its Parley tools are
+refused, so it can't collect its messages.
+
 To include it in a project at the same time:
 
 ```text
@@ -174,8 +191,13 @@ Each needs a real `agy` run to settle:
 - **The shape of `denied_actions`.** The changelog names it but not its shape. Parley counts the
   entries of an array and reads anything else as none.
 - **Permissions.** Since `agy` 1.5.7, headless runs use `auto` mode when it is available, and an
-  action that needs approval is refused without stopping the run. Parley adds no permission flag.
-  Set your rules in Antigravity's own settings.
+  action that needs approval is refused without stopping the run. Parley adds no permission flag. The
+  rule in [Using Antigravity](#using-antigravity), `mcp(parley/*)` in `permissions.allow` of
+  `~/.gemini/antigravity-cli/settings.json`, has not been tried with a real `agy` run. It covers only
+  Parley's tools: allow the other commands and tools the agent needs as well.
+- **Settings for one session.** The help of `agy` 1.6.4 lists `--settings`, which gives settings for one
+  session and saves nothing. It may be another way to allow Parley's tools. Parley does not use it, and
+  it has not been tried.
 
 Google's pages this rests on:
 

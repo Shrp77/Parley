@@ -168,6 +168,19 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         Assert.False(File.Exists(Registry));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Enrolling_agy_says_which_rule_a_person_has_to_add_and_where(bool describe)
+    {
+        // Without a rule every Parley tool is refused, and nothing else tells the person so.
+        var (code, said, _) = await RunAsync([Checkout("orders"), "--command", "agy"], describe);
+
+        Assert.Equal(0, code);
+        Assert.Contains(
+            "in ~/.gemini/antigravity-cli/settings.json, add mcp(parley/*) to permissions.allow", said, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Claude_Code_gets_no_runner_file()
     {
@@ -176,6 +189,7 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         var (code, said, complained) = await EnrollAsync(orders);
 
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.DoesNotContain("antigravity", said, StringComparison.OrdinalIgnoreCase);
         Assert.False(Directory.Exists(Path.Combine(orders, ".agents")));
         Assert.True(File.Exists(Path.Combine(orders, "CLAUDE.md")));
         Assert.Equal(AgentsRegistry.Command, await CommandOfAsync(orders));

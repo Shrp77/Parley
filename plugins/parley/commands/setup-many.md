@@ -21,7 +21,9 @@ each agent is asked for once it is running, and moving an older Peers section wi
 When the repositories are Antigravity agents, add `--command agy` to the enrolment, so each one's
 pointer line goes into `AGENTS.md` (or `GEMINI.md` where only that one is there) and its plain
 `parley` entry also goes into `.agents/mcp_config.json`, where Antigravity reads its servers.
-Without it, the pointer would go into `CLAUDE.md`, which Antigravity does not read.
+Without it, the pointer would go into `CLAUDE.md`, which Antigravity does not read. The person also
+adds `mcp(parley/*)` to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`, once on the
+machine; the enrolment says so, and neither it nor you write that file.
 
 It is a verb on the `parley` command rather than a script beside this file, because .NET is the
 only runtime a deployment is guaranteed to have - nothing is an agent without `parley-mcp` on

@@ -235,10 +235,11 @@ public static class Activities
     /// <remarks>
     /// One sentence in one place, so the terminal's Health and the web UI's health page cannot come to describe one flag two
     /// ways. It names the remedy because the flag exists for exactly one reason: only a person can get the agent past it.
+    /// Nothing here knows which runner the agent has, so it names both.
     /// </remarks>
     public static string RefusedFlag(AgentName waitingOn, AgentName waiting, string since) =>
         $"{waitingOn.Value} stopped on {waiting.Value}'s request at {since}: a tool call it needed was refused for want of " +
-        "permission. Allow it in that repository's settings, then start the agent again.";
+        "permission. Allow it in that agent's Claude Code or Antigravity settings, then start the agent again.";
 
     private static string Refused(int count) =>
         count == 1 ? "1 permission refused" : count.ToString(CultureInfo.InvariantCulture) + " permissions refused";

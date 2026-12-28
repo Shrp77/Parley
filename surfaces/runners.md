@@ -22,5 +22,9 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
   session) and `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` (what enrolment writes, again, described,
   through a link), and the terminal's add in `AddingTests` (the pointer in the runner's file). A new runner gets the same
   set.
+- **Antigravity's own settings are the person's.** Parley never writes or reads `~/.gemini`: enrolment only says which rule
+  to add (`EnrollmentPlan.AllowInAntigravity`). A remedy on a surface that does not know the runner is worded for both.
+- **No test starts the real `agy`.** One that needs an Antigravity process gives the full path of a stand-in (`AgyStub`),
+  never the bare name, which would be looked for on the `PATH`.
 - **Unverified.** The Antigravity half is built from Google's documentation and has never run against `agy`. The open
   points are in `docs/runners.md`; do not state any of them as fact, and update that list when one is settled.

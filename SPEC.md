@@ -505,7 +505,9 @@ and is still the one file that says which agent the repository is. It sits where
 for the reason `.mcp.json` does. Nothing is written through a `.agents` that is a link, a file or a folder off this
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
 no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own. An agent whose
-runner's file is missing or starts no adapter is not set up, and is not started (§11.6).
+runner's file is missing or starts no adapter is not set up, and is not started (§11.6). What a runner lets its agents
+use is the person's to say, in the runner's own settings outside the repository: an enrolment names the rule
+Antigravity needs for Parley's tools, and never writes or reads those settings.
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.

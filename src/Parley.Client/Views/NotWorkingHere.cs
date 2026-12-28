@@ -354,7 +354,8 @@ public sealed record NotWorkingHere(
 
         var did = Reason switch
         {
-            RestReason.Refused => "Allow it in that repository’s settings, then start it. ",
+            // Nothing here knows which runner the agent has.
+            RestReason.Refused => "Allow it in its Claude Code or Antigravity settings, then start it. ",
             RestReason.Held when Moving => $"Its repository is being moved. See the steps on {Agent.Role}’s page, or in its menu. ",
             RestReason.Held => "Parley is restarting. It can start once that is done. ",
             RestReason.Unreachable => $"Parley is not running on its machine, {Agent.Machine}. Check that {Agent.Machine} is on and Parley is "

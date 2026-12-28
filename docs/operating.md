@@ -534,8 +534,9 @@ request.*
   the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
 - **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
   room. *Start anyway* does not wait.
-- **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
-  it*. Otherwise it is likely to stop at the same place.
+- **A permission was refused.** Allow it first, in that repository's Claude Code settings, or for an agent that runs on
+  Antigravity in [Antigravity's settings](runners.md#using-antigravity). Then press *Start it*. Otherwise it is likely to stop
+  at the same place.
 - **You stopped it.** The notice says *billing is stopped, so this waits*, and the line above the message box has *Start billing*. Press it
   and the agent reads what waits.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
@@ -606,8 +607,9 @@ Parley does not record which conversation a turn is for. The conversation's page
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past
-it, by allowing the command in that repository's Claude Code permission settings and starting the
-agent again.
+it, by allowing the command and starting the agent again. Allow it in that repository's Claude Code
+permission settings or, for an agent that runs on Antigravity, in
+[Antigravity's settings](runners.md#using-antigravity).
 
 **When an agent's setup is wrong, every page says why.** Say *billing* owes you five answers, and somebody
 switched branches in its repository last night. That brought back an old `.mcp.json`, the file that tells Parley
