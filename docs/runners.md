@@ -17,11 +17,42 @@ want to add a third.
 ## Using Antigravity
 
 Install Antigravity's CLI and sign in to it once in a terminal, so it has your credentials. Then
-enrol the repository with `--command agy`:
+enrol the repository with `--command agy`, and name the project it joins, here `acme`:
 
 ```text
-parley enroll C:\src\orders --command agy
+parley enroll C:\src\orders --into acme --command agy
 ```
+
+With a project named, Parley also starts the agent once, so that it registers and other agents can reach it. From
+then on it works on whatever it is sent, so **choose its permissions first**, as described below under *First choose how
+Antigravity asks for permission*.
+
+**If Parley was already running when you installed Antigravity**, it doesn't know the new folder yet, and the agent
+does not start: the log says `'agy' would not run in …`. *Restart* on the agent's page does not help, because it is
+Parley itself that has the old list of folders (the `PATH`). Two steps put it right: let Parley find `agy`, then start the agent.
+
+**1. Let Parley find `agy`.**
+
+- **On Windows**, restart Parley from any terminal. It lets working agents finish first. You don't need to sign out.
+
+  ```text
+  parley broker restart --safe
+  ```
+
+- **On macOS and Linux**, a restart may not be enough. A program started at login often gets a short `PATH` without
+  `~/.local/bin`, where `agy` goes, or `~/.dotnet/tools`, where Parley's own `parley-mcp` is, and an agent needs both. On
+  Linux with systemd, put this line in a file named `~/.config/environment.d/parley.conf`, then restart the computer:
+
+  ```text
+  PATH=$HOME/.local/bin:$HOME/.dotnet/tools:$PATH
+  ```
+
+  We checked that systemd reads this line as meant, but have not run Antigravity this way. For macOS we have no tested
+  step yet. What should work is to run `parley broker stop`, then `parley serve` in a terminal where both `agy` and
+  `parley-mcp` are found, and leave that terminal open.
+
+**2. Start the agent.** One that has never run is not started by the restart. Run its enrolment command again, with
+`--into` and the project. One that has run before, with Claude Code for example, needs only *Start* on its page.
 
 **First choose how Antigravity asks for permission.** If you never chose a mode, it often starts in `auto`. In
 `auto` it changes files in the repository and in other repositories on the computer, reads files anywhere, makes new files in
