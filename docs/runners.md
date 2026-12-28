@@ -36,6 +36,10 @@ or without `--command`, keeps `agy`.
 To go back to Claude Code, enrol it again with `--command claude`. Parley leaves
 `.agents/mcp_config.json` as it is; delete it yourself if you no longer want it.
 
+An agent that is already running goes on with the runner it was started with. Restart it to change
+over. If it was held up because its old runner was signed out, out of credit or at its usage limit,
+the restart lets it go: that reason says nothing about the new runner.
+
 ## How Parley picks a runner
 
 Each agent's entry in this machine's Agents registry (`node.json`) has a `command`. It is the

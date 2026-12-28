@@ -1182,6 +1182,7 @@ public static class NodeCommand
                     ResidentAgent.Start(agent, invocation, workspace, TimeProvider.System, launched), identity, residents, output);
 
                 NoteLaunch(resident, adapter);
+                WaitsOf(residents).ReplacedBy(identity, launch, held => held.Runner != resident.Runner);
                 residents[identity] = resident;
 
                 // Every project joined here that starts this checkout knows it as Parley's too (this one again, with
@@ -2311,6 +2312,11 @@ public static class NodeCommand
     private static Revival RevivalFor(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         Revivals.GetValue(residents, static table => new Revival(table));
 
+    /// <summary>The agents of a table whose runner cannot take turns.</summary>
+    /// <param name="residents">The table.</param>
+    /// <returns>Which are held, and when each is tried again.</returns>
+    internal static RunnerWaits WaitsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) => RevivalFor(residents).Waits;
+
     /// <summary>Whom the person has stopped, as each broker this table's nodes have reached last said (SPEC.md §11.1).</summary>
     /// <remarks>Kept beside the table, as <see cref="Shut"/> is.</remarks>
     private static readonly ConditionalWeakTable<
@@ -3000,11 +3006,13 @@ public static class NodeCommand
             }
 
             // A restart, the person's or this node's own retry, keeps what the broker heard of the runner until the new
-            // process says; a start asked while the process was going is a start (SPEC.md §11.6).
+            // process says; a start asked while the process was going is a start (SPEC.md §11.6). So is a restart as
+            // another runner, of which that reason says nothing.
             var launch = BackgroundSnapshot.NextSequence();
+            var freshStart = !ending.Restarts || resident.Runner != AgentRunner.FromCommand(command);
             var launched = reporter is null
                 ? null
-                : await reporter.LaunchAsync(agent, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
+                : await reporter.LaunchAsync(agent, launch, freshStart).ConfigureAwait(false);
             ResidentAgent restarted;
             var adapter = StartsAdapter(catalogue.WorkspaceFor(identity));
             var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
@@ -3033,11 +3041,12 @@ public static class NodeCommand
             }
 
             NoteLaunch(restarted, adapter);
+            WaitsOf(residents).ReplacedBy(identity, launch, held => held.Runner != restarted.Runner);
             residents[identity] = restarted;
 
             // As at a start, and after it is in the table, as there (lens 1 run 109): every project joined here that starts
             // this checkout learns its new token, and one joining meanwhile finds it in the table.
-            await TellJoinedAsync(residents, identity, restarted, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
+            await TellJoinedAsync(residents, identity, restarted, launch, freshStart).ConfigureAwait(false);
 
             await output.WriteLineAsync(
                 $"  {agent.Value}: {(wanted ? "started again, for the start that was asked for while it was stopping." : ending.Restarted)}")
@@ -3329,7 +3338,7 @@ public static class NodeCommand
     /// <param name="identity">The checkout.</param>
     /// <param name="resident">Its process.</param>
     /// <param name="launch">The node's reading number for the launch, taken before the process started.</param>
-    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, or was restarted as another runner.</param>
     /// <returns>A task that completes when each has been told, or could not be.</returns>
     private static async Task TellJoinedAsync(
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,

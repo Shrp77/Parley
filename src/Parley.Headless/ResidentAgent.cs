@@ -133,6 +133,9 @@ public sealed class ResidentAgent : IAsyncDisposable
         _errorPump = Task.Run(PumpErrorAsync);
     }
 
+    /// <summary>Which runner this process is (SPEC.md §11.1).</summary>
+    public RunnerKind Runner => _kind;
+
     /// <summary>How many background tasks the agent last said it has running (SPEC.md §11.6).</summary>
     public int BackgroundTasks => _background.Count;
 

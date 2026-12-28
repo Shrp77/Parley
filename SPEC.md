@@ -4601,7 +4601,9 @@ Five things end a resident agent, and nothing else may:
    the meantime, or any while the registry cannot be read, is left stopped, and the next work for it starts it as on any
    other day. One still in another of them is started for that project, also when the loop of the project that asked has
    ended; one whose every such project has stopped its node is left stopped, and the log says so. The node knows only its own machine's registry, so an agent retired or purged
-   on the broker is restarted once more and its new process is refused when it attaches. Nobody is asked, because signing in
+   on the broker is restarted once more and its new process is refused when it attaches. An agent whose new process is another
+   runner is let go at once, whoever asked for the restart, and no other agent is restarted for it, because the old runner has
+   not answered. Nobody is asked, because signing in
    again is already the person's word that the work should go on. It gives way to a person: an agent they stopped
    has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while
    one process has gone and the next is not yet attached reaches the node and is done instead of the restart. A stop,
@@ -5003,7 +5005,8 @@ most 200 characters by the node and again by the broker.
   runner working. A person's stop clears it once the process has gone, and not before, since its row reads
   running until then; a retirement and a purge clear it at once, since a retired agent is not tried and a new agent of a
   purged name must not inherit it; a person's restart, and the node's own retry, keep it until the new process
-  says. The node tells every project it is in when a launch is a start of an agent that was not running, and a start lets
+  says, unless the new process is another runner (§11.1), of which the reason says nothing. The node tells every project it
+  is in when a launch is a start of an agent that was not running, or a restart as another runner, and either lets
   it go there, so a report of the last process landing late, older than the launch, cannot hand it to the new one.
 - **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming
   the agents and what waits for them, with the one thing only the person can do (sign in, add credit, or nothing while a
