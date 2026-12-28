@@ -19,6 +19,8 @@
     {
         throw new InvalidOperationException("_MessageBody draws a message's Payload or a placed file's FileBody, and nothing else.");
     }
+
+    var projectNamed = directory.NamesForOneMessage();
 }
 @if (file is not null)
 {
@@ -32,7 +34,7 @@ else
 {
     @if (message.Said is { Length: > 0 } body)
     {
-        <div class="said">@MarkdownText.Render(body, directory.NameOf)</div>
+        <div class="said">@MarkdownText.Render(body, projectNamed)</div>
     }
 
     @if (message.Points.Count > 0)
@@ -45,7 +47,7 @@ else
                     {
                         <span class="label">@label</span>
                     }
-                    <div class="point-text said">@MarkdownText.Render(point.Text, directory.NameOf)</div>
+                    <div class="point-text said">@MarkdownText.Render(point.Text, projectNamed)</div>
                     @if (point.Outcome is { Length: > 0 } || point.Sources.Count > 0)
                     {
                         @* On a line of their own: beside the text, several chips left it a narrow column. *@

@@ -352,11 +352,26 @@ public sealed class BrokerDirectory : IDisposable
             ? null
             : Projects.FirstOrDefault(p => string.Equals(p.Name.Value, name, StringComparison.Ordinal));
 
-    /// <summary>A project's name as this machine spells it, from how somebody wrote it in a message (SPEC.md §5.6).</summary>
-    /// <param name="written">The name, in any letter case.</param>
-    /// <returns>The name, or <see langword="null"/> when this machine has no such project.</returns>
-    public string? NameOf(string written) =>
-        Projects.FirstOrDefault(p => string.Equals(p.Name.Value, written, StringComparison.OrdinalIgnoreCase))?.Name.Value;
+    /// <summary>
+    /// Gives a project's name as this machine spells it, from how somebody wrote it in a message (SPEC.md §5.6), in any
+    /// letter case, or <see langword="null"/> when this machine has no such project.
+    /// </summary>
+    /// <returns>What answers, for one message: ask for another for the next.</returns>
+    /// <remarks>
+    /// <b>One look at the projects for a whole message</b>, taken at the first name it asks about. A look reads the projects'
+    /// folder, and a message can hold thousands of names, so a look for each held the terminal for seconds at every key.
+    /// </remarks>
+    public Func<string, string?> NamesForOneMessage()
+    {
+        HashSet<string>? names = null;
+
+        return written =>
+        {
+            names ??= Projects.Select(project => project.Name.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            return names.TryGetValue(written, out var name) ? name : null;
+        };
+    }
 
     /// <summary>The operator client for one project.</summary>
     /// <param name="project">The project to reach.</param>
