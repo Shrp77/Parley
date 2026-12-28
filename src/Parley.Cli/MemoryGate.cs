@@ -118,8 +118,9 @@ internal sealed class MemoryGate
     /// <summary>This machine's memory as it is now, for the person who asked (feature 081).</summary>
     /// <param name="over">How far back its readings go.</param>
     /// <param name="agents">The processes of the agents this node runs.</param>
+    /// <param name="project">The project whose broker asks, or null. What waits for another is counted and not named.</param>
     /// <returns>The report. Where memory cannot be read it says so, and what waits is empty because nothing is held there.</returns>
-    internal MemoryReport Report(TimeSpan over, IReadOnlyCollection<int> agents)
+    internal MemoryReport Report(TimeSpan over, IReadOnlyCollection<int> agents, string? project)
     {
         var now = DateTimeOffset.UtcNow;
 
@@ -143,7 +144,7 @@ internal sealed class MemoryGate
             ExpectedMemory.Command.Bytes,
             LearntMemory.RunsNeeded)
         {
-            Waiting = [.. _queue.Waiting.Select(work => WaiterOf(work, memory.TotalBytes)).OfType<MemoryWaiter>()],
+            Waiting = [.. _queue.Waiting.Select(work => WaiterOf(work, memory.TotalBytes, project)).OfType<MemoryWaiter>()],
             Holders = MemoryHolders.Largest(ProcessTree.List(), ProcessTree.Reserved, agents),
             Points = History.Over(now, over, MostPoints),
             Kinds =
@@ -163,7 +164,7 @@ internal sealed class MemoryGate
     private const int MostKinds = 100;
 
     // Null when it went while the list was read.
-    private MemoryWaiter? WaiterOf(WaitingWork work, long totalBytes)
+    private MemoryWaiter? WaiterOf(WaitingWork work, long totalBytes, string? project)
     {
         if (_queue.ExpectedFor(work.Key) is not { } expects)
         {
@@ -171,10 +172,10 @@ internal sealed class MemoryGate
         }
 
         var of = OfAgent(work.Key);
-        var at = of.IndexOf('/', StringComparison.Ordinal);
+        var its = Key(string.Empty, project);
 
         return new MemoryWaiter(
-            of[(at + 1)..], of[..at], work.SinceUtc, _queue.NeededFor(work.Key, totalBytes), expects.Kind ?? string.Empty, expects.Bytes, expects.Learnt,
+            of.StartsWith(its, StringComparison.Ordinal) ? of[its.Length..] : string.Empty, work.SinceUtc, _queue.NeededFor(work.Key, totalBytes), expects.Kind ?? string.Empty, expects.Bytes, expects.Learnt,
             Command: of != work.Key);
     }
 

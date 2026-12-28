@@ -286,7 +286,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             Waiting =
             [
                 .. said.Waiting.Where(one => Read(one.SinceUtc) is not null).Select(one => new MemoryWaiter(
-                    one.Agent, one.Project, Read(one.SinceUtc)!.Value, one.NeedsBytes, one.Kind, one.ExpectsBytes, one.Learnt, one.Command)),
+                    one.Agent, Read(one.SinceUtc)!.Value, one.NeedsBytes, one.Kind, one.ExpectsBytes, one.Learnt, one.Command)),
             ],
             Holders = [.. said.Holders.Select(one => new MemoryHolder(one.Program, one.Processes, one.Bytes, one.OfAnAgent))],
             Points =

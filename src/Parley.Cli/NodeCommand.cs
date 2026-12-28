@@ -406,7 +406,8 @@ public static class NodeCommand
                                         asks.Token,
                                         MemoryGate.For(residents).Report(
                                             TimeSpan.FromMinutes(asks.Minutes),
-                                            [.. residents.Values.Where(agent => agent.IsAlive).Select(agent => agent.ProcessId)])),
+                                            [.. residents.Values.Where(agent => agent.IsAlive).Select(agent => agent.ProcessId)],
+                                            project)),
                                     cancellationToken);
                                 break;
 

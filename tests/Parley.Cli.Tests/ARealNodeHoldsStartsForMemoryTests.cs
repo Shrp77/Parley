@@ -95,7 +95,7 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             var stands = await person.DescribeMemoryAsync(Name("orders").Machine, TimeSpan.FromHours(1), Ct);
             Assert.NotNull(stands);
             Assert.Equal((64 * Gibibyte, 2 * Gibibyte), (stands.LimitBytes, stands.LeftBytes));
-            Assert.Equal(gate.Waiting.Select(work => work.Key), stands.Waiting.Select(one => $"{one.Project}/{one.Agent}"));
+            Assert.Equal(gate.Waiting.Select(work => work.Key), stands.Waiting.Select(one => $"{Project}/{one.Agent}"));
             Assert.All(stands.Waiting, one => Assert.False(one.Command));
             Assert.Null(await person.DescribeMemoryAsync("nowhere", TimeSpan.FromHours(1), Ct));
 

@@ -21,8 +21,7 @@ public enum MemoryCount
 public sealed record MemoryPoint(DateTimeOffset At, long LeftBytes, long AvailableBytes, bool Held);
 
 /// <summary>One piece of work that waits for memory, in the order it will go.</summary>
-/// <param name="Agent">The agent it is of.</param>
-/// <param name="Project">The project it is for, or empty.</param>
+/// <param name="Agent">The agent it is of, or empty for one of another project on the same computer: only its own broker is told whose it is.</param>
 /// <param name="Since">When it began to wait.</param>
 /// <param name="NeedsBytes">What must be left before it goes on.</param>
 /// <param name="Kind">The kind of command, or empty for a start or a turn, and for a command whose kind is not known.</param>
@@ -30,7 +29,7 @@ public sealed record MemoryPoint(DateTimeOffset At, long LeftBytes, long Availab
 /// <param name="Learnt">Whether that was measured, and is not the first guess.</param>
 /// <param name="Command">Whether a command waits, and not the agent's start or turn.</param>
 public sealed record MemoryWaiter(
-    string Agent, string Project, DateTimeOffset Since, long NeedsBytes, string Kind, long ExpectsBytes, bool Learnt, bool Command);
+    string Agent, DateTimeOffset Since, long NeedsBytes, string Kind, long ExpectsBytes, bool Learnt, bool Command);
 
 /// <summary>What the processes of one program have reserved together.</summary>
 /// <param name="Program">The program's file name. Never its command line or a window's title, which may be private.</param>

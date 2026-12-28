@@ -277,7 +277,7 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         {
             report.Waiting.Select(one => new Wire.MemoryWaiter
             {
-                Agent = one.Agent, Project = one.Project, SinceUtc = Stamp(one.Since), NeedsBytes = one.NeedsBytes, Kind = one.Kind,
+                Agent = one.Agent, SinceUtc = Stamp(one.Since), NeedsBytes = one.NeedsBytes, Kind = one.Kind,
                 ExpectsBytes = one.ExpectsBytes, Learnt = one.Learnt, Command = one.Command,
             }),
         },

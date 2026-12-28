@@ -35,9 +35,10 @@ and the same memory is no longer counted twice. Today it is counted twice for up
 500 kinds. A file that cannot be read is said in the log and started again. It holds the kind, the repository's folder name and
 the last ten amounts, and no command.
 
-**D7. The page's data goes the way a memory wait goes**: the node reports, the broker keeps the last in memory, and an operator
-operation gives it out. The node reports readings every 10 seconds only while somebody looks or something waits, else once a minute
-for the hour. No agent operation carries any of it (`AgentsCannotSeeTurnsTests` is the pattern for the guard).
+**D7. The page's data goes the way `AskRoom` goes, and is only ever asked for**: the person's page asks the broker, which asks the
+node, and hands its answer on without keeping it. The node keeps a reading every 30 seconds for a day, in memory. So a program's name
+leaves a computer only while the person looks. (First planned as reports sent all the time, which sent the names unasked.) No agent
+operation carries any of it, held by `AgentsRepliesCarryNoTurnTypeTests`.
 
 **D8. Programs are grouped by name, the largest ten**, read on demand while the page is open, by the node, with no command lines and
 no window titles.

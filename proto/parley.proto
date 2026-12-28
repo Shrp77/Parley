@@ -1178,14 +1178,13 @@ enum MemoryCount {
 }
 
 message MemoryWaiter {
-  string agent = 1;
-  string project = 2;
-  string since_utc = 3;
-  int64 needs_bytes = 4;
-  string kind = 5;                 // the kind of command; empty for a start or a turn, and when it is not known
-  int64 expects_bytes = 6;
-  bool learnt = 7;                 // measured, and not the first guess
-  bool command = 8;                // a command waits, and not the agent's start or turn
+  string agent = 1;                // empty for work of another deployment that this machine also serves: only its own broker is told whose
+  string since_utc = 2;
+  int64 needs_bytes = 3;
+  string kind = 4;                 // the kind of command; empty for a start or a turn, and when it is not known
+  int64 expects_bytes = 5;
+  bool learnt = 6;                 // measured, and not the first guess
+  bool command = 7;                // a command waits, and not the agent's start or turn
 }
 
 message MemoryHolder {

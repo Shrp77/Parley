@@ -12,10 +12,10 @@
 
 ## Phase B: the page, after the drawing is approved
 
-- [ ] T008 The node's report and the broker's hour of readings (D7)
-- [ ] T009 The programs that hold the most (D8)
+- [x] T008 The node's report and the broker's hour of readings (D7)
+- [x] T009 The programs that hold the most (D8)
 - [ ] T010 The web page, its link from each wait, and the terminal's words (FR-009, FR-012)
-- [ ] T011 A guard that no agent operation carries any of it (FR-010)
+- [x] T011 A guard that no agent operation carries any of it (FR-010)
 - [ ] T012 Real-browser checks, desktop, tablet and phone
 
 ## Phase C

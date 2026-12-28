@@ -65,14 +65,16 @@ public sealed class WorkWaitsForMemoryTests
         Assert.NotNull(await _gate.AskRoomAsync(
             "billing@devbox", "beta", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: "go test"));
 
-        var report = _gate.Report(TimeSpan.FromHours(1), []);
+        var report = _gate.Report(TimeSpan.FromHours(1), [], "beta");
 
         Assert.Equal((64 * Gibibyte, 2 * Gibibyte, 0L), (report.LimitBytes, report.LeftBytes, report.SetAsideBytes));
         Assert.Equal(MemoryLimits.For(64 * Gibibyte).HoldBelow, report.HoldBelowBytes);
 
+        // The one of another project is there, in its place, and is not named.
         Assert.Equal(
-            [("orders@devbox", "alpha", "", false, false), ("billing@devbox", "beta", "go test", true, true)],
-            report.Waiting.Select(one => (one.Agent, one.Project, one.Kind, one.Learnt, one.Command)));
+            [("", "", false, false), ("billing@devbox", "go test", true, true)],
+            report.Waiting.Select(one => (one.Agent, one.Kind, one.Learnt, one.Command)));
+        Assert.Equal(["orders@devbox", ""], _gate.Report(TimeSpan.FromHours(1), [], "alpha").Waiting.Select(one => one.Agent));
 
         // A known small command waits for less than what nobody measured, and says what it takes.
         Assert.True(report.Waiting[1].NeedsBytes < report.Waiting[0].NeedsBytes);
@@ -92,7 +94,7 @@ public sealed class WorkWaitsForMemoryTests
         _gate.Remember();
         _gate.Remember();
 
-        Assert.Equal([true, false], _gate.Report(TimeSpan.FromHours(1), []).Points.Select(point => point.Held));
+        Assert.Equal([true, false], _gate.Report(TimeSpan.FromHours(1), [], null).Points.Select(point => point.Held));
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public sealed class WorkWaitsForMemoryTests
         _gate.Read = () => null;
         _gate.Remember();
 
-        var report = _gate.Report(TimeSpan.FromHours(1), []);
+        var report = _gate.Report(TimeSpan.FromHours(1), [], null);
 
         Assert.Equal(MemoryCount.NotRead, report.Count);
         Assert.Empty(report.Points);
