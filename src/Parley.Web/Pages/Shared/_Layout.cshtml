@@ -1653,7 +1653,8 @@
         })();
     </script>
     @* **A reference to an exchange opens it under its line** (spec 036). MarkdownText draws "exchange #N" as a button with
-       the number and nothing else; this asks the console for that exchange in the project of the message it is in, and
+       the number, and "alpha#N" as one that names its project too; this asks the console for that exchange in the project
+       it names, or else in the project of the message it is in, and
        puts it in a panel after the paragraph or list item the button is on. A second press closes it. Reading it changes
        nothing in the broker. *@
     <script>
@@ -1678,9 +1679,12 @@
                 }
 
                 var holder = button.closest("[data-project]");
+                var named = button.getAttribute("data-in-project");
+                var project = named || (holder && holder.getAttribute("data-project"));
                 var number = button.getAttribute("data-exchange");
+                var called = (named || "") + "#" + number;
 
-                if (!holder || !/^[0-9]+$/.test(number || "")) { return; }
+                if (!project || !/^[0-9]+$/.test(number || "")) { return; }
 
                 // A grid row that says so takes the panel after the whole row (the Inbox's Reply), not inside its line.
                 var line = button.closest("[data-exchange-panel-after], p, li, blockquote, td, th, h1, h2, h3, h4, h5, h6") || button.parentElement;
@@ -1689,15 +1693,15 @@
                 panel.id = "exchange-panel-" + (++made);
                 panel.className = "exchange-panel";
                 panel.setAttribute("role", "region");
-                panel.setAttribute("aria-label", "Exchange #" + number);
-                panel.textContent = "Reading exchange #" + number + "…";
+                panel.setAttribute("aria-label", "Exchange " + called);
+                panel.textContent = "Reading exchange " + called + "…";
                 line.insertAdjacentElement("afterend", panel);
 
                 button.setAttribute("data-panel", panel.id);
                 button.setAttribute("aria-expanded", "true");
                 button.setAttribute("aria-controls", panel.id);
 
-                var url = "/Exchanges/Panel?project=" + encodeURIComponent(holder.getAttribute("data-project")) + "&id=" + number;
+                var url = "/Exchanges/Panel?project=" + encodeURIComponent(project) + "&id=" + number;
 
                 fetch(url, { credentials: "same-origin", headers: { "Accept": "text/html" } })
                     .then(function (answer) {
@@ -1705,7 +1709,7 @@
                         return answer.text();
                     })
                     .then(function (html) { panel.innerHTML = html; })
-                    .catch(function () { panel.textContent = "Exchange #" + number + " could not be read. Press it again to close this."; });
+                    .catch(function () { panel.textContent = "Exchange " + called + " could not be read. Press it again to close this."; });
             });
         })();
     </script>

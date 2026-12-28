@@ -653,7 +653,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             KillOutcome.NoProcess => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 $"'{agent.Value}' was left running by a node that is gone, but its adapter did not say which process hosts "
-                + "it, so none can be named. End its `claude` process by hand, or wait for it to finish.")),
+                + "it, so none can be named. End its `claude` or `agy` process by hand, or wait for it to finish.")),
             _ => throw new RpcException(new Status(
                 StatusCode.FailedPrecondition,
                 $"No node is joined for '{agent.Machine}', so nothing there can end the process of '{agent.Value}'. Run "

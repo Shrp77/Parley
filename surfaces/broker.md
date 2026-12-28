@@ -67,7 +67,8 @@ The broker provides two participants in every project, neither with a machine:
   its paths (`parley enroll` and an include, and the terminal's add through `Enrolment.AddAsync`), by `.mcp.json`'s
   enrolment rules, under the registry lock, refusing a `.agents` that is a link, a file or off this machine. The move and
   `parley repair` do not write it, and nothing removes it: leaving, forgetting, retiring and purging leave it, as they
-  leave `.mcp.json`.
+  leave `.mcp.json`. The node (`SetupWatch`) and the repair's check read it by one rule, `RunnerServers`: an agent whose
+  runner's file is missing or has no `parley` server with a command is not set up and is not started.
   A repository's `.parley` folder has two writers in code, both through `ParleyFolder` (Parley.Configuration) and both
   create-only: enrolment writes `.parley/peers.md` and `.parley/files/.gitignore` under the registry lock, and the adapter
   makes the files folder and its ignore for a fetch; neither writes through a link or over a file already there. The

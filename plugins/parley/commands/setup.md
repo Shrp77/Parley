@@ -124,8 +124,10 @@ When the peer is not Claude Code but Antigravity, add `--command agy` to the enr
 line then goes into `AGENTS.md` (or `GEMINI.md` where only that one is there) rather than
 `CLAUDE.md`, and the plain `parley` entry is also written into `.agents/mcp_config.json`, where
 Antigravity reads its servers. The registry records the command, so later starts use Antigravity
-too. Antigravity support is built from Google's documentation and has not been run against `agy`
-itself; docs/runners.md in Parley's repository lists what is still open.
+too. Tell the person to add `mcp(parley/*)` to `permissions.allow` in
+`~/.gemini/antigravity-cli/settings.json`, once on that machine: Antigravity refuses Parley's tools
+unless a rule allows them. It is their file, so do not write it for them. Tell them too that it must
+allow the commands and file edits the agent's work needs, or the agent stops at the first one. docs/runners.md in Parley's repository lists what has and has not been checked with `agy`.
 
 To add it to another project later, run `parley enroll <folder> --into <other project>`. It asks for
 nothing the registry already holds. `parley enroll <folder> --leave <project>` takes it out of one

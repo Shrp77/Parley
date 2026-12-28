@@ -142,7 +142,7 @@ public sealed record CheckoutSetup
     private const int LockedInPart = unchecked((int)0x80070021);
 
     /// <summary>Whether a file that could not be read is one another program keeps to itself: "fix it, or delete it" is then wrong.</summary>
-    private static bool InUse(string file)
+    internal static bool InUse(string file)
     {
         var (status, stream) = LocalOpen.File(file, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, followLink: true);
 

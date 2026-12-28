@@ -157,7 +157,7 @@ public sealed class AgentActsTests
             "orders was left running by a node that is gone. End it with Kill process.",
             Why(act, Row("orders@workstation", AgentPresence.Running, left: true)));
         Assert.StartsWith(
-            "orders has never run",
+            act == AgentAct.Start ? "orders has never run. Open its folder once in Claude Code or Antigravity first." : "orders has never run",
             Assert.Single(AgentActs.Plan(act, [new AgentEverywhere(AgentName.Create("orders@workstation"), [])], Now).Left).Why,
             StringComparison.Ordinal);
     }

@@ -1,3 +1,4 @@
+using Parley.Client.Seating;
 using Parley.Client.Views;
 using Terminal.Gui.Input;
 using Xunit;
@@ -224,6 +225,37 @@ public sealed class TheInboxOnTheTerminalTests
     }
 
     [Fact]
+    public async Task A_message_that_names_another_projects_exchange_opens_it_from_that_project()
+    {
+        // Numbers are each project's own: read from the project in view, the number is another exchange or none at all
+        // (owner, 2026-12-28).
+        await using var seated = await Seated.OpenAsync(Ct, withBeta: true);
+
+        var named = await seated.BetaAsksAsync(Seated.Orders, await seated.BetaPersonAsync(Ct), "Which price list?", "prices", Ct);
+
+        _ = await seated.AsksAsync(Seated.Orders, seated.Person, $"Item 3 is beta#{named}; see it.", "notes", Ct);
+
+        await Walking.GoAsync(seated.Shell, Viewing.Conversation, "notes");
+        await seated.Shell.Settled;
+
+        var export = await seated.Operators.ExportAsync("notes", Ct);
+        var naming = export.Messages.Single(message => message.PayloadJson.Contains("see it", StringComparison.Ordinal));
+
+        Assert.True(seated.Shell.Transcript.Reach(naming.Id));
+        Assert.Equal($"Open exchange beta#{named}", seated.Shell.ReferenceSays);
+
+        seated.Focus<TranscriptRegion>();
+        await seated.Session.PressThenSettleAsync(new Key(Shell.ReferenceKey).WithAlt, () => seated.Shell.Settled);
+
+        var lines = Assert.IsType<ExchangeView>(seated.Shell.ExchangeShown).Shown;
+
+        Assert.StartsWith($"Exchange beta#{named} in prices. Open", lines[0], StringComparison.Ordinal);
+        Assert.Contains(lines, line => line.Contains("Which price list?", StringComparison.Ordinal));
+
+        Prompting.Close(seated.Session.App, seated.Shell.ExchangeSession);
+    }
+
+    [Fact]
     public async Task A_message_naming_an_exchange_that_does_not_exist_opens_one_that_says_so()
     {
         // Without the guard the broker's empty answer for an exchange it does not have was read as a conversation, and the
@@ -254,6 +286,7 @@ public sealed class TheInboxOnTheTerminalTests
         var lines = Assert.IsType<ExchangeView>(shown).Shown;
 
         Assert.Equal("There is no exchange #9999 in this project.", lines[0]);
+        Assert.Equal(ExchangeDetail.NumbersAreEachProjects(9999), lines[1]);
     }
 
     [Fact]

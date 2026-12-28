@@ -264,7 +264,40 @@ public static class LocalOpen
     /// <exception cref="IOException">Something is there and could not be read: held by another program, or denied. Thrown
     /// rather than answered as no text, which would read as no file (a plan saying <i>create</i> for one that exists). A
     /// pipe, a socket or a device is refused this way too, saying so (<see cref="NotAFileProblem"/>).</exception>
-    public static (LocalOpenStatus Status, string? Text) ReadText(string path, bool json)
+    public static (LocalOpenStatus Status, string? Text) ReadText(string path, bool json) =>
+        Read(
+            path,
+            stream =>
+            {
+                if (json)
+                {
+                    return StrictJson.Read(stream);
+                }
+
+                using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+
+                return reader.ReadToEnd();
+            });
+
+    /// <summary>Reads a file as <see cref="ReadText"/> reads prose, but gives its bytes, for a caller that asks how they are
+    /// encoded.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>What came of it, and the bytes when it was read; none when nothing is there or it leads elsewhere.</returns>
+    /// <exception cref="IOException">As <see cref="ReadText"/> throws it.</exception>
+    public static (LocalOpenStatus Status, byte[]? Bytes) ReadBytes(string path) =>
+        Read(
+            path,
+            stream =>
+            {
+                using var whole = new MemoryStream();
+
+                stream.CopyTo(whole);
+
+                return whole.ToArray();
+            });
+
+    private static (LocalOpenStatus Status, T? Held) Read<T>(string path, Func<FileStream, T> read)
+        where T : class
     {
         var (status, stream) = File(path, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, followLink: true);
 
@@ -280,19 +313,7 @@ public static class LocalOpen
                 throw new IOException($"{path} is there and could not be read.");
             }
 
-            if (status != LocalOpenStatus.Opened)
-            {
-                return (status, null);
-            }
-
-            if (json)
-            {
-                return (status, StrictJson.Read(stream!));
-            }
-
-            using var reader = new StreamReader(stream!, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-
-            return (status, reader.ReadToEnd());
+            return status == LocalOpenStatus.Opened ? (status, read(stream!)) : (status, null);
         }
     }
 

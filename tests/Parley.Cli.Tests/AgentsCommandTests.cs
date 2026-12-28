@@ -116,6 +116,25 @@ public sealed class AgentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task One_whose_runner_has_no_server_file_is_given_a_command_to_run_in_its_own_folder()
+    {
+        var row = Alpha.Add("billing@devbox", running: false, identity: One);
+        row.TurnsReported = true;
+        row.SetupProblem = new Wire.SetupProblem
+        {
+            Kind = Wire.SetupProblemKind.FileMissing, Path = "C:/src/billing/.agents/mcp_config.json",
+        };
+
+        Assert.Equal(0, await RunAsync());
+
+        var lines = _output.ToString().Split(Environment.NewLine);
+
+        Assert.Contains(lines, l => l.Contains("C:/src/billing/.agents/mcp_config.json", StringComparison.Ordinal)
+            && l.Contains("open a terminal in billing’s folder and run this.", StringComparison.Ordinal));
+        Assert.Contains("    parley enroll .", lines);
+    }
+
+    [Fact]
     public async Task The_command_for_one_retired_in_another_project_comes_from_the_row_that_is_not()
     {
         Alpha.Add("shop@devbox", running: false, stopped: true, identity: One).Status = Wire.AgentStatus.Retired;

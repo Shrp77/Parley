@@ -87,7 +87,7 @@ Check a change against each; a new page or a new path lookup must keep all of th
   (`LocalStorage`).
 
 **The node**
-- Kill ends only a running process named for an agent's own kind (`claude`), never the node itself and never a process
+- Kill ends only a running process named for an agent's own kind (`claude` or `agy`), never the node itself and never a process
   it hosts; a refused process's name is printed inert, as every line the node writes from an agent's values is.
 
 **Files between agents**

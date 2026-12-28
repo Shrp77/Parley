@@ -73,7 +73,7 @@ else
                         @* Only beside its banner, whose steps it opens: one stopped in another project has none. *@
                         @if (banner is not null)
                         {
-                            <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(Parley.Client.Views.SetupHolds.KeyFor(setup.Kind, agent.Name.Machine), Parley.Client.Views.SetupHolds.Act, agent.Name.Value, "tonal")' />
+                            <partial name="_HoldAct" model='new Parley.Web.Pages.Shared.HoldAct(Parley.Client.Views.SetupHolds.KeyFor(setup, agent.Name.Machine), Parley.Client.Views.SetupHolds.Act, agent.Name.Value, "tonal")' />
                         }
                     </span></td>
                 }

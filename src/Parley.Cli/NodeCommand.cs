@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Parley.Client.Views;
@@ -1092,7 +1093,7 @@ public static class NodeCommand
 
                     if (waits
                         || hasTools
-                        || !StartsAdapter(catalogue.WorkspaceFor(identity)))
+                        || !StartsAdapter(catalogue.WorkspaceFor(identity), catalogue.CommandFor(identity)))
                     {
                         // A restart that waits, the person's or the node's own, gives the new process its turn. The turn asked here is
                         // for when that restart is given up, and who asked it is kept to be told if a stop undoes both.
@@ -1168,7 +1169,7 @@ public static class NodeCommand
             try
             {
                 var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
-                var invocation = InvocationCommand.Parse(command, workspace: workspace);
+                var invocation = InvocationCommand.Parse(command);
 
                 // Named to the broker first, so the process it starts is known as Parley's (SPEC.md §11.7). Numbered before
                 // it starts, and every project is told that number, so a reading the process makes before another project
@@ -1177,11 +1178,12 @@ public static class NodeCommand
                 var launched = reporter is null
                     ? null
                     : await reporter.LaunchAsync(agent, launch, freshStart: true).ConfigureAwait(false);
-                var adapter = StartsAdapter(workspace);
+                var adapter = StartsAdapter(workspace, command);
                 var resident = Watched(
                     ResidentAgent.Start(agent, invocation, workspace, TimeProvider.System, launched), identity, residents, output);
 
                 NoteLaunch(resident, adapter);
+                WaitsOf(residents).ReplacedBy(identity, launch, held => held.Runner != resident.Runner);
                 residents[identity] = resident;
 
                 // Every project joined here that starts this checkout knows it as Parley's too (this one again, with
@@ -1715,7 +1717,15 @@ public static class NodeCommand
                 await output.WriteLineAsync(
                         $"  {resident.Name.Value}: turn ended without finishing — {Inert.Line(outcome.Describe())} after " +
                         $"{outcome.Elapsed.TotalSeconds:0}s, {outcome.PermissionDenials} permission(s) refused" +
-                        WhyItFailed(outcome))
+                        WhatWasRefused(outcome) + WhyItFailed(outcome))
+                    .ConfigureAwait(false);
+            }
+            else if (outcome.PermissionDenials > 0)
+            {
+                // A runner calls such a turn a success, and it is the one the agent stops at.
+                await output.WriteLineAsync(
+                        $"  {resident.Name.Value}: turn ended after {outcome.Elapsed.TotalSeconds:0}s, " +
+                        $"{outcome.PermissionDenials} permission(s) refused{WhatWasRefused(outcome)}")
                     .ConfigureAwait(false);
             }
         }
@@ -1725,6 +1735,13 @@ public static class NodeCommand
                 .ConfigureAwait(false);
         }
     }
+
+    /// <summary>The kinds of tool a turn was refused, so a person knows which rule is missing.</summary>
+    /// <param name="outcome">How the turn ended.</param>
+    /// <returns>The names in brackets, or nothing when there is none.</returns>
+    /// <remarks>Never what a call was to do: a command line may hold a credential, and nothing prunes the broker's log.</remarks>
+    internal static string WhatWasRefused(TurnOutcome outcome) =>
+        outcome.RefusedKinds.Count > 0 ? $" ({Inert.Line(string.Join(", ", outcome.RefusedKinds))})" : string.Empty;
 
     /// <summary>The runner's own label for how an error turn ended, when it is a plain identifier.</summary>
     /// <param name="outcome">How the turn ended.</param>
@@ -2297,8 +2314,10 @@ public static class NodeCommand
     /// <summary>The processes whose client read a setup that starts no adapter, so they have no Parley tools while they run.</summary>
     private static readonly ConditionalWeakTable<ResidentAgent, object> LaunchedWithoutParley = new();
 
-    private static bool StartsAdapter(string? workspace) =>
-        LaunchConfiguration.TryRead(workspace, out var setup, out _) && setup.StartsAdapter;
+    // Asked of the file its own runner reads: .mcp.json names the agent for every runner, and starts the adapter only for one that reads it.
+    private static bool StartsAdapter(string? workspace, string? command) =>
+        LaunchConfiguration.TryRead(workspace, out var setup, out _)
+        && (RunnerServers.FileOf(command, workspace!) is { } servers ? RunnerServers.Problem(servers) is null : setup.StartsAdapter);
 
     private static void NoteLaunch(ResidentAgent resident, bool adapter)
     {
@@ -2310,6 +2329,11 @@ public static class NodeCommand
 
     private static Revival RevivalFor(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         Revivals.GetValue(residents, static table => new Revival(table));
+
+    /// <summary>The agents of a table whose runner cannot take turns.</summary>
+    /// <param name="residents">The table.</param>
+    /// <returns>Which are held, and when each is tried again.</returns>
+    internal static RunnerWaits WaitsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) => RevivalFor(residents).Waits;
 
     /// <summary>Whom the person has stopped, as each broker this table's nodes have reached last said (SPEC.md §11.1).</summary>
     /// <remarks>Kept beside the table, as <see cref="Shut"/> is.</remarks>
@@ -2510,7 +2534,7 @@ public static class NodeCommand
             // Told once, not at every message: the reason stands on every screen until it is put right, unless a session of it is attached.
             await asker.Output.WriteLineAsync(
                 $"  {asker.Agent.Value}: {(goesOn ? "was moved, and goes on as it is because of its new folder" : "not started")}: "
-                + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))}. It is read again "
+                + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))} ({Inert.Line(standing.Problem.Path)}). It is read again "
                 + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and "
                 + (goesOn ? "the agent is started there" : "starts by itself for what is waiting")
                 + " once that is put right.").ConfigureAwait(false);
@@ -3000,13 +3024,15 @@ public static class NodeCommand
             }
 
             // A restart, the person's or this node's own retry, keeps what the broker heard of the runner until the new
-            // process says; a start asked while the process was going is a start (SPEC.md §11.6).
+            // process says; a start asked while the process was going is a start (SPEC.md §11.6). So is a restart as
+            // another runner, of which that reason says nothing.
             var launch = BackgroundSnapshot.NextSequence();
+            var freshStart = !ending.Restarts || resident.Runner != AgentRunner.FromCommand(command);
             var launched = reporter is null
                 ? null
-                : await reporter.LaunchAsync(agent, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
+                : await reporter.LaunchAsync(agent, launch, freshStart).ConfigureAwait(false);
             ResidentAgent restarted;
-            var adapter = StartsAdapter(catalogue.WorkspaceFor(identity));
+            var adapter = StartsAdapter(catalogue.WorkspaceFor(identity), command);
             var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
 
             try
@@ -3014,7 +3040,7 @@ public static class NodeCommand
                 restarted = Watched(
                     ResidentAgent.Start(
                         agent,
-                        InvocationCommand.Parse(command, workspace: workspace),
+                        InvocationCommand.Parse(command),
                         workspace,
                         TimeProvider.System,
                         launched),
@@ -3033,11 +3059,12 @@ public static class NodeCommand
             }
 
             NoteLaunch(restarted, adapter);
+            WaitsOf(residents).ReplacedBy(identity, launch, held => held.Runner != restarted.Runner);
             residents[identity] = restarted;
 
             // As at a start, and after it is in the table, as there (lens 1 run 109): every project joined here that starts
             // this checkout learns its new token, and one joining meanwhile finds it in the table.
-            await TellJoinedAsync(residents, identity, restarted, launch, freshStart: !ending.Restarts).ConfigureAwait(false);
+            await TellJoinedAsync(residents, identity, restarted, launch, freshStart).ConfigureAwait(false);
 
             await output.WriteLineAsync(
                 $"  {agent.Value}: {(wanted ? "started again, for the start that was asked for while it was stopping." : ending.Restarted)}")
@@ -3157,7 +3184,8 @@ public static class NodeCommand
                     waiting.Latest = waiting.Latest.Restarts ? waiting.Latest : Ending.Moved;
                     waiting.Asker = start;
                 }
-                else if (LaunchedWithoutParley.TryGetValue(resident, out _) && StartsAdapter(start.Catalogue.WorkspaceFor(identity)))
+                else if (LaunchedWithoutParley.TryGetValue(resident, out _)
+                    && StartsAdapter(start.Catalogue.WorkspaceFor(identity), start.Catalogue.CommandFor(identity)))
                 {
                     // Given the start as a turn, it would have no tools for it (StartAsync).
                     waiting.Latest = Ending.SetUp;
@@ -3329,7 +3357,7 @@ public static class NodeCommand
     /// <param name="identity">The checkout.</param>
     /// <param name="resident">Its process.</param>
     /// <param name="launch">The node's reading number for the launch, taken before the process started.</param>
-    /// <param name="freshStart">Whether the agent was not running and was started, rather than restarted.</param>
+    /// <param name="freshStart">Whether the agent was not running and was started, or was restarted as another runner.</param>
     /// <returns>A task that completes when each has been told, or could not be.</returns>
     private static async Task TellJoinedAsync(
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
@@ -3406,6 +3434,14 @@ public static class NodeCommand
             },
             async (began, outcome) =>
             {
+                if (outcome.PermissionDenials > 0)
+                {
+                    await output.WriteLineAsync(
+                            $"  {resident.Name.Value}: the turn it began on its own ended after {outcome.Elapsed.TotalSeconds:0}s, " +
+                            $"{outcome.PermissionDenials} permission(s) refused{WhatWasRefused(outcome)}")
+                        .ConfigureAwait(false);
+                }
+
                 foreach (var (reporter, named) in Projects())
                 {
                     await reporter.EndedOnItsOwnAsync(named, began, outcome).ConfigureAwait(false);
@@ -3444,9 +3480,34 @@ public static class NodeCommand
                 {
                     await reporter.RunnerAsync(named, standing).ConfigureAwait(false);
                 }
-            }));
+            },
+            async ending => await output.WriteLineAsync(Ended(resident.Name, ending)).ConfigureAwait(false)));
 
         return resident;
+    }
+
+    /// <summary>What the log says of a process that ended on its own (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="ending">How it ended.</param>
+    /// <returns>One write, so nothing else's line comes between, each quoted line set apart from the log's own.</returns>
+    private static string Ended(AgentName agent, ProcessEnding ending)
+    {
+        var said = new StringBuilder(
+            string.Create(CultureInfo.InvariantCulture, $"  {agent.Value}: its process ended by itself, with exit code {ending.ExitCode}."));
+
+        if (ending.LastErrors.Count == 0)
+        {
+            return said.Append(" It wrote nothing to standard error.").ToString();
+        }
+
+        _ = said.Append(" The end of what it wrote to standard error:");
+
+        foreach (var line in ending.LastErrors)
+        {
+            _ = said.AppendLine().Append("    | ").Append(Inert.Line(line));
+        }
+
+        return said.ToString();
     }
 
     /// <summary>The node loops joined from one table, each with what its project calls the checkouts it starts.</summary>

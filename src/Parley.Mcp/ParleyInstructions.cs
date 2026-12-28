@@ -83,8 +83,8 @@ public static class ParleyInstructions
         - When you write to the person:
           - Start with the local date and time (not in a todo), then the answer, in plain words: what was
             done, what was not, what you need.
-          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
-            to agents too, as they read those.
+          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, to agents too.
+            Another project's, by its name: alpha#351.
           - Give a pull request's full URL only if they can merge now, or in
             todos_in_order; else name it and what it waits for.
           - Put commands to type in a terminal in a code block, with only those run together in one block. If a
