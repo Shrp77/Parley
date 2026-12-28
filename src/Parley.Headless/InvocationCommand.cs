@@ -163,7 +163,8 @@ public sealed record InvocationCommand(
     /// </param>
     /// <returns>The parsed command.</returns>
     /// <exception cref="ArgumentException">
-    /// <paramref name="template"/> is empty, or starts Antigravity with an output format other than <c>stream-json</c>.
+    /// <paramref name="template"/> is empty, or starts Antigravity with arguments no resident session can have
+    /// (<see cref="AgentRunner.AntigravityRefusal"/>).
     /// </exception>
     /// <remarks>
     /// <para>
@@ -204,7 +205,7 @@ public sealed record InvocationCommand(
         // its own stream flags), and appending Claude Code's flags to it would produce a command line
         // that means nothing to either. Taking the template at its word is the escape hatch, and it
         // covers the naming flag too: `-n` is Claude Code's spelling, not a universal one.
-        if (given.Contains("--input-format", StringComparer.Ordinal))
+        if (AgentRunner.Names(given, "--input-format"))
         {
             return new InvocationCommand(fileName, given, timeout ?? DefaultTimeout)
             {
@@ -214,38 +215,28 @@ public sealed record InvocationCommand(
 
         if (resolvedKind == RunnerKind.Antigravity)
         {
+            // The enrolment asks the same question before it records the command; a registry can also be edited by hand.
+            if (AgentRunner.AntigravityRefusal(given) is { } refused)
+            {
+                throw new ArgumentException(refused, nameof(template));
+            }
+
             List<string> agyArgs = [.. given];
 
             // The repository is named as a workspace folder as well as being the working directory. Unverified: the pull
             // request that added this saw a headless `agy` miss `.agents/` without it, and Google's documentation neither
             // says so nor contradicts it. Absolute, because `agy` before 1.6.1 skipped a relative `--add-dir` silently.
             if (!string.IsNullOrWhiteSpace(workspace)
-                && !agyArgs.Contains("--add-dir", StringComparer.Ordinal))
+                && !AgentRunner.Names(agyArgs, "--add-dir"))
             {
                 agyArgs.Add("--add-dir");
                 agyArgs.Add(Path.GetFullPath(workspace));
             }
 
-            // `--input-format stream-json` requires `--output-format stream-json` (antigravity.google/docs/cli/headless), so a
-            // template naming another output format cannot be a resident session, and starting it would fail every turn.
-            var output = agyArgs.IndexOf("--output-format");
-
-            if (output < 0)
-            {
-                agyArgs.AddRange(AntigravityProtocolArguments);
-            }
-            else if (output + 1 < agyArgs.Count && string.Equals(agyArgs[output + 1], "stream-json", StringComparison.Ordinal))
-            {
-                agyArgs.Add("--input-format");
-                agyArgs.Add("stream-json");
-            }
-            else
-            {
-                throw new ArgumentException(
-                    "an Antigravity command must leave out --output-format or give it stream-json: a resident session "
-                    + "reads its turns as stream-json, which Antigravity speaks only with stream-json output.",
-                    nameof(template));
-            }
+            // An output format the template named is stream-json, or it was refused above, so only the input half is missing.
+            agyArgs.AddRange(AgentRunner.Names(agyArgs, "--output-format")
+                ? AntigravityProtocolArguments.Take(2)
+                : AntigravityProtocolArguments);
 
             return new InvocationCommand(fileName, agyArgs, timeout ?? DefaultTimeout)
             {

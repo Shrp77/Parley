@@ -30,7 +30,10 @@ public static class AgentRunner
 
     /// <summary>Identifies which runner an executable name or path starts.</summary>
     /// <param name="fileName">The executable name or path.</param>
-    /// <returns><see cref="RunnerKind.Antigravity"/> for <c>agy</c>; otherwise <see cref="RunnerKind.Claude"/>.</returns>
+    /// <returns>
+    /// <see cref="RunnerKind.Antigravity"/> for <c>agy</c>, <c>agy.exe</c> or <c>agy.cmd</c>, in any case and in any folder;
+    /// otherwise <see cref="RunnerKind.Claude"/>.
+    /// </returns>
     public static RunnerKind DetectKind(string? fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName))
@@ -42,12 +45,13 @@ public static class AgentRunner
         // macOS would keep its folders in the name and never be agy.
         var trimmed = fileName.Trim();
         var name = trimmed[(trimmed.LastIndexOfAny(['/', '\\']) + 1)..];
-        var stem = Path.GetFileNameWithoutExtension(name);
 
-        return string.Equals(stem, "agy", StringComparison.OrdinalIgnoreCase)
+        return AntigravityExecutables.Contains(name, StringComparer.OrdinalIgnoreCase)
             ? RunnerKind.Antigravity
             : RunnerKind.Claude;
     }
+
+    private static readonly string[] AntigravityExecutables = ["agy", "agy.exe", "agy.cmd"];
 
     /// <summary>Identifies which runner a full command template starts.</summary>
     /// <param name="template">The command template from the registry.</param>
@@ -69,6 +73,66 @@ public static class AgentRunner
     /// <returns><see langword="true"/> when the executable is <c>agy</c>.</returns>
     public static bool IsAntigravityCommand(string? template) =>
         FromCommand(template) == RunnerKind.Antigravity;
+
+    /// <summary>Whether a command's arguments give a flag, either as <c>--flag value</c> or as <c>--flag=value</c>.</summary>
+    /// <param name="arguments">The arguments, already split.</param>
+    /// <param name="flag">The flag, dashes included.</param>
+    /// <returns><see langword="true"/> when it is there in either form.</returns>
+    public static bool Names(IReadOnlyList<string> arguments, string flag)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        return arguments.Any(argument =>
+            string.Equals(argument, flag, StringComparison.Ordinal)
+            || argument.StartsWith(flag + "=", StringComparison.Ordinal));
+    }
+
+    /// <summary>Why a launch command could never give its agent a turn, asked before it is recorded.</summary>
+    /// <param name="template">The command line.</param>
+    /// <returns>Null when it can be started, or a sentence saying what to change.</returns>
+    public static string? CommandRefusal(string? template) =>
+        IsAntigravityCommand(template) ? AntigravityRefusal([.. Split(template!).Skip(1)]) : null;
+
+    /// <summary>Why Antigravity could not take turns with these arguments.</summary>
+    /// <param name="arguments">The operator's own arguments, already split.</param>
+    /// <returns>Null when it can, or a sentence saying what to change.</returns>
+    /// <remarks>
+    /// Its streaming session reads its prompts only from standard input, so <c>-p</c> has no place in it, and it speaks
+    /// stream-json input only with stream-json output (antigravity.google/docs/cli/headless). A command that names its own
+    /// <c>--input-format</c> is taken at its word.
+    /// </remarks>
+    public static string? AntigravityRefusal(IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        if (Names(arguments, "--input-format"))
+        {
+            return null;
+        }
+
+        if (Names(arguments, "-p"))
+        {
+            return "an Antigravity command must leave out -p: a resident session reads its turns from standard input, and "
+                + "-p gives it one prompt instead.";
+        }
+
+        for (var at = 0; at < arguments.Count; at++)
+        {
+            var value = arguments[at].StartsWith("--output-format=", StringComparison.Ordinal)
+                ? arguments[at]["--output-format=".Length..]
+                : string.Equals(arguments[at], "--output-format", StringComparison.Ordinal)
+                    ? arguments.ElementAtOrDefault(at + 1) ?? ""
+                    : null;
+
+            if (value is not null && !string.Equals(value, "stream-json", StringComparison.Ordinal))
+            {
+                return "an Antigravity command must leave out --output-format or give it stream-json: a resident session "
+                    + "reads its turns as stream-json, which Antigravity speaks only with stream-json output.";
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Whether an OS process name belongs to a supported agent runner (<c>claude</c> or <c>agy</c>).</summary>
     /// <param name="processName">The running process name without extension.</param>

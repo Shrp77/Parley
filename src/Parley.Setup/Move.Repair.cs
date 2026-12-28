@@ -224,10 +224,12 @@ internal static partial class Move
             return SetupCheck.Fine;
         }
 
-        // The person's word that this folder is not to run Parley at all outranks the repair, as it does the move.
+        // The person's word that Claude Code is not to run Parley in this folder outranks the repair, as it does the move. It
+        // says nothing of an agent that Antigravity runs, which never reads it.
         var settings = Repository(folder, clientState);
 
-        if ((settings.Stops ?? (userSettings is null ? null : ReadSettings(userSettings).Stops)) is { } disabled)
+        if (!AgentRunner.IsAntigravityCommand(registry.CommandFor(identity))
+            && (settings.Stops ?? (userSettings is null ? null : ReadSettings(userSettings).Stops)) is { } disabled)
         {
             return SetupCheck.Stuck(
                 old ? OldFormat : "its .mcp.json needs putting right", $"It was left alone: {Quoting.Flat(disabled.TrimEnd('.'))}.");

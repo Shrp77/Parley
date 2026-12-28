@@ -246,6 +246,25 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
     }
 
     [Theory]
+    [InlineData("agy --output-format=json", "--output-format")]
+    [InlineData("agy --output-format json", "--output-format")]
+    [InlineData("agy -p hello", "-p")]
+    public async Task A_command_that_could_never_give_a_turn_is_refused_before_anything_is_written(string command, string named)
+    {
+        var orders = Checkout("orders");
+
+        var (code, said, complained) = await EnrollAsync(orders, "--command", command);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains($"must leave out {named}", said + complained, StringComparison.Ordinal);
+        Assert.Empty(Files(orders));
+        Assert.True(!File.Exists(Registry) || await CommandInRegistryAsync() is null, "the registry recorded it");
+    }
+
+    private async Task<string?> CommandInRegistryAsync() =>
+        (JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!["agents"] as JsonObject)?.FirstOrDefault().Value?["command"]?.GetValue<string>();
+
+    [Theory]
     [InlineData("--leave", "acme")]
     [InlineData("--rename", "x")]
     public async Task Command_goes_only_with_enrolling(string act, string value)

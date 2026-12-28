@@ -100,8 +100,11 @@ Only three things differ between the runners.
   its prompts only from standard input. No name: Antigravity has no flag that names a session.
 
 A command that already names `--input-format` is used exactly as written, for either runner. An
-Antigravity command with `--output-format` set to anything but `stream-json` is refused, because
-Antigravity only accepts stream-json input together with stream-json output.
+Antigravity command is refused when it has `-p`, or `--output-format` set to anything but
+`stream-json`. `-p` gives one prompt where a resident session needs many, and Antigravity only
+accepts stream-json input together with stream-json output. `parley enroll` refuses such a command
+before it writes anything. The node refuses it too, because the registry can be edited by hand.
+Both forms of a flag count: `--output-format json` and `--output-format=json`.
 
 **2. The line that gives a turn.**
 

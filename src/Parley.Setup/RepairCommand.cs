@@ -238,7 +238,8 @@ public sealed class RepairCommand(
             "  If its repository keeps .mcp.json in git, commit that file. Until then a checkout can bring the old one back.")
             .ConfigureAwait(false);
 
-        if (Move.TurnedDown(approvals))
+        // Claude Code's own settings, so they keep nothing from an agent that Antigravity runs.
+        if (Move.TurnedDown(approvals) && !AgentRunner.IsAntigravityCommand(registry.CommandFor(identity)))
         {
             await error.WriteLineAsync(
                 $"{name}: not started, because Claude Code was told not to use Parley in that folder. Open Claude Code there, allow "

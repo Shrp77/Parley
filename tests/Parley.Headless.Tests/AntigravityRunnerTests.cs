@@ -34,6 +34,10 @@ public sealed class WhichRunnerACommandStartsTests
     [InlineData("agy-wrapper")]
     [InlineData("magy")]
     [InlineData("agy.sh.bak")]
+    [InlineData("agy.js")]
+    [InlineData("agy.bak")]
+    [InlineData("agy.ps1")]
+    [InlineData("/opt/tools/agy.d")]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(null)]
@@ -143,11 +147,48 @@ public sealed class AnAntigravityCommandTests
     [InlineData("agy --output-format json")]
     [InlineData("agy --output-format text")]
     [InlineData("agy --output-format")]
+    [InlineData("agy --output-format=json")]
+    [InlineData("agy --output-format=")]
+    [InlineData("agy --output-format stream-json --output-format=json")]
     public void Another_output_format_is_refused_since_stream_input_requires_stream_output(string template)
     {
         var refused = Assert.Throws<ArgumentException>(() => InvocationCommand.Parse(template));
 
         Assert.Contains("stream-json", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("stream-json", AgentRunner.CommandRefusal(template), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("agy -p")]
+    [InlineData("agy --model fast -p hello")]
+    [InlineData("agy.exe -p=hello")]
+    public void A_prompt_of_its_own_is_refused_since_a_session_reads_its_turns_from_standard_input(string template)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => InvocationCommand.Parse(template));
+
+        Assert.Contains("leave out -p", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("leave out -p", AgentRunner.CommandRefusal(template), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("claude -p --output-format json")]
+    [InlineData("agy")]
+    [InlineData("agy --output-format=stream-json")]
+    [InlineData("agy --input-format=text -p hello")]
+    [InlineData(null)]
+    public void A_command_that_can_run_is_not_refused(string? template) =>
+        Assert.Null(AgentRunner.CommandRefusal(template));
+
+    [Fact]
+    public void A_flag_and_its_value_joined_by_an_equals_sign_are_read_as_the_same_flag()
+    {
+        Assert.Equal(
+            ["--output-format=stream-json", "--input-format", "stream-json"],
+            InvocationCommand.Parse("agy --output-format=stream-json").Arguments);
+        Assert.Equal(
+            ["--input-format=stream-json"],
+            InvocationCommand.Parse("agy --input-format=stream-json", workspace: Workspace).Arguments);
+        Assert.DoesNotContain(Workspace, InvocationCommand.Parse("agy --add-dir=D:/mine", workspace: Workspace).Arguments);
     }
 
     [Fact]

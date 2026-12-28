@@ -319,7 +319,7 @@ public static class AgentActs
         if (agent.In.Count == 0)
         {
             return act == AgentAct.Start
-                ? $"{name} has never run. Open its folder once in Claude Code first."
+                ? $"{name} has never run. Open its folder once in Claude Code or Antigravity first."
                 : $"{name} has never run, so there is nothing to {act.ToString().ToLowerInvariant()}.";
         }
 

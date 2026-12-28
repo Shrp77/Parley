@@ -354,6 +354,38 @@ public sealed class RepairCommandTests : IDisposable
         Assert.Contains("told not to use Parley", complained, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("parley-acme")]
+    [InlineData("parley")]
+    public async Task What_Claude_Code_was_told_does_not_hold_back_an_agent_Antigravity_runs(string turnedDown)
+    {
+        await File.WriteAllTextAsync(
+            Registry,
+            (await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken))
+                .Replace("\"command\": \"claude\"", "\"command\": \"agy\"", StringComparison.Ordinal),
+            TestContext.Current.CancellationToken);
+        Put(Billing, Old("acme"));
+        PutRunnerFile(Billing);
+        Directory.CreateDirectory(Path.Combine(Billing, ".claude"));
+        await File.WriteAllTextAsync(
+            Path.Combine(Billing, ".claude", "settings.local.json"), $$"""{ "disabledMcpjsonServers": ["{{turnedDown}}"] }""",
+            TestContext.Current.CancellationToken);
+
+        var (code, _, complained) = await RunAsync(null, "billing");
+
+        Assert.True(code == 0, complained);
+        IsRight(Billing);
+        Assert.Equal(["billing"], _started);
+        Assert.DoesNotContain("Claude Code", complained, StringComparison.Ordinal);
+    }
+
+    private static void PutRunnerFile(string folder)
+    {
+        Directory.CreateDirectory(Path.Combine(folder, ".agents"));
+        File.WriteAllText(
+            Path.Combine(folder, ".agents", "mcp_config.json"), """{ "mcpServers": { "parley": { "command": "parley-mcp" } } }""");
+    }
+
     [Fact]
     public async Task An_agent_Parley_started_is_refused()
     {
