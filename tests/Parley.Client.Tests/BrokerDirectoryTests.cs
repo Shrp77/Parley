@@ -38,6 +38,37 @@ public sealed class BrokerDirectoryTests
     }
 
     [Fact]
+    public void A_message_naming_many_exchanges_looks_at_the_projects_once()
+    {
+        // A look reads the projects' folder: one for each name held the terminal for seconds at every key.
+        var looks = 0;
+        using var directory = new BrokerDirectory(
+            () =>
+            {
+                looks++;
+
+                return new ProjectsRead([Project("alpha", "http://127.0.0.1:5405")], null);
+            },
+            Fake);
+
+        var named = directory.NamesForOneMessage();
+
+        Assert.Equal(0, looks);
+
+        var text = string.Concat(Enumerable.Range(1, 500).Select(n => $"Alpha#{n} api#{n}\n"));
+        var found = Parley.Client.Rendering.ExchangeReferences.Find(text, named);
+
+        Assert.Equal(500, found.Count);
+        Assert.All(found, one => Assert.Equal("alpha", one.Project));
+        Assert.Equal(1, looks);
+
+        // A new message looks again, so a project made since is known.
+        _ = directory.NamesForOneMessage()("alpha");
+
+        Assert.Equal(2, looks);
+    }
+
+    [Fact]
     public async Task A_value_a_brokers_answer_carries_that_cannot_be_taken_is_that_projects_problem_neutralised_and_bounded()
     {
         // A broker that answers with an agent name outside the grammar, or a time that does not parse: the read fails as that
