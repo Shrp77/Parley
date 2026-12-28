@@ -9,13 +9,18 @@ namespace Parley.Configuration;
 /// <para>
 /// Antigravity keeps a person's permission rules, and the mode an agent starts in, in one file for the whole machine. A file it
 /// cannot read as JSON it ignores whole and says nothing of it to a session nobody watches, which then runs on its defaults:
-/// no rules, and the mode that approves by itself where the machine has it. So no agent is started on one (SPEC.md §11.6).
+/// no rules, and the mode that approves by itself where the machine has it. One whose permission rules have the wrong shape loses
+/// every rule, what the person refuses too. So no agent is started on either (SPEC.md §11.6).
 /// </para>
 /// <para>Parley reads that file and never writes it: it is the person's.</para>
 /// </remarks>
 public static class RunnerSettings
 {
     private const string Mode = "agentMode";
+    private const string Rules = "permissions";
+
+    // One of these that is no list costs the person the other two as well.
+    private static readonly string[] Lists = ["allow", "deny", "ask"];
 
     /// <summary>The home folder a runner started from here would look in.</summary>
     /// <returns>The folder, or null when this account has none.</returns>
@@ -68,9 +73,14 @@ public static class RunnerSettings
 
             using var settings = JsonDocument.Parse(text!);
 
-            return settings.RootElement.ValueKind == JsonValueKind.Object
-                ? (null, !saysItself && !AsksFirst(settings.RootElement))
-                : (Dropped("it holds no settings"), false);
+            if (settings.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (Dropped("it holds no settings"), false);
+            }
+
+            return Misshapen(settings.RootElement) is { } why
+                ? (Dropped(why), false)
+                : (null, !saysItself && !AsksFirst(settings.RootElement));
         }
         catch (JsonException mistake)
         {
@@ -84,6 +94,25 @@ public static class RunnerSettings
                 ? SetupProblem.Create(SetupProblemKind.FileHeld, file, calledThere: calledThere)
                 : Dropped(unreadable.Message), false);
         }
+    }
+
+    // Null is let through: what the runner makes of it is not known, and a file held for no reason stops work.
+    private static string? Misshapen(JsonElement settings)
+    {
+        if (!settings.TryGetProperty(Rules, out var rules) || rules.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (rules.ValueKind != JsonValueKind.Object)
+        {
+            return $"\"{Rules}\" has to be a group in {{ }}";
+        }
+
+        return Lists.FirstOrDefault(name =>
+            rules.TryGetProperty(name, out var list) && list.ValueKind is not (JsonValueKind.Array or JsonValueKind.Null)) is { } wrong
+            ? $"\"{wrong}\" under \"{Rules}\" has to be a list in [ ]"
+            : null;
     }
 
     // Empty is request review, which the runner's own menu saves so. Left out, it is the mode that approves by itself.

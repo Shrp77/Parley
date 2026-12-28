@@ -5092,6 +5092,7 @@ a file of its own (§4.1.2) it then reads that file too: with no usable `parley`
 Parley tools at all. Last, for an agent Antigravity runs, it reads the settings the person keeps for Antigravity in their home folder.
 Those hold their permission rules and the mode an agent starts in, and Antigravity ignores a file it cannot read, says nothing of it to
 a session nobody watches, and runs on its defaults: no rules, and where the machine has it a mode that approves by itself.
+From a file it can read whose permission rules have the wrong shape it drops every rule, those that refuse too.
 
 - **Thirteen reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
@@ -5099,8 +5100,8 @@ a session nobody watches, and runs on its defaults: no rules, and where the mach
   `.mcp.json` with no `parley` entry is none of them: the adapter may be configured elsewhere, and takes its name all the same.
   Three of them are also said of the runner's own file, and the path says which file it is: *missing*, *held open*, and
   *unreadable*, which there includes a file with no `parley` server that has a command.
-  The person's settings are one file for the machine, so one fix starts every agent held for it. Only a file the runner would drop is a
-  reason: none at all is not, nor is one that leads to another machine, which is not looked up. One that can be read and does not choose
+  The person's settings are one file for the machine, so one fix starts every agent held for it. Only a file the runner would drop, or drop the rules
+  of, is a reason: none at all is not, nor is one that leads to another machine, which is not looked up. One that can be read and does not choose
   request review holds nobody, since that is the person's to choose, and the node says so in its log at each start. Neither the file nor a word from it is sent: only its path, and where the mistake is.
 - **The reason is the node's own reading, never an agent's words.** It travels with the path it is about, at most 400
   characters, and the setting's name (only when it is letters, digits and underscores, at most 64) or the reader's complaint, at most 200, each held to one neutralised line by the node and again by the broker.

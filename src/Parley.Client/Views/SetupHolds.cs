@@ -300,8 +300,8 @@ public static class SetupHolds
         // The agent would run, and that is what is wrong: on no rules, and nobody told.
         if (hold.Kind == SetupProblemKind.RunnerSettingsUnreadable)
         {
-            return $"The file {hold.Problem.Path} can’t be used{said}. Antigravity would ignore all of it, your permission rules too, and "
-                + $"say nothing, so Parley does not start {Who(hold)}.";
+            return $"The file {hold.Problem.Path} can’t be used{said}. Antigravity would ignore your permission rules and say "
+                + $"nothing, so Parley does not start {Who(hold)}.";
         }
 
         var runners = OfTheRunner(hold.Problem);
@@ -534,7 +534,7 @@ public static class SetupHolds
             SetupProblemKind.FolderUnreadable => $"see why the folder {problem.Path} can’t be opened, or run `{Command(hold)}` in the folder where it is now",
             SetupProblemKind.FileHeld => $"close the program that has the file {problem.Path} open",
             SetupProblemKind.RegistryUnreadable => $"fix the file {problem.Path}, or put back a copy that works",
-            SetupProblemKind.RunnerSettingsUnreadable => $"fix the file {problem.Path}, which Antigravity would ignore as it is",
+            SetupProblemKind.RunnerSettingsUnreadable => $"fix the file {problem.Path}, because Antigravity would ignore your permission rules as it is",
             _ => $"run `{Command(hold)}`",
         };
 

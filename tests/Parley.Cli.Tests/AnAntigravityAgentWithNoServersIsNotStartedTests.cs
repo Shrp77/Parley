@@ -137,6 +137,7 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     [InlineData(null)]
     [InlineData("{}")]
     [InlineData("""{ "agentMode": "auto" }""")]
+    [InlineData("""{ "agentMode": "", "agentMode": "auto" }""")]
     public async Task One_whose_settings_do_not_choose_request_review_starts_and_that_is_said(string? settings)
     {
         Enrol(AgyStub.Command(_root, AgyStub.Answers));
@@ -181,6 +182,11 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     [InlineData("{ \"permissions\": { \"allow\": [\"write_file(C:\\src\\orders)\"] } }", "line 1")]
     [InlineData("", "line 1")]
     [InlineData("[]", "no settings")]
+    [InlineData("{ // mine\n  \"agentMode\": \"\"\n}", "line 1")]
+    [InlineData("""{ "permissions": { "allow": ["mcp(parley/*)",] } }""", "line 1")]
+    [InlineData("""{ "agentMode": "", "permissions": "all" }""", "\"permissions\" has to be a group")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": "all", "deny": ["command(rm)"] } }""", "\"allow\" under")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "deny": "all" } }""", "\"deny\" under")]
     public async Task What_is_wrong_with_the_settings_is_said_by_its_line(string held, string where)
     {
         await WriteSettingsAsync(held);

@@ -292,8 +292,8 @@ public sealed class SetupHoldsTests
             + "Put one file right on devbox, and Parley starts the work again.",
             hold.Body(PersonClock.Utc));
         Assert.Equal(
-            $"The file {Settings} can’t be used (the mistake is on line 3 or just before it). Antigravity would ignore all of it, your "
-            + "permission rules too, and say nothing, so Parley does not start billing and orders.",
+            $"The file {Settings} can’t be used (the mistake is on line 3 or just before it). Antigravity would ignore your "
+            + "permission rules and say nothing, so Parley does not start billing and orders.",
             hold.Why);
         Assert.Null(command);
         Assert.Contains("one \\ where a Windows path needs two", steps[0], StringComparison.Ordinal);
