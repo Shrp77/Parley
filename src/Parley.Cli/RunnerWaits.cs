@@ -170,6 +170,53 @@ internal class RunnerWaits<TProcess>(
         return newly;
     }
 
+    /// <summary>Whether a checkout is held because its runner cannot take turns.</summary>
+    /// <param name="identity">The checkout.</param>
+    /// <returns>Whether it is held.</returns>
+    internal bool Holds(AgentIdentity identity)
+    {
+        lock (_lock)
+        {
+            return _held.ContainsKey(identity);
+        }
+    }
+
+    /// <summary>Lets a checkout go when the process taking its place is of another runner.</summary>
+    /// <param name="identity">The checkout.</param>
+    /// <param name="launch">The new process's launch number, so a late word of the old one holds nothing again.</param>
+    /// <param name="another">Whether the process it was held for is of another runner than the new one.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>The reason was the old runner's, and says nothing of the new one</b> (SPEC.md §11.1): an account signed out of
+    /// Claude Code does not stop Antigravity. Only Claude Code says that it has answered, so an agent moved off it was
+    /// otherwise held for as long as the node ran, and restarted over and over to see whether it could take turns.
+    /// </para>
+    /// <para>
+    /// <b>Nobody else is restarted for it.</b> It is not an answer: the old runner still cannot take turns, for every
+    /// other agent held for the same reason.
+    /// </para>
+    /// <para>Called before the new process is where <c>running</c> finds it, so a look between the two cannot take the new
+    /// process for a try of the old one.</para>
+    /// </remarks>
+    internal void ReplacedBy(AgentIdentity identity, long launch, Func<TProcess, bool> another)
+    {
+        ArgumentNullException.ThrowIfNull(another);
+
+        lock (_lock)
+        {
+            if (!_held.TryGetValue(identity, out var held) || !another(held.Process))
+            {
+                return;
+            }
+
+            _ = _held.Remove(identity);
+            _ = _answeredBefore.Remove(identity);
+            _heard[identity] = Math.Max(launch, _heard.GetValueOrDefault(identity));
+
+            Arrange(clock.GetUtcNow());
+        }
+    }
+
     /// <summary>Tries one agent if one is due, and arranges the next look.</summary>
     internal void Look()
     {

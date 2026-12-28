@@ -95,6 +95,57 @@ public sealed class RunnerWaitsTests
     }
 
     [Fact]
+    public void One_replaced_by_another_runner_is_let_go_and_nobody_else_is_restarted_for_it()
+    {
+        var (moved, stays) = (Agent(), Agent());
+        _ = Fails(moved);
+        _ = Fails(stays);
+
+        var old = _processes[moved];
+
+        _waits.ReplacedBy(moved, ++_sequence, held => ReferenceEquals(held, old));
+        _processes[moved] = new object();
+
+        Assert.False(_waits.Holds(moved));
+        Assert.True(_waits.Holds(stays));
+        Assert.Empty(_tries);
+
+        // The old runner is still signed out for the other, which is tried at its own pace, and the moved one never is.
+        _clock.Advance(TimeSpan.FromHours(3));
+        Assert.All(_tries, tried => Assert.Equal(stays, tried.Identity));
+        Assert.NotEmpty(_tries);
+    }
+
+    [Fact]
+    public void A_late_word_of_the_process_that_was_replaced_holds_nothing_again()
+    {
+        var moved = Agent();
+        _ = Fails(moved);
+
+        // The old process's word is numbered before the new one's launch, and is read after it.
+        var late = ++_sequence;
+
+        _waits.ReplacedBy(moved, ++_sequence, _ => true);
+
+        Assert.False(_waits.Stood(
+            moved, new object(), new RunnerStanding(RunnerProblem.Create(RunnerProblemKind.SignedOut, "no", null, T0), late)));
+        Assert.False(_waits.Holds(moved));
+    }
+
+    [Fact]
+    public void One_replaced_by_the_same_runner_stays_held_until_it_answers()
+    {
+        var restarted = Agent();
+        _ = Fails(restarted);
+
+        _waits.ReplacedBy(restarted, ++_sequence, _ => false);
+
+        Assert.True(_waits.Holds(restarted));
+        Answers(restarted);
+        Assert.False(_waits.Holds(restarted));
+    }
+
+    [Fact]
     public void A_limit_that_says_when_it_resets_is_tried_then_and_not_before()
     {
         _ = Fails(Agent(), RunnerProblemKind.UsageLimit, T0.AddMinutes(90));

@@ -275,6 +275,72 @@ public sealed class SetupHoldsTests
         Assert.Contains(act, said, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("C:/src/billing/.agents/mcp_config.json")]
+    [InlineData("C:\\src\\billing\\.agents\\mcp_config.json")]
+    public void A_runners_own_file_that_is_missing_is_fixed_by_enrolling_in_the_agents_folder(string file)
+    {
+        var name = AgentName.Create("billing@devbox");
+        var problem = SetupProblem.Create(SetupProblemKind.FileMissing, file, since: Since, calledThere: "invoicing");
+        var hold = SetupHolds.Of(name, problem, owes: 2);
+        var (steps, command) = SetupHolds.Steps(hold);
+
+        Assert.Equal("parley enroll .", command);
+        Assert.Equal($"The file {file} is not there, so billing can’t collect its messages.", hold.Why);
+
+        // The command names no agent, so the name it has on its machine is no part of it.
+        Assert.Equal(
+            "On devbox, open a terminal in billing’s folder and run this. It writes the file, and Parley starts billing.", steps[0]);
+        Assert.Equal("On devbox, run `parley enroll .` in billing’s folder.", SetupHolds.InOneLine(name, problem));
+        Assert.Equal("Run this on devbox, in billing’s folder. It puts the setup right and starts billing.", SetupHolds.Brief(hold));
+        Assert.Equal(
+            "To keep it fixed, commit .agents/mcp_config.json in that folder when you can. Until then, a new checkout will not have it.",
+            hold.Keep);
+    }
+
+    [Fact]
+    public void A_runners_own_file_that_cannot_be_used_is_never_to_be_repaired_or_deleted()
+    {
+        const string RunnerFile = "C:/src/billing/.agents/mcp_config.json";
+        var name = AgentName.Create("billing@devbox");
+        var problem = Wrong(SetupProblemKind.FileUnreadable, RunnerFile, "it has no parley server with a command");
+        var hold = SetupHolds.Of(name, problem, owes: 0);
+        var (steps, command) = SetupHolds.Steps(hold);
+
+        Assert.Equal("parley enroll .", command);
+        Assert.Equal(
+            $"The file {RunnerFile} can’t be used (it has no parley server with a command), so billing can’t collect its messages.", hold.Why);
+        Assert.Equal(
+            "On devbox, open a terminal in billing’s folder and run this. It puts the file right, or says what to change in it. "
+            + "Once it is right, Parley starts billing.",
+            steps[0]);
+        Assert.Equal(
+            $"On devbox, run `parley enroll .` in billing’s folder, which puts the file {RunnerFile} right or says what to change in it.",
+            SetupHolds.InOneLine(name, problem));
+
+        // The file reads well. A list and a notice have only the kind to go by, so their words must be true of it too.
+        Assert.Equal("billing was not started: its setup file can’t be used.", SetupHolds.NotStarted(name, problem));
+    }
+
+    [Fact]
+    public void A_runners_own_file_and_the_usual_one_are_two_banners_with_a_command_each()
+    {
+        var usual = Wrong(SetupProblemKind.FileMissing);
+        var own = Wrong(SetupProblemKind.FileMissing, "C:/src/orders/.agents/mcp_config.json");
+        var holds = SetupHolds.From([("shop", [Agent("orders@devbox", own), Agent("billing@devbox", usual)], [])]);
+
+        Assert.Equal(["parley repair billing", "parley enroll ."], holds.Select(hold => hold.Steps(PersonClock.Utc).Command));
+
+        // Every button that opens one is made of the same key.
+        Assert.Equal([SetupHolds.KeyFor(usual, "devbox"), SetupHolds.KeyFor(own, "devbox")], holds.Select(hold => hold.Key));
+        Assert.NotEqual(holds[0].Key, holds[1].Key);
+
+        var both = Assert.Single(SetupHolds.From([("shop", [Agent("orders@devbox", own), Agent("billing@devbox", own)], [])]));
+
+        Assert.StartsWith("The .agents/mcp_config.json of each of these agents is not there", both.Why, StringComparison.Ordinal);
+        Assert.Contains("in the folder of each of them", both.Steps(PersonClock.Utc).Steps[0], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_path_that_carries_controls_is_one_neutral_line()
     {

@@ -7,18 +7,32 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
 - **One detection.** Which runner a command starts is `AgentRunner.DetectKind` (Parley.Configuration), from the
   executable's name, and nothing else decides it. Unknown is Claude Code, so every older command keeps working.
 - **What changes together.** A runner is `RunnerKind` + `DetectKind` + `IsAgentProcessName`; its arguments in
-  `InvocationCommand.Parse`; its turn line in `ResidentAgent.BuildTurnMessage`; its reader beside `ReadClaude`; and,
-  when it does not read `.mcp.json` or `CLAUDE.md`, `EnrollCommand.InstructionsFile`, `EnrollmentPlan.DescribeClientMcp`,
+  `InvocationCommand.Parse`; its turn line in `ResidentAgent.BuildTurnMessage`; its reader beside `ReadClaude`;
+  the arguments it cannot take in `AgentRunner.CommandRefusal`; and,
+  when it does not read `.mcp.json` or `CLAUDE.md`, `RunnerServers.FileOf`, `SetupHolds.RunnerFile`,
+  `EnrollCommand.InstructionsFile`, `EnrollmentPlan.DescribeClientMcp`,
   `Enrolment`'s runner-file hold, and the instructions pick `Enrolment.AddAsync` makes under its holds for the terminal
   (`Adding.InstructionsOf`). A change to one without the others is a defect.
-- **Read only documented fields.** A reader maps a runner's lines onto `RunnerEvent` from the fields its vendor documents.
+- **Read only fields that are known.** A reader maps a runner's lines onto `RunnerEvent` from the fields its vendor documents,
+  or that a real run showed and `docs/runners.md` records.
   No Claude Code field name in another runner's reader: the first Antigravity reader did that and read nothing real.
 - **`.mcp.json` is written for every runner** and is the only file holding the identifier. A runner's own server file
   (`.agents/mcp_config.json`) holds the plain `parley` entry and nothing about the machine, follows every `.mcp.json`
   writer rule in `broker.md`, and is refused, not skipped, through a link.
+- **A runner's stderr is kept and logged only through `StderrTail`** (`Parley.Headless`), which judges each line before
+  it is kept, because it may hold a credential. Guards: `StderrTailTests`, `TheLogSaysWhyAProcessEndedTests`.
+- **A refused call is logged by its kind only** (`RefusedTools`), never by its command line or arguments. Guard:
+  `TheLogSaysWhatATurnWasRefusedTests`.
 - **Guards.** `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` (detection, arguments, reader, a fake resident
   session) and `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` (what enrolment writes, again, described,
   through a link), and the terminal's add in `AddingTests` (the pointer in the runner's file). A new runner gets the same
   set.
-- **Unverified.** The Antigravity half is built from Google's documentation and has never run against `agy`. The open
-  points are in `docs/runners.md`; do not state any of them as fact, and update that list when one is settled.
+- **What an agent may use is the person's to say, for every runner.** Parley never writes or reads `~/.gemini`, and never
+  adds a permission to a command: Antigravity's `--settings` replaces the person's own allow list. Enrolment only says which
+  rule to add (`EnrollmentPlan.AllowInAntigravity`). A remedy on a surface that does not know the runner is worded for both.
+- **Antigravity's `result` totals are the session's.** `AntigravityTurns` turns them into each turn's own, one instance per
+  process. A new number read from that line goes through it (`EachAntigravityTurnIsToldItsOwnTests`).
+- **No test starts the real `agy`.** One that needs an Antigravity process gives the full path of a stand-in (`AgyStub`),
+  never the bare name, which would be looked for on the `PATH`.
+- **What was checked against the real `agy`, and what was not, is in `docs/runners.md`.** Do not state an unchecked point as
+  fact, and update that list when one is settled.

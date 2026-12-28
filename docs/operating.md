@@ -534,8 +534,9 @@ request.*
   the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
 - **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
   room. *Start anyway* does not wait.
-- **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
-  it*. Otherwise it is likely to stop at the same place.
+- **A permission was refused.** Allow it first, in that repository's Claude Code settings, or for an agent that runs on
+  Antigravity in [Antigravity's settings](runners.md#using-antigravity). Then press *Start it*. Otherwise it is likely to stop
+  at the same place.
 - **You stopped it.** The notice says *billing is stopped, so this waits*, and the line above the message box has *Start billing*. Press it
   and the agent reads what waits.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
@@ -606,8 +607,9 @@ Parley does not record which conversation a turn is for. The conversation's page
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past
-it, by allowing the command in that repository's Claude Code permission settings and starting the
-agent again.
+it, by allowing the command and starting the agent again. Allow it in that repository's Claude Code
+permission settings or, for an agent that runs on Antigravity, in
+[Antigravity's settings](runners.md#using-antigravity).
 
 **When an agent's setup is wrong, every page says why.** Say *billing* owes you five answers, and somebody
 switched branches in its repository last night. That brought back an old `.mcp.json`, the file that tells Parley
@@ -617,6 +619,8 @@ out of date on devbox.*
 
 - *What to do* (`Alt+l` on the terminal's agents pane) gives the command, usually `parley repair billing`. Run it on
   the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
+- An agent that runs on Antigravity also needs its `.agents/mcp_config.json`. When that file is missing or can't be used, the command
+  is `parley enroll .`, and you run it in the agent's folder.
 - If the agent was renamed on its machine and Parley's screens still have the old name, the command uses the new one, and the steps
   say so: *billing is now called invoicing there.*
 - Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that
@@ -1427,6 +1431,13 @@ with the time, in UTC; the banner and what the web console writes are kept as th
 - whether the web console it started is serving, and everything that console writes, its warnings
   included (such as a name in `webUi.hosts` it left out, or the other names it answers to), with any
   control characters in them made harmless;
+- when an agent's process that this machine's node started ends by itself: its exit code and the last
+  lines of what it wrote as errors, so you can see that it was signed out, say. Those lines are the
+  program's own and could hold a password or a key. So a line that names one is left out with the line
+  after it, and any word that does not look ordinary is written `[…]`. Read the lines before you send
+  them to somebody all the same;
+- when an agent's turn was refused a permission: how many times, and the kinds of tool, such as `Bash`, `command`
+  or `mcp`. It never gives the command, which could hold a password;
 - an exception that ends the process, and one a background task raised that nothing handled;
 - that the process is exiting, with its exit code.
 

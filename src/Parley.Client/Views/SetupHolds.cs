@@ -15,7 +15,7 @@ public sealed record SetupHold(
     : WorkHold(Machine, Agents, Since)
 {
     /// <inheritdoc/>
-    public override string Key => SetupHolds.KeyFor(Kind, Machine);
+    public override string Key => SetupHolds.KeyFor(Problem, Machine);
 
     /// <inheritdoc/>
     public override string Title => SetupHolds.Title(this);
@@ -125,11 +125,22 @@ public static class SetupHolds
             && agent.Turns is { Reported: true, Setup: null, SetupRight: true };
     }
 
+    /// <summary>The file Antigravity reads a repository's servers from, as a person reads it.</summary>
+    public const string RunnerFile = ".agents/mcp_config.json";
+
+    /// <summary>The files a hold may name, for a surface that draws a file's name apart.</summary>
+    public static IReadOnlyList<string> Files { get; } = [".mcp.json", RunnerFile];
+
     /// <summary>The key that names one banner: <c>OldFormat@devbox</c>.</summary>
-    /// <param name="kind">The reason.</param>
+    /// <param name="problem">What is wrong. One about the runner's own file has a banner of its own, since another command fixes it.</param>
     /// <param name="machine">The machine, neutralised as a banner holds it.</param>
     /// <returns>The key.</returns>
-    public static string KeyFor(SetupProblemKind kind, string machine) => $"{kind}@{machine}";
+    public static string KeyFor(SetupProblem problem, string machine)
+    {
+        ArgumentNullException.ThrowIfNull(problem);
+
+        return $"{problem.Kind}{(OfTheRunner(problem) ? "-runner" : string.Empty)}@{machine}";
+    }
 
     /// <summary>Groups every agent whose setup holds it into one banner a machine and reason.</summary>
     /// <param name="projects">Each project read in full: its registry and its wait-for graph.</param>
@@ -152,7 +163,7 @@ public static class SetupHolds
         return
         [
             .. agents
-                .GroupBy(one => (one.Rows[0].Agent.Name.Machine, one.Problem!.Kind))
+                .GroupBy(one => (one.Rows[0].Agent.Name.Machine, one.Problem!.Kind, OfTheRunner: OfTheRunner(one.Problem)))
                 .Select(group =>
                 {
                     var held = group
@@ -168,7 +179,8 @@ public static class SetupHolds
                         held[0].Problem);
                 })
                 .OrderBy(hold => hold.Machine, StringComparer.Ordinal)
-                .ThenBy(hold => hold.Kind),
+                .ThenBy(hold => hold.Kind)
+                .ThenBy(hold => OfTheRunner(hold.Problem)),
         ];
     }
 
@@ -277,13 +289,14 @@ public static class SetupHolds
         var one = One(hold);
         var detail = one || hold.Kind == SetupProblemKind.RegistryUnreadable ? hold.Problem.Detail.TrimEnd('.') : "";
         var said = detail.Length > 0 ? $" ({detail})" : "";
-        var file = one ? $"The file {hold.Problem.Path}" : "The .mcp.json of each of these agents";
+        var runners = OfTheRunner(hold.Problem);
+        var file = one ? $"The file {hold.Problem.Path}" : $"The {(runners ? RunnerFile : ".mcp.json")} of each of these agents";
         var folder = one ? $"The folder {hold.Problem.Path}" : "The folder of each of these agents";
         var what = hold.Kind switch
         {
             SetupProblemKind.OldFormat => $"{file} is in an old format that Parley no longer accepts",
             SetupProblemKind.FileMissing => $"{file} is not there",
-            SetupProblemKind.FileUnreadable => $"{file} can’t be read{said}",
+            SetupProblemKind.FileUnreadable => $"{file} can’t be {(runners ? "used" : "read")}{said}",
             SetupProblemKind.RefusedSetting => $"{file} sets {(detail.Length > 0 ? detail : "something")}, which Parley does not accept there",
             SetupProblemKind.SettingTwice => $"{file} sets {(detail.Length > 0 ? detail : "one thing")} twice, spelled differently",
             SetupProblemKind.NoIdentity => $"{file} does not say which agent it is",
@@ -335,6 +348,11 @@ public static class SetupHolds
         var one = One(hold);
         var first = hold.Kind switch
         {
+            SetupProblemKind.FileMissing when OfTheRunner(hold.Problem) =>
+                $"On {hold.Machine}, open a terminal in {Folder(hold)} and run this. It writes the file, and Parley starts {who}.",
+            SetupProblemKind.FileUnreadable when OfTheRunner(hold.Problem) =>
+                $"On {hold.Machine}, open a terminal in {Folder(hold)} and run this. It puts the file right, or says what to change in it. "
+                + $"Once it is right, Parley starts {who}.",
             SetupProblemKind.FileUnreadable =>
                 $"On {hold.Machine}, fix {(one ? "that file" : "each file")}, or delete it if nothing else in it matters. "
                 + $"Then open a terminal and run this. It puts the rest right, then starts {who}.",
@@ -372,6 +390,9 @@ public static class SetupHolds
         {
             SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld => null,
             SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable => Moves.Command,
+
+            // An enrolment writes the runner's file, and a repair does not.
+            _ when OfTheRunner(hold.Problem) => Moves.Command,
             _ => "parley repair " + string.Join(' ', hold.Agents.Select(agent => agent.CalledThere)),
         };
     }
@@ -385,7 +406,8 @@ public static class SetupHolds
 
         var renamed = hold.Agents.Where(agent => agent.CalledThere != agent.Role).ToList();
 
-        return renamed.Count == 0 || hold.Kind is SetupProblemKind.FolderMissing or SetupProblemKind.FolderUnreadable || Command(hold) is null
+        // Only a command that names the agent needs it said.
+        return renamed.Count == 0 || Command(hold) is null or Moves.Command
             ? string.Empty
             : string.Join(", and ", renamed.Select(agent => $"{agent.Role} is now called {agent.CalledThere} there")) + ".";
     }
@@ -397,13 +419,16 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(hold);
 
-        return Mends(hold.Kind)
+        return Mends(hold.Kind) && OfTheRunner(hold.Problem)
+            ? $"To keep it fixed, commit {RunnerFile} in {(One(hold) ? "that folder" : "each folder")} when you can. Until then, a new "
+              + "checkout will not have it."
+            : Mends(hold.Kind)
             ? $"To keep it fixed, commit .mcp.json in {(One(hold) ? "that folder" : "each folder")} when you can. Until then, a "
               + "checkout can bring the old file back."
             : null;
     }
 
-    /// <summary>Whether <c>parley repair</c> alone puts a reason right.</summary>
+    /// <summary>Whether one command alone puts a reason right: <see cref="Command"/> says which.</summary>
     /// <param name="kind">The reason.</param>
     /// <returns>True when it does.</returns>
     public static bool Mends(SetupProblemKind kind) =>
@@ -417,7 +442,9 @@ public static class SetupHolds
     {
         ArgumentNullException.ThrowIfNull(hold);
 
-        return Mends(hold.Kind) ? $"Run this on {hold.Machine}. It puts the setup right and starts {Who(hold)}. {Renamed(hold)}".TrimEnd() : null;
+        var where = OfTheRunner(hold.Problem) ? $", in {Folder(hold)}" : string.Empty;
+
+        return Mends(hold.Kind) ? $"Run this on {hold.Machine}{where}. It puts the setup right and starts {Who(hold)}. {Renamed(hold)}".TrimEnd() : null;
     }
 
     /// <summary>The line said once the banner has gone.</summary>
@@ -475,6 +502,9 @@ public static class SetupHolds
         var hold = Of(agent, problem, owes: 0);
         var act = hold.Kind switch
         {
+            SetupProblemKind.FileMissing when OfTheRunner(problem) => $"run `{Command(hold)}` in {Folder(hold)}",
+            SetupProblemKind.FileUnreadable when OfTheRunner(problem) =>
+                $"run `{Command(hold)}` in {Folder(hold)}, which puts the file {problem.Path} right or says what to change in it",
             SetupProblemKind.FileUnreadable => $"fix the file {problem.Path}, or delete it if nothing else in it matters, and then run `{Command(hold)}`",
             SetupProblemKind.NotEnrolled or SetupProblemKind.OtherFolder =>
                 $"run `{Command(hold)}`, which says what the file {problem.Path} should hold, and change that",
@@ -520,7 +550,8 @@ public static class SetupHolds
     {
         SetupProblemKind.OldFormat => "is out of date",
         SetupProblemKind.FileMissing => "is missing",
-        SetupProblemKind.FileUnreadable => "can’t be read",
+        // An Antigravity file that reads well and starts no adapter is this kind too, so only this is true of every one.
+        SetupProblemKind.FileUnreadable => "can’t be used",
         SetupProblemKind.RefusedSetting => "holds a setting Parley refuses",
         SetupProblemKind.SettingTwice => "sets one thing twice",
         SetupProblemKind.NoIdentity => "doesn’t say which agent it is",
@@ -529,6 +560,12 @@ public static class SetupHolds
         SetupProblemKind.FileHeld => "is held open by another program",
         _ => "names another agent",
     };
+
+    // Told by the file named, which the node reads as missing or unusable only for an agent whose runner reads it.
+    private static bool OfTheRunner(SetupProblem problem) =>
+        problem.Path.Replace('\\', '/').EndsWith("/" + RunnerFile, StringComparison.OrdinalIgnoreCase);
+
+    private static string Folder(SetupHold hold) => One(hold) ? Whose(hold, "folder") : "the folder of each of them";
 
     private static bool One(SetupHold hold) => hold.Agents.Count == 1;
 

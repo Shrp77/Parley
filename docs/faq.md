@@ -151,7 +151,8 @@ Every page and `parley agents` say why when its setup is wrong and what to do, w
 You can also run `parley repair`. It lists the agents on this machine and marks any whose setup Parley refuses.
 Type its number, and Parley puts the setup right and starts the agent, unless you stopped it. If you know the name, type
 `parley repair billing`. If the agent's project keeps `.mcp.json` in git, commit that file
-afterwards, or the old one can come back.
+afterwards, or the old one can come back. An agent that runs on Antigravity also needs its
+`.agents/mcp_config.json`. If that file is the trouble, open a terminal in the agent's folder and run `parley enroll .`
 
 If the list says `ok` beside it, its setup is not the reason. Run `parley agents` to see what it is doing.
 
