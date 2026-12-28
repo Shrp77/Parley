@@ -53,6 +53,46 @@ public sealed class EachAntigravityTurnIsToldItsOwnTests
     }
 
     [Fact]
+    public void A_refusal_is_named_by_the_lists_own_word_and_by_the_tool_where_the_list_did_not_grow()
+    {
+        Assert.Equal(["mcp"], Read(Refused(5), Result(1, OneDenied)).Refused);
+        Assert.Equal(["call_mcp_tool"], Read(Refused(9), Result(2, OneDenied)).Refused);
+        Assert.Equal([], Read(Result(3, OneDenied)).Refused);
+
+        // Only what this turn added.
+        Assert.Equal(["command"], Read(Result(4, """[{"action":"mcp"},{"display_name":"Bash","action":"command"}]""")).Refused);
+    }
+
+    [Theory]
+    [InlineData("\"git push https://hunter2@host\"")]
+    [InlineData("\"mcp\\nNode forged joined\"")]
+    [InlineData("\"\"")]
+    [InlineData("\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"")]
+    [InlineData("7")]
+    [InlineData("{\"action\":\"command\"}")]
+    public void A_refusal_whose_kind_is_no_plain_name_is_counted_and_not_named(string action)
+    {
+        var turn = Read(Result(1, "[{\"action\":" + action + "}]"));
+
+        Assert.Equal(1, turn.PermissionDenials);
+        Assert.Equal([null], turn.Refused);
+    }
+
+    [Fact]
+    public void Claude_Codes_refusals_are_named_by_their_tool_and_never_by_what_the_call_was_to_do()
+    {
+        var turn = ResidentAgent.RunnerEvent.Read(
+            """{"type":"result","permission_denials":[{"tool_name":"Bash","tool_use_id":"t1","tool_input":{"tool_name":"inner","command":"git push https://hunter2@host"}},"odd",{"tool_input":{}}]}""")!;
+
+        Assert.Equal(3, turn.PermissionDenials);
+        Assert.Equal(["Bash", null, null], turn.Refused);
+    }
+
+    [Fact]
+    public void Each_kind_is_named_once_and_no_more_than_five() =>
+        Assert.Equal(["a", "b", "c", "d", "e"], RefusedTools.Kinds(["a", null, "b", "a", "c", "d", "e", "f"]));
+
+    [Fact]
     public void Each_refused_call_of_one_turn_counts_and_a_step_written_twice_counts_once() =>
         Assert.Equal(2, Read(Refused(5), Refused(5), Refused(6), Result(1, OneDenied)).PermissionDenials);
 

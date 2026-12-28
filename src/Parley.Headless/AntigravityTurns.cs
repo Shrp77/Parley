@@ -12,11 +12,15 @@ namespace Parley.Headless;
 /// whether a second refusal of one kind adds another, so what that list grew by is used only when it says more: the step is
 /// known by the runner's words, and a version that changes them must not hide a refusal.
 /// </para>
+/// <para>
+/// <b>What was refused is named from the list where it grew by them all</b>, because its word is the one a person writes in
+/// a rule (<c>command</c>, <c>mcp</c>); else by the tool each step names.
+/// </para>
 /// <para>One belongs to one process: a new one starts a new session. Used on the output pump alone.</para>
 /// </remarks>
 internal sealed class AntigravityTurns
 {
-    private readonly HashSet<int> _refused = [];
+    private readonly SortedDictionary<int, string?> _refused = [];
     private int _turns;
     private int _denied;
 
@@ -30,7 +34,7 @@ internal sealed class AntigravityTurns
         // By its number, since a step may be written more than once.
         if (evt.RefusedStep is { } step)
         {
-            _ = _refused.Add(step);
+            _refused[step] = evt.Refused is [var tool] ? tool : null;
         }
 
         if (evt.Type != "result")
@@ -38,11 +42,19 @@ internal sealed class AntigravityTurns
             return evt;
         }
 
-        var refused = Math.Max(_refused.Count, Added(ref _denied, evt.PermissionDenials));
+        var grew = Added(ref _denied, evt.PermissionDenials);
+
+        // The list is the session's in the order it was refused, so this turn's are its last.
+        string?[] refused = grew >= _refused.Count ? [.. (evt.Refused ?? []).TakeLast(grew)] : [.. _refused.Values];
 
         _refused.Clear();
 
-        return evt with { ModelTurns = Added(ref _turns, evt.ModelTurns), PermissionDenials = refused };
+        return evt with
+        {
+            ModelTurns = Added(ref _turns, evt.ModelTurns),
+            PermissionDenials = refused.Length,
+            Refused = refused,
+        };
     }
 
     // A total that is not there reads as 0 and says nothing. One that fell began again, so all of it is new.

@@ -1536,7 +1536,10 @@ public sealed class ResidentAgent : IAsyncDisposable
             evt.PermissionDenials,
             TimedOut: false,
             ProcessDied: false,
-            evt.Result);
+            evt.Result)
+        {
+            RefusedKinds = RefusedTools.Kinds(evt.Refused ?? []),
+        };
 
     private TurnOutcome Died(long started) =>
         new(Completed: false, IsError: true,
@@ -1586,11 +1589,15 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <param name="OfSubAgent">Whether the line is a sub-agent's, which names the tool call that started it.</param>
     /// <param name="Limit">The usage limit's standing a <c>rate_limit_event</c> line gives, or null.</param>
     /// <param name="RefusedStep">The number of an Antigravity step that ended because a tool was refused permission, or null.</param>
+    /// <param name="Refused">
+    /// What was refused, by name alone (<see cref="RefusedTools"/>): one for each of a result's refusals, or the one tool of a
+    /// <paramref name="RefusedStep"/>; null for one with no plain name.
+    /// </param>
     internal sealed record RunnerEvent(
         string? Type, string? Subtype, string? SessionId, bool IsError, string? StopReason, double CostUsd,
         int ModelTurns, int PermissionDenials, string? Result, int? Tasks = null, string? OriginKind = null,
         IReadOnlyList<BackgroundTask>? Listed = null, string? Error = null, bool OfSubAgent = false,
-        LimitStanding? Limit = null, int? RefusedStep = null)
+        LimitStanding? Limit = null, int? RefusedStep = null, IReadOnlyList<string?>? Refused = null)
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>
@@ -1634,7 +1641,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 bool isError = false, ofSubAgent = false;
                 LimitStanding? limit = null;
                 double cost = 0, turns = 0;
-                var denials = 0;
+                IReadOnlyList<string?> denials = [];
                 int? tasks = null;
                 List<BackgroundTask>? listed = null;
 
@@ -1653,7 +1660,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                         case "stop_reason": stopReason = String(ref reader); break;
                         case "total_cost_usd": cost = Number(ref reader); break;
                         case "num_turns": turns = Number(ref reader); break;
-                        case "permission_denials": denials = Count(ref reader); break;
+                        case "permission_denials": denials = Refusals(ref reader, "tool_name"); break;
                         case "result": result = String(ref reader); break;
                         case "tasks" when reader.TokenType == JsonTokenType.StartArray:
                             listed = [];
@@ -1679,8 +1686,8 @@ public sealed class ResidentAgent : IAsyncDisposable
                 }
 
                 return new RunnerEvent(
-                    type, subtype, sessionId, isError, stopReason, cost, (int)turns, denials, result, tasks, origin, listed,
-                    error, ofSubAgent, limit);
+                    type, subtype, sessionId, isError, stopReason, cost, (int)turns, denials.Count, result, tasks, origin, listed,
+                    error, ofSubAgent, limit, Refused: denials);
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
             {
@@ -1702,7 +1709,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
                 string? eventName = null, sessionId = null;
                 var result = default(AntigravityResult);
-                int? refusedStep = null;
+                (int Number, string? Tool)? refusedStep = null;
 
                 while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
                 {
@@ -1749,11 +1756,13 @@ public sealed class ResidentAgent : IAsyncDisposable
                         StopReason: result.FinishedReason ?? result.Status,
                         CostUsd: 0,
                         ModelTurns: result.Turns,
-                        PermissionDenials: result.Denied,
-                        Result: result.Response ?? result.Error),
+                        PermissionDenials: result.Denied?.Count ?? 0,
+                        Result: result.Response ?? result.Error,
+                        Refused: result.Denied),
                     _ => new RunnerEvent(
                         eventName, null, sessionId, IsError: false, StopReason: null,
-                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null, RefusedStep: refusedStep),
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null,
+                        RefusedStep: refusedStep?.Number, Refused: refusedStep is { } step ? [step.Tool] : null),
                 };
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
@@ -1765,11 +1774,11 @@ public sealed class ResidentAgent : IAsyncDisposable
         /// <summary>How the message begins of a step Antigravity ended because no rule allowed its tool, as 1.6.4 writes it.</summary>
         private const string AntigravityRefused = "permission check failed for ";
 
-        // The step's number when it ended in that error, whatever else it holds; left on the object's end.
-        private static int? ReadRefusedStep(ref Utf8JsonReader reader)
+        // The step's number and its tool's name when it ended in that error, whatever else it holds; left on the object's end.
+        private static (int Number, string? Tool)? ReadRefusedStep(ref Utf8JsonReader reader)
         {
             var number = 0;
-            string? state = null, message = null;
+            string? state = null, message = null, tool = null;
 
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
@@ -1781,13 +1790,14 @@ public sealed class ResidentAgent : IAsyncDisposable
                 {
                     case "step_index": number = (int)Number(ref reader); break;
                     case "state": state = String(ref reader); break;
+                    case "tool_name": tool = RefusedTools.Plain(String(ref reader)); break;
                     case "tool_info": message = Member(ref reader, "error", "message"); break;
                 }
 
                 reader.Skip();
             }
 
-            return state == "ERROR" && message?.StartsWith(AntigravityRefused, StringComparison.Ordinal) == true ? number : null;
+            return state == "ERROR" && message?.StartsWith(AntigravityRefused, StringComparison.Ordinal) == true ? (number, tool) : null;
         }
 
         // The string an object holds at one member of another, or null; every other member is passed over, and it is left on the
@@ -1840,16 +1850,17 @@ public sealed class ResidentAgent : IAsyncDisposable
         /// <param name="Response">Its <c>response</c>, the reply to this turn alone.</param>
         /// <param name="Error">Its <c>error</c>, present only on a failure; a value that is not a string reads as empty.</param>
         /// <param name="Turns">Its <c>num_turns</c>, which the runner adds up across a session's turns.</param>
-        /// <param name="Denied">How many entries its <c>denied_actions</c> holds, which are the session's so far.</param>
+        /// <param name="Denied">The <c>action</c> of each entry of its <c>denied_actions</c>, which are the session's so far.</param>
         private readonly record struct AntigravityResult(
-            string? SessionId, string? Status, string? FinishedReason, string? Response, string? Error, int Turns, int Denied);
+            string? SessionId, string? Status, string? FinishedReason, string? Response, string? Error, int Turns,
+            IReadOnlyList<string?>? Denied);
 
         // Left on the object's end, as Take's other readers leave theirs.
         private static AntigravityResult ReadAntigravityResult(ref Utf8JsonReader reader)
         {
             string? sessionId = null, status = null, finished = null, response = null, error = null;
             double turns = 0;
-            var denied = 0;
+            IReadOnlyList<string?>? denied = null;
 
             while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
             {
@@ -1868,7 +1879,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                         error = reader.TokenType == JsonTokenType.Null ? null : String(ref reader) ?? string.Empty;
                         break;
                     case "num_turns": turns = Number(ref reader); break;
-                    case "denied_actions": denied = Count(ref reader); break;
+                    case "denied_actions": denied = Refusals(ref reader, "action"); break;
                 }
 
                 reader.Skip();
@@ -2020,23 +2031,43 @@ public sealed class ResidentAgent : IAsyncDisposable
             return count;
         }
 
-        // The array's elements, each passed over; left on the array's end.
-        private static int Count(ref Utf8JsonReader reader)
+        // One for each of the array's elements: the plain name an object has at that member, and null for any other. All else in
+        // an element is passed over, what the call was to do with it; left on the array's end.
+        private static List<string?> Refusals(ref Utf8JsonReader reader, string member)
         {
+            List<string?> refusals = [];
+
             if (reader.TokenType != JsonTokenType.StartArray)
             {
-                return 0;
+                return refusals;
             }
-
-            var count = 0;
 
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
-                count++;
+                string? kind = null;
+
+                if (reader.TokenType == JsonTokenType.StartObject)
+                {
+                    while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                    {
+                        var name = Name(ref reader);
+
+                        reader.Read();
+
+                        if (name == member)
+                        {
+                            kind = RefusedTools.Plain(String(ref reader));
+                        }
+
+                        reader.Skip();
+                    }
+                }
+
+                refusals.Add(kind);
                 reader.Skip();
             }
 
-            return count;
+            return refusals;
         }
     }
 

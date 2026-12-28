@@ -36,12 +36,51 @@ and add `mcp(parley/*)` to `permissions.allow`. If the file isn't there, make it
 }
 ```
 
-If the file already has rules, keep them and add this one to the list. The rule allows Parley's own
-tools and nothing else, so allow the other commands and tools the agent needs as well.
+If the file already has rules, keep them and add this one to the list. Parley never writes this file and
+never gives a session a permission itself, so the enrolment only reminds you. Without the rule the agent
+starts, but its Parley tools are refused, so it can't collect its messages.
 
-Parley never writes this file and never gives a session a permission itself, so the enrolment only
-reminds you. If nothing allows them, the agent starts, but its Parley tools are refused, so it can't
-collect its messages.
+**Then allow the commands and file edits the agent's work needs.** The rule above covers Parley's own
+tools and nothing else. With only that rule, an agent stops at the first command it tries, even one that
+just lists a folder. Google's page says a run goes on after a refusal. In every run we made, the refusal
+ended the turn, with no answer.
+
+This example is for Windows and an agent that works in `C:\src\orders`:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "mcp(parley/*)",
+      "write_file(C:\\src\\orders)",
+      "command(regex:(git status|Get-ChildItem|dotnet (build|test))( [^;|&<>$()`\\r\\n]*)?)"
+    ]
+  }
+}
+```
+
+- `write_file` lets the agent read and change every file in that folder, and in the folders inside it.
+- The `command` rule allows the three commands it names, with ordinary arguments. It allows no
+  `;`, `|`, `&`, `<`, `>`, `$`, parenthesis or backtick, and no second line. So another command can't be
+  added behind an allowed one. Keep that part when you change the names.
+- Name only commands you would let the agent run without asking you. `dotnet build` and `dotnet test`
+  run the code in the repository, so whoever can change that code can run a program with them. Some
+  commands that look as if they only read can write a file too, such as `git diff --output`.
+- On Windows, a `command` rule without `regex:` must match the whole line. `command(git status)` allows
+  `git status` and not `git status --short`. On macOS and Linux the rules match in another way:
+  [Google's page](https://antigravity.google/docs/cli/permissions.md) explains it.
+
+These rules hold for every Antigravity session on the machine, not for one agent. Don't use
+`command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
+to see it.
+
+If an agent stops on a refused permission, [the broker's log](operating.md#the-brokers-log) names the
+kind that was refused, such as `command` or `mcp`. It doesn't show the command itself, because that may
+hold a password.
+
+**`--mode auto` is another way, and we have not tested it.** In that mode Antigravity runs commands in a
+sandbox without asking. On Windows it needs Windows 11 24H2 with the August 2026 update or a later one. On an older
+Windows, `agy` carries on in its default mode, and commands are refused as before.
 
 **If you add `--settings` to the command**, the allow list in it replaces the one in your own settings
 file for that session. It does not add to it. So repeat `mcp(parley/*)` there, and every other rule the
@@ -176,6 +215,11 @@ the turn it belongs to: a `step_update` with state `ERROR` and a message that st
 failed for`. Parley counts those first, because each one is one refused call. The list in the `result`
 is the second sign, in case the words of that message change.
 
+For either runner, the node's output names the kind of each refused call: Claude Code's `tool_name`, or the
+`action` in Antigravity's list, or the step's `tool_name` when the list did not grow. It takes only a short
+name of letters, digits, `_`, `-` and `.`, names each kind once and at most five, and never gives the
+command or its arguments.
+
 Some things are read only from Claude Code, because they come from its own lines: the reasons a
 runner cannot take turns (signed out, out of credit, usage limit), its background tasks, and its
 usage-limit reset time. An Antigravity agent shows none of these. When one of its turns fails, no screen
@@ -189,8 +233,14 @@ A person's *kill* of a process left running ends it only if the process is named
 
 ## What has been checked
 
-These were seen in a short run of `agy` 1.6.4 on Windows, signed in, with a stand-in for Parley's adapter:
+These were seen in a short run of `agy` 1.6.4 on Windows, signed in:
 
+- An agent did two whole pieces of work through Parley: it answered a question about a file, and it changed a file and
+  reported it done. It had rules for Parley's tools, for a few commands that read, and for writing in its repository.
+- The example rules above, with the folder changed: `Get-ChildItem -Name`, `git status --short` and a file edit were
+  allowed, and `git status; whoami` was refused.
+- A refused call ended the turn with an empty answer, in every run that had one. The other calls of the
+  same step were cancelled.
 - One process takes many turns, and gives one `init` line and then one `result` line for each turn.
 - `num_turns`, `duration_seconds`, `usage` and `denied_actions` are totals for the session.
 - `mcp(parley/*)` in `permissions.allow` allows the tools of the `parley` server. Without a rule they are
@@ -204,11 +254,12 @@ These were seen in a short run of `agy` 1.6.4 on Windows, signed in, with a stan
 
 These have not been checked:
 
-- **A whole piece of work through Parley** by an Antigravity agent, from the request to the result.
 - **macOS and Linux.**
 - **Signed out, or out of quota.** What `agy` writes then is not known. Parley does not recognise either.
 - **Two refusals of the same kind.** Whether `denied_actions` gets a second entry is not known. It
   matters only if the message on the refused step changes.
+- **`--mode auto`** on a Windows that has the sandbox. On one without it, `agy` warned, carried on in its
+  default mode and refused the command.
 
 Google's pages this rests on:
 
@@ -216,6 +267,7 @@ Google's pages this rests on:
   `user` line, the `init` and `result` events and their fields.
 - [CLI reference](https://antigravity.google/docs/cli/reference.md): the flags and the formats.
 - [MCP](https://antigravity.google/docs/cli/mcp.md): `.agents/mcp_config.json` and its schema.
+- [Permissions](https://antigravity.google/docs/cli/permissions.md): the rules, and how they match.
 - [Rules](https://antigravity.google/docs/rules.md): `AGENTS.md`, `GEMINI.md` and `.agents/rules`.
 - [Install](https://antigravity.google/docs/cli/install.md): the command is `agy`; on Windows it is
   `agy.exe`.

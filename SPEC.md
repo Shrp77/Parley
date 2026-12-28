@@ -4853,6 +4853,11 @@ is the line after it. On every other line a word is kept only when it is made of
 five digits, alone or joined as in a path or a flag; any other word is written `[…]`. A credential made only of
 ordinary words, on a line that does not say it is one, would pass. The node reports none of this text to a broker.
 
+**It also says what kind of tool a turn was refused.** A turn with a refusal is written with how many there were and the
+runner's own name for each kind, once each and at most five, whether or not the runner calls the turn a success. A name is
+taken only when it is at most 64 letters, digits, `_`, `-` and `.`. What the call was to do is never written, because a
+command line may hold a credential. The broker is told only how many.
+
 **A turn's end is not the end of the agent's work.** A runner can start sub-agents or commands in the
 background and end its turn with its reply while they run; Claude Code does this by default for a sub-agent
 started headless. When one finishes, or a sub-agent hands back its report, the runner begins a turn of its own,

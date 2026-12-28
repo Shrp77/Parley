@@ -182,6 +182,8 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         Assert.Contains(
             "A command with its own --settings does not use that list, so add the rule to those settings too", said,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "Allow the commands and file edits its work needs as well, or it stops at the first one", said, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1436,6 +1436,8 @@ with the time, in UTC; the banner and what the web console writes are kept as th
   program's own and could hold a password or a key. So a line that names one is left out with the line
   after it, and any word that does not look ordinary is written `[…]`. Read the lines before you send
   them to somebody all the same;
+- when an agent's turn was refused a permission: how many times, and the kinds of tool, such as `Bash`, `command`
+  or `mcp`. It never gives the command, which could hold a password;
 - an exception that ends the process, and one a background task raised that nothing handled;
 - that the process is exiting, with its exit code.
 

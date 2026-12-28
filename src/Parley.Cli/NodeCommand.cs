@@ -1717,7 +1717,15 @@ public static class NodeCommand
                 await output.WriteLineAsync(
                         $"  {resident.Name.Value}: turn ended without finishing — {Inert.Line(outcome.Describe())} after " +
                         $"{outcome.Elapsed.TotalSeconds:0}s, {outcome.PermissionDenials} permission(s) refused" +
-                        WhyItFailed(outcome))
+                        WhatWasRefused(outcome) + WhyItFailed(outcome))
+                    .ConfigureAwait(false);
+            }
+            else if (outcome.PermissionDenials > 0)
+            {
+                // A runner calls such a turn a success, and it is the one the agent stops at.
+                await output.WriteLineAsync(
+                        $"  {resident.Name.Value}: turn ended after {outcome.Elapsed.TotalSeconds:0}s, " +
+                        $"{outcome.PermissionDenials} permission(s) refused{WhatWasRefused(outcome)}")
                     .ConfigureAwait(false);
             }
         }
@@ -1727,6 +1735,13 @@ public static class NodeCommand
                 .ConfigureAwait(false);
         }
     }
+
+    /// <summary>The kinds of tool a turn was refused, so a person knows which rule is missing.</summary>
+    /// <param name="outcome">How the turn ended.</param>
+    /// <returns>The names in brackets, or nothing when there is none.</returns>
+    /// <remarks>Never what a call was to do: a command line may hold a credential, and nothing prunes the broker's log.</remarks>
+    internal static string WhatWasRefused(TurnOutcome outcome) =>
+        outcome.RefusedKinds.Count > 0 ? $" ({Inert.Line(string.Join(", ", outcome.RefusedKinds))})" : string.Empty;
 
     /// <summary>The runner's own label for how an error turn ended, when it is a plain identifier.</summary>
     /// <param name="outcome">How the turn ended.</param>
