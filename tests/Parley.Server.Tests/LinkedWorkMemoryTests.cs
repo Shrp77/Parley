@@ -241,6 +241,28 @@ public sealed class LinkedWorkMemoryTests
     }
 
     [Fact]
+    public void Of_an_agent_that_had_gone_nothing_is_claimed_either_once_its_node_left()
+    {
+        Listed(0, null, ("a", Eight));
+        _memory.Detached(Orders, At(2));
+        _memory.NodeLeft("m1");
+
+        Assert.Empty(Ended(alive: false));
+    }
+
+    [Fact]
+    public void The_first_turn_after_it_ended_is_the_one_that_reads_it_though_another_began_since()
+    {
+        Listed(0, null, ("a", Eight));
+        Listed(5, null);
+        _memory.TurnStarted(Orders, At(6));
+        _memory.TurnStarted(Orders, At(10));
+
+        _memory.TurnEnded(Orders, At(6), At(8), latest: false);
+        StoppedAt(8, Eight);
+    }
+
+    [Fact]
     public void Another_machines_node_leaves_it_alone()
     {
         Listed(0, null, ("a", Eight));

@@ -34,6 +34,7 @@ public sealed class ConversationWorkTests
         { "a helper of one that is gone", Row(Helper, AgentPresence.Startable), Busy.No },
         { "a helper whose runner cannot go on", Row(Helper with { Problem = RunnerProblem.Create(RunnerProblemKind.SignedOut, "", null, Noon) }), Busy.No },
         { "a helper and a start that waits for memory", Row(Helper with { Memory = new MemoryWait(Noon, 1, 2) }), Busy.No },
+        { "a helper of one the person stopped", Row(Helper) with { HeldUtc = Noon, HeldFor = HoldReason.Person }, Busy.No },
         { "the person", Row(null, name: Me), Busy.No },
     };
 
@@ -67,6 +68,7 @@ public sealed class ConversationWorkTests
         Assert.Empty(AgentAtWork.Of(Row(running, AgentPresence.Startable)).Links);
         Assert.Empty(AgentAtWork.Of(Row(running) with { OpenOutside = true }).Links);
         Assert.Empty(AgentAtWork.Of(Row(running with { Problem = RunnerProblem.Create(RunnerProblemKind.OutOfCredit, "", null, Noon) })).Links);
+        Assert.Empty(AgentAtWork.Of(Row(running) with { HeldUtc = Noon, HeldFor = HoldReason.Person }).Links);
         Assert.Empty(AgentAtWork.Of(Row(Linked(Idle, "file:notes.md"))).Links);
     }
 
