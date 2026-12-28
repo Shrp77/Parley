@@ -23,8 +23,7 @@ public sealed record ArchiveChoice(
 /// <summary>A conversation that was not archived because of who is at work on it.</summary>
 /// <param name="Id">The conversation.</param>
 /// <param name="Agents">The agents.</param>
-/// <param name="Unknown">Whether nobody can say if these agents are at work, rather than that they are.</param>
-public sealed record ConversationLeft(string Id, IReadOnlyList<AgentName> Agents, bool Unknown = false);
+public sealed record ConversationLeft(string Id, IReadOnlyList<AgentName> Agents);
 
 /// <summary>What archiving came to.</summary>
 /// <param name="Archived">How many were archived.</param>

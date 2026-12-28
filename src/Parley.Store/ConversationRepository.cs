@@ -1266,33 +1266,6 @@ public sealed class ConversationRepository(SqliteConnection connection)
         return [.. rows];
     }
 
-    /// <summary>Which conversations each of some participants is party to.</summary>
-    /// <param name="agents">The participants.</param>
-    /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>One pair for each conversation and participant.</returns>
-    public async Task<IReadOnlyList<(string Id, AgentName Agent)>> GetPartiesAsync(
-        IEnumerable<AgentName> agents, CancellationToken cancellationToken = default)
-    {
-        var names = agents.Select(agent => agent.Value).ToList();
-
-        if (names.Count == 0)
-        {
-            return [];
-        }
-
-        var rows = await _connection.QueryAsync<(string Id, string Agent)>(
-            new CommandDefinition(
-                """
-                SELECT conversation_id, agent
-                  FROM conversation_participants
-                 WHERE agent IN (SELECT value FROM json_each(@Agents));
-                """,
-                new { Agents = JsonSerializer.Serialize(names) },
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-
-        return [.. rows.Select(row => (row.Id, AgentName.Create(row.Agent)))];
-    }
-
     /// <summary>Puts several conversations out of the ordinary listing, all or none.</summary>
     /// <param name="ids">The conversations.</param>
     /// <param name="nowUtc">The current instant, recorded on each.</param>

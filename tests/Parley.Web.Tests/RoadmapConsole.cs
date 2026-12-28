@@ -500,6 +500,10 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/Export" => Export(Wire.ExportRequest.Parser.ParseFrom(payload).ConversationId),
                 "/parley.v1.Operators/Archive" => Archives
                     ?? new Wire.ArchiveReply { Archived = Wire.ArchiveRequest.Parser.ParseFrom(payload).ConversationIds.Count },
+                "/parley.v1.Operators/Unarchive" => new Wire.DidItReply
+                {
+                    Changed = Conversations.Any(c => c.Archived && c.ConversationId == Wire.ConversationRequest.Parser.ParseFrom(payload).ConversationId),
+                },
                 "/parley.v1.Operators/Implements" => new Wire.ImplementsReply { ProtocolVersion = Parley.Core.ProtocolVersion.Current },
                 "/parley.v1.Operators/SpinOff" => Spun(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/AbandonSpinOff" => Taken(Wire.SpinOffRequest.Parser.ParseFrom(payload)),

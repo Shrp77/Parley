@@ -44,32 +44,13 @@ public static class ArchiveWords
 
         if (left.Count <= MostNamed)
         {
-            return [.. left.Select(one =>
-            {
-                var doing = $"{StateTags.Names(one.Agents, one.Agents)} {(one.Agents.Count == 1 ? "is" : "are")} working on it.";
-
-                return $"{one.Id} was left, because {(one.Unknown ? "Parley can’t tell whether " : string.Empty)}{doing}";
-            })];
+            return
+            [
+                .. left.Select(one =>
+                    $"{one.Id} was left, because {StateTags.Names(one.Agents, one.Agents)} {(one.Agents.Count == 1 ? "is" : "are")} working on it."),
+            ];
         }
 
-        var unknown = left.Count(one => one.Unknown);
-        var known = left.Count - unknown;
-        var said = new List<string>();
-
-        if (known > 0)
-        {
-            said.Add(known == 1
-                ? "1 was left, because an agent is working on it."
-                : $"{known} were left, because agents are working on them.");
-        }
-
-        if (unknown > 0)
-        {
-            said.Add(unknown == 1
-                ? "1 was left, because Parley can’t tell whether an agent is working on it."
-                : $"{unknown} were left, because Parley can’t tell whether agents are working on them.");
-        }
-
-        return said;
+        return [$"{left.Count} were left, because agents are working on them."];
     }
 }

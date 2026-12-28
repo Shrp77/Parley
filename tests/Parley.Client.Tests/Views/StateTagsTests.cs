@@ -40,7 +40,7 @@ public sealed class StateTagsTests
         Assert.Equal(["Working: orders", "Waiting on you"], ConversationsView.Describe(row).Skip(3));
     }
 
-    private static ConversationLeft Left(string id, bool unknown = false, string agents = "orders@here") => new(id, Agents(agents), unknown);
+    private static ConversationLeft Left(string id, string agents = "orders@here") => new(id, Agents(agents));
 
     [Fact]
     public void Archiving_says_what_it_did_and_names_what_it_left()
@@ -60,13 +60,10 @@ public sealed class StateTagsTests
             [
                 "a was left, because orders and billing are working on it.",
                 "b was left, because orders is working on it.",
-                "c was left, because Parley can’t tell whether orders is working on it.",
+                "c was left, because orders is working on it.",
             ],
-            ArchiveWords.Left([Left("a", agents: "orders@here billing@here"), Left("b"), Left("c", unknown: true)]));
+            ArchiveWords.Left([Left("a", "orders@here billing@here"), Left("b"), Left("c")]));
         Assert.Equal(
             ["4 were left, because agents are working on them."], ArchiveWords.Left([Left("a"), Left("b"), Left("c"), Left("d")]));
-        Assert.Equal(
-            ["1 was left, because an agent is working on it.", "3 were left, because Parley can’t tell whether agents are working on them."],
-            ArchiveWords.Left([Left("a"), Left("b", true), Left("c", true), Left("d", true)]));
     }
 }

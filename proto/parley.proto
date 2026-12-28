@@ -1012,8 +1012,9 @@ message BackgroundWork {
   // less than that announcement's number. Nothing orders a node's sends, so the broker keeps the highest from that node
   // and drops a report older than the one it holds.
   int64 sequence = 3;
-  // The agent's turn has just ended, and at least one task ended since the turn before it did. A turn is told only to the project
-  // that asked for it, so this says to the others that the turn which read those tasks' results is over.
+  // No turn runs that is still to read the results of tasks that ended before this report: the turn that read them has just
+  // ended, or none began. A turn is told only to the project that asked for it, and one that never begins to nobody, so the
+  // node says it to every project the agent is in.
   bool turn_over = 4;
 }
 
@@ -1561,9 +1562,7 @@ message ArchiveReply {
 
 message ConversationLeft {
   string conversation_id = 1;
-  repeated string agents = 2;
-  bool unknown = 3;                     // whether these agents are at work is not known, rather than known. With all_closed only
-}
+  repeated string agents = 2;}
 
 message DestroyReply {
   DestroyVerdict verdict = 1;

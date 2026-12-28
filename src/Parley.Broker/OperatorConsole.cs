@@ -697,8 +697,7 @@ public sealed class OperatorConsole
                     IReadOnlyList<AgentName> (places) =>
                         [.. places.Select(place => place.Agent).Distinct().OrderBy(agent => agent.Value, StringComparer.Ordinal)],
                     StringComparer.Ordinal),
-            open.Where(work => PersonSeat.Is(work.OwedBy)).Select(work => work.Conversation).ToHashSet(StringComparer.Ordinal),
-            agents.Where(agent => agent.Now == Busy.Unknown).Select(agent => agent.Agent).ToHashSet());
+            open.Where(work => PersonSeat.Is(work.OwedBy)).Select(work => work.Conversation).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>Archives conversations, leaving those an agent is at work on (§10.2's <c>archive</c>).</summary>
@@ -708,8 +707,8 @@ public sealed class OperatorConsole
     /// <param name="cancellationToken">Cancels the write.</param>
     /// <returns>What it came to.</returns>
     /// <remarks>
-    /// Decided here, as it archives, and never from what a surface last showed. With no names, one is left as well when an agent in it
-    /// may be at work and nobody can say: a person who names a conversation has looked at it, and one who files them all has not.
+    /// Decided here, as it archives, and never from what a surface last showed. An agent whose turns nobody reports, such as one opened
+    /// outside Parley, is no evidence of work and holds nothing back.
     /// </remarks>
     public async Task<ArchiveOutcome> ArchiveConversationsAsync(
         IReadOnlyCollection<string>? named,
@@ -721,11 +720,6 @@ public sealed class OperatorConsole
         var work = await DescribeWorkAsync(agents, cancellationToken).ConfigureAwait(false);
         var found = await _conversations.GetToArchiveAsync(asked, cancellationToken).ConfigureAwait(false);
 
-        var unsure = (named is null
-                ? await _conversations.GetPartiesAsync(work.Unknown, cancellationToken).ConfigureAwait(false)
-                : [])
-            .ToLookup(party => party.Id, party => party.Agent, StringComparer.Ordinal);
-
         var left = new List<ConversationLeft>();
         var go = new List<(string Id, bool AgentOnly)>();
 
@@ -734,11 +728,6 @@ public sealed class OperatorConsole
             if (work.Working.TryGetValue(conversation.Id, out var working))
             {
                 left.Add(new ConversationLeft(conversation.Id, working));
-            }
-            else if (unsure.Contains(conversation.Id))
-            {
-                left.Add(new ConversationLeft(
-                    conversation.Id, [.. unsure[conversation.Id].OrderBy(agent => agent.Value, StringComparer.Ordinal)], Unknown: true));
             }
             else
             {

@@ -232,9 +232,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         reply.Left.AddRange(outcome.Left.Select(left => new Wire.ConversationLeft
         {
             ConversationId = left.Id,
-            Agents = { left.Agents.Select(agent => agent.Value) },
-            Unknown = left.Unknown,
-        }));
+            Agents = { left.Agents.Select(agent => agent.Value) },        }));
 
         return reply;
     }
