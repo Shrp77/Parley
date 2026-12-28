@@ -39,6 +39,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
     a placed file of an allowed kind on this machine. Opened from a Files row, the viewer's script points the form at
     that row's `data-open`, the same handler with the page's own filter and page token, so Files keeps its place. Open and
     Folder serve only a browser on this machine (`FolderLimit.FromThisMachine`), and are not drawn anywhere else.
+- On a page with a named handler, a form that posts to the page itself writes its address out (`action`, or `asp-page` with its
+  routes). Without one it is given the address the page was asked for, so a page answering one button sends every other form
+  to that button's handler (exchange 428).
 - A page's own script posts through `window.parleyPost` (`_Layout.cshtml`), never `fetch` with a form: a page stays open
   across an update of the console, and that call renews a refused form token once before it says the send failed.
 - Another device browses only what Settings allows (exchange 119): the console's folder dialog, a folder searched for

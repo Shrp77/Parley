@@ -1,0 +1,33 @@
+// Feature 078: an agent waiting for memory, with Start anyway, on the pages a person meets it.
+{
+  "theme": "light",
+  "scale": 1,
+  "maximumBytes": 0,
+  "shots": [
+    {
+      "file": "waiting-for-memory-agents.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/?tab=agents",
+      "shows": "All Agents: inventory is waiting for memory while orders and billing work. The amounts are on its own page.",
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "waiting-for-memory-agents-dark.png",
+      "theme": "dark",
+      "width": 1440,
+      "height": 900,
+      "path": "/?tab=agents",
+      "shows": "The same, in the dark theme.",
+      "actions": [ { "pause": 1500 } ]
+    },
+    {
+      "file": "waiting-for-memory-agent.png",
+      "width": 1440,
+      "height": 900,
+      "path": "/Projects/Agent?project={project}&agent={agent:inventory}",
+      "shows": "inventory's own page, with Start anyway.",
+      "actions": [ { "pause": 1000 } ]
+    }
+  ]
+}

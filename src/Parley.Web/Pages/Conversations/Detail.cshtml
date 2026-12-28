@@ -280,9 +280,13 @@ else
 
    What you send is a message in this conversation, under your own seat's name, subject to every
    rule 7 refusal any other participant faces. When the broker cannot be reached as you, the first
-   sentence in the panel says so. *@
+   sentence in the panel says so.
+
+   Its address is always written out. A form without one is given the address this page was asked for, and a page drawn
+   as the answer to Mark done names that button's handler there, so every message sent from it went to Mark done and was
+   refused (the person's report, exchange 428). *@
 <form method="post" id="composer" class="composer" enctype="multipart/form-data" data-draft-until-sent
-      action="@(Model.Working ? Model.ShowPath(working: false) : null)" asp-antiforgery="true"
+      action="@Model.ShowPath(working: false)" asp-antiforgery="true"
       data-keep-open="@(Model.SendProblem is { Length: > 0 } || (Model.Sent.Count > 0 && !Model.SentAsAsked) || Model.ReplyTo is not null || !string.IsNullOrEmpty(Model.Says) ? "true" : "false")"
       aria-label="Send to agents in this conversation">
     @* Hidden or not is remembered in this browser, and set before the form is drawn so a hidden one does not flash open.

@@ -103,9 +103,22 @@ public sealed class TheInboxRowsLineStaysInSightTests
             layout,
             StringComparison.Ordinal);
 
-        // A translucent background let the words scrolling under the line show through it.
-        Assert.Contains("transparent) 0 0), var(--card);", layout, StringComparison.Ordinal);
+        // A translucent background let the words scrolling under the line show through it. The card's own colour is
+        // translucent, so the page's solid one goes under it, for a row that is ticked as well.
+        const string solid = ", transparent) 0 0), linear-gradient(var(--card) 0 0), var(--page);";
+        const string shade = "background: linear-gradient(color-mix(in srgb, ";
+
+        Assert.Matches(
+            @"details\.dgrid-row\[open\] > summary, details\.dgrid-row\[open\] > summary:hover \{\s*"
+                + Regex.Escape(shade + "var(--md-sys-color-on-surface) var(--md-sys-state-hover)" + solid),
+            layout);
+        Assert.Contains(
+            "details.dgrid-row.picked[open] > summary { " + shade + "var(--md-sys-color-primary) 8%" + solid,
+            layout,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("details.dgrid-row[open] > summary { background: color-mix(", layout, StringComparison.Ordinal);
+        Assert.Contains("--page: var(--md-sys-color-surface);", layout, StringComparison.Ordinal);
+        Assert.Empty(Regex.Matches(layout, "--md-sys-color-surface: (?!#[0-9a-f]{6};)", RegexOptions.None, TimeSpan.FromSeconds(2)));
 
         ScriptSource.Once(
             ScriptSource.Code(layout, "--dgrid-head-h"),

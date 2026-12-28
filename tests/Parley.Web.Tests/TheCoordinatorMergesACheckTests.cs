@@ -176,10 +176,15 @@ public sealed class TheCoordinatorMergesACheckTests
 
         using var client = console.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-        var token = TokenIn(await client.GetStringAsync(MergePage, Ct));
+        var page = await client.GetStringAsync(MergePage, Ct);
+        var token = TokenIn(page);
+
+        // The address the button itself posts to: it once named neither the project nor the check, and the press did nothing.
+        var form = Regex.Match(page, "<form[^>]*class=\"check-merge\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(2)).Value;
+        var action = WebUtility.HtmlDecode(Regex.Match(form, "action=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(2)).Groups[1].Value);
 
         using var posted = await client.PostAsync(
-            new Uri(MergePage + "&handler=Now", UriKind.Relative),
+            new Uri(action, UriKind.Relative),
             new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }),
             Ct);
 
@@ -205,6 +210,27 @@ public sealed class TheCoordinatorMergesACheckTests
 
         // Merging by hand, with any agent, stays offered.
         Assert.Contains($"from={Check}", roadmap, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_page_that_refuses_merge_now_does_not_send_its_own_message_to_that_button()
+    {
+        // As the conversation's message box (exchange 428): a form with no address is given the one the page was asked for.
+        using var console = Console(coordinator: "orders@test");
+        console.Broker.Checks[Check] = new Wire.RoadmapCheckReply { Found = true, RoadmapId = 1, Merge = true, MergedExchange = 40 };
+
+        using var client = console.CreateClient();
+        var token = TokenIn(await client.GetStringAsync(MergePage, Ct));
+
+        using var posted = await client.PostAsync(
+            new Uri(MergePage + "&handler=Now", UriKind.Relative),
+            new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }),
+            Ct);
+        var form = Regex.Match(
+            await posted.Content.ReadAsStringAsync(Ct), "<form[^>]*class=\"move-form\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(2)).Value;
+
+        Assert.Contains($"from={Check}", form, StringComparison.Ordinal);
+        Assert.DoesNotContain("handler", form, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

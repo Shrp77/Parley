@@ -447,6 +447,19 @@ internal sealed class Seeder : IAsyncDisposable
 
                 break;
 
+            case "waiting-for-memory":
+                report.Memory = new Wire.MemoryStanding
+                {
+                    Wait = new Wire.MemoryWait
+                    {
+                        SinceUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                        FreeBytes = Bytes(step.FreeGb),
+                        NeedsBytes = Bytes(step.NeedsGb),
+                    },
+                    Sequence = Interlocked.Increment(ref _runnerSequence),
+                };
+                break;
+
             default:
                 report.Background = new Wire.BackgroundWork { Tasks = step.Tasks };
                 report.Background.Running.AddRange((step.Labels ?? []).Select((label, i) => new Wire.RunningTask
@@ -459,6 +472,8 @@ internal sealed class Seeder : IAsyncDisposable
         }
 
         _ = await _nodes.ReportTurnAsync(report, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        static long Bytes(double gigabytes) => (long)(gigabytes * 1024 * 1024 * 1024);
     }
 
     private async Task JoinNodeAsync(CancellationToken cancellationToken)

@@ -129,7 +129,8 @@ public sealed class TheAgentsTabInsideAProjectTests
             line = line[..line.IndexOf("</details>", StringComparison.Ordinal)];
 
             Assert.Contains("<dt>In projects</dt>", line, StringComparison.Ordinal);
-            Assert.Contains("<dd>Stopped by you at ", line, StringComparison.Ordinal);
+            // With its day when that is not today's, as five minutes ago is not just after midnight.
+            Assert.Matches("<dd>Stopped by you (on [^<]+ )?at ", line);
         }
     }
 }

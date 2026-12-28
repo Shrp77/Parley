@@ -1445,8 +1445,9 @@ details.dgrid-row > summary::-webkit-details-marker { display: none; }
 details.dgrid-row[open] > summary { background: var(--quiet-wash); }
 /* An open row's line stays just under the header while what is in it scrolls, so who it is with, the project and
    the conversation stay in sight and a press closes it from anywhere in it (owner, 2026-11-13). Its background is
-   opaque, or the text scrolling under it shows through. The frame's script measures the header into
-   --dgrid-head-h; the value here is its usual height, for a page with no script. */
+   opaque, or the text scrolling under it shows through: --card alone is not, so the page's colour goes under it.
+   The frame's script measures the header into --dgrid-head-h; the value here is its usual height, for a page with
+   no script. */
 .dgrid { --dgrid-head-h: 2.75rem; }
 details.dgrid-row[open] > summary { position: sticky; top: var(--dgrid-head-h); z-index: 1; border-bottom: 1px solid var(--rule); }
 .dgrid-detail { padding: 0.4rem 1.1rem 1rem; border-top: 1px solid var(--rule); }
@@ -2221,7 +2222,7 @@ table { border-radius: var(--md-sys-shape-corner-medium); border-color: var(--md
 th, td { padding: 0.75rem 1rem; }
 details.dgrid-row > summary:hover, .grid-row > summary:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent); }
 details.dgrid-row[open] > summary, details.dgrid-row[open] > summary:hover {
-    background: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent) 0 0), var(--card);
+    background: linear-gradient(color-mix(in srgb, var(--md-sys-color-on-surface) var(--md-sys-state-hover), transparent) 0 0), linear-gradient(var(--card) 0 0), var(--page);
 }
 .dgrid { border-radius: var(--md-sys-shape-corner-large); }
 
@@ -3077,6 +3078,7 @@ form.act-question { display: block; margin: 0; padding: 0; border: 0; background
 .coordinator-cell button.coordinator-on { background: var(--md-sys-color-primary); border-color: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
 .dgrid-line .who { display: inline-grid; place-items: center; vertical-align: middle; margin-right: 0.5rem; width: 1.6rem; height: 1.6rem; font-size: 0.58rem; }
 .dgrid-row.picked > .dgrid-line, details.dgrid-row.picked > summary { background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent); }
+details.dgrid-row.picked[open] > summary { background: linear-gradient(color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent) 0 0), linear-gradient(var(--card) 0 0), var(--page); }
 .dgrid-local .name { font-weight: 650; }
 .dgrid-local .project-chip { display: inline-flex; align-items: center; min-height: 2rem; margin: 0.1rem 0.25rem 0.1rem 0; padding: 0 0.75rem; border-radius: var(--md-sys-shape-corner-small); color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); font: var(--md-sys-typescale-label-large); }
 .dgrid-unusable ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }

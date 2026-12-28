@@ -66,6 +66,23 @@ public sealed class RoundsReadCleanlyTests : IDisposable
             """{ "do": "clarify", "from": "orders", "exchange": "merge", "text": "It is merged.", "withdraw": true }""")).Steps[1].Withdraw);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(""", "freeGb": 8.0, "needsGb": 2.0""")]
+    public void A_wait_for_memory_says_how_much_is_short(string amounts)
+    {
+        static string Playing(string amounts) => $$"""
+            { "project": "shop", "machine": "devbox",
+              "agents": [ { "role": "orders", "owns": "Orders.", "started": "node" } ],
+              "steps": [ { "do": "turn", "agent": "orders", "phase": "waiting-for-memory"{{amounts}} } ] }
+            """;
+
+        var problem = Assert.Throws<InvalidDataException>(() => LoadScenario(Playing(amounts)));
+
+        Assert.Contains("needs freeGb", problem.Message, StringComparison.Ordinal);
+        Assert.Equal(8.0, LoadScenario(Playing(""", "freeGb": 2.0, "needsGb": 8.0""")).Steps[0].NeedsGb);
+    }
+
     [Fact]
     public void A_proposal_label_cannot_stand_for_an_exchange()
     {

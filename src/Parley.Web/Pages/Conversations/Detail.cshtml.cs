@@ -747,9 +747,14 @@ public sealed class DetailModel(
     /// <summary>Refuses a one-press post whose form is not the handler's own, and draws the page again.</summary>
     /// <param name="nothing">What did not happen, such as "Nothing was closed".</param>
     /// <returns>The page, saying so.</returns>
+    /// <remarks>
+    /// A form that names no button is the message box's, so what did not happen is the send: the person who pressed Send was
+    /// told that nothing was marked done (exchange 428).
+    /// </remarks>
     private async Task<IActionResult> NotPressedAsync(string nothing)
     {
-        SendProblem = $"{nothing}: the page's address asked for a different button than the one you pressed. Press it again.";
+        SendProblem = $"{(Pressed is null ? "Your message was not sent" : nothing)}, because this page's address belongs to another button. "
+            + "Try again. If it is refused again, reload the page first.";
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -1327,8 +1332,8 @@ public sealed class DetailModel(
             return RedirectToPage("/Index");
         }
 
-        // **The page this returns ticks what the person sent to**, never what the link it was opened from named: the form
-        // posts back to that link, and `With=` there would otherwise tick an agent the person had not chosen.
+        // **The page this returns ticks what the person sent to**, never what an address names: `With=` in one a post was
+        // sent to would otherwise tick an agent the person had not chosen.
         With = [.. Targets];
 
         // **Everybody, resolved here rather than by checking boxes in a browser.** The alternative
