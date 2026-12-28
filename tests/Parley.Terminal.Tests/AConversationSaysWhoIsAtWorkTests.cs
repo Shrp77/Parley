@@ -106,6 +106,92 @@ public sealed class AConversationSaysWhoIsAtWorkTests
     }
 
     [Fact]
+    public async Task A_closed_Request_a_helper_still_works_for_says_so_until_the_work_stops()
+    {
+        // Feature 080: the agent answered, and the helper it started for that Request went on.
+        await using var seated = await Seated.OpenAsync(Ct);
+        using var channel = GrpcChannel.ForAddress(seated.Address);
+        var nodes = new Wire.Nodes.NodesClient(channel);
+        using var join = nodes.Join(
+            new Wire.JoinRequest
+            {
+                ProtocolVersion = Parley.Core.ProtocolVersion.Current,
+                Machine = Seated.Billing.Machine,
+                StartableRoles = { Seated.Billing.Role },
+                ReportsTurns = true,
+            },
+            cancellationToken: Ct);
+        Assert.True(await join.ResponseStream.MoveNext(Ct));
+        _ = await nodes.ReportLaunchAsync(
+            new Wire.LaunchReport { Machine = Seated.Billing.Machine, Agent = Seated.Billing.Value, Token = "a-launch" }, cancellationToken: Ct);
+
+        var agents = new Wire.Agents.AgentsClient(channel);
+        using var attached = agents.Attach(
+            new Wire.AttachRequest
+            {
+                Agent = Seated.Billing.Value,
+                Adapter = "mcp",
+                Tier = Wire.AgentTier.Pull,
+                ProtocolVersion = Parley.Core.ProtocolVersion.Current,
+                LaunchToken = "a-launch",
+            },
+            cancellationToken: Ct);
+        Assert.True(await attached.ResponseStream.MoveNext(Ct));
+
+        var exchange = await seated.AsksAsync(seated.Person, Seated.Billing, "round the invoice totals", Rounding, Ct);
+        await seated.CollectsAsync(Seated.Billing, Ct);
+        _ = await seated.ResultsWithTodosAsync(Seated.Billing, exchange, [], Ct);
+        await HelpersAsync(nodes, 1, 1);
+        Assert.True((await agents.DescribeBackgroundTaskAsync(
+            new Wire.DescribeBackgroundTaskRequest
+            {
+                Agent = Seated.Billing.Value,
+                TaskId = "t1",
+                Name = "Round the rest",
+                Link = string.Create(CultureInfo.InvariantCulture, $"exchange #{exchange}"),
+            },
+            cancellationToken: Ct)).Kept);
+
+        var shell = seated.Shell;
+
+        // The list says it, and archiving leaves the conversation and says why.
+        await Walking.GoAsync(shell, Viewing.Project);
+        await shell.Settled;
+        seated.Lay();
+        Assert.Contains("Working: billing", seated.Session.Text(), StringComparison.Ordinal);
+
+        seated.Focus<ConversationsRegion>();
+        shell.Conversations.List.SelectedItem = shell.Conversations.Conversations.ToList().FindIndex(c => c.Id == Rounding);
+        await shell.Actions().Single(action => action.Label == Shell.ArchiveTitle).Run();
+        await shell.Settled;
+        Assert.Equal($"{Rounding} was left, because billing is working on it.", shell.Said);
+
+        // The Request says it, though it is closed, and nothing is called finished.
+        await Walking.GoAsync(shell, Viewing.Conversation, Rounding);
+        await shell.Settled;
+        Assert.Single(shell.Transcript.Drawn, row => row.Contains($"billing {WorkHere.IsStillWorking}", StringComparison.Ordinal));
+        Assert.DoesNotContain(shell.Transcript.Drawn, row => row.Contains("Finished.", StringComparison.Ordinal));
+
+        await HelpersAsync(nodes, 2, 0);
+        _ = await nodes.ReportTurnAsync(
+            new Wire.TurnReport
+            {
+                Machine = Seated.Billing.Machine,
+                Agent = Seated.Billing.Value,
+                Background = new Wire.BackgroundWork { Sequence = 3, TurnOver = true },
+            },
+            cancellationToken: Ct);
+        await Walking.GoAsync(shell, Viewing.Conversation, Rounding);
+        await shell.Settled;
+
+        var drawn = string.Join(' ', shell.Transcript.Drawn.Select(row => row.Trim()));
+
+        Assert.DoesNotContain(WorkHere.IsStillWorking, drawn, StringComparison.Ordinal);
+        Assert.Matches("billing stopped working at .* and sent nothing after that. Nothing is open here now.", drawn);
+        Assert.EndsWith(StoppedWork.Finished, drawn.TrimEnd(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Nothing_is_drawn_for_a_conversation_the_reader_has_left()
     {
         await using var seated = await Seated.OpenAsync(Ct);

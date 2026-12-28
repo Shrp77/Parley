@@ -53,10 +53,11 @@ public sealed record BackgroundSnapshot(int Count, IReadOnlyList<BackgroundTask>
     /// </remarks>
     public long Sequence { get; init; }
 
-    /// <summary>Whether it is said again because the agent's turn has just ended, and a task ended since the turn before it did.</summary>
+    /// <summary>Whether it is said again because no turn is still to read the results of the tasks that ended: the one that read them has
+    /// just ended, or none began.</summary>
     /// <remarks>
-    /// A turn is told only to the project that asked for it, so this is how the others know that the results of those tasks have been
-    /// read (SPEC.md §11.6). Not part of equality, like <see cref="Sequence"/>.
+    /// A turn is told only to the project that asked for it, and one that never begins to nobody, so this is how every project the agent
+    /// is in knows (SPEC.md §11.6). Not part of equality, like <see cref="Sequence"/>.
     /// </remarks>
     public bool TurnOver { get; init; }
 

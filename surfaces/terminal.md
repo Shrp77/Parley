@@ -98,6 +98,11 @@ its own thread in the same breath: call the handler and `await shell.Settled`.
 - **An agent at work is said under the Request it holds** (`Transcript.SayAtWork`, `specs/076-work-in-the-request/`), such as
   `◆ orders is working on this with 3 helpers, 6m`, with a second line for the others it holds here. Where and in what words is
   `WorkHere`'s, as on the web page, never worked out here. `Alt+b` on the agent lists its helpers.
+- **`StoppedWork` says who stopped with nothing sent, and when a conversation is finished** (`specs/080-working-state/`). The first is
+  under its Request. The second, and work an agent linked only to the conversation, are at the end of the room
+  (`TranscriptRegion.AtTheEnd`).
+- **A row in the list of conversations has its tags straight after the name** (`StateTags`), so a narrow pane cuts the rest first.
+  The filter for those being worked on is the web console's only. What an archive left is said in `ArchiveWords`.
 - **What is being read stays where it is when such a line comes or goes** (`TranscriptRegion.SameReading`). The lines come at a
   message's foot, so what is held is the first message that starts on screen, unless the one before it takes up more than half of
   the room. A reader at the end is tailed instead. The web page's `parleyReading` is the same rule: change them together.

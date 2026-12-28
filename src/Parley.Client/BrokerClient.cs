@@ -189,7 +189,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             reply.Archived,
             reply.AgentOnly,
             reply.Unchanged,
-            [.. reply.Left.Select(left => new ConversationLeft(left.ConversationId, [.. left.Agents.Select(Named)], left.Unknown))]);
+            [.. reply.Left.Select(left => new ConversationLeft(left.ConversationId, [.. left.Agents.Select(Named)]))]);
     }
 
     /// <inheritdoc/>

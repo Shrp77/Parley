@@ -209,6 +209,7 @@ public sealed class ServerInstructionsTests : IDisposable
 
     [Theory]
     [InlineData("and send a parley_result")]
+    [InlineData("It closes the request: send it once the work is done")]
     [InlineData("Call parley_inbox when you start work")]
     [InlineData("it carries only counts")]
     [InlineData("so stopping silently strands the work.")]

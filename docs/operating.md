@@ -502,6 +502,13 @@ turn while they carry on. The request still says it is being worked on, with a b
 each helper is doing.
 
 - **A progress note does not take it away.** It goes when the agent sends its result, or when the work stops.
+- **A closed request can say it too.** *orders* answers you, and a helper it started for that request goes on. The request then
+  says *orders is still working on this*, until the helper is done and *orders* has read what it found.
+- **When that work stops and nothing new came,** the request says so: *orders stopped working at 14:43 and sent nothing after
+  that. Nothing is open here now.* If something is still open here, it names it instead. Parley can see that an agent
+  stopped, not whether it finished, so ask if you expected more.
+- **When nothing is left,** the last line of the conversation says *Finished. Nothing is open in this conversation, and no agent
+  is working on it.* If Parley can't tell what an agent here is doing, it doesn't say that.
 - **When Claude can't take the agent's turns** on that machine, helpers that still run don't count as work. The request you sent it
   gives that reason instead, because the agent can't go on until Claude works there again.
 - **When the agent's setup is wrong** and Parley can't start it, the request you sent it says so, even before the agent has
@@ -941,14 +948,21 @@ timezone, sortable either way.
   - In the web console they are hidden again the next time you open the list; a link you copy keeps what you were
     looking at. In the terminal they stay shown until you press `Alt+a` in the list again, or close it.
   - Nothing else about them changes: agents carry on, and anything that needs you still reaches your Inbox.
-- **Archive** files a conversation out of the list. The count of what is hidden stays on screen,
+- **Each conversation says how it stands.** *Working: orders* means an agent is at work on it now, even if its request is
+  already closed. *Waiting on you* means you have the next word on something in it, a to-do included. *Open* means a question or a
+  request there has no answer yet, and neither of the others is so. With no tag, nothing is open and nobody is known to be
+  working on it. In the web console, *Only those being worked on* under *Filter* shows just the first kind.
+- **Archive** files a conversation out of the list. One that an agent is working on stays where it is, and you are told who is
+  working. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
   it.
 - **Several at once**, in the web console's conversation list. Tick the rows you mean, then:
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
-  - *Archive all closed* files every conversation in the project without a *still open* tag that
+  - *Archive all closed* files every conversation in the project with no tag that
     is not yet archived, whatever is ticked or filtered: the ones that ended and the ones that have
-    only gone quiet. It leaves out every one with work still open when you press it. A quiet one can
+    only gone quiet. It leaves out every one with something open or an agent at
+    work when you press it, and says which it left because of an agent: "2 conversations archived. spring-prices was
+    left, because orders is working on it." If Parley can't read what the agents are doing, it archives nothing and says why. A quiet one can
     take new work later. Work that involves you reaches your Inbox and the bell; work between two
     agents does not, so the line that counts what is not shown counts it too (above the list in the
     web console, below it in the terminal):

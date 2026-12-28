@@ -277,7 +277,7 @@ public sealed class ConversationsBeingWorkedOnTests : IAsyncLifetime
 
         Assert.Equal(2, reply.Archived);
         var left = Assert.Single(reply.Left);
-        Assert.Equal(("spring-prices", Orders, false), (left.ConversationId, Assert.Single(left.Agents), left.Unknown));
+        Assert.Equal(("spring-prices", Orders), (left.ConversationId, Assert.Single(left.Agents)));
         Assert.Equal(["open", "spring-prices"], (await ListAsync()).Conversations.Select(c => c.ConversationId).Order(StringComparer.Ordinal));
 
         await RunsAsync();
@@ -310,9 +310,9 @@ public sealed class ConversationsBeingWorkedOnTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Where_nobody_can_say_if_an_agent_works_every_closed_one_it_is_in_is_left()
+    public async Task An_agent_whose_turns_nobody_reports_holds_no_conversation_back()
     {
-        // Attached from outside Parley, so no node reports its turns.
+        // Attached from outside Parley, so no node reports its turns: that is no evidence of work.
         await using var billing = await AttachedClient.AttachAsync(_broker, Billing, cancellationToken: Ct);
 
         var exchange = await AskAsync("invoices", to: Billing, read: false);
@@ -320,13 +320,12 @@ public sealed class ConversationsBeingWorkedOnTests : IAsyncLifetime
         Assert.True((await billing.Client.ResultAsync(Requests.Result(Billing, exchange), cancellationToken: Ct)).Ok);
         await ClosedAsync("done");
 
+        Assert.Equal(string.Empty, (await StateAsync("invoices")).Working);
+
         var reply = await ArchiveClosedAsync();
-        var left = Assert.Single(reply.Left);
 
-        Assert.Equal((1, "invoices", Billing, true), (reply.Archived, left.ConversationId, Assert.Single(left.Agents), left.Unknown));
-
-        // Named, the person has looked at it.
-        Assert.Equal(1, (await _operator.ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { "invoices" } }, cancellationToken: Ct)).Archived);
+        Assert.Equal(2, reply.Archived);
+        Assert.Empty(reply.Left);
     }
 
     [Fact]

@@ -293,10 +293,10 @@ public sealed partial class BulkConversationActsTests
         Assert.Contains("showArchived=True", back, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("onlyWorkedOn=true", back, StringComparison.Ordinal);
         Assert.Contains("sort=name", back, StringComparison.Ordinal);
-
-        // In a console of its own: "filed" is back already in the first.
-        using var other = Console();
-        Assert.Contains("1 conversation brought back.", await SaidAsync(other, "unarchive", "filed"), StringComparison.Ordinal);
+        Assert.Contains(
+            "1 conversation brought back. 1 could not be changed; they may have been destroyed since this page was drawn.",
+            await SaidAsync(console, "unarchive", "filed", "gone"),
+            StringComparison.Ordinal);
     }
 
     [Fact]

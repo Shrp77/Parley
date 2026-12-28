@@ -2601,7 +2601,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="running">Each task the node named: the runner's id, kind and label (feature 043).</param>
     /// <param name="sequence">When the node read it, against its other readings: a report older than the one held from the
     /// same node changes nothing.</param>
-    /// <param name="turnOver">Whether the node says it as the agent's turn ends, for the projects that are not told of the turn.</param>
+    /// <param name="turnOver">Whether the node says that no turn is still to read what ended before: the one that did has just ended, or none
+    /// began.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>Whether the report was accepted.</returns>
     /// <remarks>

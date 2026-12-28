@@ -57,11 +57,9 @@ public sealed record WorkPlace(AgentName Agent, string Conversation, long? Excha
 /// <summary>What the state tags of a project's conversations are drawn from.</summary>
 /// <param name="Working">Each conversation somebody is at work on, and who.</param>
 /// <param name="WaitingOnPerson">Each conversation in which the person has the next word on an open exchange.</param>
-/// <param name="Unknown">The agents nobody can say are at work or not.</param>
 public sealed record ConversationsAtWork(
     IReadOnlyDictionary<string, IReadOnlyList<AgentName>> Working,
-    IReadOnlySet<string> WaitingOnPerson,
-    IReadOnlySet<AgentName> Unknown);
+    IReadOnlySet<string> WaitingOnPerson);
 
 /// <summary>Says which conversations agents are at work on (SPEC.md §11.6).</summary>
 /// <remarks>

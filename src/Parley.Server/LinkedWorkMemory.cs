@@ -27,8 +27,7 @@ internal sealed class LinkedWorkMemory
     /// <param name="running">Each task it lists, with the link the agent gave it.</param>
     /// <param name="sequence">The report's number.</param>
     /// <param name="turn">When the turn that runs now began, or null when none is known.</param>
-    /// <param name="turnOver">Whether the node says the agent's turn has just ended: see
-    /// <see cref="TurnOver"/>.</param>
+    /// <param name="turnOver">Whether the node says that no turn is still to read what ended before: see <see cref="TurnOver"/>.</param>
     /// <param name="now">Now, by the broker's clock.</param>
     /// <remarks>Only for a report that is newer than the last one: the caller refuses the others.</remarks>
     public void Listed(
@@ -232,8 +231,8 @@ internal sealed class LinkedWorkMemory
     /// <summary>Ends what waited for a turn that this broker was not told of.</summary>
     /// <remarks>
     /// A turn is told only to the project that asked for it, and an agent works for every project it is in within one turn. Its node says
-    /// its background work again as the turn ends, so the other projects know. What this same report is the first to leave out ended too
-    /// late for that turn to read.
+    /// its background work again as the turn ends, so the other projects know, and says it once the agent rests with nothing running
+    /// and began no turn at all. What this same report is the first to leave out ended too late for that turn to read.
     /// </remarks>
     private static void TurnOver(Held held, long sequence, DateTimeOffset now) =>
         Stop(held, work => work.Turn is null && work.Sequence < sequence, now);
