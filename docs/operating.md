@@ -1499,6 +1499,10 @@ started. Those sessions keep running without Parley until each restarts. That is
 When the protocol number moves, install on every machine running a broker or an agent, then
 restart the sessions that had Parley configured. See [Configuration](configuration.md#versions).
 
+**From a build before 0.85.0, start your agents afterwards.** `parley broker stop --safe` of an older build says its agents carry on
+when the broker next starts. After this upgrade they do not: every agent it held is stopped until you start it, and so is any agent
+you had paused yourself. To start them all, type `parley agents start --all`.
+
 **The Claude Code plugin is upgraded separately.** The install script does not touch it, and Claude Code keeps using the copy it
 made when you installed it. To replace that copy, type these in Claude Code, one at a time, then restart your open sessions:
 

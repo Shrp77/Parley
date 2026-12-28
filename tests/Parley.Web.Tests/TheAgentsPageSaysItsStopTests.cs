@@ -54,7 +54,8 @@ public sealed class TheAgentsPageSaysItsStopTests
 
         var said = await GetAsync(console, Page);
 
-        Assert.Matches("stopped by you at [^.<]+[.] 2 messages wait for it[.]", said);
+        // With its day when that is not today's, as a minute ago is not just after midnight.
+        Assert.Matches("stopped by you (on [^.<]+ )?at [^.<]+[.] 2 messages wait for it[.]", said);
 
         var start = said.IndexOf(StartButton, StringComparison.Ordinal);
         Assert.True(start >= 0 && start < said.IndexOf("/Projects/Ownership?", start, StringComparison.Ordinal), "Start comes before Owns.");
