@@ -5389,12 +5389,20 @@ internal sealed partial class Shell : Window
     /// <summary>The references to exchanges in the message under the transcript's cursor.</summary>
     internal IReadOnlyList<ExchangeReference> ReferencesUnder =>
         Transcript.Under is { } message && Transcript.MessageText(message) is { } text
-            ? ExchangeReferences.Find(text, _directory.NameOf)
+            ? ExchangeReferences.Find(text, _directory.NamesForOneMessage())
             : [];
 
     /// <summary>Each exchange that message names, once. One of the project in view names no project, however it was written.</summary>
-    private List<(string? Project, long Exchange)> NamedUnder =>
-        [.. ReferencesUnder.Select(found => (found.Project == Current?.Name.Value ? null : found.Project, found.Exchange)).Distinct()];
+    private List<(string? Project, long Exchange)> NamedUnder
+    {
+        get
+        {
+            // Asked once, not for each reference: it reads the projects' folder, and a message can name thousands.
+            var own = Current?.Name.Value;
+
+            return [.. ReferencesUnder.Select(found => (found.Project == own ? null : found.Project, found.Exchange)).Distinct()];
+        }
+    }
 
     /// <summary>What the reference command is called on the status line now: the exchange it opens, when there is one.</summary>
     internal string ReferenceSays =>
