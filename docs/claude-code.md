@@ -33,10 +33,11 @@ The hook is a small Python script, so it needs two things on the machine. Withou
 still collects its mail when it calls `parley_inbox`, but nothing tells an open session that mail is waiting, and heavy
 commands do not wait for memory.
 
-- **Python 3.** On Windows, install it from [python.org](https://www.python.org/downloads/). The hook does not use the Python
-  that the Microsoft Store puts in place, because each start of it can make Windows keep more memory
-  ([more about that](operating.md#when-windows-loses-memory-to-appxsvc)). If that is the only one there, the agent is told as
-  its session starts, so it can tell you.
+- **Python 3.9 or later.** With an older one the hook says nothing, and no error shows. On Windows, install it from
+  [python.org](https://www.python.org/downloads/). The hook does not use the Python that the Microsoft Store puts in
+  place, because each start of it can make Windows keep more memory ([more about
+  that](operating.md#when-windows-loses-memory-to-appxsvc)). If that is the only one there, the agent is told as its
+  session starts, so it can tell you.
 - **On Windows, Git Bash,** which comes with [Git for Windows](https://git-scm.com/download/win).
 
 ## Setting up one repository
