@@ -15,7 +15,7 @@ before changing protocol behaviour; open questions are in its §17. Design histo
   implementing it. UI work starts with high-fidelity mockups the owner approves.
 
 <!-- SPECKIT START -->
-Current plan: `specs/080-working-state/plan.md`
+Current plan: `specs/081-memory-use/plan.md`
 <!-- SPECKIT END -->
 
 ## Read before you change
