@@ -4834,6 +4834,14 @@ process its machine's node started (§11.7), or, when it is not running at all, 
 **One opened outside Parley is unknown**: no node gives it a turn, so nothing reports one, and what the node
 last reported for that name describes a different process.
 
+**The node's output says why a process ended.** When a process the node started ends without being told to, the node
+writes its exit code and the end of what it wrote to standard error: its last 10 lines that are not blank, each cut to
+200 characters and neutralised. That text is the runner's own and may hold a credential (§12), so it is judged before
+it is kept, even in memory. A line that names one (`token`, `password`, `Authorization` and the like) is left out, and so
+is the line after it. On every other line a word is kept only when it is made of ordinary words and numbers of at most
+five digits, alone or joined as in a path or a flag; any other word is written `[…]`. A credential made only of
+ordinary words, on a line that does not say it is one, would pass. The node reports none of this text to a broker.
+
 **A turn's end is not the end of the agent's work.** A runner can start sub-agents or commands in the
 background and end its turn with its reply while they run; Claude Code does this by default for a sub-agent
 started headless. When one finishes, or a sub-agent hands back its report, the runner begins a turn of its own,

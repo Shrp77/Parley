@@ -81,6 +81,21 @@ internal static class StubRunner
     internal static string Dying(string directory) =>
         Write(directory, ["exit 0"], ["exit 0"]);
 
+    /// <summary>Writes a stub that says why on standard error and exits, and returns its command template.</summary>
+    /// <param name="directory">Where to put the script.</param>
+    /// <param name="error">What it says, with no single quote in it.</param>
+    /// <param name="exitCode">The code it exits with.</param>
+    /// <returns>The template.</returns>
+    internal static string Failing(string directory, string error, int exitCode)
+    {
+        var code = exitCode.ToString(CultureInfo.InvariantCulture);
+
+        return Write(
+            directory,
+            ["[Console]::Error.WriteLine('" + error + "')", "exit " + code],
+            ["printf '%s\\n' '" + error + "' >&2", "exit " + code]);
+    }
+
     /// <summary>Writes a stub that reads its input and never answers.</summary>
     /// <param name="directory">Where to put the script.</param>
     /// <returns>The template.</returns>

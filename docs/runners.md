@@ -133,8 +133,12 @@ everything after that (turn reports, timeouts, restarts) is shared.
 
 Some things are read only from Claude Code, because they come from its own lines: the reasons a
 runner cannot take turns (signed out, out of credit, usage limit), its background tasks, and its
-usage-limit reset time. An Antigravity agent shows none of these. A turn that fails shows as a failed
-turn.
+usage-limit reset time. An Antigravity agent shows none of these. When one of its turns fails, no screen
+says so: the agent reads as idle, and only the node's output says the turn failed.
+
+When either runner's process ends by itself, the node's output gives its exit code and the end of
+what it wrote to standard error. [The broker's log](operating.md#the-brokers-log) says where to read
+it, and what is left out of it.
 
 A person's *kill* of a process left running ends it only if the process is named `claude` or `agy`.
 

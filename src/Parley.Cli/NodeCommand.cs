@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Parley.Client.Views;
@@ -3449,9 +3450,34 @@ public static class NodeCommand
                 {
                     await reporter.RunnerAsync(named, standing).ConfigureAwait(false);
                 }
-            }));
+            },
+            async ending => await output.WriteLineAsync(Ended(resident.Name, ending)).ConfigureAwait(false)));
 
         return resident;
+    }
+
+    /// <summary>What the log says of a process that ended on its own (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="ending">How it ended.</param>
+    /// <returns>One write, so nothing else's line comes between, each quoted line set apart from the log's own.</returns>
+    private static string Ended(AgentName agent, ProcessEnding ending)
+    {
+        var said = new StringBuilder(
+            string.Create(CultureInfo.InvariantCulture, $"  {agent.Value}: its process ended by itself, with exit code {ending.ExitCode}."));
+
+        if (ending.LastErrors.Count == 0)
+        {
+            return said.Append(" It wrote nothing to standard error.").ToString();
+        }
+
+        _ = said.Append(" The end of what it wrote to standard error:");
+
+        foreach (var line in ending.LastErrors)
+        {
+            _ = said.AppendLine().Append("    | ").Append(Inert.Line(line));
+        }
+
+        return said.ToString();
     }
 
     /// <summary>The node loops joined from one table, each with what its project calls the checkouts it starts.</summary>

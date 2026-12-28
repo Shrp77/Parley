@@ -1427,6 +1427,11 @@ with the time, in UTC; the banner and what the web console writes are kept as th
 - whether the web console it started is serving, and everything that console writes, its warnings
   included (such as a name in `webUi.hosts` it left out, or the other names it answers to), with any
   control characters in them made harmless;
+- when an agent's process that this machine's node started ends by itself: its exit code and the last
+  lines of what it wrote as errors, so you can see that it was signed out, say. Those lines are the
+  program's own and could hold a password or a key. So a line that names one is left out with the line
+  after it, and any word that does not look ordinary is written `[…]`. Read the lines before you send
+  them to somebody all the same;
 - an exception that ends the process, and one a background task raised that nothing handled;
 - that the process is exiting, with its exit code.
 

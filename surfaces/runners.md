@@ -16,6 +16,8 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
 - **`.mcp.json` is written for every runner** and is the only file holding the identifier. A runner's own server file
   (`.agents/mcp_config.json`) holds the plain `parley` entry and nothing about the machine, follows every `.mcp.json`
   writer rule in `broker.md`, and is refused, not skipped, through a link.
+- **A runner's stderr is kept and logged only through `StderrTail`** (`Parley.Headless`), which judges each line before
+  it is kept, because it may hold a credential. Guards: `StderrTailTests`, `TheLogSaysWhyAProcessEndedTests`.
 - **Guards.** `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` (detection, arguments, reader, a fake resident
   session) and `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` (what enrolment writes, again, described,
   through a link), and the terminal's add in `AddingTests` (the pointer in the runner's file). A new runner gets the same
