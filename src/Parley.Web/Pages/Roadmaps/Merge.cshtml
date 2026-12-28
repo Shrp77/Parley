@@ -23,7 +23,8 @@
     }
     @if (Model.CanMergeNow)
     {
-        <form method="post" asp-page-handler="Now" class="check-merge">
+        @* With its values, which the address drops when only the handler is named: the press then opened Projects and did nothing. *@
+        <form method="post" asp-page-handler="Now" asp-route-project="@Model.Project" asp-route-id="@roadmap.Id" asp-route-from="@Model.From" class="check-merge">
             <p>
                 <strong>Merge now:</strong> @Model.Coordinator!.Value.Value is sent the words you saw when you sent the check, then
                 every answer that is in, quoted, and the names of the agents that have not answered yet.

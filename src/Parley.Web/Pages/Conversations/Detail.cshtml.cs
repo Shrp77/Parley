@@ -754,7 +754,7 @@ public sealed class DetailModel(
     private async Task<IActionResult> NotPressedAsync(string nothing)
     {
         SendProblem = $"{(Pressed is null ? "Your message was not sent" : nothing)}, because this page's address belongs to another button. "
-            + "Open the conversation again from the list, then try again.";
+            + "Try again. If it is refused again, reload the page first.";
 
         await OnGetAsync().ConfigureAwait(false);
 
@@ -1332,8 +1332,8 @@ public sealed class DetailModel(
             return RedirectToPage("/Index");
         }
 
-        // **The page this returns ticks what the person sent to**, never what the link it was opened from named: the form
-        // posts back to that link, and `With=` there would otherwise tick an agent the person had not chosen.
+        // **The page this returns ticks what the person sent to**, never what an address names: `With=` in one a post was
+        // sent to would otherwise tick an agent the person had not chosen.
         With = [.. Targets];
 
         // **Everybody, resolved here rather than by checking boxes in a browser.** The alternative

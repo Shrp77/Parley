@@ -176,10 +176,15 @@ public sealed class TheCoordinatorMergesACheckTests
 
         using var client = console.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-        var token = TokenIn(await client.GetStringAsync(MergePage, Ct));
+        var page = await client.GetStringAsync(MergePage, Ct);
+        var token = TokenIn(page);
+
+        // The address the button itself posts to: it once named neither the project nor the check, and the press did nothing.
+        var form = Regex.Match(page, "<form[^>]*class=\"check-merge\"[^>]*>", RegexOptions.None, TimeSpan.FromSeconds(2)).Value;
+        var action = WebUtility.HtmlDecode(Regex.Match(form, "action=\"([^\"]*)\"", RegexOptions.None, TimeSpan.FromSeconds(2)).Groups[1].Value);
 
         using var posted = await client.PostAsync(
-            new Uri(MergePage + "&handler=Now", UriKind.Relative),
+            new Uri(action, UriKind.Relative),
             new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }),
             Ct);
 
