@@ -72,6 +72,24 @@ public sealed class AProcessThatEndsByItselfIsToldTests : IDisposable
         Assert.False(_ended.Task.IsCompleted);
     }
 
+    /// <summary>The node ends one that stopped reading its input, so the log must not send a person to look for a crash.</summary>
+    [Fact]
+    public async Task One_that_was_killed_for_not_taking_its_prompt_is_not_said_to_have_ended_by_itself()
+    {
+        var agent = Start(StubRunner.NotReading(_workspace));
+
+        agent.Watch(Watching());
+
+        // Far beyond any pipe's buffer, so the write can only finish if the agent reads.
+        var outcome = await agent.TakeTurnAsync(new string('x', 4 * 1024 * 1024), TimeSpan.FromSeconds(2), Ct);
+
+        // Disposing waits for its end to be told, if it is going to be.
+        await agent.DisposeAsync();
+
+        Assert.True(outcome.ProcessDied, outcome.Describe());
+        Assert.False(_ended.Task.IsCompleted);
+    }
+
     [Fact]
     public async Task One_that_ended_as_its_agent_is_let_go_is_told_before_that_is_done()
     {

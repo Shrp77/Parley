@@ -114,6 +114,9 @@ internal sealed partial class StderrTail
 
         if (string.IsNullOrWhiteSpace(text))
         {
+            // Blank as far as it was looked at: what was cut from it may still have named one.
+            _afterAName |= cut;
+
             return;
         }
 

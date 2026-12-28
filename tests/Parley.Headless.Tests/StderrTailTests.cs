@@ -124,6 +124,11 @@ public sealed class StderrTailTests
         Assert.Equal([StderrTail.WithheldLine], tail.Lines());
     }
 
+    /// <summary>A line blank as far as it was looked at may have named a credential after that.</summary>
+    [Fact]
+    public void The_line_after_a_cut_blank_one_is_left_out() =>
+        Assert.Equal([StderrTail.WithheldLine, "then it stopped"], Kept(new string(' ', 1000) + "password:\nhunter\nthen it stopped"));
+
     [Fact]
     public void Colours_are_taken_off() => Assert.Equal("Error: it stopped", One("\u001b[1;31mError:\u001b[0m it stopped"));
 }

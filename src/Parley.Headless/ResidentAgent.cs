@@ -608,6 +608,14 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // could be put to it again. The context a timeout keeps alive is out of reach, so the process is killed and
                 // the turn is reported as its death, which is what the node replaces on the next wake. The kill is also
                 // what ends the write, which a cancel cannot reach on every platform.
+                //
+                // Said to be this node's doing, or the log would tell a person that it ended by itself. Not when it had
+                // already gone: that ending is its own.
+                if (IsAlive)
+                {
+                    _toldToGo = true;
+                }
+
                 Kill();
 
                 try
