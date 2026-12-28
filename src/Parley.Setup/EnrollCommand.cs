@@ -1410,44 +1410,16 @@ public static class EnrollCommand
                             $"{launchPath} leads to another machine, and Parley does not look up a path there");
                     }
 
-                    string? clientMcpText = null;
+                    var clientMcpText = includeClientMcp
+                        ? RunnerFileRefusal.Mark(() => Enrolment.PlannedRunnerFile(entry.Workspace))
+                        : null;
 
-                    if (includeClientMcp)
-                    {
-                        var clientMcpPath = Enrolment.ClientMcpPath(entry.Workspace);
-                        var clientFolder = Path.GetDirectoryName(clientMcpPath)!;
-                        // Refused as the write refuses it, so the plan says what the write would.
-                        if (Enrolment.RunnerFolderRefusal(clientFolder) is { } refused)
-                        {
-                            throw new InvalidDataException(refused);
-                        }
+                    // The instructions file is decided as the write decides it: a link, or one that is not UTF-8, is
+                    // left alone with the write's note and the plan carries on.
+                    var (instructionsText, declined) = await Enrolment
+                        .PlannedInstructionsAsync(instructionsPath, cancellationToken).ConfigureAwait(false);
 
-                        if (LocalOpen.Folder(clientFolder) == LocalOpenStatus.Opened)
-                        {
-                            var (clientRead, readClientText) = LocalOpen.ReadText(clientMcpPath, json: true);
-
-                            if (clientRead is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed)
-                            {
-                                throw new InvalidDataException(
-                                    $"{clientMcpPath} leads to another machine, and Parley does not look up a path there");
-                            }
-
-                            clientMcpText = readClientText;
-                        }
-                    }
-
-                    // The instructions file is decided as the write decides it: a link is left alone with the
-                    // write's note and the plan carries on.
-                    var declined = Enrolment.InstructionsDeclined(instructionsPath);
-
-                    plan = Decide(
-                        existingLaunchText,
-                        declined is not null
-                            ? await Enrolment.DeclinedTextAsync(declined, instructionsPath, cancellationToken)
-                                .ConfigureAwait(false)
-                            // Prose of any length, so not bounded as the JSON beside it is (lens 3 run 147).
-                            : LocalOpen.ReadText(instructionsPath, json: false).Text,
-                        clientMcpText);
+                    plan = Decide(existingLaunchText, instructionsText, clientMcpText);
 
                     if (declined is not null && plan.Instructions is not null)
                     {
@@ -1466,7 +1438,8 @@ public static class EnrollCommand
                           + "Close whatever holds it, or give this account access, and run this again."
                         : ex.Data.Contains(RegistryRefused)
                         ? $"{entry.Agent}: not enrolled, and nothing was written for it — {ex.Message}"
-                        : $"{entry.Agent}: {launchPath} cannot be merged into — {OneSentence(ex.Message)}\n"
+                        : $"{entry.Agent}: {(RunnerFileRefusal.Is(ex) ? Enrolment.ClientMcpPath(entry.Workspace) : launchPath)} "
+                          + $"cannot be merged into — {OneSentence(ex.Message)}\n"
                           + "Fix or move it first; enrolling would replace what is there.").ConfigureAwait(false);
 
                 // The rows already done are recorded, so what they printed is true: their files are written, and the

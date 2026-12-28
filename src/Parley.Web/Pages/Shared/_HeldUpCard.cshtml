@@ -32,7 +32,7 @@
             else if (stall.Setup is { } setup)
             {
                 @* Its checkout is not set up: Start it can't help until that is fixed (feature 065). *@
-                <partial name="_HoldAct" model="new HoldAct(SetupHolds.KeyFor(setup.Kind, StartEverything.Machine(agent)), SetupHolds.Act, agent.Name)" />
+                <partial name="_HoldAct" model="new HoldAct(SetupHolds.KeyFor(setup, StartEverything.Machine(agent)), SetupHolds.Act, agent.Name)" />
             }
             else if (GraphMenus.Move(agent) is { } move)
             {

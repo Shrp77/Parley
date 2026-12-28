@@ -490,7 +490,8 @@ not that one line is never rewritten, because only a reader of its lines can tel
 and roster a tool wrote; the plan names it, and the plugin's `/parley:write-peers` moves the project's lines into
 `.parley/peers.md` word for word and leaves the line in its place. Nothing is written through a `.parley` or
 `.parley/files` that is a link, a file or a folder off this machine: that write is declined with a sentence and the rest
-of the enrolment goes on. `.mcp.json` stays at the root, and `.parley` holds nothing about the machine or its memberships.
+of the enrolment goes on. An instructions file that is a link, or is not valid UTF-8 text, is left alone in the same way:
+adding a line writes the whole file again, which would damage one saved in another encoding. `.mcp.json` stays at the root, and `.parley` holds nothing about the machine or its memberships.
 
 **A runner that reads its servers from a file of its own is given the same entry there.** The registry's `command` says
 which runner starts the agent (§11.1). Claude Code reads `.mcp.json`. Google's Antigravity CLI (`agy`) reads a workspace's
@@ -503,7 +504,10 @@ that one is there. The file holds no identifier, project, machine or name: `.mcp
 and is still the one file that says which agent the repository is. It sits where its runner reads it, outside `.parley`,
 for the reason `.mcp.json` does. Nothing is written through a `.agents` that is a link, a file or a folder off this
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
-no tools to say what is wrong.
+no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own. An agent whose
+runner's file is missing or starts no adapter is not set up, and is not started (§11.6). What Antigravity lets
+its agents use is the person's to say, in its own settings outside the repository, which Parley never writes or reads. An
+enrolment names the rule it needs for Parley's tools.
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
@@ -4183,7 +4187,7 @@ as a framed record and nothing more (§5.8). §10.2 is what the person running t
 | `search_history(words, participant?, conversation?, type?, since?, until?, continue_after?, project?)` | Find messages of this project by words, optionally only those from or to one `participant`: every word, at most eight different ones, must occur in the message's text, ignoring the case of the letters A to Z and no other. Words are plain text and no operator is read, and a word with a control, invisible (format or tag) or line-separating character, or that is not well-formed text, is refused. Returns at most 20 matches, newest first, each with its exchange, message, conversation, sender, recipient, kind, time and a snippet of at most 240 characters, never a whole message, and how many more there are; `continue_after` pages. The caller then reads the exchange it needs with `read_exchange`. Changes nothing, as `read_exchange` changes nothing. Recorded for the person with the words and the number of matches (§5.8). |
 | `conclude(conversation_id, finished, project?)` | Say whether you are finished with a discussion. The first call opens a poll; later calls answer one. Saying finished in a roadmap item's conversation is refused, saying only the person closes it (§5.7). |
 | `file_place(path, name?, conversation_id?, project?)` | Place a file from the caller's own repository (`path`; its bytes go to the broker, `name` defaults to the file's own) in a conversation's folder of the file location (§9.5). The conversation is assigned as a Request's is (§5.0), and placing makes the caller a participant. Returns the conversation, the name placed and, when characters outside the set renamed it, the name asked for, the size and the broker's content hash, and whether the file was placed or already current; or a refusal naming, where one exists, the agent that placed the name, or the file a renamed placement collides with. A name the conversation already holds with other content is refused, whoever placed it: a placed file is never changed, and a new version goes under a new name. A connection to the broker lost during the placement is said apart from any refusal, as `connectiondropped`: lost before the whole file was sent, nothing was placed; lost after, it may have been, and the caller lists the conversation's files before placing it again. |
-| `file_fetch(name, to?, conversation_id?, expect_sha256?, replace?, project?)` | Write one whole content of a file into the caller's own repository, at `to` (an existing folder keeps the file's name), never over a different file unless `replace` says so. With no `to` it goes in `.parley/files/` under its placed name: the adapter makes that folder, refusing a `.parley` or `.parley/files` that is a link, a file or off this machine, and writes `.parley/files/.gitignore` (§4.1.2) when nothing is at that name, so the file stays out of git. Refused, writing nothing, when the file's hash is not the one expected, and when the destination is not a kind of file that can be placed (`.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`), lies under a `.parley` folder at any depth, except as a file in the repository root's `.parley/files/`, or under a folder an agent's client reads its configuration from (`.git`, `.claude`, `.github`, `.cursor`, `.codex`, `.gemini`, `.windsurf`, `.clinerules`, `.roo`, `.kiro`, `.amazonq`, `.junie`, `.continue`), or is named as standing instructions (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CONVENTIONS.md`) at any depth (§13); when it holds a colon, which on Windows names a hidden part of another file; and when it ends in a separator naming a folder that is not there. A file that arrives at the destination while the fetch streams is never written over unless replacing was asked for. Refused as tampered, writing nothing and starting a sweep, when the bytes on disk are not the bytes placed; refused too when the file is held for writing by another program or cannot be read. The adapter verifies what it wrote and reports it, and only then is the fetch recorded, so a gone notice follows if the file later goes (§9.5). Never returns the file's contents. |
+| `file_fetch(name, to?, conversation_id?, expect_sha256?, replace?, project?)` | Write one whole content of a file into the caller's own repository, at `to` (an existing folder keeps the file's name), never over a different file unless `replace` says so. With no `to` it goes in `.parley/files/` under its placed name: the adapter makes that folder, refusing a `.parley` or `.parley/files` that is a link, a file or off this machine, and writes `.parley/files/.gitignore` (§4.1.2) when nothing is at that name, so the file stays out of git. Refused, writing nothing, when the file's hash is not the one expected, and when the destination is not a kind of file that can be placed (`.md`, `.txt`, `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`), lies under a `.parley` folder at any depth, except as a file in the repository root's `.parley/files/`, or under a folder an agent's client reads its configuration from (`.git`, `.claude`, `.github`, `.cursor`, `.codex`, `.gemini`, `.agents`, `.windsurf`, `.clinerules`, `.roo`, `.kiro`, `.amazonq`, `.junie`, `.continue`), or is named as standing instructions (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `CONVENTIONS.md`) at any depth (§13); when it holds a colon, which on Windows names a hidden part of another file; and when it ends in a separator naming a folder that is not there. A file that arrives at the destination while the fetch streams is never written over unless replacing was asked for. Refused as tampered, writing nothing and starting a sweep, when the bytes on disk are not the bytes placed; refused too when the file is held for writing by another program or cannot be read. The adapter verifies what it wrote and reports it, and only then is the fetch recorded, so a gone notice follows if the file later goes (§9.5). Never returns the file's contents. |
 | `file_list(conversation_id?, page_size?, page_token?, project?)` | The files in the location: conversation, name, size, content hash, placer and when, with totals. Paged, and the broker bounds the page whatever is asked for. |
 | `file_remove(files, project?)` | Remove files the caller placed. Every other name is refused, naming its placer, and so is a file whose size or time on disk is not what was placed, which starts a sweep (§9.5), without preventing the rest. |
 | `propose_roadmap(title, items, conversation_id?, revises?, project?)` | Put forward a roadmap (§5.7): a short title and an ordered list of items, each one line with, where known, the agent it is meant for and the earlier items it needs. `conversation_id` says where it came from, and must be a conversation the caller took part in; `revises` names, by title only, a roadmap it would change. Stores a proposal and nothing else: it opens no exchange, writes no message, and creates no roadmap until a person confirms it. Returns the proposal's identifier. Refused, with a sentence the agent can act on, for an empty list, for a line break in the title or an item, for an intended agent that is not in the project or is Parley, which takes no work (an item may be the person's own, and starting it ticks nobody), for a conversation the caller took no part in, with the same sentence whether or not that conversation exists, and for the person seat and Parley, which propose nothing. There is no operation by which an agent reads, changes, reorders, removes or marks done a roadmap, and none may be added (principle 2.12). |
@@ -4604,7 +4608,9 @@ Five things end a resident agent, and nothing else may:
    the meantime, or any while the registry cannot be read, is left stopped, and the next work for it starts it as on any
    other day. One still in another of them is started for that project, also when the loop of the project that asked has
    ended; one whose every such project has stopped its node is left stopped, and the log says so. The node knows only its own machine's registry, so an agent retired or purged
-   on the broker is restarted once more and its new process is refused when it attaches. Nobody is asked, because signing in
+   on the broker is restarted once more and its new process is refused when it attaches. An agent whose new process is another
+   runner is let go at once, whoever asked for the restart, and no other agent is restarted for it, because the old runner has
+   not answered. Nobody is asked, because signing in
    again is already the person's word that the work should go on. It gives way to a person: an agent they stopped
    has no process to try, a stop or restart of theirs that is waiting for the turn to end stands, and a stop asked while
    one process has gone and the next is not yet attached reaches the node and is done instead of the restart. A stop,
@@ -4698,17 +4704,26 @@ turn (§11.6) are the same for both.
 
 | | Claude Code | Antigravity |
 |---|---|---|
-| Added to the command | `-p --input-format stream-json --output-format stream-json --verbose`, and `-n <name>` unless the command names one | `--input-format stream-json --output-format stream-json`, and the checkout as `--add-dir <folder>` unless the command names one. No name: it has no flag for one |
+| Added to the command | `-p --input-format stream-json --output-format stream-json --verbose`, and `-n <name>` unless the command names one | `--input-format stream-json --output-format stream-json`. No name: it has no flag for one |
 | A turn | `{"type":"user","message":{"role":"user","content":[{"type":"text","text":…}]}}` | `{"event":"user","message":{"content":…}}` |
-| A turn's end | the `result` line: `is_error`, `stop_reason`, `total_cost_usd`, `num_turns`, `permission_denials`, `origin` | the `result` event: any `status` but `SUCCESS`, or an `error`, is an error; `finished_reason`, `num_turns`, `denied_actions`; no cost and no origin |
+| A turn's end | the `result` line: `is_error`, `stop_reason`, `total_cost_usd`, `num_turns`, `permission_denials`, `origin` | the `result` event: any `status` but `SUCCESS`, or an `error`, is an error; `finished_reason`; the turn's own share of `num_turns` and of the refusals; no cost and no origin |
 
-A command that names its own `--input-format` is taken at its word and nothing is added. An Antigravity command that names
-an output format other than `stream-json` is refused, since Antigravity reads stream-json turns only with stream-json
-output. What Antigravity reports is read from the fields its documentation names, and nothing more: it reports no cost, so
-a turn costs nothing; it names no origin, so every turn reads as one the node gave; and none of the reasons a runner cannot
+A command that names its own `--input-format` is taken at its word and nothing is added. A flag may be written `--flag value`
+or `--flag=value`. An Antigravity command that gives `-p`, or an output format other than `stream-json`, is refused both when
+it is enrolled and when it is started: a resident session reads its turns from standard input, and Antigravity reads
+stream-json turns only with stream-json output.
+
+**A node adds no permission to either command.** What an agent may use is the person's to say, in the runner's own settings,
+and that includes Parley's tools (§4.1.2).
+
+**An Antigravity turn is told its own numbers.** Its `result` carries totals for the whole session, so a turn's `num_turns`
+is what was added since the last result of the same process. Its refusals are the tool steps refused within the turn, or
+what `denied_actions` grew by where that is more. A turn after a refusal with none of its own reports none.
+
+Antigravity reports no cost, so a turn costs nothing; it names no origin, so every turn reads as one the node gave; and none of the reasons a runner cannot
 take turns (§11.6), the background tasks it runs or its usage limit is read from it, because those are read from Claude
-Code's own lines. A node's `kill` ends only a process named for a runner (§10.2). The Antigravity half rests on Google's
-documentation and has not been run against `agy` itself; what it has not confirmed is listed in `docs/runners.md`.
+Code's own lines. A node's `kill` ends only a process named for a runner (§10.2). What has been checked against `agy`
+itself, and what has not, is listed in `docs/runners.md`.
 
 **Consent is installing the node.** A machine runs a node because somebody put it there and listed
 the repositories on it, and that listing is the permission: these agents may be started when a
@@ -4833,6 +4848,22 @@ stopped; it is unknown**, and no surface may say otherwise. Its turns are report
 process its machine's node started (§11.7), or, when it is not running at all, when that node can start it.
 **One opened outside Parley is unknown**: no node gives it a turn, so nothing reports one, and what the node
 last reported for that name describes a different process.
+
+**The node's output says why a process ended.** When a process the node started ends without being told to, the node
+writes its exit code and the end of what it wrote to standard error: its last 10 lines that are not blank, each cut to
+200 characters and neutralised. That text is the runner's own and may hold a credential (§12), so it is judged before it
+is kept, even in memory. A line that names one (`token`, `password`, `Authorization` and the like) is left out, and so
+is the line after it. So is the line after one longer than 1,000 characters, of which only the start is judged. On every
+other line a word is kept only when it is made of ordinary words and numbers of at most five digits, alone or joined as
+in a path or a flag; any other word is written `[…]`. A credential made only of letters or short numbers, on a line that does not
+say it is one, would pass. The node reports none of this text to a broker.
+
+**It also says what kind of tool a turn was refused.** A turn with a refusal is written with how many there were and the
+runner's own name for each kind, once each and at most five, whether or not the runner calls the turn a success, and
+whether the node gave the turn or the agent began it on its own. The count comes with the turn's result, so a turn the
+node stopped waiting for has none: one the node gave is written with 0, and one the agent began is not written. A name
+is taken only when it is at most 64 letters, digits, `_`, `-` and `.`. What the call was to do is never written, because
+a command line may hold a credential. The broker is told only how many.
 
 **A turn's end is not the end of the agent's work.** A runner can start sub-agents or commands in the
 background and end its turn with its reply while they run; Claude Code does this by default for a sub-agent
@@ -5005,7 +5036,8 @@ most 200 characters by the node and again by the broker.
   runner working. A person's stop clears it once the process has gone, and not before, since its row reads
   running until then; a retirement and a purge clear it at once, since a retired agent is not tried and a new agent of a
   purged name must not inherit it; a person's restart, and the node's own retry, keep it until the new process
-  says. The node tells every project it is in when a launch is a start of an agent that was not running, and a start lets
+  says, unless the new process is another runner (§11.1), of which the reason says nothing. The node tells every project it
+  is in when a launch is a start of an agent that was not running, or a restart as another runner, and either lets
   it go there, so a report of the last process landing late, older than the launch, cannot hand it to the new one.
 - **Each surface says it where the person looks** (feature 049): one banner a machine and reason on every page, naming
   the agents and what waits for them, with the one thing only the person can do (sign in, add credit, or nothing while a
@@ -5018,12 +5050,16 @@ The node then gets the work going again without being asked (§11.1).
 **An agent whose checkout is not set up is not started, and the node says why.** An adapter that finds no name for itself
 (§4.1.2) starts with none, and its tools refuse. Started there, an agent takes a turn, collects nothing and ends cleanly,
 so it reads as one with nothing to do, at every wake, for as long as nobody reads its transcript. So before a node launches an
-agent it reads the agent's folder as the adapter would, by the same rule:
+agent it reads the agent's folder as the adapter would, by the same rule. For an agent whose runner reads its servers from
+a file of its own (§4.1.2) it then reads that file too: with no usable `parley` server there, the session would have no
+Parley tools at all.
 
 - **Twelve reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
   the *Agents registry cannot be read*; either file is *held open* by another program; the *folder is not there* (§14); or it is there and *cannot be opened*. A
   `.mcp.json` with no `parley` entry is none of them: the adapter may be configured elsewhere, and takes its name all the same.
+  Three of them are also said of the runner's own file, and the path says which file it is: *missing*, *held open*, and
+  *unreadable*, which there includes a file with no `parley` server that has a command.
 - **The reason is the node's own reading, never an agent's words.** It travels with the path it is about, at most 400
   characters, and the setting's name (only when it is letters, digits and underscores, at most 64) or the reader's complaint, at most 200, each held to one neutralised line by the node and again by the broker.
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
@@ -5044,7 +5080,8 @@ agent it reads the agent's folder as the adapter would, by the same rule:
   surface says a setup was put right on that alone: a node that has only just joined has read nothing. A purge clears it, and a kind the broker does not know is ignored.
 - **Each surface says the reason where the person looks**, in the words and places a runner's is said: a banner a machine and
   reason, the held-up state after a stop, the agents list, the graph and the conversation. With it goes the one thing to do,
-  a command where one helps (`parley repair`, §4.1.2), in place of *Start it*, which can't help. *Start* on the agent's own page, its
+  a command where one helps (`parley repair`, §4.1.2, or `parley enroll .` in the agent's folder for the runner's own file, which a
+  repair does not write), in place of *Start it*, which can't help. *Start* on the agent's own page, its
   terminal row and the command line stays: it has the node read the setup again at once, and answers with the reason. A conversation says it of an agent that has not collected the person's message too,
   which such an agent never can. Parley enrols, moves and commits nothing by itself.
 

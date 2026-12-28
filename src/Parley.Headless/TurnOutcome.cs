@@ -53,6 +53,10 @@ public sealed record TurnOutcome(
     /// <see cref="ResidentAgent.GivenTurnSettledAsync"/> knows this turn by once it ran out of time.</summary>
     public long Prompts { get; init; }
 
+    /// <summary>Gets what kinds of tool were refused, each once: the runner's own names for them, never what a call was to
+    /// do, which may hold a secret (<see cref="RefusedTools"/>). Empty when none was refused or none had a plain name.</summary>
+    public IReadOnlyList<string> RefusedKinds { get; init; } = [];
+
     /// <summary>Gets whether the turn ran to a clean finish.</summary>
     public bool Succeeded => Completed && !IsError && !TimedOut && !ProcessDied;
 

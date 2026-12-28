@@ -318,7 +318,8 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal("billing@server-b is not working: 1 permission was refused.", one.Head());
         Assert.Equal("billing@server-b is not working: 2 permissions were refused.", two.Head());
-        Assert.StartsWith("Allow it in that repository’s settings, then start it. It read this", one.Why(Now), StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Allow it in its Claude Code or Antigravity settings, then start it. It read this", one.Why(Now), StringComparison.Ordinal);
         Assert.NotNull(one.Start);
     }
 

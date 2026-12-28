@@ -147,6 +147,11 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
         Assert.Equal("agy", await CommandOfAsync(orders));
         Assert.Equal(before, Files(orders));
+
+        // What every screen tells a person to run where the file has gone.
+        File.Delete(Path.Combine(orders, ".agents", "mcp_config.json"));
+        Assert.Equal(0, (await EnrollAsync(orders)).Code);
+        Assert.Equal(before, Files(orders));
     }
 
     [Fact]
@@ -163,6 +168,24 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         Assert.False(File.Exists(Registry));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Enrolling_agy_says_which_rule_a_person_has_to_add_and_where(bool describe)
+    {
+        // Without a rule every Parley tool is refused, and nothing else tells the person so.
+        var (code, said, _) = await RunAsync([Checkout("orders"), "--command", "agy"], describe);
+
+        Assert.Equal(0, code);
+        Assert.Contains(
+            "in ~/.gemini/antigravity-cli/settings.json, add mcp(parley/*) to permissions.allow", said, StringComparison.Ordinal);
+        Assert.Contains(
+            "A command with its own --settings does not use that list, so add the rule to those settings too", said,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Allow the commands and file edits its work needs as well, or it stops at the first one", said, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Claude_Code_gets_no_runner_file()
     {
@@ -171,6 +194,7 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         var (code, said, complained) = await EnrollAsync(orders);
 
         Assert.True(code == 0, $"exit {code}\n{complained}\n{said}");
+        Assert.DoesNotContain("antigravity", said, StringComparison.OrdinalIgnoreCase);
         Assert.False(Directory.Exists(Path.Combine(orders, ".agents")));
         Assert.True(File.Exists(Path.Combine(orders, "CLAUDE.md")));
         Assert.Equal(AgentsRegistry.Command, await CommandOfAsync(orders));
@@ -244,6 +268,88 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
         Assert.Contains("link", said + complained, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
     }
+
+    [Theory]
+    [InlineData("[]", false)]
+    [InlineData("[]", true)]
+    [InlineData("{ \"mcpServers\": {", false)]
+    [InlineData("{ \"mcpServers\": {", true)]
+    [InlineData("{\"mcpServers\":{\"parley\":{\"serverUrl\":\"https://example.com/other\"}}}", false)]
+    [InlineData("{\"mcpServers\":{\"parley\":{\"serverUrl\":\"https://example.com/other\"}}}", true)]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    public async Task A_refusal_over_the_runner_file_names_that_file_and_not_the_other(string? text, bool describe)
+    {
+        var orders = Checkout("orders");
+
+        if (text is null)
+        {
+            // A file where the folder belongs.
+            await File.WriteAllTextAsync(Path.Combine(orders, ".agents"), "mine", Ct);
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.Combine(orders, ".agents"));
+            await File.WriteAllTextAsync(RunnerFile(orders), text, Ct);
+        }
+
+        var (code, _, complained) = await RunAsync([orders, "--command", "agy"], describe);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains($"{Slashed(RunnerFile(orders))} cannot be merged into", Slashed(complained), StringComparison.Ordinal);
+        Assert.DoesNotContain(".mcp.json", complained, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refusal_over_the_launch_configuration_still_names_that_one()
+    {
+        var orders = Checkout("orders");
+
+        await File.WriteAllTextAsync(Path.Combine(orders, ".mcp.json"), "[]", Ct);
+
+        var (code, _, complained) = await EnrollAsync(orders, "--command", "agy");
+
+        Assert.NotEqual(0, code);
+        Assert.Contains($"{Slashed(Path.Combine(orders, ".mcp.json"))} cannot be merged into", Slashed(complained), StringComparison.Ordinal);
+    }
+
+    // Enrolment writes a folder with forward slashes on every platform.
+    private static string Slashed(string text) => text.Replace('\\', '/');
+
+    [Fact]
+    public async Task Adding_an_agent_whose_runner_file_is_not_JSON_names_that_file()
+    {
+        // The terminal prints the refusal's own words, so the words have to name the file.
+        var orders = Checkout("orders");
+
+        Directory.CreateDirectory(Path.Combine(orders, ".agents"));
+        await File.WriteAllTextAsync(RunnerFile(orders), "{ \"mcpServers\": {", Ct);
+
+        var entry = new EnrollmentEntry(orders, "orders", null, Unattended: true) { Enroll = true, Command = "agy" };
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(
+            () => Enrolment.AddAsync(entry, "acme", Registry, Path.Combine(orders, "AGENTS.md"), Ct));
+
+        Assert.Contains(".agents/mcp_config.json", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("agy --output-format=json", "--output-format")]
+    [InlineData("agy --output-format json", "--output-format")]
+    [InlineData("agy -p hello", "-p")]
+    public async Task A_command_that_could_never_give_a_turn_is_refused_before_anything_is_written(string command, string named)
+    {
+        var orders = Checkout("orders");
+
+        var (code, said, complained) = await EnrollAsync(orders, "--command", command);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains($"must leave out {named}", said + complained, StringComparison.Ordinal);
+        Assert.Empty(Files(orders));
+        Assert.True(!File.Exists(Registry) || await CommandInRegistryAsync() is null, "the registry recorded it");
+    }
+
+    private async Task<string?> CommandInRegistryAsync() =>
+        (JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!["agents"] as JsonObject)?.FirstOrDefault().Value?["command"]?.GetValue<string>();
 
     [Theory]
     [InlineData("--leave", "acme")]

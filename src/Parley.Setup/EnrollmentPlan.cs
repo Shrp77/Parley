@@ -545,7 +545,10 @@ public static class EnrollmentPlan
 
         if (includeClientMcpConfig)
         {
-            clientMcpOutput = DescribeClientMcp(clientMcpConfiguration, notes);
+            clientMcpOutput = RunnerFileRefusal.Mark(() => DescribeClientMcp(clientMcpConfiguration, notes));
+
+            // Said at every enrolment and never checked: that file is the person's, and nothing here opens it.
+            notes.Add(AllowInAntigravity);
         }
 
         // A line that names a different directory is rewritten. The registry is the file a node reads
@@ -586,9 +589,17 @@ public static class EnrollmentPlan
         };
     }
 
+    /// <summary>What a person has to do for Antigravity to let an agent use Parley's tools with nobody there to approve one.</summary>
+    internal const string AllowInAntigravity =
+        "for you to do: in ~/.gemini/antigravity-cli/settings.json, add mcp(parley/*) to permissions.allow, once on this machine. "
+        + "Unless a rule allows them, Antigravity refuses the agent's Parley tools. Parley never writes that file. "
+        + "A command with its own --settings does not use that list, so add the rule to those settings too. "
+        + "Allow the commands and file edits its work needs as well, or it stops at the first one: docs/runners.md in Parley's "
+        + "repository shows how";
+
     private static string? DescribeClientMcp(string? clientMcpConfiguration, List<string> notes)
     {
-        var label = AgentRunner.AntigravityMcpRelativePath.Replace('\\', '/');
+        var label = RunnerFileRefusal.Label;
         var parsed = clientMcpConfiguration is null ? null : StrictJson.Parse(clientMcpConfiguration);
 
         if (parsed is not null and not JsonObject)
