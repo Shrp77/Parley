@@ -28,6 +28,11 @@ public sealed record InvocationCommand(
 {
     /// <summary>Which runner protocol this command speaks.</summary>
     public RunnerKind Kind { get; init; } = RunnerKind.Claude;
+
+    /// <summary>Gets whether Parley added settings for the session (<see cref="SessionSettings"/>), which an Antigravity
+    /// from before it had <c>--settings</c> does not start with.</summary>
+    public bool GivesSettings { get; init; }
+
     /// <summary>
     /// The text that gives a resident agent a turn.
     /// </summary>
@@ -154,10 +159,6 @@ public sealed record InvocationCommand(
     /// The registry name to label the session with, or <see langword="null"/> to leave it unnamed.
     /// </param>
     /// <param name="timeout">How long to wait for a turn, or <see langword="null"/> for the default.</param>
-    /// <param name="workspace">
-    /// The repository directory, which Antigravity is also given as <c>--add-dir</c> unless the template names one, so its
-    /// <c>.agents</c> folder is read as the workspace's. Claude Code takes the working directory and is given nothing.
-    /// </param>
     /// <param name="kind">
     /// Explicit runner protocol to speak, or <see langword="null"/> to detect from the executable name.
     /// </param>
@@ -184,7 +185,6 @@ public sealed record InvocationCommand(
         string template,
         string? agent = null,
         TimeSpan? timeout = null,
-        string? workspace = null,
         RunnerKind? kind = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
@@ -223,14 +223,14 @@ public sealed record InvocationCommand(
 
             List<string> agyArgs = [.. given];
 
-            // The repository is named as a workspace folder as well as being the working directory. Unverified: the pull
-            // request that added this saw a headless `agy` miss `.agents/` without it, and Google's documentation neither
-            // says so nor contradicts it. Absolute, because `agy` before 1.6.1 skipped a relative `--add-dir` silently.
-            if (!string.IsNullOrWhiteSpace(workspace)
-                && !AgentRunner.Names(agyArgs, "--add-dir"))
+            // No --add-dir: agy 1.6.4 reads the `.agents/` of the folder it starts in with and without it, and starts the
+            // servers it names in that folder.
+            var grants = AgentRunner.TakesSessionSettings(given);
+
+            if (grants)
             {
-                agyArgs.Add("--add-dir");
-                agyArgs.Add(Path.GetFullPath(workspace));
+                agyArgs.Add(AgentRunner.SessionSettingsFlag);
+                agyArgs.Add(SessionSettings(fileName));
             }
 
             // An output format the template named is stream-json, or it was refused above, so only the input half is missing.
@@ -241,6 +241,7 @@ public sealed record InvocationCommand(
             return new InvocationCommand(fileName, agyArgs, timeout ?? DefaultTimeout)
             {
                 Kind = RunnerKind.Antigravity,
+                GivesSettings = grants,
             };
         }
 
@@ -259,6 +260,30 @@ public sealed record InvocationCommand(
         {
             Kind = RunnerKind.Claude,
         };
+    }
+
+    /// <summary>The settings that let one Antigravity session use Parley's own tools, and nothing more.</summary>
+    /// <param name="fileName">The executable.</param>
+    /// <returns>The JSON <c>--settings</c> takes.</returns>
+    /// <remarks>
+    /// <para>
+    /// A session has nobody to approve a tool, so without a rule Antigravity refuses every one of Parley's and the agent cannot
+    /// read what it was started for. The rule covers the server enrolment writes, by its name, for this session alone: the
+    /// person's own settings are neither read nor written.
+    /// </para>
+    /// <para>
+    /// An <c>agy.cmd</c> is read by <c>cmd.exe</c>, which takes a parenthesis outside its quotes for the end of a block when the
+    /// wrapper passes its arguments on inside one. There the two are written as JSON's own escapes, which leaves nothing in the
+    /// argument that <c>cmd.exe</c> acts on.
+    /// </para>
+    /// </remarks>
+    internal static string SessionSettings(string fileName)
+    {
+        const string Settings = """{"permissions":{"allow":[""" + "\"" + AgentRunner.ParleyToolsRule + "\"" + "]}}";
+
+        return fileName.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
+            ? Settings.Replace("(", "\\u0028", StringComparison.Ordinal).Replace(")", "\\u0029", StringComparison.Ordinal)
+            : Settings;
     }
 
     /// <summary>Renders the command for a log or a refusal message.</summary>

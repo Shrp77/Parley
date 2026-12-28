@@ -1169,7 +1169,7 @@ public static class NodeCommand
             try
             {
                 var workspace = catalogue.WorkspaceFor(identity) ?? Directory.GetCurrentDirectory();
-                var invocation = InvocationCommand.Parse(command, workspace: workspace);
+                var invocation = InvocationCommand.Parse(command);
 
                 // Named to the broker first, so the process it starts is known as Parley's (SPEC.md §11.7). Numbered before
                 // it starts, and every project is told that number, so a reading the process makes before another project
@@ -3025,7 +3025,7 @@ public static class NodeCommand
                 restarted = Watched(
                     ResidentAgent.Start(
                         agent,
-                        InvocationCommand.Parse(command, workspace: workspace),
+                        InvocationCommand.Parse(command),
                         workspace,
                         TimeProvider.System,
                         launched),
@@ -3467,6 +3467,14 @@ public static class NodeCommand
     {
         var said = new StringBuilder(
             string.Create(CultureInfo.InvariantCulture, $"  {agent.Value}: its process ended by itself, with exit code {ending.ExitCode}."));
+
+        // Said as what may be so: signed out, it ends as early.
+        if (ending.MayNotKnowSettings)
+        {
+            _ = said.Append(
+                " It ended before its session began. Parley starts Antigravity with --settings, which an older version does not know: "
+                + "if that is what it says, update Antigravity on this machine, then start the agent again.");
+        }
 
         if (ending.LastErrors.Count == 0)
         {

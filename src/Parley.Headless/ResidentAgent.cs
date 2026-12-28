@@ -106,6 +106,12 @@ public sealed class ResidentAgent : IAsyncDisposable
     private long _prompts;
     private long _lines;
 
+    // Whether its command was given settings for the session, which a runner that does not know them refuses to start with.
+    private readonly bool _givenSettings;
+
+    // Read and written only on the pump.
+    private readonly AntigravityTurns _turnsOfAgy = new();
+
     // Whether the runner has said that it began a turn since its last result, under _ownLock.
     private bool _begunSinceResult;
     private bool _outputEnded;
@@ -120,9 +126,10 @@ public sealed class ResidentAgent : IAsyncDisposable
     private volatile RunnerStanding? _standing;
 
     private ResidentAgent(
-        AgentName name, string workspace, Process process, RunnerKind kind, TimeProvider clock)
+        AgentName name, string workspace, Process process, RunnerKind kind, bool givenSettings, TimeProvider clock)
     {
         Name = name;
+        _givenSettings = givenSettings;
         Workspace = workspace;
         _process = process;
         _kind = kind;
@@ -472,7 +479,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 ex);
         }
 
-        return new ResidentAgent(name, workspace, process, command.Kind, clock)
+        return new ResidentAgent(name, workspace, process, command.Kind, command.GivesSettings, clock)
         {
             IssuedToken = environment is not null && environment.TryGetValue(Parley.Core.LaunchToken.Variable, out var token)
                 ? token
@@ -964,7 +971,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 // refusing would let one stray line end an otherwise healthy agent.
                 if (RunnerEvent.Read(line, _kind) is { } evt)
                 {
-                    Take(evt);
+                    Take(_kind == RunnerKind.Antigravity ? _turnsOfAgy.OfItsTurn(evt) : evt);
                 }
             }
         }
@@ -1411,7 +1418,13 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         _ = await Task.WhenAny(_errorPump, Task.Delay(LastWords)).ConfigureAwait(false);
 
-        var ending = new ProcessEnding(_process.ExitCode, _errors.Lines());
+        // Its session is named on the output pump, which reads to the end by itself once the process has gone.
+        _ = await Task.WhenAny(_outputPump, Task.Delay(LastWords)).ConfigureAwait(false);
+
+        var ending = new ProcessEnding(_process.ExitCode, _errors.Lines())
+        {
+            MayNotKnowSettings = _givenSettings && _sessionId is null && _process.ExitCode != 0,
+        };
 
         // Told to nobody, it would be dropped: a process can end before anybody has begun to watch it.
         await _watched.Task.ConfigureAwait(false);
@@ -1582,11 +1595,12 @@ public sealed class ResidentAgent : IAsyncDisposable
     /// <param name="Error">The runner's own error on an <c>assistant</c> line, or null on a line a model wrote.</param>
     /// <param name="OfSubAgent">Whether the line is a sub-agent's, which names the tool call that started it.</param>
     /// <param name="Limit">The usage limit's standing a <c>rate_limit_event</c> line gives, or null.</param>
+    /// <param name="RefusedStep">The number of an Antigravity step that ended because a tool was refused permission, or null.</param>
     internal sealed record RunnerEvent(
         string? Type, string? Subtype, string? SessionId, bool IsError, string? StopReason, double CostUsd,
         int ModelTurns, int PermissionDenials, string? Result, int? Tasks = null, string? OriginKind = null,
         IReadOnlyList<BackgroundTask>? Listed = null, string? Error = null, bool OfSubAgent = false,
-        LimitStanding? Limit = null)
+        LimitStanding? Limit = null, int? RefusedStep = null)
     {
         /// <summary>Reads one line.</summary>
         /// <param name="line">The line.</param>
@@ -1698,6 +1712,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
                 string? eventName = null, sessionId = null;
                 var result = default(AntigravityResult);
+                int? refusedStep = null;
 
                 while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
                 {
@@ -1712,6 +1727,9 @@ public sealed class ResidentAgent : IAsyncDisposable
                         case "result" when reader.TokenType == JsonTokenType.StartObject:
                             result = ReadAntigravityResult(ref reader);
                             break;
+                        case "step_update" when reader.TokenType == JsonTokenType.StartObject:
+                            refusedStep = ReadRefusedStep(ref reader);
+                            break;
                     }
 
                     // Past whatever value is left; nothing for a value already read to its end.
@@ -1724,9 +1742,9 @@ public sealed class ResidentAgent : IAsyncDisposable
                     return null;
                 }
 
-                // Mapped onto the events Take reads, so the node is one machine whatever runner it holds. Only the documented
-                // fields are read (antigravity.google/docs/cli/headless): no cost, and no origin, so every result ends a turn
-                // the node gave and none is taken for one the runner began itself.
+                // Mapped onto the events Take reads, so the node is one machine whatever runner it holds. It gives no cost and no
+                // origin, so every result ends a turn the node gave and none is taken for one the runner began itself. A
+                // result's numbers are the session's so far, which AntigravityTurns makes the turn's own.
                 return eventName switch
                 {
                     "init" => new RunnerEvent(
@@ -1745,13 +1763,81 @@ public sealed class ResidentAgent : IAsyncDisposable
                         Result: result.Response ?? result.Error),
                     _ => new RunnerEvent(
                         eventName, null, sessionId, IsError: false, StopReason: null,
-                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null),
+                        CostUsd: 0, ModelTurns: 0, PermissionDenials: 0, Result: null, RefusedStep: refusedStep),
                 };
             }
             catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
             {
                 return null;
             }
+        }
+
+        /// <summary>How the message begins of a step Antigravity ended because no rule allowed its tool, as 1.6.4 writes it.</summary>
+        private const string AntigravityRefused = "permission check failed for ";
+
+        // The step's number when it ended in that error, whatever else it holds; left on the object's end.
+        private static int? ReadRefusedStep(ref Utf8JsonReader reader)
+        {
+            var number = 0;
+            string? state = null, message = null;
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                switch (name)
+                {
+                    case "step_index": number = (int)Number(ref reader); break;
+                    case "state": state = String(ref reader); break;
+                    case "tool_info": message = Member(ref reader, "error", "message"); break;
+                }
+
+                reader.Skip();
+            }
+
+            return state == "ERROR" && message?.StartsWith(AntigravityRefused, StringComparison.Ordinal) == true ? number : null;
+        }
+
+        // The string an object holds at one member of another, or null; every other member is passed over, and it is left on the
+        // object's end.
+        private static string? Member(ref Utf8JsonReader reader, string outer, string inner)
+        {
+            string? found = null;
+
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                return null;
+            }
+
+            while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+            {
+                var name = Name(ref reader);
+
+                reader.Read();
+
+                if (name == outer && reader.TokenType == JsonTokenType.StartObject)
+                {
+                    while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+                    {
+                        var member = Name(ref reader);
+
+                        reader.Read();
+
+                        if (member == inner)
+                        {
+                            found = String(ref reader);
+                        }
+
+                        reader.Skip();
+                    }
+                }
+
+                reader.Skip();
+            }
+
+            return found;
         }
 
         /// <summary>The status Antigravity gives a turn that succeeded; any other ends it in error.</summary>
@@ -1764,7 +1850,7 @@ public sealed class ResidentAgent : IAsyncDisposable
         /// <param name="Response">Its <c>response</c>, the reply to this turn alone.</param>
         /// <param name="Error">Its <c>error</c>, present only on a failure; a value that is not a string reads as empty.</param>
         /// <param name="Turns">Its <c>num_turns</c>, which the runner adds up across a session's turns.</param>
-        /// <param name="Denied">How many entries its <c>denied_actions</c> holds.</param>
+        /// <param name="Denied">How many entries its <c>denied_actions</c> holds, which are the session's so far.</param>
         private readonly record struct AntigravityResult(
             string? SessionId, string? Status, string? FinishedReason, string? Response, string? Error, int Turns, int Denied);
 

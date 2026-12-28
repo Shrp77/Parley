@@ -134,6 +134,18 @@ public static class AgentRunner
         return null;
     }
 
+    /// <summary>The Antigravity flag that gives settings to one session and saves nothing.</summary>
+    public const string SessionSettingsFlag = "--settings";
+
+    /// <summary>The Antigravity rule that allows the tools of the one server enrolment writes, and no other.</summary>
+    public const string ParleyToolsRule = $"mcp({LaunchConfiguration.EntryKey}/*)";
+
+    /// <summary>Whether the node adds <see cref="ParleyToolsRule"/> to an Antigravity command.</summary>
+    /// <param name="arguments">What follows the executable.</param>
+    /// <returns>False when the command has settings of its own, or names its own <c>--input-format</c> and is taken at its word.</returns>
+    public static bool TakesSessionSettings(IReadOnlyList<string> arguments) =>
+        !Names(arguments, SessionSettingsFlag) && !Names(arguments, "--input-format");
+
     /// <summary>Whether an OS process name belongs to a supported agent runner (<c>claude</c> or <c>agy</c>).</summary>
     /// <param name="processName">The running process name without extension.</param>
     /// <returns><see langword="true"/> when the process is a known agent runner.</returns>

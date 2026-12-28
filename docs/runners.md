@@ -10,8 +10,8 @@ Most people never think about this. If you use Claude Code, you have nothing to 
 for people who use Antigravity, and for developers who want to know how the two are handled or
 want to add a third.
 
-> **Antigravity support is built from Google's documentation and has not been run against `agy`
-> itself.** The section [What has not been checked](#what-has-not-been-checked) lists what that
+> **Antigravity support has had only a short check against the real program**, version 1.6.4 of `agy`,
+> on Windows. [What has been checked](#what-has-been-checked) says what that covered and what it
 > leaves open. Try it on one repository before you rely on it.
 
 ## Using Antigravity
@@ -23,10 +23,15 @@ enrol the repository with `--command agy`:
 parley enroll C:\src\orders --command agy
 ```
 
-Then let Antigravity use Parley's tools. An agent often works with nobody there to approve a tool, and
-Antigravity refuses a tool that needs approval and that no rule allows. One way that covers every agent
-on the machine is Antigravity's own settings file. Open `~/.gemini/antigravity-cli/settings.json` (`~`
-is your home folder) and add `mcp(parley/*)` to `permissions.allow`:
+That is all an agent needs to use Parley's tools when Parley starts it. An agent often works with
+nobody there to approve a tool, and Antigravity refuses a tool that needs approval and that no rule
+allows. So Parley gives each session it starts one rule, `mcp(parley/*)`, which allows Parley's own
+tools and nothing else. The rule is for that session only and is saved nowhere. Allow any other
+command or tool the agent needs yourself, in Antigravity's own settings.
+
+**For sessions you start yourself**, by running `agy` in the repository, add the same rule once on
+each machine. Open `~/.gemini/antigravity-cli/settings.json` (`~` is your home folder) and add
+`mcp(parley/*)` to `permissions.allow`:
 
 ```json
 {
@@ -36,9 +41,17 @@ is your home folder) and add `mcp(parley/*)` to `permissions.allow`:
 }
 ```
 
-If the file already has rules, keep them and add this one to the list. Parley never writes this file,
-so the enrolment only reminds you. If nothing allows them, the agent starts, but its Parley tools are
-refused, so it can't collect its messages.
+If the file already has rules, keep them and add this one to the list. Parley never writes this file.
+
+**If your command has its own `--settings`**, Parley leaves it alone and adds no rule. Put
+`mcp(parley/*)` in `permissions.allow` of the settings you give there. The same goes for a command with
+its own `--input-format`, which Parley runs exactly as you wrote it. The enrolment reminds you in both
+cases. Without the rule the agent starts, but its Parley tools are refused, so it can't collect its
+messages.
+
+**`agy` must be new enough to know `--settings`.** Version 1.6.4 is. If an agent stops as soon as it
+starts, look in [the broker's log](operating.md#the-brokers-log). When it says that an older version
+does not know `--settings`, update Antigravity on that machine and start the agent again.
 
 To include it in a project at the same time:
 
@@ -130,9 +143,18 @@ Only three things differ between the runners.
 
 - Claude Code: `-p --input-format stream-json --output-format stream-json --verbose`, and
   `-n <agent name>` so the session is listed by name.
-- Antigravity: `--input-format stream-json --output-format stream-json`, and
-  `--add-dir <the repository, as an absolute path>`. No `-p`: Antigravity's streaming mode reads
-  its prompts only from standard input. No name: Antigravity has no flag that names a session.
+- Antigravity: `--settings {"permissions":{"allow":["mcp(parley/*)"]}}`, unless the command has its
+  own `--settings`, and `--input-format stream-json --output-format stream-json`. No `-p`:
+  Antigravity's streaming mode reads its prompts only from standard input. No name: Antigravity has
+  no flag that names a session.
+
+The process starts in the repository's folder. When the command is an `agy.cmd`, the two parentheses in
+the rule are written `\u0028` and `\u0029`, which mean the same in JSON. Windows runs such a file
+through its command prompt, which could take a plain parenthesis as part of its own language.
+
+Parley adds no permission to a Claude Code command. There, you allow the tools in Claude Code's
+settings, as [Claude Code](claude-code.md) says. What is allowed is the same for both runners: the tools
+of the `parley` server.
 
 A command that already names `--input-format` is used exactly as written, for either runner. An
 Antigravity command is refused when it has `-p`, or `--output-format` set to anything but
@@ -156,8 +178,15 @@ everything after that (turn reports, timeouts, restarts) is shared.
 | error | `is_error: true` | any `status` but `SUCCESS`, or an `error` |
 | why it stopped | `stop_reason` | `finished_reason`, else the `status` |
 | cost | `total_cost_usd` | not reported, so 0 |
-| refused tool calls | `permission_denials` | the number of entries in `denied_actions` |
+| model turns | `num_turns` | how much `num_turns` grew since the last turn |
+| refused tool calls | `permission_denials` | the tool steps refused in the turn, or how much `denied_actions` grew if that is more |
 | turns started by the runner itself | `origin` | not reported, so every turn is one the node gave |
+
+Antigravity's `result` line gives totals for the whole session, not for the turn that ended. So Parley
+takes away what it had already counted for the same process. A refused call is also a line of its own, in
+the turn it belongs to: a `step_update` with state `ERROR` and a message that starts `permission check
+failed for`. Parley counts those first, because each one is one refused call. The list in the `result`
+is the second sign, in case the words of that message change.
 
 Some things are read only from Claude Code, because they come from its own lines: the reasons a
 runner cannot take turns (signed out, out of credit, usage limit), its background tasks, and its
@@ -170,47 +199,43 @@ it, and what is left out of it.
 
 A person's *kill* of a process left running ends it only if the process is named `claude` or `agy`.
 
-## What has not been checked
+## What has been checked
 
-These are the places where Parley's code assumes something Google's documentation does not say.
-Each needs a real `agy` run to settle:
+These were seen in a short run of `agy` 1.6.4 on Windows, signed in, with a stand-in for Parley's adapter:
 
-- **Which folder Antigravity starts `parley-mcp` in.** Parley's adapter finds its agent by reading
-  `.mcp.json` in the folder it starts in. Antigravity's documentation lets a server name a `cwd`
-  but does not say what happens when it names none. If Antigravity starts the adapter somewhere
-  other than the repository, the agent will have Parley's tools but no name, and they will say so.
-  Parley cannot write a `cwd` into the file, because that would put a machine's path into a
-  committed file.
-- **Whether `--add-dir` is needed.** The original change added it because a headless `agy` was seen
-  to skip `.agents/` without it. Google's documentation neither says this nor contradicts it. It is
-  harmless: since `agy` 1.5.32, `--add-dir` no longer replaces the working directory as the main
-  workspace.
-- **Workspace trust.** Google's MCP page says a repository's `mcp_config.json` is blocked in
-  Restricted Mode until the workspace is trusted. It says this of the Antigravity app; whether a
-  headless `agy` asks, or needs trust given in advance, is not documented.
-- **The shape of `denied_actions`.** The changelog names it but not its shape. Parley counts the
-  entries of an array and reads anything else as none.
-- **Permissions.** Since `agy` 1.5.7, headless runs use `auto` mode when it is available, and an
-  action that needs approval is refused without stopping the run. Parley adds no permission flag. The
-  rule in [Using Antigravity](#using-antigravity), `mcp(parley/*)` in `permissions.allow` of
-  `~/.gemini/antigravity-cli/settings.json`, has not been tried with a real `agy` run. It covers only
-  Parley's tools: allow the other commands and tools the agent needs as well.
-- **Settings for one session.** The help of `agy` 1.6.4 lists `--settings`, which gives settings for one
-  session and saves nothing. It may be another way to allow Parley's tools. Parley does not use it, and
-  it has not been tried.
+- One process takes many turns, and gives one `init` line and then one `result` line for each turn.
+- `num_turns`, `duration_seconds`, `usage` and `denied_actions` are totals for the session.
+- `mcp(parley/*)`, given with `--settings`, allows the tools of the `parley` server for that session.
+  Without a rule they are refused.
+- `agy` starts the server from `.agents/mcp_config.json` in the folder `agy` itself was started in, and
+  passes its environment on. So `parley-mcp` finds `.mcp.json`. This needs neither `--add-dir` nor a
+  folder that was marked as trusted.
+- The process ends by itself soon after its standard input closes.
+
+These have not been checked:
+
+- **A whole piece of work through Parley** by an Antigravity agent, from the request to the result.
+- **macOS and Linux.**
+- **Signed out, or out of quota.** What `agy` writes then is not known. Parley does not recognise either.
+- **Your own rules beside `--settings`.** Whether the rules in your `settings.json` still apply in a
+  session that is given `--settings` is not known. If an agent is refused something your settings allow,
+  this may be why.
+- **Which version of `agy` first knew `--settings`.**
+- **Two refusals of the same kind.** Whether `denied_actions` gets a second entry is not known. It
+  matters only if the message on the refused step changes.
 
 Google's pages this rests on:
 
 - [Headless mode](https://antigravity.google/docs/cli/headless.md): the stream-json flags, the
   `user` line, the `init` and `result` events and their fields.
-- [CLI reference](https://antigravity.google/docs/cli/reference.md): `--add-dir`, `--conversation`,
-  the formats.
+- [CLI reference](https://antigravity.google/docs/cli/reference.md): the flags and the formats.
 - [MCP](https://antigravity.google/docs/cli/mcp.md): `.agents/mcp_config.json` and its schema.
 - [Rules](https://antigravity.google/docs/rules.md): `AGENTS.md`, `GEMINI.md` and `.agents/rules`.
 - [Install](https://antigravity.google/docs/cli/install.md): the command is `agy`; on Windows it is
   `agy.exe`.
 - The [changelog](https://github.com/google-antigravity/antigravity-cli/blob/main/CHANGELOG.md):
-  `finished_reason` (1.4.11), `denied_actions` (1.1.27), `--add-dir` fixes (1.5.32, 1.6.1).
+  `finished_reason` (1.4.11), `denied_actions` (1.1.27).
+- The help of `agy` 1.6.4: `--settings`.
 
 ## Adding a third runner
 

@@ -548,7 +548,9 @@ public static class EnrollmentPlan
             clientMcpOutput = RunnerFileRefusal.Mark(() => DescribeClientMcp(clientMcpConfiguration, notes));
 
             // Said at every enrolment and never checked: that file is the person's, and nothing here opens it.
-            notes.Add(AllowInAntigravity);
+            notes.Add(AgentRunner.TakesSessionSettings([.. AgentRunner.Split(entry.Command ?? nodeCommand ?? string.Empty).Skip(1)])
+                ? AllowedInAntigravity
+                : AllowInYourOwnSettings);
         }
 
         // A line that names a different directory is rewritten. The registry is the file a node reads
@@ -589,10 +591,19 @@ public static class EnrollmentPlan
         };
     }
 
-    /// <summary>What a person has to do for Antigravity to let an agent use Parley's tools with nobody there to approve one.</summary>
-    internal const string AllowInAntigravity =
-        "for you to do: in ~/.gemini/antigravity-cli/settings.json, add mcp(parley/*) to permissions.allow, once on this machine. "
-        + "Unless a rule allows them, Antigravity refuses the agent's Parley tools. Parley never writes that file";
+    private const string AntigravitySettings = "~/.gemini/antigravity-cli/settings.json";
+
+    /// <summary>What a person hears of Parley's tools in Antigravity: the sessions Parley starts may use them, and their own may ask.</summary>
+    internal const string AllowedInAntigravity =
+        $"permissions: a session Parley starts may use Parley's own tools ({AgentRunner.ParleyToolsRule}), and nothing more is allowed "
+        + $"for it. For sessions you start yourself, add that rule to permissions.allow in {AntigravitySettings}. Parley never writes "
+        + "that file";
+
+    /// <summary>The same where the command carries its own settings or streaming flags, so Parley adds none to it.</summary>
+    internal const string AllowInYourOwnSettings =
+        "for you to do: this command has its own --settings or --input-format, so Parley adds no permission to it. Add "
+        + $"{AgentRunner.ParleyToolsRule} to permissions.allow in the settings it uses ({AntigravitySettings} if it names none), or "
+        + "Antigravity refuses the agent's Parley tools";
 
     private static string? DescribeClientMcp(string? clientMcpConfiguration, List<string> notes)
     {

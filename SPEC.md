@@ -506,8 +506,9 @@ for the reason `.mcp.json` does. Nothing is written through a `.agents` that is 
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
 no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own. An agent whose
 runner's file is missing or starts no adapter is not set up, and is not started (§11.6). What a runner lets its agents
-use is the person's to say, in the runner's own settings outside the repository: an enrolment names the rule
-Antigravity needs for Parley's tools, and never writes or reads those settings.
+use is the person's to say, in the runner's own settings outside the repository, which Parley never writes or reads. A
+session a node starts in Antigravity is given one rule, for Parley's own tools (§11.1). An enrolment says so, and names the
+rule a person adds for the sessions they start themselves.
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
@@ -4700,18 +4701,32 @@ turn (§11.6) are the same for both.
 
 | | Claude Code | Antigravity |
 |---|---|---|
-| Added to the command | `-p --input-format stream-json --output-format stream-json --verbose`, and `-n <name>` unless the command names one | `--input-format stream-json --output-format stream-json`, and the checkout as `--add-dir <folder>` unless the command names one. No name: it has no flag for one |
+| Added to the command | `-p --input-format stream-json --output-format stream-json --verbose`, and `-n <name>` unless the command names one | `--input-format stream-json --output-format stream-json`, and `--settings` with the one rule below unless the command names its own. No name: it has no flag for one |
 | A turn | `{"type":"user","message":{"role":"user","content":[{"type":"text","text":…}]}}` | `{"event":"user","message":{"content":…}}` |
-| A turn's end | the `result` line: `is_error`, `stop_reason`, `total_cost_usd`, `num_turns`, `permission_denials`, `origin` | the `result` event: any `status` but `SUCCESS`, or an `error`, is an error; `finished_reason`, `num_turns`, `denied_actions`; no cost and no origin |
+| A turn's end | the `result` line: `is_error`, `stop_reason`, `total_cost_usd`, `num_turns`, `permission_denials`, `origin` | the `result` event: any `status` but `SUCCESS`, or an `error`, is an error; `finished_reason`; the turn's own share of `num_turns` and of the refusals; no cost and no origin |
 
 A command that names its own `--input-format` is taken at its word and nothing is added. A flag may be written `--flag value`
 or `--flag=value`. An Antigravity command that gives `-p`, or an output format other than `stream-json`, is refused both when
 it is enrolled and when it is started: a resident session reads its turns from standard input, and Antigravity reads
-stream-json turns only with stream-json output. What Antigravity reports is read from the fields its documentation names, and nothing more: it reports no cost, so
+stream-json turns only with stream-json output.
+
+**A node allows an Antigravity session Parley's own tools, and nothing else.** Antigravity refuses a tool that needs approval
+when nobody is there to give it, so an agent without a rule could not collect its mail. The node passes `mcp(parley/*)`, the
+tools of the server entry Parley writes, as settings for that session only. It never passes a wider rule or a flag that skips
+permissions, and it saves nothing. A command that names its own `--settings` or `--input-format` is left alone: the person puts the rule
+there, and the enrolment says so. A version of Antigravity that does not know `--settings` ends before its session begins, and
+the log says to update it (§11.6). A Claude Code command is given no permission: the person allows Parley's tools in Claude
+Code's settings.
+
+**An Antigravity turn is told its own numbers.** Its `result` carries totals for the whole session, so a turn's `num_turns`
+is what was added since the last result of the same process. Its refusals are the tool steps refused within the turn, or
+what `denied_actions` grew by where that is more. A turn after a refusal with none of its own reports none.
+
+Antigravity reports no cost, so
 a turn costs nothing; it names no origin, so every turn reads as one the node gave; and none of the reasons a runner cannot
 take turns (§11.6), the background tasks it runs or its usage limit is read from it, because those are read from Claude
-Code's own lines. A node's `kill` ends only a process named for a runner (§10.2). The Antigravity half rests on Google's
-documentation and has not been run against `agy` itself; what it has not confirmed is listed in `docs/runners.md`.
+Code's own lines. A node's `kill` ends only a process named for a runner (§10.2). What has been checked against `agy`
+itself, and what has not, is listed in `docs/runners.md`.
 
 **Consent is installing the node.** A machine runs a node because somebody put it there and listed
 the repositories on it, and that listing is the permission: these agents may be started when a
@@ -6029,7 +6044,7 @@ Cheap to collect, disproportionately useful, and all of it for the person runnin
 
 - **Not a way to change another repository.** Parley offers an agent nothing that could edit
   files outside its own repository; what else it can touch is decided by its client's own
-  permissions, which Parley does not change. Work reaches a repository through the agent that
+  permissions. Parley adds to those only the use of its own tools, for an Antigravity session it starts (§11.1). Work reaches a repository through the agent that
   owns it (principle 2.5), which keeps every change in the hands of the agent that understands
   the code being changed.
 - **Not a shared context store.** An agent may read the log through `read_exchange` and `search_history`, framed as a
