@@ -26,7 +26,7 @@ public sealed class HeavyHookRunTests : IDisposable
     }
 
     /// <summary>Runs the hook with a <c>parley</c> that notes it was asked and says <paramref name="answer"/>.</summary>
-    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "")
+    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "", bool knowsKind = true)
     {
         if (Python.Value is null)
         {
@@ -39,12 +39,12 @@ public sealed class HeavyHookRunTests : IDisposable
 
         if (OperatingSystem.IsWindows())
         {
-            File.WriteAllText(Path.Combine(tools, "parley.cmd"), $"@echo %* > \"{asked}\"\r\n@echo {answer}\r\n@exit /b {exit}\r\n");
+            File.WriteAllText(Path.Combine(tools, "parley.cmd"), $"@echo %* > \"{asked}\"\r\n{(knowsKind ? string.Empty : "@echo %* | findstr /c:\"--kind\" >nul && exit /b 64\r\n")}@echo {answer}\r\n@exit /b {exit}\r\n");
         }
         else
         {
             var tool = Path.Combine(tools, "parley");
-            File.WriteAllText(tool, $"#!/bin/sh\necho \"$@\" > '{asked}'\necho '{answer}'\nexit {exit}\n");
+            File.WriteAllText(tool, $"#!/bin/sh\necho \"$@\" > '{asked}'\n{(knowsKind ? string.Empty : "case \"$*\" in *--kind*) exit 64;; esac\n")}echo '{answer}'\nexit {exit}\n");
             File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
@@ -104,6 +104,13 @@ public sealed class HeavyHookRunTests : IDisposable
 
         // A tool that does not know the flag refuses it. The last question it was asked is the one without.
         Assert.True(Run(helper, exit: 64, asks: "room").Asked);
+
+        // One that knows a sub-agent but no kind is still told that a sub-agent asks.
+        Assert.Contains("You are a sub-agent", Refusal(Run(helper, knowsKind: false, asks: "room --sub-agent").Said), StringComparison.Ordinal);
+        Assert.True(Run(helper, knowsKind: false, asks: "room --sub-agent").Asked);
+
+        // One that failed in another way is not asked as if the agent itself did, which would give its place away.
+        Assert.Equal((string.Empty, true), Run(helper, exit: 1, asks: "room --sub-agent --kind npm test"));
     }
 
     [Theory]

@@ -23,6 +23,9 @@ internal static class RoomHere
     /// <summary>Says what kind of command it is, such as <c>dotnet test</c>, which the hook makes from its own words and never from the command.</summary>
     internal const string KindFlag = "--kind";
 
+    /// <summary>The options only this command takes.</summary>
+    internal static readonly string[] OwnOptions = [SubAgentFlag, KindFlag];
+
     /// <summary>Reads what follows <c>parley room</c>.</summary>
     /// <param name="words">The words.</param>
     /// <param name="subAgent">Whether a sub-agent asks.</param>
