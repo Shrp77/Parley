@@ -1563,7 +1563,8 @@ message ArchiveReply {
 
 message ConversationLeft {
   string conversation_id = 1;
-  repeated string agents = 2;}
+  repeated string agents = 2;
+}
 
 message DestroyReply {
   DestroyVerdict verdict = 1;
