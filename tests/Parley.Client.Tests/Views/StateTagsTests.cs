@@ -19,8 +19,8 @@ public sealed class StateTagsTests
     [InlineData("orders@here", false, true, "Working: orders")]
     [InlineData("orders@here", false, false, "Working: orders")]
     [InlineData("orders@here", true, true, "Working: orders|Waiting on you")]
-    [InlineData("orders@here billing@here", false, false, "Working: orders and billing")]
-    [InlineData("orders@here billing@here inventory@here sales@here", false, false, "Working: orders, billing and 2 more")]
+    [InlineData("orders@here billing@here", false, false, "Working: billing and orders")]
+    [InlineData("orders@here billing@here inventory@here sales@here", false, false, "Working: billing, inventory and 2 more")]
     [InlineData("orders@here orders@there", false, false, "Working: orders@here and orders@there")]
     public void The_tags_say_who_works_then_that_it_waits_on_you_and_open_only_alone(string working, bool waits, bool open, string says) =>
         Assert.Equal(says, string.Join('|', StateTags.Of(Agents(working), waits, open, [Orders]).Select(tag => tag.Words)));
@@ -28,6 +28,15 @@ public sealed class StateTagsTests
     [Fact]
     public void An_agent_that_shares_its_role_with_another_in_the_conversation_is_named_in_full() =>
         Assert.Equal("Working: orders@here", Assert.Single(StateTags.Of([Orders], false, false, Agents("orders@here orders@there"))).Words);
+
+    [Fact]
+    public void The_same_agents_are_named_in_whatever_order_a_surface_has_them()
+    {
+        var all = Agents("billing@here inventory@here orders@here");
+
+        Assert.Equal("Working: billing, inventory and 1 more", Assert.Single(StateTags.Of(all, false, true, all)).Words);
+        Assert.Equal(StateTags.Of(all, false, true, all), StateTags.Of([.. all.Reverse()], false, true, all));
+    }
 
     [Fact]
     public void A_row_and_its_description_say_the_same()

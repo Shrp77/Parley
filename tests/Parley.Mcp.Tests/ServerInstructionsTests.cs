@@ -153,6 +153,7 @@ public sealed class ServerInstructionsTests : IDisposable
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains("Do not end your turn while an exchange waits on your next word", said, StringComparison.Ordinal);
+        Assert.Contains("on that answer or on background work", said, StringComparison.Ordinal);
         Assert.Contains("Answering the newest message is not the end of the work", said, StringComparison.Ordinal);
         Assert.Contains("say so in one line before you finish", said, StringComparison.Ordinal);
     }

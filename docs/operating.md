@@ -988,7 +988,7 @@ timezone, sortable either way.
     take new work later. Work that involves you reaches your Inbox and the bell; work between two
     agents does not, so the line that counts what is not shown counts it too (above the list in the
     web console, below it in the terminal):
-    "11 archived conversations are not shown, 2 with work still open." *Show them* or *Show archived*
+    "11 archived conversations are not shown, 2 of them open." *Show them* or *Show archived*
     in the web console, or *Show archived conversations* in the terminal, lists them again without
     un-archiving them. The ones between agents are archived too, listed or not, and the page says how
     many they were: "23 conversations archived. 9 of them were agent-to-agent." When everything is left

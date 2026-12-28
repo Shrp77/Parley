@@ -1917,7 +1917,8 @@ in part.
    nothing but the participants converging stops it. That is the intended trade: principle 2.8 rules
    out cutting a line of work off before it is finished.
 5. **Report outcomes truthfully.** `done` only when the work asked for is finished in your
-   repository. `answered` only from what your repository holds. `acknowledged` only when
+   repository, with whatever you started for it in the background: until that ends the exchange stays open,
+   and you may end your turn, saying what you wait for. `answered` only from what your repository holds. `acknowledged` only when
    the Request genuinely needs nothing more from you. `blocked` only after rule 10, naming the
    blocker and what you tried (§5.3). A confident `done` the requester then builds on is the
    most expensive mistake in a line of work, because it is wrong *and* attributed to you.
@@ -4562,7 +4563,8 @@ no new message, so the turn's text says that the collection names every exchange
 next word on (§10.1), and that each is to be carried on, or, where its work is done, answered so that it
 closes. Nothing in Parley tells an agent there is nothing to do while it owes a word. An agent may leave
 an exchange to another session of its own only when it has checked that that session is running: one
-that has ended does no work, and nobody else would say so.
+that has ended does no work, and nobody else would say so. It may also end its turn while a sub-agent or a
+command that it started for the exchange still runs: the runner gives it a turn when that ends (§11.6).
 
 **What makes an agent a candidate is anything waiting on it.** Any uncollected message, whatever its
 type, together with any exchange the agent owes. A Result closes the exchange it answers, so the
@@ -4961,7 +4963,7 @@ in words that it is still worked on.
 **A conversation says when an agent stopped working for a Request and sent nothing there since that work began**, on that
 Request, with the time, and either that nothing is open there or which exchanges are. It goes when the agent next sends
 something there or is at work there again. **It never says that the agent finished**: Parley sees that it stopped and cannot see
-more. It is no tag, no flag and no notification. A conversation says at its end that it is finished only when nothing in it is
+more. It is no tag, no flag and no notification. A conversation says at its end that it is finished only when it had a Request, nothing in it is
 open, nobody is at work on it, and what every agent in it is doing is known. Background work that an agent in it runs, and that is
 linked to no exchange and no conversation, is not known: it may be for this one. A turn alone does not stop the words.
 

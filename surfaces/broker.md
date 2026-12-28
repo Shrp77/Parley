@@ -106,7 +106,7 @@ The broker provides two participants in every project, neither with a machine:
   conversation it shows. Write no second rule for *busy*. `AgentAtWork.BusyOf` says *unknown* where nobody reports the turns: that
   claims no work and leaves nothing from an archive, and it also keeps a page from saying *Finished*.
 - **What ended background work was for is `LinkedWorkMemory`**, in memory and bounded. It goes by when a turn began and by a
-  report's sequence number, never by a time that passed. Running turns, background work, the agent's words and this change and are read
+  report's sequence number, never by a time that passed. Running turns, background work, the agent's words and what ended are changed and read
   under `_workGate`, or a reader could see a helper that neither runs nor ended, and archive its conversation.
 - **A node reports only changes**, so the end of a wait for a turn that never begins has to be said: `ResidentAgent` says
   `turn_over` as the turn ends, or once `TakesItUpWithin` has passed with nothing running and no turn.

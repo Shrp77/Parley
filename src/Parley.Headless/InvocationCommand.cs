@@ -51,7 +51,7 @@ public sealed record InvocationCommand(
         "still_owed in its answer names every exchange that still waits on your next word. Carry each one on, or, if " +
         "its work is already done, send the parley_result that says so. Do not leave one to another session unless you " +
         "have checked that session is running now. End the turn only when each is answered, reported blocked, or " +
-        "waiting on an answer you asked for, and say which.";
+        "waiting on an answer you asked for or on a sub-agent or command you started for it that still runs, and say which.";
 
     /// <summary>
     /// The arguments that make a runner speak the fleet's turn protocol.
