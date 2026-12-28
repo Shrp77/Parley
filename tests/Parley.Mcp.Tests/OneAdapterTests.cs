@@ -1784,10 +1784,10 @@ public sealed class OneAdapterTests : IDisposable
         }
 
         public async Task RetireAsync(AgentName agent) =>
-            Assert.Equal(1, await new AgentRepository(_connection).RetireAsync(agent, Ct));
+            Assert.Equal(1, await Runtime.UseConnectionAsync((connection, _, ct) => new AgentRepository(connection).RetireAsync(agent, ct), Ct));
 
         public async Task ReinstateAsync(AgentName agent) =>
-            Assert.Equal(1, await new AgentRepository(_connection).ReinstateAsync(agent, Ct));
+            Assert.Equal(1, await Runtime.UseConnectionAsync((connection, _, ct) => new AgentRepository(connection).ReinstateAsync(agent, ct), Ct));
 
         /// <summary>Attaches the agent once, so it has a row here, then retires it, as a person would.</summary>
         public async Task RegisterAndRetireAsync(ServerOptions options, string project = "beta")
@@ -1809,24 +1809,27 @@ public sealed class OneAdapterTests : IDisposable
         }
 
         /// <summary>How many messages this project's store holds, so a test can see that nothing was sent.</summary>
-        public long MessageCount()
-        {
-            using var command = _connection.CreateCommand();
+        public long MessageCount() => (long)Read("SELECT COUNT(*) FROM messages;", null)!;
 
-            command.CommandText = "SELECT COUNT(*) FROM messages;";
+        public string? OwnsOf(AgentName agent) => Read("SELECT owns FROM agents WHERE name = $name;", agent.Value) as string;
 
-            return (long)command.ExecuteScalar()!;
-        }
+        // In the broker's own turn: it uses this one connection too, and a read beside it broke the connection's list of commands, which
+        // showed only when the connection was closed.
+        private object? Read(string sql, string? name) => Runtime.UseConnectionAsync(
+            async (connection, _, ct) =>
+            {
+                await using var command = connection.CreateCommand();
 
-        public string? OwnsOf(AgentName agent)
-        {
-            using var command = _connection.CreateCommand();
+                command.CommandText = sql;
 
-            command.CommandText = "SELECT owns FROM agents WHERE name = $name;";
-            command.Parameters.AddWithValue("$name", agent.Value);
+                if (name is not null)
+                {
+                    command.Parameters.AddWithValue("$name", name);
+                }
 
-            return command.ExecuteScalar() as string;
-        }
+                return await command.ExecuteScalarAsync(ct);
+            },
+            Ct).GetAwaiter().GetResult();
 
         public async ValueTask DisposeAsync()
         {

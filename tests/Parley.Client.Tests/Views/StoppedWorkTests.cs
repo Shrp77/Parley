@@ -134,6 +134,27 @@ public sealed class StoppedWorkTests
     }
 
     [Fact]
+    public void Finished_is_not_said_while_an_agent_here_runs_something_that_it_did_not_say_the_place_of()
+    {
+        var closed = Export();
+        BackgroundTask nowhere = new("a", TaskKind.Agent, "Review");
+        var elsewhere = nowhere with { Id = "b", Link = BackgroundTaskText.Link("exchange #70") };
+
+        // Not listed, listed with no link, and one of two placed.
+        Assert.False(Finished(Row(Orders, Idle with { BackgroundTasks = 1 })));
+        Assert.False(Finished(Row(Orders, Idle with { BackgroundTasks = 1, Tasks = [nowhere] })));
+        Assert.False(Finished(Row(Orders, Idle with { BackgroundTasks = 2, Tasks = [elsewhere, nowhere] })));
+        Assert.False(Finished(Row(Orders, Idle with { RunningSince = Noon, BackgroundTasks = 1, Tasks = [nowhere] })));
+
+        // Placed in another conversation, run by one that is not in this one, or by one that no turn can follow.
+        Assert.True(Finished(Row(Orders, Idle with { BackgroundTasks = 1, Tasks = [elsewhere] })));
+        Assert.True(Finished(Row(Orders, Idle), Row(Billing, Idle with { BackgroundTasks = 1, Tasks = [nowhere] })));
+        Assert.True(Finished(Row(Orders, Idle with { BackgroundTasks = 1, Tasks = [nowhere] }, AgentPresence.Startable)));
+
+        bool Finished(params AgentRecord[] rows) => StoppedWork.IsFinished(closed, Work(closed, rows), rows);
+    }
+
+    [Fact]
     public void Neither_line_says_that_the_agent_finished_its_work()
     {
         // FR-019.

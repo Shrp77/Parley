@@ -4961,7 +4961,8 @@ in words that it is still worked on.
 Request, with the time, and either that nothing is open there or which exchanges are. It goes when the agent next sends
 something there or is at work there again. **It never says that the agent finished**: Parley sees that it stopped and cannot see
 more. It is no tag, no flag and no notification. A conversation says at its end that it is finished only when nothing in it is
-open, nobody is at work on it, and what every agent in it is doing is known.
+open, nobody is at work on it, and what every agent in it is doing is known. Background work that an agent in it runs, and that is
+linked to no exchange and no conversation, is not known: it may be for this one. A turn alone does not stop the words.
 
 **Background work alone does not count where no turn can follow it**: the agent's runner cannot take turns (below). Until that is
 put right nothing takes up what the work finds, so that reason is said of the agent, and not that it is working. A turn that runs

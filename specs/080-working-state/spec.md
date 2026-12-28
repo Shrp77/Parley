@@ -92,7 +92,8 @@ it, and the person thinks the work stopped. On a phone, little room is left to r
   - something open: "orders stopped working at 2:43 PM. Nothing new has come from it yet. Exchange #8 is still open."
   - nothing open: "orders stopped working at 2:43 PM and sent nothing after that. Nothing is open here now."
 - **FR-021**: When a conversation had requests, none is open and nobody works in it, a quiet line at its end says: "Finished. Nothing
-  is open in this conversation, and no agent is working on it."
+  is open in this conversation, and no agent is working on it." It is not said while Parley cannot tell what an agent
+  in it is doing, or while one runs background work that is linked to no exchange and no conversation.
 
 ## Success Criteria *(mandatory)*
 
