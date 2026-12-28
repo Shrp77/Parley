@@ -99,6 +99,16 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             Assert.All(stands.Waiting, one => Assert.False(one.Command));
             Assert.Null(await person.DescribeMemoryAsync("nowhere", TimeSpan.FromHours(1), Ct));
 
+            // The person takes back what was learnt of one kind, and another stays.
+            gate.Learnt.Ran("dotnet test", "orders", Gibibyte);
+            gate.Learnt.Ran("dotnet build", "orders", Gibibyte);
+            var learnt = (await person.DescribeMemoryAsync(Name("orders").Machine, TimeSpan.FromHours(1), Ct))!.Kinds;
+            var test = Assert.Single(learnt, kind => kind.Kind == "dotnet test");
+            Assert.True(await person.ForgetMemoryAsync(Name("orders").Machine, test, Ct));
+            Assert.False(await person.ForgetMemoryAsync(Name("orders").Machine, test, Ct));
+            Assert.Null(await person.ForgetMemoryAsync("nowhere", test, Ct));
+            Assert.Equal("dotnet build", Assert.Single(gate.Learnt.Kinds).Kind);
+
             if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
             {
                 Assert.InRange(stands.Holders.Count, 1, MemoryHolders.Most);

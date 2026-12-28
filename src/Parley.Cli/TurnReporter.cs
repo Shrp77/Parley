@@ -242,12 +242,20 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
     /// <param name="token">The question's.</param>
     /// <param name="report">The answer.</param>
     /// <returns>A task that completes when it has been answered, or could not be: then the person is told that it did not answer.</returns>
-    internal async Task AnswerMemoryAsync(string token, Parley.Core.MemoryReport report)
+    internal Task AnswerMemoryAsync(string token, Parley.Core.MemoryReport report) =>
+        AnswerAsync(new Wire.MemoryAnswer { Token = token, Report = Said(report) });
+
+    /// <summary>Answers whether a kind of command was forgotten.</summary>
+    /// <param name="token">The question's.</param>
+    /// <param name="forgot">Whether anything was known of it.</param>
+    /// <returns>As <see cref="AnswerMemoryAsync"/>.</returns>
+    internal Task AnswerForgetAsync(string token, bool forgot) => AnswerAsync(new Wire.MemoryAnswer { Token = token, Forgot = forgot });
+
+    private async Task AnswerAsync(Wire.MemoryAnswer answer)
     {
         try
         {
-            _ = await nodes.AnswerMemoryAsync(
-                new Wire.MemoryAnswer { Token = token, Report = Said(report) }, deadline: DateTime.UtcNow.AddSeconds(5)).ConfigureAwait(false);
+            _ = await nodes.AnswerMemoryAsync(answer, deadline: DateTime.UtcNow.AddSeconds(5)).ConfigureAwait(false);
         }
         catch (RpcException)
         {

@@ -126,7 +126,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        _runtime.MemoryAnswered(request.Token, request.Report);
+        _runtime.MemoryAnswered(request);
 
         return Task.FromResult(new Wire.Empty());
     }
@@ -600,6 +600,14 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <returns><see langword="true"/> if the command was queued.</returns>
     internal bool TellMemory(string token, TimeSpan over) =>
         _commands.Writer.TryWrite(new Wire.NodeCommand { TellMemory = new Wire.TellMemory { Token = token, Minutes = (int)over.TotalMinutes } });
+
+    /// <summary>Has the node forget what it learnt of a kind of command.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="repository">The repository it was learnt in.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool ForgetMemory(string token, string kind, string repository) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetMemory = new Wire.ForgetMemory { Token = token, Kind = kind, Repository = repository } });
 
     /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>

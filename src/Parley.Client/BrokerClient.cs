@@ -250,6 +250,21 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return reply.Changed;
     }
 
+    /// <summary>Has a machine forget what it learnt of a kind of command, as a person asked (SPEC.md §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="kind">The kind, and the repository it was learnt in.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether it was known, or null when no node is joined from there or it did not answer in time.</returns>
+    public async Task<bool?> ForgetMemoryAsync(string machine, MemoryKind kind, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+
+        var reply = await _operators.ForgetMemoryAsync(
+            new Wire.ForgetMemoryRequest { Machine = machine, Kind = kind.Kind, Repository = kind.Repository }, cancellationToken: cancellationToken);
+
+        return reply.Answered ? reply.Forgot : null;
+    }
+
     /// <summary>How a machine's memory stands, asked of its node now (SPEC.md §11.6).</summary>
     /// <param name="machine">The machine.</param>
     /// <param name="over">How far back its readings go, up to a day.</param>

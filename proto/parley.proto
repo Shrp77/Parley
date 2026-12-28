@@ -841,7 +841,7 @@ service Nodes {
   // This node's answer to NodeCommand.ask_room. One the broker no longer waits for is ignored.
   rpc AnswerRoom(RoomAnswer) returns (Empty);
 
-  // This node's answer to NodeCommand.tell_memory. One the broker no longer waits for is ignored.
+  // This node's answer to NodeCommand.tell_memory or forget_memory. One the broker no longer waits for is ignored.
   rpc AnswerMemory(MemoryAnswer) returns (Empty);
 
   // Announces a machine and holds the connection open for as long as it is up. The broker sends a
@@ -1114,6 +1114,9 @@ message NodeCommand {
 
     // Say how this machine's memory stands, because a person is looking. Answered with Nodes.AnswerMemory.
     TellMemory tell_memory = 13;
+
+    // Forget what was learnt of a kind of command, because a person said so. Answered with Nodes.AnswerMemory, with no report.
+    ForgetMemory forget_memory = 14;
   }
 }
 
@@ -1146,9 +1149,16 @@ message TellMemory {
   int32 minutes = 2;               // how far back the readings go
 }
 
+message ForgetMemory {
+  string token = 1;                // given back in the answer
+  string kind = 2;                 // as MemoryKind.kind
+  string repository = 3;           // as MemoryKind.repository
+}
+
 message MemoryAnswer {
   string token = 1;
-  MemoryReport report = 2;
+  MemoryReport report = 2;         // absent in the answer to forget_memory
+  bool forgot = 3;                 // whether forget_memory found the kind
 }
 
 // A machine's memory as its node reads it when a person asks (section 11.6). For the person only: no agent operation carries any
@@ -1217,6 +1227,17 @@ message DescribeMemoryRequest {
 message DescribeMemoryReply {
   bool answered = 1;               // false when the machine has no node here, or it did not answer in time
   MemoryReport report = 2;         // absent when not answered
+}
+
+message ForgetMemoryRequest {
+  string machine = 1;
+  string kind = 2;                 // as MemoryKind.kind
+  string repository = 3;           // as MemoryKind.repository
+}
+
+message ForgetMemoryReply {
+  bool answered = 1;               // false when the machine has no node here, or it did not answer in time
+  bool forgot = 2;                 // false also when nothing was learnt of it
 }
 
 message RoomAnswer {
@@ -1438,6 +1459,10 @@ service Operators {
   // How a machine's memory stands, asked of its node now, with what waits there, the programs that have reserved the most and what
   // was learnt of each kind of command (section 11.6). Waits a few seconds for the node, and nothing of it is kept here.
   rpc DescribeMemory(DescribeMemoryRequest) returns (DescribeMemoryReply);
+
+  // Forget what a machine learnt of one kind of command in one repository, so that the first guess is set aside for it until it has
+  // been measured again (section 11.6). It changes nothing that runs or waits now.
+  rpc ForgetMemory(ForgetMemoryRequest) returns (ForgetMemoryReply);
 
   // The safe restart's hold on an agent (section 14): as Stop, but it ends by itself when the broker next starts, and it is not the
   // person's stop, which it leaves as it is. Release ends it, and lets the agent start for what arrived meanwhile.

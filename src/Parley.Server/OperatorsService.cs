@@ -1148,6 +1148,18 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     }
 
     /// <inheritdoc/>
+    public override async Task<Wire.ForgetMemoryReply> ForgetMemory(Wire.ForgetMemoryRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var forgot = await _runtime.ForgetMemoryAsync(
+            request.Machine, request.Kind, request.Repository, context.CancellationToken).ConfigureAwait(false);
+
+        return new Wire.ForgetMemoryReply { Answered = forgot is not null, Forgot = forgot ?? false };
+    }
+
+    /// <inheritdoc/>
     public override async Task<Wire.FlagsReply> DescribeFlags(Wire.Empty request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

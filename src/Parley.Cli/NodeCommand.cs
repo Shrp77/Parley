@@ -411,6 +411,14 @@ public static class NodeCommand
                                     cancellationToken);
                                 break;
 
+                            case Wire.NodeCommand.CommandOneofCase.ForgetMemory:
+                                var drops = command.ForgetMemory;
+                                var forgot = MemoryGate.For(residents).Learnt.Forget(drops.Kind, drops.Repository);
+                                _ = Task.Run(
+                                    () => new TurnReporter(nodes, request.Machine, output).AnswerForgetAsync(drops.Token, forgot),
+                                    cancellationToken);
+                                break;
+
                             case Wire.NodeCommand.CommandOneofCase.LetThrough:
                                 await MemoryGate.For(residents).GoAnywayAsync(command.LetThrough.Agent, project, output)
                                     .ConfigureAwait(false);
