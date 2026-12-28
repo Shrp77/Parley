@@ -675,7 +675,7 @@
           "scroll": "top"
         },
         {
-          "click": ".phone-dock [data-pop=\"about\"]"
+          "click": "header [data-pop=\"about\"]"
         },
         {
           "pause": 300
@@ -697,7 +697,7 @@
           "scroll": "top"
         },
         {
-          "click": ".top-find"
+          "click": "header [data-pop=\"find\"]"
         },
         {
           "pause": 300
@@ -719,7 +719,7 @@
           "scroll": "top"
         },
         {
-          "click": ".top-find"
+          "click": "header [data-pop=\"find\"]"
         },
         {
           "click": "#find-filter"

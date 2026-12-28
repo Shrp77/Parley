@@ -70,13 +70,27 @@
         banners = banners with { Stops = null };
     }
 
-    var here = Seats.Seats();
+    // **Said only when it is so** (feature 080): being connected is the normal case and has no sign. It is as true as the
+    // page's own reading, and never asked again while the page is open: a console nobody has touched gives its connection up
+    // by itself, and the next page takes it back. With no project there is nothing to be connected to. A page that defers
+    // has not asked yet, so it draws the words hidden and its script shows them by the answer.
+    var notConnected = !deferred && Directory.Projects.Count > 0 && Seats.Seats().Count == 0;
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> connection = @<text>@if (notConnected || deferred)
+        {<span class="not-connected" role="status" data-not-connected><span hidden="@(!notConnected)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 3 20h18zM12 10v4M12 17v.01" /></svg> Not connected</span></span>}</text>;
+
+    // What the bell counts. In a conversation on a phone it is counted on More instead.
+    var unread = Notices.Unread();
+
+    // A conversation's page has a top bar of its own, and is the one with a message box at the foot of it.
+    var conversation = ViewData["Conversation"] as string is { Length: > 0 } itsName ? itsName : null;
+    // The page itself shrinks when a phone's keyboard opens, so the message box stays in view above it.
+    var viewport = "width=device-width, initial-scale=1" + (conversation is null ? null : ", interactive-widget=resizes-content");
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="@viewport" />
     <partial name="_BrowserClock" />
     @* The theme and density the person chose on the Settings page, set before the stylesheet is read so a page never
        flashes in the other theme. Kept in this browser; with no script, or nothing chosen, the system's theme is used. *@
@@ -356,8 +370,24 @@
                 @* Drawn: the console's cut-down icon font has no three dots (more_horiz). *@
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>
                 <span class="rail-label">More</span>
+                @if (conversation is not null && unread > 0)
+                {
+                    <span class="seat-waiting">@unread<span class="visually-hidden"> new notifications</span></span>
+                }
             </summary>
             <div class="rail-more-list">
+                @if (conversation is not null)
+                {
+                    @* The bell's place in a conversation on a phone, whose top bar has the conversation's own buttons (feature 080). *@
+                    <a href="/Notifications" data-more-bell>
+                        <span class="icon" aria-hidden="true">notifications</span>
+                        <span>Notifications</span>
+                        @if (unread > 0)
+                        {
+                            <span class="seat-waiting">@unread<span class="visually-hidden"> new</span></span>
+                        }
+                    </a>
+                }
                 @foreach (var item in more)
                 {
                     <a href="@item.Href" aria-current="@(item.Current ? "page" : null)">
@@ -454,50 +484,66 @@
         })();
     </script>
     <div class="page">
-    <header>
-        @if ((ViewData["Project"] as string ?? Context.Request.Query["project"].ToString()) is { Length: > 0 } inProject)
+    <header class="@(conversation is null ? null : "in-conversation")">
+        @if (conversation is not null)
         {
-            @* Where in the deployment the page is, on every page, so a conversation is never without its project, and on a
-               conversation's page the conversation beside it (the person's feedback on feature 042), so its name is in sight
-               however far the transcript is scrolled. *@
+            @* A conversation's top bar has two lines (feature 080): small, the project, which build is running and when the page
+               was read; then the name, in sight however far the transcript is scrolled, and its state beside it, or under it on a
+               tablet and a phone. A phone leaves out when it was read, which is at the foot of its Details. The name is cut with
+               dots when there is no room, and a long one is drawn smaller on a phone. *@
             <span class="where">
-                <a class="crumb" href="/Projects/Agents?project=@Uri.EscapeDataString(inProject)" title="This project">@inProject</a>
-                @if (ViewData["Conversation"] is string { Length: > 0 } inConversation)
-                {
-                    <span class="crumb-sep" aria-hidden="true">/</span>
-                    <span class="crumb-here" title="@inConversation">@inConversation</span>
-                }
-                @* On a phone page with no time read, the build goes under the project rather than beside it, so the name keeps
-                   its width (feature 070). The stylesheet draws one of the two build lines, never both. *@
-                <span class="build-under" title="The web console build">Web @Parley.Web.WebBuild.Version</span>
+                <span class="where-sub"><a class="crumb" href="/Projects/Agents?project=@Uri.EscapeDataString(project)" title="This project">@project</a><span class="crumb-plain">@project</span><span title="The web console build"> · Web @Parley.Web.WebBuild.Version</span>@if (ViewData["AsOf"] is string readAt) {<span class="as-of" role="status"> · As of @readAt.</span>}@if (!Parley.Web.BrowserClock.Known(Context)) {<span class="as-of"> · @Parley.Client.Rendering.PersonClock.Here.Note()</span>}</span>
+                <span class="crumb-here@(conversation.Length > 24 ? " long" : null)" title="@conversation">@conversation</span>
+                @connection(null)
+                @* Where the page says the conversation's state. It takes no room while it is empty, and gives way to Not connected. *@
+                <span class="where-state" id="conversation-state"></span>
             </span>
         }
-        @* Which build is running and when the page's facts were read, stacked at the right of the top bar, small and out of
-           the way (the person's feedback on feature 042). The build is how a person tells an install has taken. A page whose
-           title row says when it was read, or whose grid does, draws that there instead. A phone names it shortly, under
-           the time, rather than not at all (feature 070). *@
-        <span class="stamps">
-            <span class="build" title="The web console build"><span class="long-label">parley-web-ui</span><span class="short-label">Web</span> @Parley.Web.WebBuild.Version</span>
-            @if (ViewData["AsOf"] is string asOf && ViewData["Grid"] is not true && ViewData["AsOfInTitle"] is not true)
+        else
+        {
+            if (project.Length > 0)
             {
-                <span class="as-of" role="status">As of @asOf.</span>
+                @* Where in the deployment the page is, on every page. *@
+                <span class="where">
+                    <a class="crumb" href="/Projects/Agents?project=@Uri.EscapeDataString(project)" title="This project">@project</a>
+                    @* On a phone page with no time read, the build goes under the project rather than beside it, so the name keeps
+                       its width (feature 070). The stylesheet draws one of the two build lines, never both. *@
+                    <span class="build-under" title="The web console build">Web @Parley.Web.WebBuild.Version</span>
+                    @connection(null)
+                </span>
             }
-            @if (!Parley.Web.BrowserClock.Known(Context))
-            {
-                @* Only for a browser that did not say its own time: scripts or cookies are off, or what it said could not be read. *@
-                <span class="as-of">@Parley.Client.Rendering.PersonClock.Here.Note()</span>
-            }
-        </span>
+            @* Which build is running and when the page's facts were read, stacked at the right of the top bar, small and out of
+               the way (the person's feedback on feature 042). The build is how a person tells an install has taken. A page whose
+               title row says when it was read, or whose grid does, draws that there instead. A phone names it shortly, under
+               the time, rather than not at all (feature 070). *@
+            <span class="stamps">
+                <span class="build" title="The web console build"><span class="long-label">parley-web-ui</span><span class="short-label">Web</span> @Parley.Web.WebBuild.Version</span>
+                @if (ViewData["AsOf"] is string asOf && ViewData["Grid"] is not true && ViewData["AsOfInTitle"] is not true)
+                {
+                    <span class="as-of" role="status">As of @asOf.</span>
+                }
+                @if (!Parley.Web.BrowserClock.Known(Context))
+                {
+                    @* Only for a browser that did not say its own time: scripts or cookies are off, or what it said could not be read. *@
+                    <span class="as-of">@Parley.Client.Rendering.PersonClock.Here.Note()</span>
+                }
+            </span>
+        }
         <nav aria-label="Console">
-            @if (ViewData["TopBarFind"] is true)
+            @if (conversation is null && project.Length == 0)
             {
-                @* A page that can be searched, on a phone: the bar becomes the search field, so the keyboard never covers
-                   it (feature 070). The page's own script shows it and opens its find; the stylesheet shows it only on a
-                   phone. Drawn as the strip's magnifier is, so the two look the same (the icon font's `search` would do as well). *@
-                <button type="button" class="icon-btn top-find" data-pop="find" data-pop-topbar aria-controls="panel-body" aria-expanded="false" aria-label="Find in this conversation" title="Find in this conversation" hidden><svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+                @connection(null)
+            }
+            @* A page's own buttons in the top bar: a conversation's, on a phone. A framed page has no top bar. *@
+            @if (IsSectionDefined("TopBar") && !embedded)
+            {
+                @await RenderSectionAsync("TopBar")
+            }
+            else if (IsSectionDefined("TopBar"))
+            {
+                IgnoreSection("TopBar");
             }
             @{
-                var unread = Notices.Unread();
                 var recent = Notices.Latest(8);
                 var bellLabel = unread > 0 ? $"Notifications, {unread} new" : "Notifications";
             }
@@ -533,24 +579,6 @@
                     <a class="bell-all" href="/Notifications">See all notifications</a>
                 </div>
             </details>
-            @if (here.Count > 0)
-            {
-                @* The seat goes to the inbox, where what is waiting can be collected. There is no Leave beside it: the
-                   seat is the broker's and is never given back, and closing the console is how a person stops being here.
-                   How many wait is said once, on Inbox in the navigation, which is on every page (the person's choice on
-                   feature 042: one count, in one place). *@
-                <a class="seat-who" href="/Inbox" title="Your messages">
-                    <span class="seat-dot" aria-hidden="true"></span>@here[0].Seat.Person
-                </a>
-            }
-            else
-            {
-                @* No broker answered, or none has a seat for a person. Nothing to take and nothing to type: the count on
-                   Inbox, if any could be read, still says there is something to come back for. *@
-                <a class="seat-who" href="/Inbox" title="Your messages">
-                    not connected
-                </a>
-            }
         </nav>
     </header>
     <main id="main">

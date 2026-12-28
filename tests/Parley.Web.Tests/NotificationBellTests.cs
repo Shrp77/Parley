@@ -5,7 +5,7 @@ using Xunit;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// The bell beside the person's name: what the console told them, kept so it can be read again.
+/// The bell in the top bar: what the console told them, kept so it can be read again.
 /// </summary>
 [Integration]
 public sealed class NotificationBellTests
@@ -31,6 +31,42 @@ public sealed class NotificationBellTests
         Assert.Contains("Exchange 55 is open in conversation rm1-5", page, StringComparison.Ordinal);
         Assert.Contains($"/Conversations/Detail?project={TranscriptConsole.Project}&amp;id=rm1-5", page, StringComparison.Ordinal);
         Assert.Contains("href=\"/Notifications\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_a_conversation_More_has_the_way_to_them_and_their_count_and_on_another_page_it_has_neither()
+    {
+        // A conversation's top bar on a phone has the conversation's own buttons, so the bell is not drawn there.
+        using var console = new TranscriptConsole();
+        using var client = console.CreateClient();
+
+        console.Broker.Request(1, "orders@test", "billing@test", "Which rate applies?");
+        console.Services.GetRequiredService<NotificationLog>()
+            .Add(TranscriptConsole.Project, "rm1-5", "orderbook@workstation", Said, good: true);
+
+        var inConversation = await client.GetStringAsync(new Uri($"/Conversations/Detail?project={TranscriptConsole.Project}&id=shared", UriKind.Relative), Ct);
+        var elsewhere = await client.GetStringAsync(new Uri($"/Projects/Agents?project={TranscriptConsole.Project}", UriKind.Relative), Ct);
+        var more = More(inConversation);
+
+        Assert.Contains("<span class=\"seat-waiting\">1<span class=\"visually-hidden\"> new notifications</span></span>", more[..more.IndexOf("</summary>", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Matches("""<a href="/Notifications" data-more-bell>[\s\S]*?<span class="seat-waiting">1<""", more);
+        Assert.DoesNotContain("seat-waiting", More(elsewhere), StringComparison.Ordinal);
+        Assert.DoesNotContain("data-more-bell", elsewhere, StringComparison.Ordinal);
+
+        // The bell itself stays on every page, for the wider windows, and only a conversation's top bar on a phone leaves it out.
+        Assert.Contains("class=\"bell\"", inConversation, StringComparison.Ordinal);
+        Assert.Contains("class=\"bell\"", elsewhere, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(
+            ScriptSource.Styles(), @"[^\n]*\.bell\)? *\{ display: none; \}", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(2)));
+        Assert.Contains("header.in-conversation :is(.where-sub .as-of, .where-sub a.crumb, .bell) { display: none; }", ScriptSource.Styles(), StringComparison.Ordinal);
+    }
+
+    private static string More(string page)
+    {
+        var at = page.IndexOf("class=\"rail-more\"", StringComparison.Ordinal);
+
+        Assert.True(at > 0, "the page has no More");
+        return page[at..page.IndexOf("</details>", at, StringComparison.Ordinal)];
     }
 
     [Fact]

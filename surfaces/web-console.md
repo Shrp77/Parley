@@ -88,10 +88,19 @@ Read this before adding or changing a page, a box or a handler in the web consol
   panel, beside it and over the conversation. A new part needs its button and its rule
   (`ClosedPanelBringsOutOneBoxTests`). Pressed with a key, a button takes the focus into its part, and Escape takes it back. A framed page has
   no side menu and draws them itself.
-- **A conversation on a phone has no side menu and no panel.** The parts are sheets from the bottom, brought up by the dock above the
-  message box (*Waiting on you*, *Details*) and the top bar's Find, `data-pop` buttons worked by the same script. *Other
+- **A conversation on a phone has no side menu and no panel.** The parts are sheets from the bottom. The top bar brings them up, with
+  *Waiting on you*, *Details* and *Find*: `data-pop` buttons worked by the same script (`@section TopBar`, `data-pop-topbar`). *Other
   conversations* is the last part of *Details*, and the links are in it too. The script marks the page `.sheets`; a framed page
-  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`).
+  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`). A phone draws only those three. A tablet and a
+  desktop draw only the side menu's five, so a part has two buttons and one of them is in view: the script gives the focus back to that
+  one. A short word is drawn under each icon, and the button's name says it in full, with the count.
+- **A conversation's top bar has two lines** (`header.in-conversation`): small, the project, the build and when the page was read;
+  then the name. The state goes in `#conversation-state`, beside the name on a desktop and under it on a tablet and a phone, and takes
+  no room while it is empty. A phone leaves out when the page was read, which is at the foot of *Details*, and the bell, which is
+  *Notifications* in *More*, with its count on *More*. Every other page keeps the bell in its top bar.
+- **Being connected has no sign.** When no project's seat is held, the frame says *Not connected* with an icon, `role="status"`, in the
+  place of the state. It is true as of the page's own reading and is not asked again while the page is open. A page that defers its
+  reading (the home page) draws it hidden and shows it by the answer to `Presence`.
 - **What waits on the person in a conversation is one list, drawn once** (`_WaitingOnYou`, `WaitingHere`), for the box, the phone's sheet
   and the open panel. No pages and no groups by agent: the title and the foot stay, and the entries scroll. Every line names its
   exchange. The server draws it oldest first; the script turns the elements themselves round by `parley.waiting.order` in
@@ -128,8 +137,10 @@ Read this before adding or changing a page, a box or a handler in the web consol
   Request's bubble and in the followed region; the bar (`_WorkBar.cshtml`) is the first row of the message box and is swapped
   beside it by the follow, which puts back the lists that were open and the focus (on the row, when what had it is gone; then
   on the entry; then on the bar, or the message box's form with no bar, never its text box, which opens a phone's keyboard).
-  In a window under 600 px high (a phone held sideways) the bar is not drawn, because it left the messages no room; while the
-  filter is on it is one low row with *Show everything*, and the text box gives up the height.
+  In a window under 600 px high (a phone held sideways) and on a phone the bar is not drawn, because it left the messages no room. While
+  the filter is on it is there, with *Show everything*; in a low window it is one low row and the text box gives up the height. A framed
+  page has no top bar, so its bar is always drawn.
+
   A strip grows at an entry's foot, so what is being read is the first entry that starts in the upper half of the screen, and
   one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for every choice of what to
   show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first
@@ -158,6 +169,14 @@ Read this before adding or changing a page, a box or a handler in the web consol
   nothing is. The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
   a second reading. Its words take two lines at most at every width and text size: they are written whole, for a screen
   reader and the title, and the style cuts the names, never the count.
+- **On a phone the message box is one row that is always there**: the words, the paper clip, *Send*. Tapped, it says who the words go to
+  and grows with them to five lines, then scrolls. While the focus is in it, `data-typing` on the root hides the bar of pages and the
+  timeline; it is the focus that decides, never the window's height, and with no script `:focus` does it. The attribute goes a moment after the focus
+  does and a press in the box keeps the focus, so *Send* never moves from under a finger. A reply, a refused send and attached files have rows of
+  their own above it and are never put away. Only a conversation's page sets `interactive-widget=resizes-content`: on another page the bar
+  of pages would stand on the keyboard. `keepPlace` keeps the message just above the box where it is while the box and the keyboard come and go.
+- **What is stacked shares its edges.** The bar over the message box has no ground of its own: it starts where *To* and the box start and
+  ends where *Send* ends. The buttons under a message are one height. Everything in a sheet starts 16 px from its left edge.
 - **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
   the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
   need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,

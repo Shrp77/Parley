@@ -33,14 +33,17 @@ public sealed class ClosedPanelBringsOutOneBoxTests
 
         Assert.True(strip.Success, "The page has no buttons.");
 
-        // A phone's dock brings out parts of the same panel (feature 070), so its icons are held to the same rules.
-        var dock = Regex.Match(page, """<div class="phone-dock"[\s\S]*?</div>""", RegexOptions.None, Patience);
+        // A phone's top bar brings out parts of the same panel, so its buttons are held to the same rules, and each is a second
+        // place for one of the side menu's, which keeps all of its own.
+        var topBar = Regex.Match(page, "<header[\\s\\S]*?</header>", RegexOptions.None, Patience);
 
-        Assert.True(dock.Success, "The page has no dock.");
+        string[] Pops(string from) =>
+            [.. Regex.Matches(from, """data-pop="([a-z]+)" """.Trim(), RegexOptions.None, Patience).Select(m => m.Groups[1].Value)];
 
-        var icons = Regex.Matches(strip.Value + dock.Value, """data-pop="([a-z]+)" """.Trim(), RegexOptions.None, Patience)
-            .Select(m => m.Groups[1].Value)
-            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(["waiting", "about", "find"], Pops(topBar.Value));
+        Assert.Equal(["waiting", "elsewhere", "about", "find", "filter"], Pops(strip.Value));
+
+        var icons = Pops(strip.Value).ToHashSet(StringComparer.Ordinal);
 
         var layout = ScriptSource.Page("src/Parley.Web/Pages/Shared/_Layout.cshtml");
         var rules = Regex.Matches(layout, """\.panel-closed\[data-pop="([a-z]+)"\] \.panel-body""", RegexOptions.None, Patience)
