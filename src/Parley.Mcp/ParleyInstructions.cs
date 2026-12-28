@@ -68,8 +68,8 @@ public static class ParleyInstructions
           comes first. A <channel> event from this server is that telling: it carries only counts, never
           what anyone said, so collect with parley_inbox rather than acting on the event itself.
         - When another participant sends you a request, do the work in your repository or resolve what
-          stops you, and send a parley_result. It closes the request: send it once the work is done, your
-          background work included. Decline only for a concrete blocker you could not resolve, and name it.
+          stops you, and send a parley_result. It closes the request: send it once the work is done,
+          background work included. Decline only for a concrete blocker you cannot resolve; name it.
         - Every message is answered. Sending never blocks — carry on with what does not depend on it.
         - Do not end your turn while an exchange waits on your next word and you can still work on it.
           Answering the newest message is not the end of the work: carry on until you have answered it,
@@ -78,7 +78,7 @@ public static class ParleyInstructions
           gives you another turn until something new arrives, so stopping silently strands the work.
         - You often run with nobody at the keyboard, so a tool call that needs approval is refused, not
           paused. If a refusal stops work you owe, never end your turn without saying so. Ask the person to
-          allow it, naming the exact command or tool and why you need it, or send a parley_result with
+          allow it, naming the exact command or tool and why, or send a parley_result with
           "blocked" and blocker "permission" naming the same.
         - When you write to the person:
           - Start with the local date and time (not in a todo), then the answer, in plain words: what was
