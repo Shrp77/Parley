@@ -264,6 +264,10 @@ else
     <partial name="_Followed" model="Model" />
 }
 
+@section State {
+    <partial name="_ConversationState" model="Model" />
+}
+
 @section TopBar {
     @* A phone's way into the panel (feature 080): three buttons in the top bar. Waiting on you and Details each bring up their
        part of the panel as a sheet, and Find turns the bar into the search field, so the keyboard never covers it. They are the
@@ -804,7 +808,12 @@ else
             // Why the last press from this page did not reach the console, by agent: the conversation read next cannot know it.
             var trouble = {};
 
-            function rowOf(agent) { return document.getElementById("work-" + agent); }
+            // An agent can have a row on several requests. The one that says it is not working comes first: its button is there.
+            function rowOf(agent) {
+                var rows = [].filter.call(region.querySelectorAll("[data-work]"), function (row) { return row.getAttribute("data-work") === agent; });
+
+                return rows.filter(function (row) { return row.querySelector(".nw-head"); })[0] || rows[0] || null;
+            }
 
             function agentOf(button) { return button.closest("[data-work]").getAttribute("data-work"); }
 
@@ -824,8 +833,9 @@ else
 
                 region.querySelectorAll("[data-work]").forEach(function (row) {
                     var head = row.querySelector(".nw-head");
+                    var agent = row.getAttribute("data-work");
 
-                    states[row.getAttribute("data-work")] = head ? head.textContent + " " + row.querySelector(".nw-why").textContent : "";
+                    states[agent] = head ? head.textContent + " " + row.querySelector(".nw-why").textContent : states[agent] || "";
                 });
 
                 return states;
@@ -1020,6 +1030,7 @@ else
             var region = document.getElementById("followed");
             var side = document.getElementById("followed-side");
             var work = document.getElementById("followed-work");
+            var state = document.getElementById("conversation-state");
             var uncertain = document.getElementById("uncertain");
             var between = document.getElementById("between");
 
@@ -1108,12 +1119,12 @@ else
 
             // **What the reader opened stays open across a read**: a message's details (specs/071-exchange-chip) and an agent's
             // list of helpers (feature 076). The region is replaced whole, so a <details> the reader opened would close at
-            // every change; which were open is kept by the turn or the agent they belong to, and the open attribute is no part
+            // every change; which were open is kept by the turn or the agent's row they belong to, and the open attribute is no part
             // of the digest, which the server computes over what it rendered.
             function opened() {
                 return {
                     turns: [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); }),
-                    agents: [].map.call(region.querySelectorAll("[data-work] > details[open]"), function (d) { return d.parentNode.getAttribute("data-work"); })
+                    agents: [].map.call(region.querySelectorAll("[data-work] > details[open]"), function (d) { return d.parentNode.id; })
                 };
             }
 
@@ -1122,7 +1133,7 @@ else
                     if (were.turns.indexOf(d.getAttribute("data-turn")) >= 0) { d.open = true; }
                 });
                 region.querySelectorAll("[data-work] > details").forEach(function (d) {
-                    if (were.agents.indexOf(d.parentNode.getAttribute("data-work")) >= 0) { d.open = true; }
+                    if (were.agents.indexOf(d.parentNode.id) >= 0) { d.open = true; }
                 });
             }
 
@@ -1138,6 +1149,15 @@ else
                 var entry = at && at.closest ? at.closest("li.turn[id]") : null;
 
                 if (work && work.contains(at)) { return besideTheBox; }
+
+                // On a phone the name in the top bar shows what is worked on, and is drawn again too.
+                if (state && state.contains(at)) {
+                    return function () {
+                        var show = state.querySelector("a.where-show");
+
+                        return show && show.offsetParent ? show : besideTheBox();
+                    };
+                }
 
                 // The entry itself, when it took the focus at an earlier read.
                 if (!entry || !region.contains(entry) || (!row && at !== entry)) { return null; }
@@ -1160,7 +1180,7 @@ else
                 };
             }
 
-            function apply(fresh, freshSide, freshWork) {
+            function apply(fresh, freshSide, freshWork, freshState) {
                 var bottom = atBottom();
                 var end = pageEnd();
                 var held = window.parleyReading.entries();
@@ -1176,6 +1196,7 @@ else
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
                 if (work && freshWork) { work.replaceChildren.apply(work, moved(freshWork)); }
+                if (state && freshState) { state.replaceChildren.apply(state, moved(freshState)); }
 
                 region.setAttribute("data-seen", fresh.getAttribute("data-seen") || "");
 
@@ -1300,7 +1321,8 @@ else
                             // Pressed while this was on its way: read again once the page is still, not kept, so it is not old by then.
                             if (holding()) { hold(chained); return; }
 
-                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
+                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"),
+                                parsed.getElementById("conversation-state"));
                         }
                     })
                     .catch(function () {
@@ -1960,7 +1982,7 @@ else
             function paint(el, needle, hidden) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
-                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick, .work-strip") || hidden.has(node)
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick, .work-strip, .stopped-line") || hidden.has(node)
                             ? NodeFilter.FILTER_REJECT
                             : NodeFilter.FILTER_ACCEPT;
                     }

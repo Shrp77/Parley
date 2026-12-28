@@ -495,8 +495,8 @@
                 <span class="where-sub"><a class="crumb" href="/Projects/Agents?project=@Uri.EscapeDataString(project)" title="This project">@project</a><span class="crumb-plain">@project</span><span title="The web console build"> · Web @Parley.Web.WebBuild.Version</span>@if (ViewData["AsOf"] is string readAt) {<span class="as-of" role="status"> · As of @readAt.</span>}@if (!Parley.Web.BrowserClock.Known(Context)) {<span class="as-of"> · @Parley.Client.Rendering.PersonClock.Here.Note()</span>}</span>
                 <span class="crumb-here@(conversation.Length > 24 ? " long" : null)" title="@conversation">@conversation</span>
                 @connection(null)
-                @* Where the page says the conversation's state. It takes no room while it is empty, and gives way to Not connected. *@
-                <span class="where-state" id="conversation-state"></span>
+                @* The conversation's state, which the page draws. It takes no room while it is empty, and gives way to Not connected. *@
+                @await RenderSectionAsync("State", required: false)
             </span>
         }
         else

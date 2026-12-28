@@ -8,16 +8,18 @@
     @foreach (var entry in Model.Work)
     {
         var name = Model.Page.ShortName(entry.Agent);
+        @* An agent can be at work on several Requests, so a row is told apart by both. *@
+        var id = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"work-{entry.Agent.Value}-{entry.On?.Exchange}");
 
         @if (entry.Busy is { } busy)
         {
             Func<object?, IHtmlContent> who = @<text><span class="who-mini" aria-hidden="true">@Palette.BadgeFor(entry.Agent)</span>
                 <span class="busy-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="work-what"><strong>@HeaderNames.Each([name])</strong> @WorkHere.IsWorking</span></text>;
+                <span class="work-what"><strong>@HeaderNames.Each([name])</strong> @entry.Says</span></text>;
             Func<object?, IHtmlContent> since = @<text>@if (busy is { Doing: Doing.Working, Since: { } at })
                 {<span class="stamp"><span class="visually-hidden">for </span>@Activities.For(at, DateTimeOffset.UtcNow)</span>}</text>;
 
-            <div class="work-agent slot-@Palette.SlotFor(entry.Agent)" id="@($"work-{entry.Agent.Value}")" data-work="@entry.Agent.Value" data-name="@name">
+            <div class="work-agent slot-@Palette.SlotFor(entry.Agent)" id="@id" data-work="@entry.Agent.Value" data-name="@name">
                 @if (entry.Helpers == 0)
                 {
                     <div class="work-row">@who(null) @since(null)</div>
@@ -55,14 +57,14 @@
                 }
                 @if (entry.Also.Count > 0)
                 {
-                    <p class="work-also">@WorkHere.AlsoHolds(entry.Also.Count) @Others(entry), above. @WorkHere.CannotTell(entry.Also.Count)</p>
+                    <p class="work-also">@WorkHere.AlsoHolds(entry.Also.Count) @Others(entry)@(entry.Linked ? "." : ", above. " + WorkHere.CannotTell(entry.Also.Count))</p>
                 }
             </div>
         }
         else if (entry.Resting?.Reason == RestReason.ByThePerson)
         {
             @* The bar above the message box says the rest, and starts it. *@
-            <div class="work-agent work-stopped" id="@($"work-{entry.Agent.Value}")" data-work="@entry.Agent.Value" data-name="@name">
+            <div class="work-agent work-stopped" id="@id" data-work="@entry.Agent.Value" data-name="@name">
                 <div class="work-row"><span class="who-mini slot-@Palette.SlotFor(entry.Agent)" aria-hidden="true">@Palette.BadgeFor(entry.Agent)</span>
                     <span class="work-what"><strong>@HeaderNames.Each([name])</strong> is stopped, so this waits</span></div>
             </div>
@@ -71,7 +73,7 @@
         {
             @* An agent that read the person's message and stopped (feature 059). Its button belongs to a form outside this region, so
                the form's token is no part of the digest, and it works with no script. *@
-            <div class="work-agent work-rest" id="@($"work-{entry.Agent.Value}")" data-work="@entry.Agent.Value" data-name="@name">
+            <div class="work-agent work-rest" id="@id" data-work="@entry.Agent.Value" data-name="@name">
                 <div class="nw-text">
                     <partial name="_RestIcon" model="rest.Icon" />
                     <div>

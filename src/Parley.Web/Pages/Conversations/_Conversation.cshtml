@@ -60,7 +60,7 @@ else
 {
     @* A filter that leaves nothing says so, or the page would read as a conversation nobody wrote in. The page's script shows and
        hides it as the filter changes. *@
-    <p class="nothing-shown" id="nothing-shown" hidden="@(!Model.Working || Model.Work.Count > 0)">Nothing here matches what you chose to show, so every message is hidden.</p>
+    <p class="nothing-shown" id="nothing-shown" hidden="@(!Model.Working || Model.HasStrips)">Nothing here matches what you chose to show, so every message is hidden.</p>
     @* only-worked is the filter as the server draws it, for a page with no script; the page's script takes its place. *@
     <div class="conversation@(Model.Working ? " only-worked" : null)">
     <ol class="transcript">
@@ -377,6 +377,12 @@ else
                         @* How many of the agents a Request to a role reached have answered (SPEC.md 5.5). *@
                         <p class="settled">@role</p>
                     }
+                    @foreach (var stopped in Model.StoppedOn(turn))
+                    {
+                        @* An agent that stopped working for this and has sent nothing since (feature 080). Quiet, and read out by
+                           nobody unasked: it is no tag, no flag and no notification. *@
+                        <p class="stopped-line">@stopped</p>
+                    }
                     @if (Model.WorkOn(turn) is { Count: > 0 } work)
                     {
                         <partial name="_WorkStrip" model="new Parley.Web.Pages.Conversations.WorkStrip(Model, work)" />
@@ -410,6 +416,15 @@ else
         @foreach (var pair in Model.SettledAcross)
         {
             <li class="moved-note">@Parley.Client.Rendering.ConversationWording.SettledLine(pair)</li>
+        }
+        @* The end of it, in one quiet line (feature 080): that it is finished, or that nobody can say who is at work. *@
+        @if (Model.Finished is { } finished)
+        {
+            <li class="end-line">@finished</li>
+        }
+        else if (Model.AgentsProblem is { Length: > 0 } agentsProblem)
+        {
+            <li class="end-line">What the agents are doing could not be read, so nothing here says who is working: @agentsProblem</li>
         }
     </ol>
 

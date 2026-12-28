@@ -356,6 +356,9 @@ public sealed class DetailModel(
     /// <summary>What is said at the end once nothing is open and nobody is at work here, or null while that is not known to be so.</summary>
     public string? Finished { get; private set; }
 
+    /// <summary>Why what the agents are doing could not be read, or null. Then nobody is said to be at work, nor anything finished.</summary>
+    public string? AgentsProblem { get; private set; }
+
     /// <summary>The lines an entry says of agents that stopped working for it with nothing sent since.</summary>
     /// <param name="turn">The entry: one message, or a Request sent to several.</param>
     /// <returns>A sentence for each agent; empty for most entries.</returns>
@@ -1741,6 +1744,7 @@ public sealed class DetailModel(
             }
 
             Roll = known;
+            AgentsProblem = roll.Problem;
 
             // Contained like the registry: files that could not be read cost their place in the transcript, never the
             // conversation.

@@ -22,6 +22,8 @@
     // conversation at the first read.
     (await Html.PartialAsync("_Side", Model)).WriteTo(written, HtmlEncoder.Default);
     (await Html.PartialAsync("_WorkBar", Model)).WriteTo(written, HtmlEncoder.Default);
+    // And the state in the top bar, which can change with none of those.
+    (await Html.PartialAsync("_ConversationState", Model)).WriteTo(written, HtmlEncoder.Default);
 
     if (Model.Destroyed is null)
     {
