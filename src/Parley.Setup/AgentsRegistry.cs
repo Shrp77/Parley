@@ -121,6 +121,12 @@ internal static class AgentsRegistry
             {
                 return "the launch command cannot contain control characters.";
             }
+
+            // Said now, while the person is there to change it, and not at every start of an agent that can never answer.
+            if (AgentRunner.CommandRefusal(command) is { } cannotRun)
+            {
+                return cannotRun;
+            }
         }
 
         if (!AgentName.IsRole(name) || name is PersonSeat.Role or Facilitation.Role)

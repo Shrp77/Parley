@@ -27,6 +27,8 @@ public enum SortBy
 /// Whether a message has arrived since it was archived. Always false when it is not archived.
 /// </param>
 /// <param name="Parent">The conversation it was spun off from or made out of (SPEC.md §5.0), or <see langword="null"/>.</param>
+/// <param name="Working">The agents at work on it, or null for none.</param>
+/// <param name="WaitsOnPerson">Whether the person has the next word on an open exchange in it.</param>
 public sealed record ConversationRow(
     string Id,
     DateTimeOffset LastActivityUtc,
@@ -35,7 +37,13 @@ public sealed record ConversationRow(
     bool HasOpenExchange,
     bool Archived,
     bool ActiveSinceArchived,
-    string? Parent = null);
+    string? Parent = null,
+    IReadOnlyList<AgentName>? Working = null,
+    bool WaitsOnPerson = false)
+{
+    /// <summary>Gets the state it is in, as tags.</summary>
+    public IReadOnlyList<StateTag> Tags => StateTags.Of(Working ?? [], WaitsOnPerson, HasOpenExchange, Participants);
+}
 
 /// <summary>
 /// The conversations half of a project view: a list you can order, and a description of one.
@@ -102,7 +110,9 @@ public static class ConversationsView
                 s.HasOpenExchange,
                 s.Archived,
                 ActiveSinceArchived: false,
-                s.Parent))
+                s.Parent,
+                s.Working,
+                s.WaitsOnPerson))
         ];
     }
 
@@ -119,7 +129,7 @@ public static class ConversationsView
     /// <remarks>
     /// <b>Always present when anything is hidden.</b> Leaving a conversation out does not stop it receiving messages, and
     /// work between two agents reaches nobody's Inbox but theirs, so without this line a busy conversation is invisible
-    /// with nothing saying so. That is also why it says how many hold work still open. The counts are the broker's, over
+    /// with nothing saying so. That is also why it says how many are open. The counts are the broker's, over
     /// every page, so they are exact.
     /// </remarks>
     public static string Hidden(ConversationsOmitted omitted, AgentName? with = null)
@@ -137,22 +147,24 @@ public static class ConversationsView
 
         if (omitted is { Archived: > 0, AgentOnly: > 0 })
         {
-            var work = omitted.Open > 0 ? $" {omitted.Open} {(omitted.Open == 1 ? "has" : "have")} work still open." : string.Empty;
+            var open = omitted.Open > 0 ? " " + SomeOpen(omitted.Open) : string.Empty;
 
-            return $"{total} conversations{named} are not shown: {omitted.AgentOnly} agent-to-agent, {omitted.Archived} archived.{work}";
+            return $"{total} conversations{named} are not shown: {omitted.AgentOnly} agent-to-agent, {omitted.Archived} archived.{open}";
         }
 
         var kind = omitted.Archived > 0 ? "archived" : "agent-to-agent";
 
         return total == 1
-            ? $"1 {kind} conversation{named} is not shown{(omitted.Open > 0 ? ", and it has work still open" : string.Empty)}."
-            : $"{total} {kind} conversations{named} are not shown{(omitted.Open > 0 ? $", {omitted.Open} with work still open" : string.Empty)}.";
+            ? $"1 {kind} conversation{named} is not shown{(omitted.Open > 0 ? ", and it is open" : string.Empty)}."
+            : $"{total} {kind} conversations{named} are not shown{(omitted.Open > 0 ? $", {omitted.Open} of them open" : string.Empty)}.";
     }
+
+    private static string SomeOpen(int open) => $"{open} of them {(open == 1 ? "is" : "are")} open.";
 
     /// <summary>What takes the place of the list when everything in it was left out, a line at a time.</summary>
     /// <param name="omitted">What the broker left out.</param>
     /// <param name="with">The agent the list is narrowed to, or null.</param>
-    /// <returns>The heading first, then why, then the work still open; empty when nothing was left out.</returns>
+    /// <returns>The heading first, then why, then how many are open; empty when nothing was left out.</returns>
     /// <remarks>
     /// A different fact from a project nothing has ever discussed, and one a person can act on: saying "no conversations"
     /// to somebody whose agents have had twelve would read as having lost them.
@@ -186,7 +198,7 @@ public static class ConversationsView
 
         if (omitted.Open > 0)
         {
-            lines.Add(one ? "It has work still open." : $"{omitted.Open} {(omitted.Open == 1 ? "has" : "have")} work still open.");
+            lines.Add(one ? "It is open." : SomeOpen(omitted.Open));
         }
 
         return lines;
@@ -240,10 +252,7 @@ public static class ConversationsView
                 : string.Join(", ", row.Participants.Select(p => p.Value)),
         };
 
-        if (row.HasOpenExchange)
-        {
-            lines.Add("something in it is still open");
-        }
+        lines.AddRange(row.Tags.Select(tag => tag.Words));
 
         if (row.Archived)
         {

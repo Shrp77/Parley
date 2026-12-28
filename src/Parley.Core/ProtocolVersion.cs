@@ -45,6 +45,9 @@ namespace Parley.Core;
 /// A collection names every exchange its caller has collected and still owes the next word on, even when it carries no message.
 /// A Result may say its to-dos come in order: the broker opens the first, holds the rest under it, and opens each when the one
 /// before it is done; an agent whose step ended another way is told which were not handed over.
+/// A listing of conversations says who is at work on each and whether it waits on the person, and may be asked for only those being
+/// worked on. Archiving takes several conversations or every closed one, leaves those an agent is at work on and says which. A node
+/// says when no turn is still to read what an agent's background work came to.
 /// A question whether a heavy command may start says when a sub-agent asks, which never takes the place kept for its agent.
 /// </para>
 /// <para>

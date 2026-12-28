@@ -271,7 +271,9 @@ An agent enrolled with `--command agy` runs on Google's Antigravity CLI. It gets
 above, and two differences: the plain `parley` entry is also written into
 `.agents/mcp_config.json`, which is where Antigravity reads its servers, and the pointer goes into
 `AGENTS.md` (or `GEMINI.md`), because Antigravity does not read `CLAUDE.md`. That file follows the
-same rules as `.mcp.json`. [Runners](runners.md) has the details, and what is not yet checked.
+same rules as `.mcp.json`. Antigravity also has to allow Parley's tools: add `mcp(parley/*)` to
+`permissions.allow` in `~/.gemini/antigravity-cli/settings.json`, once on each machine. Parley never
+writes that file. [Runners](runners.md) has the details, and what is not yet checked.
 
 The whole set is checked before anything is written. Two repositories with one name, two names
 over one folder, a folder that is not there, a folder not on this machine's own disks, and a name

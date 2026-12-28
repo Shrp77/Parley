@@ -44,6 +44,7 @@
             if (Model.Participant is { Length: > 0 } with) { filters.Add(($"Agent: {with}", "participant")); }
             if (Model.ShowAgentOnly) { filters.Add(("Agent-to-agent included", "showAgentOnly")); }
             if (Model.ShowArchived) { filters.Add(("Archived included", "showArchived")); }
+            if (Model.OnlyWorkedOn) { filters.Add(("Only those being worked on", "onlyWorkedOn")); }
         }
         <div class="filter-bar">
         <details class="filters-fold">
@@ -63,6 +64,7 @@
             </div>
             <label class="toggle"><input type="checkbox" name="showAgentOnly" value="true" checked="@(Model.ShowAgentOnly ? "checked" : null)" /> <span>Show agent-to-agent conversations</span></label>
             <label class="toggle"><input type="checkbox" name="showArchived" value="true" checked="@(Model.ShowArchived ? "checked" : null)" /> <span>Include archived</span></label>
+            <label class="toggle"><input type="checkbox" name="onlyWorkedOn" value="true" checked="@(Model.OnlyWorkedOn ? "checked" : null)" /> <span>Only those being worked on</span></label>
             <button type="submit">Filter</button>
             <a class="button quiet" href="/Projects/Agents?project=@Model.Project">Clear</a>
         </form>
@@ -72,7 +74,7 @@
 
         @if (Model.Problem is { Length: > 0 } rosterProblem && Model.ConversationProblem is not { Length: > 0 })
         {
-            <p class="unreachable" role="alert">The agents could not be listed to filter by: @rosterProblem</p>
+            <p class="unreachable" role="alert">The agents could not be read, so the list cannot be filtered by agent, and one that is at work may not be named: @rosterProblem</p>
         }
 
         @if (Model.FilterProblem is { Length: > 0 } filter)
@@ -81,9 +83,9 @@
         }
 
         @* Above the list rather than in it: archiving can leave nothing to list, and what was done is still said. *@
-        @if (Model.DidWords is { } did)
+        @if (Model.Did is { Length: > 0 } did)
         {
-            <p role="status"><strong>@Model.FiledShown @(Model.FiledShown == 1 ? "conversation" : "conversations") @did.</strong>@(Model.FiledAgentOnlyShown > 0 ? Model.FiledShown == 1 ? " It was agent-to-agent." : $" {Model.FiledAgentOnlyShown} of them {(Model.FiledAgentOnlyShown == 1 ? "was" : "were")} agent-to-agent." : "")@(Model.FailedShown > 0 ? $" {Model.FailedShown} could not be changed; they may have been destroyed since this page was drawn." : "")</p>
+            <p role="status">@did</p>
         }
 
         @if (Model.Hidden is { Length: > 0 } hidden && Model.AllHidden.Count == 0)
@@ -110,7 +112,7 @@
         }
         else if (Model.Conversations.Count == 0)
         {
-            <p>No conversations match in @Model.Project.</p>
+            <p>@(Model.OnlyWorkedOn ? $"No conversation that matches in {Model.Project} is being worked on." : $"No conversations match in {Model.Project}.")</p>
         }
         else
         {
@@ -123,56 +125,81 @@
                 <button type="submit" name="op" value="archive" class="tonal" data-needs-ticks>Archive selected</button>
                 <button type="submit" name="op" value="unarchive" class="tonal" data-needs-ticks>Bring back selected</button>
                 <button type="submit" formaction="/Projects/EndMany" name="op" value="end" class="danger" data-needs-ticks>End selected…</button>
-                <button type="submit" name="op" value="archiveclosed" class="quiet" title="Files every conversation without a still open tag">Archive all closed</button>
+                <button type="submit" name="op" value="archiveclosed" class="quiet" title="Files every conversation with no tag">Archive all closed</button>
             </form>
 
             <div class="grid select-grid" role="table" aria-label="Conversations">
                 <div class="grid-head" role="row">
                     <input type="checkbox" id="bulk-all" aria-label="Tick every conversation shown" />
                     <a role="columnheader" href="@Model.Here(sort: "name")">Name</a>
-                    <span role="columnheader">Messages</span>
+                    <span role="columnheader" class="head-state">State</span>
+                    <span role="columnheader" class="head-num">Messages</span>
                     <a role="columnheader" href="@Model.Here(sort: "activity")">Last active</a>
                 </div>
                 @foreach (var conversation in Model.Conversations)
                 {
                     @* A row opens to show who is in it and what can be done to it. A native details element, so
-                       it works with no script. *@
+                       it works with no script. Each part of a row has a place of its own, its state and its Archive too, so
+                       nothing moves from one row to the next and every row is as high as the others. A row with nothing in the
+                       state's place has its name in the middle (feature 080). *@
+                    var tags = StateTags.Of(conversation);
+                    var stateless = tags.Count == 0 && !conversation.Archived;
+                    var last = LocalTime.DayMonthYearTime(conversation.LastActivityUtc);
+                    var today = PersonClock.Here.DayOf(conversation.LastActivityUtc) == PersonClock.Here.DayOf(DateTimeOffset.UtcNow);
+                    var act = conversation.Archived ? "Bring back" : "Archive";
+                    var itemSays = conversation.Item is { } item ? Parley.Client.Roadmaps.ItemWording.Belongs(item) : null;
+
                     <details class="grid-row" role="row">
-                        <summary>
+                        <summary class="@(!stateless ? null : itemSays is null ? "no-state no-item" : "no-state")">
                             <input type="checkbox" form="bulk" name="ids" value="@conversation.Id" class="bulk-tick" aria-label="Tick @conversation.Id" />
-                            <a class="name" href="/Conversations/Detail?project=@Model.Project&amp;id=@conversation.Id">@conversation.Id@if (conversation.Parent is { } parent) {<span class="spinoff-of">@Parley.Client.Rendering.ConversationWording.SpinoffSuffix(parent)</span>}</a>
-                            @if (conversation.AgentOnly)
-                            {
-                                <span class="between-agents"><span class="icon" aria-hidden="true">group</span><span>@ConversationsView.Between(conversation.Participants)</span></span>
-                            }
-                            <span class="num">@conversation.Messages</span>
-                            <span class="when">
-                                @LocalTime.DayMonthYearTime(conversation.LastActivityUtc)
-                                @if (conversation.HasOpenExchange)
+                            <span class="row-name">
+                                <a class="name" title="@conversation.Id" href="/Conversations/Detail?project=@Model.Project&amp;id=@conversation.Id">@conversation.Id@if (conversation.Parent is { } parent) {<span class="spinoff-of">@Parley.Client.Rendering.ConversationWording.SpinoffSuffix(parent)</span>}</a>
+                                @if (conversation.AgentOnly)
                                 {
-                                    @* A question somebody still owes an answer to. Said in words; the tint is only how you find it. *@
-                                    <span class="tag open">still open</span>
+                                    <span class="between-agents"><span class="icon" aria-hidden="true">group</span><span>@ConversationsView.Between(conversation.Participants)</span></span>
+                                }
+                            </span>
+                            <span class="row-state">
+                                @foreach (var tag in tags)
+                                {
+                                    <partial name="_StateTag" model="tag" />
                                 }
                                 @if (conversation.Archived)
                                 {
-                                    <span class="tag">archived</span>
+                                    <span class="state-tag plain"><span>archived</span></span>
                                 }
-                                @if (conversation.Item is { } item)
+                                @if (itemSays is not null)
                                 {
                                     @* Which roadmap item this is the work on, from the broker's reservation and never the name. *@
-                                    <span class="tag">@Parley.Client.Roadmaps.ItemWording.Belongs(item)</span>
+                                    <span class="state-tag plain item" title="@itemSays"><span>@itemSays</span></span>
                                 }
                             </span>
-                            @* Also here and not only inside the opened row, so filing a conversation is one click from the list. *@
-                            <form method="post" asp-page-handler="Archive" class="row-act">
-                                <input type="hidden" name="project" value="@Model.Project" />
-                                <input type="hidden" name="id" value="@conversation.Id" />
-                                <input type="hidden" name="archived" value="@(conversation.Archived ? "true" : "false")" />
-                                <partial name="_ConversationsPlace" model="Model.Place" />
-                                <button type="submit" class="tonal">@(conversation.Archived ? "Bring back" : "Archive")</button>
-                            </form>
+                            <span class="num">@conversation.Messages</span>
+                            <span class="when" title="@last"><span class="long">@last</span><span class="short">@(today ? LocalTime.ShortClock(conversation.LastActivityUtc) : LocalTime.DayMonth(conversation.LastActivityUtc))</span></span>
+                            @* Also here and not only inside the opened row, so filing a conversation is one click from the list. Not
+                               offered while an agent works on it, and its place is kept. *@
+                            @if (conversation.AtWork.Count > 0 && !conversation.Archived)
+                            {
+                                <span class="row-act"></span>
+                            }
+                            else
+                            {
+                                <form method="post" asp-page-handler="Archive" class="row-act">
+                                    <input type="hidden" name="project" value="@Model.Project" />
+                                    <input type="hidden" name="id" value="@conversation.Id" />
+                                    <input type="hidden" name="archived" value="@(conversation.Archived ? "true" : "false")" />
+                                    <partial name="_ConversationsPlace" model="Model.Place" />
+                                    <button type="submit" class="tonal" aria-label="@act @conversation.Id" title="@act"><span class="word">@act</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16v4H4zM5.5 9v10h13V9" /><path d="@(conversation.Archived ? "M12 16.7v-5M9.8 13.7 12 11.5l2.2 2.2" : "M12 11.5v5M9.8 14.5 12 16.7l2.2-2.2")" /></svg></button>
+                                </form>
+                            }
                         </summary>
                         <div class="grid-detail">
+                            @* What a narrow list has no room for on the row itself. *@
+                            <p class="between row-more">@conversation.Messages @(conversation.Messages == 1 ? "message" : "messages"), last active @last.@(conversation.AgentOnly ? $" {ConversationsView.Between(conversation.Participants)}." : null)</p>
+                            @if (itemSays is not null)
+                            {
+                                <p class="between">The work on @itemSays.</p>
+                            }
                             <p class="between">@string.Join(", ", conversation.Participants.Select(p => p.Value))</p>
                             <a class="button danger" href="@Model.Place.Destroy(Model.Project, conversation.Id)">Destroy…</a>
                         </div>

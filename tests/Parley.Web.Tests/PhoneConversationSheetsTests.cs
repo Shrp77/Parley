@@ -6,8 +6,8 @@ using Wire = Parley.Transport;
 namespace Parley.Web.Tests;
 
 /// <summary>
-/// A conversation on a phone (feature 070): the version in the top bar, the two buttons above the message box that open
-/// the sheets, the top bar's Find, and the exchange number on every line of what waits on the person.
+/// A conversation on a phone (features 070 and 080): the version in the top bar, its buttons that open the sheets and Find,
+/// and the exchange number on every line of what waits on the person.
 /// </summary>
 /// <remarks>
 /// What the server draws is checked here; that the buttons are shown only on a phone, and that each opens its sheet, is
@@ -57,24 +57,24 @@ public sealed class PhoneConversationSheetsTests
         return page[from..to];
     }
 
-    private static string Dock(string page) => Section(page, "<div class=\"phone-dock\"", "</div>");
+    private static string TopBar(string page) => Section(page, "<header", "</header>");
 
-    private static string DockButton(string dock, string pop)
+    private static string Button(string topBar, string pop)
     {
-        var button = Regex.Match(dock, $"""<button [^>]*data-pop="{pop}"[^>]*>[\s\S]*?</button>""", RegexOptions.None, Patience);
+        var button = Regex.Match(topBar, $"""<button [^>]*data-pop="{pop}"[^>]*>[\s\S]*?</button>""", RegexOptions.None, Patience);
 
-        Assert.True(button.Success, $"the dock has no {pop} button");
+        Assert.True(button.Success, $"the top bar has no {pop} button");
 
         return button.Value;
     }
 
     [Fact]
-    public async Task The_top_bar_names_the_build_in_full_and_on_a_phone_as_Web()
+    public async Task The_top_bar_of_a_page_that_is_no_conversation_names_the_build_in_full_and_on_a_phone_as_Web()
     {
         using var console = new TranscriptConsole();
         using var client = console.CreateClient();
 
-        var page = await client.GetStringAsync(PageUri, Ct);
+        var page = await client.GetStringAsync(new Uri($"/Projects/Agents?project={TranscriptConsole.Project}", UriKind.Relative), Ct);
 
         Assert.Contains(
             $"<span class=\"long-label\">parley-web-ui</span><span class=\"short-label\">Web</span> {WebBuild.Version}",
@@ -132,15 +132,15 @@ public sealed class PhoneConversationSheetsTests
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(PageUri, Ct);
-        var dock = Dock(page);
+        var topBar = TopBar(page);
 
         // The page script closes a sheet by these and names it by its button (the screenshot round shows them at work).
         Assert.Contains("id=\"sheet-scrim\"", page, StringComparison.Ordinal);
         Assert.Contains("id=\"sheet-close\" aria-label=\"Close\"", page, StringComparison.Ordinal);
         Assert.Contains("id=\"sheet-title\"", page, StringComparison.Ordinal);
         Assert.Contains("id=\"find-close\" aria-label=\"Close find\"", page, StringComparison.Ordinal);
-        Assert.Contains("data-sheet-title=\"Waiting on you\"", DockButton(dock, "waiting"), StringComparison.Ordinal);
-        Assert.Contains("data-sheet-title=\"Details\"", DockButton(dock, "about"), StringComparison.Ordinal);
+        Assert.Contains("data-sheet-title=\"Waiting on you\"", Button(topBar, "waiting"), StringComparison.Ordinal);
+        Assert.Contains("data-sheet-title=\"Details\"", Button(topBar, "about"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -156,24 +156,67 @@ public sealed class PhoneConversationSheetsTests
     }
 
     [Fact]
-    public async Task The_dock_has_two_buttons_Waiting_with_its_count_and_Details()
+    public async Task The_top_bar_has_three_buttons_each_with_its_whole_name_under_a_short_word()
     {
         using var console = Waiting();
         using var client = console.CreateClient();
 
-        var page = await client.GetStringAsync(PageUri, Ct);
-        var dock = Dock(page);
+        var topBar = TopBar(await client.GetStringAsync(PageUri, Ct));
 
-        // Shown by the script, so with none the sections are in the page and nothing is a button that does nothing.
-        Assert.Matches(new Regex("""<div class="phone-dock"[^>]*\bhidden\b""", RegexOptions.None, Patience), dock);
-        Assert.Contains("<span class=\"dock-count\" id=\"dock-waiting-count\">2</span>", DockButton(dock, "waiting"), StringComparison.Ordinal);
-        Assert.Contains("Details", DockButton(dock, "about"), StringComparison.Ordinal);
-        Assert.Equal(2, Regex.Count(dock, "<button ", RegexOptions.None, Patience));
+        foreach (var (pop, word, name) in new[]
+        {
+            ("waiting", "Waiting", "aria-label=\"Waiting on you, 2\""),
+            ("about", "Details", "title=\"Details\""),
+            ("find", "Find", "aria-label=\"Find in this conversation\""),
+        })
+        {
+            var button = Button(topBar, pop);
 
-        // Above the message box, so a thumb finds them beside Send.
-        Assert.True(
-            page.IndexOf("<div class=\"phone-dock\"", StringComparison.Ordinal) < page.IndexOf("id=\"composer\"", StringComparison.Ordinal),
-            "the dock is not above the message box");
+            Assert.Contains(name, button, StringComparison.Ordinal);
+            Assert.Contains($"<span class=\"top-word\">{word}</span>", button, StringComparison.Ordinal);
+            Assert.Contains("aria-expanded=\"false\"", button, StringComparison.Ordinal);
+
+            // Shown by the script, so with none the sections are in the page and nothing is a button that does nothing.
+            Assert.Matches(new Regex("""^<button type="button" [^>]*\bhidden>""", RegexOptions.None, Patience), button);
+        }
+
+        Assert.Contains("<span class=\"top-count\" id=\"top-waiting-count\">2</span>", Button(topBar, "waiting"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void They_are_drawn_on_a_phone_only()
+    {
+        var styles = ScriptSource.Fold(ScriptSource.Styles());
+
+        // The side menu has all five of its own on a tablet and a desktop.
+        var hidden = ScriptSource.Once(styles, " .top-button { display: none; }", "the buttons are drawn in every window");
+        var shown = ScriptSource.Once(styles, " .top-button:not([hidden]) { position: relative; display: inline-flex;", "the buttons are not drawn");
+
+        Assert.StartsWith("@@media (max-width: 37.49rem) {", styles[styles.LastIndexOf("@@media", shown, StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.True(hidden < shown, "the rule that hides them wins");
+    }
+
+    [Fact]
+    public void The_button_that_is_drawn_is_the_one_the_focus_comes_back_to()
+    {
+        var script = ScriptSource.Code(ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml"), "function goToPart(");
+
+        // One panel and two places for its button. A window that becomes a phone's, or stops being one, leaves the button
+        // pressed where nobody sees it, and focus given to that went nowhere.
+        ScriptSource.Once(script, "function mine(button) { return (strip.indexOf(button) < 0) === sheetMode(); }", "a button works while the other is drawn");
+        ScriptSource.Once(
+            ScriptSource.Body(script, "home"),
+            "return !from || mine(from) ? from : pops.filter(function (button) { return mine(button) && !button.hidden && button.getAttribute(\"data-pop\") === from.getAttribute(\"data-pop\"); })[0] || from;",
+            "the focus goes back to a button that is not drawn");
+        ScriptSource.Once(script, "if (inside && home()) { home().focus({ preventScroll: true }); }", "the focus is lost when the window becomes a phone's");
+        ScriptSource.Once(script, "var back = home();", "closing a sheet gives the focus to the button first pressed, drawn or not");
+
+        // The count and the whole name are kept true as the page follows the conversation.
+        ScriptSource.Once(script, "[\"strip-count\", \"top-waiting-count\"].forEach(", "the top bar's count is as old as the page");
+        ScriptSource.Once(
+            script,
+            "button.setAttribute(\"aria-label\", \"Waiting on you\" + (lines > 0 ? \", \" + lines : \"\"));",
+            "the count read aloud is as old as the page");
     }
 
     [Fact]
@@ -185,7 +228,10 @@ public sealed class PhoneConversationSheetsTests
 
         var page = await client.GetStringAsync(PageUri, Ct);
 
-        Assert.Contains("<span class=\"dock-count\" id=\"dock-waiting-count\"></span>", DockButton(Dock(page), "waiting"), StringComparison.Ordinal);
+        var button = Button(TopBar(page), "waiting");
+
+        Assert.Contains("<span class=\"top-count\" id=\"top-waiting-count\"></span>", button, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Waiting on you\"", button, StringComparison.Ordinal);
         Assert.Contains("class=\"waiting-none\"", page, StringComparison.Ordinal);
     }
 
@@ -214,7 +260,7 @@ public sealed class PhoneConversationSheetsTests
     }
 
     [Fact]
-    public async Task A_destroyed_conversation_offers_only_Details()
+    public async Task A_destroyed_conversation_offers_nothing_that_waits()
     {
         using var console = Waiting();
         console.Broker.Gone = new Wire.DestroyedConversation { ConversationId = "shared", DestroyedUtc = "2026-09-16T11:00:00Z", Messages = 2 };
@@ -222,14 +268,14 @@ public sealed class PhoneConversationSheetsTests
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(PageUri, Ct);
-        var dock = Dock(page);
+        var topBar = TopBar(page);
 
-        Assert.DoesNotContain("data-pop=\"waiting\"", dock, StringComparison.Ordinal);
-        Assert.Contains("data-pop=\"about\"", dock, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-pop=\"waiting\"", topBar, StringComparison.Ordinal);
+        Assert.Contains("data-pop=\"about\"", topBar, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Details_ends_with_the_build_and_the_protocol()
+    public async Task Details_ends_with_when_the_page_was_read_the_build_and_the_protocol()
     {
         using var console = Waiting();
         using var client = console.CreateClient();
@@ -238,21 +284,19 @@ public sealed class PhoneConversationSheetsTests
         var body = Section(page, "id=\"panel-body\"", "class=\"convo-main\"");
 
         Assert.Contains($"parley-web-ui {WebBuild.Version}, speaking protocol {ProtocolVersion.Current}", body, StringComparison.Ordinal);
+
+        // A phone's top bar has no room for when it was read.
+        Assert.Matches("class=\"sheet-foot\"[^>]*>\\s*Read at [0-9]", body);
     }
 
     [Fact]
-    public async Task The_top_bar_has_Find_on_a_conversation_and_not_on_another_page()
+    public async Task Another_page_has_none_of_the_buttons()
     {
         using var console = Waiting();
         using var client = console.CreateClient();
 
-        var page = await client.GetStringAsync(PageUri, Ct);
-        var header = Section(page, "<header>", "</header>");
-
-        Assert.Matches(new Regex("""<button [^>]*class="[^"]*\btop-find\b[^"]*"[^>]*data-pop="find"[^>]*hidden""", RegexOptions.None, Patience), header);
-
         var other = await client.GetStringAsync(new Uri("/Notifications", UriKind.Relative), Ct);
 
-        Assert.DoesNotContain("top-find", Section(other, "<header>", "</header>"), StringComparison.Ordinal);
+        Assert.DoesNotContain("top-button", TopBar(other), StringComparison.Ordinal);
     }
 }

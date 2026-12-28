@@ -8,6 +8,7 @@ namespace Parley.Headless;
 /// <param name="BackgroundChanged">What it has running in the background now: how many tasks, and each it could name.</param>
 /// <param name="RunnerStood">Whether its runner can take turns: told each time a turn fails because it cannot, and once when
 /// it first answers, or answers again after that. Null to be told nothing.</param>
+/// <param name="ProcessEnded">Its process ended though nobody here had asked it to. Null to be told nothing.</param>
 /// <remarks>
 /// <para>
 /// <b>Why it exists</b>: an agent that starts sub-agents or commands in the background ends its turn with its reply while
@@ -23,7 +24,14 @@ public sealed record OwnWork(
     Func<DateTimeOffset, Task> TurnBegan,
     Func<DateTimeOffset, TurnOutcome, Task> TurnEnded,
     Func<BackgroundSnapshot, Task> BackgroundChanged,
-    Func<RunnerStanding, Task>? RunnerStood = null);
+    Func<RunnerStanding, Task>? RunnerStood = null,
+    Func<ProcessEnding, Task>? ProcessEnded = null);
+
+/// <summary>How an agent's process ended when nobody here had asked it to.</summary>
+/// <param name="ExitCode">Its exit code.</param>
+/// <param name="LastErrors">The end of what it wrote to standard error, oldest line first, with what may be a credential
+/// left out (<see cref="ResidentAgent.Diagnostics"/>). Still another program's text: whoever prints it neutralises it.</param>
+public sealed record ProcessEnding(int ExitCode, IReadOnlyList<string> LastErrors);
 
 /// <summary>What an agent has running in the background, as its runner last listed it.</summary>
 /// <param name="Count">How many tasks the runner listed.</param>
@@ -52,6 +60,14 @@ public sealed record BackgroundSnapshot(int Count, IReadOnlyList<BackgroundTask>
     /// reading sent late never replaces a newer one and takes the agent's words for a task still running with it.
     /// </remarks>
     public long Sequence { get; init; }
+
+    /// <summary>Whether it is said again because no turn is still to read the results of the tasks that ended: the one that read them has
+    /// just ended, or none began.</summary>
+    /// <remarks>
+    /// A turn is told only to the project that asked for it, and one that never begins to nobody, so this is how every project the agent
+    /// is in knows (SPEC.md §11.6). Not part of equality, like <see cref="Sequence"/>.
+    /// </remarks>
+    public bool TurnOver { get; init; }
 
     private static long s_lastSequence;
 

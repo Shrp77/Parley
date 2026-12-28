@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Parley.Core;
@@ -82,6 +83,89 @@ public sealed class ExchangeRepository(SqliteConnection connection)
                 "SELECT conversation_id FROM exchanges WHERE id = @Id;",
                 new { Id = id },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+    /// <summary>The conversations several exchanges are in now, as <see cref="GetConversationOfAsync"/> finds one.</summary>
+    /// <param name="ids">The exchanges.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The conversation of each that exists.</returns>
+    public async Task<IReadOnlyDictionary<long, string>> GetConversationsOfAsync(
+        IReadOnlyCollection<long> ids, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+
+        if (ids.Count == 0)
+        {
+            return new Dictionary<long, string>();
+        }
+
+        var rows = await _connection.QueryAsync<(long Id, string Conversation)>(
+            new CommandDefinition(
+                "SELECT id, conversation_id FROM exchanges WHERE id IN (SELECT value FROM json_each(@Ids));",
+                new { Ids = JsonSerializer.Serialize(ids) },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return rows.ToDictionary(row => row.Id, row => row.Conversation);
+    }
+
+    /// <summary>Loads every open exchange with what decides who holds it (SPEC.md §11.6).</summary>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>All open exchanges, by number.</returns>
+    /// <remarks>Bounded by work in flight, as <see cref="GetOpenAsync"/> is; each message is found by an index.</remarks>
+    public async Task<IReadOnlyList<OpenWork>> GetOpenWorkAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await _connection.QueryAsync<OpenWorkRow>(
+            new CommandDefinition(
+                """
+                SELECT e.id              AS Exchange,
+                       e.conversation_id AS Conversation,
+                       e.requester       AS Requester,
+                       e.receiver        AS Receiver,
+                       e.owed_by         AS OwedBy,
+                       coalesce((SELECT m.type = 'request' AND m.delivered_utc IS NOT NULL
+                                   FROM messages m
+                                  WHERE m.exchange_id = e.id
+                                  ORDER BY m.id
+                                  LIMIT 1), 0) AS Collected,
+                       coalesce((SELECT m.delivered_utc IS NOT NULL
+                                   FROM messages m
+                                  WHERE m.exchange_id = e.id AND m.to_agent = e.requester
+                                  ORDER BY m.id DESC
+                                  LIMIT 1), 0) AS ReplyRead
+                  FROM exchanges e
+                 WHERE e.state = 'OPEN'
+                 ORDER BY e.id;
+                """,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return
+        [
+            .. rows.Select(row => new OpenWork(
+                row.Exchange,
+                row.Conversation,
+                AgentName.Create(row.Requester),
+                AgentName.Create(row.Receiver),
+                AgentName.Create(row.OwedBy),
+                row.Collected,
+                row.ReplyRead)),
+        ];
+    }
+
+    private sealed class OpenWorkRow
+    {
+        public long Exchange { get; init; }
+
+        public string Conversation { get; init; } = string.Empty;
+
+        public string Requester { get; init; } = string.Empty;
+
+        public string Receiver { get; init; } = string.Empty;
+
+        public string OwedBy { get; init; } = string.Empty;
+
+        public bool Collected { get; init; }
+
+        public bool ReplyRead { get; init; }
+    }
 
     /// <summary>Loads every open exchange.</summary>
     /// <param name="transaction">The transaction to read within, when the result will inform a write.</param>

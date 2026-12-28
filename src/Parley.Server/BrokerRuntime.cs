@@ -128,6 +128,17 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     // What each agent has said about its own background tasks (feature 043), in memory, keyed by the caller.
     private readonly ConcurrentDictionary<AgentName, DescribedTasks> _described = new();
 
+    /// <summary>What each agent's ended background work was for (SPEC.md §11.6).</summary>
+    /// <remarks>Read and changed only under <see cref="_workGate"/>.</remarks>
+    private readonly LinkedWorkMemory _linked = new();
+
+    /// <summary>Held to change running turns, background work or its words together with <see cref="_linked"/>, and to read them all.</summary>
+    /// <remarks>
+    /// So a reader never sees a moment in which a helper is neither running nor ended, or a turn neither running nor over: in that
+    /// moment a conversation would read as finished, and could be archived. Nothing is awaited under it.
+    /// </remarks>
+    private readonly Lock _workGate = new();
+
     // When the last few turns each agent was heard to end began. A start report slower than its own end (the node's call
     // gave up after its deadline and the broker handled it anyway) carries that same time, and must not leave the agent
     // reading as working until its next report. The same time, never an earlier one: a node's clock may step back, or
@@ -1257,6 +1268,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             _launches[registration.Name] = launched;
         }
 
+        lock (_workGate)
+        {
+            _linked.Renamed(holder.Name, registration.Name);
+        }
+
         if (_retired.TryRemove(holder.Name.Value, out _))
         {
             _retired[registration.Name.Value] = true;
@@ -1803,7 +1819,20 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // A turn has begun, which is a person's start of an attached agent answered: it is no longer owed when the process goes.
         _ = _startWanted.TryRemove(agent.Value, out _);
 
-        _ = _turns.AddOrUpdate(agent, running, (_, was) => was.Started > startedUtc ? was : running);
+        lock (_workGate)
+        {
+            // Its end may have landed since the look above.
+            if (EndedSince(agent, startedUtc))
+            {
+                return true;
+            }
+
+            if (ReferenceEquals(
+                _turns.AddOrUpdate(agent, running, (_, was) => was.Started > startedUtc ? was : running), running))
+            {
+                _linked.TurnStarted(agent, startedUtc);
+            }
+        }
 
         // The node may have left while the count was read, and its release swept the table before this landed. Taken
         // back, or the agent would read as working until its next report.
@@ -1811,12 +1840,6 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         {
             _ = _turns.TryRemove(new KeyValuePair<AgentName, RunningTurn>(agent, running));
             return false;
-        }
-
-        // Its end may have landed between the look above and the add: taken back for the same reason.
-        if (EndedSince(agent, startedUtc))
-        {
-            _ = _turns.TryRemove(new KeyValuePair<AgentName, RunningTurn>(agent, running));
         }
 
         return true;
@@ -1884,15 +1907,25 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
             return false;
         }
 
-        _ = _lastEnded.AddOrUpdate(agent, [ended.StartedUtc], (_, was) => [.. was.TakeLast(7), ended.StartedUtc]);
+        long before;
 
-        var before = _turns.TryGetValue(agent, out var running) && running.Started == ended.StartedUtc
-            ? running.WaitingBefore
-            : waitingAfter;
-
-        if (running is not null && running.Started <= ended.StartedUtc)
+        lock (_workGate)
         {
-            _ = _turns.TryRemove(new KeyValuePair<AgentName, RunningTurn>(agent, running));
+            var latest = !_lastEnded.TryGetValue(agent, out var ends) || ends.All(end => end < ended.StartedUtc);
+
+            _ = _lastEnded.AddOrUpdate(agent, [ended.StartedUtc], (_, was) => [.. was.TakeLast(7), ended.StartedUtc]);
+
+            before = _turns.TryGetValue(agent, out var running) && running.Started == ended.StartedUtc
+                ? running.WaitingBefore
+                : waitingAfter;
+
+            if (running is not null && running.Started <= ended.StartedUtc)
+            {
+                _ = _turns.TryRemove(new KeyValuePair<AgentName, RunningTurn>(agent, running));
+            }
+
+            // When it stopped is when its last turn ended, as `invocations` has it below.
+            _linked.TurnEnded(agent, ended.StartedUtc, ended.StartedUtc + ended.Elapsed, latest);
         }
 
         _ = await UseConnectionAsync(
@@ -2476,7 +2509,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         if (fresh)
         {
-            ForgetBackground(machine, agent, token, sequence);
+            lock (_workGate)
+            {
+                _linked.Launched(
+                    agent, token, _attached.ContainsKey(agent.Value), ForgetBackground(machine, agent, token, sequence), Clock.GetUtcNow());
+            }
 
             // **A start lets go of what the last process's runner said; a restart keeps it until the new process says**
             // (SPEC.md §11.6). Held as nothing known at this launch's reading, as background work is, so a late report of
@@ -2565,6 +2602,8 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="running">Each task the node named: the runner's id, kind and label (feature 043).</param>
     /// <param name="sequence">When the node read it, against its other readings: a report older than the one held from the
     /// same node changes nothing.</param>
+    /// <param name="turnOver">Whether the node says that no turn is still to read what ended before: the one that did has just ended, or none
+    /// began.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>Whether the report was accepted.</returns>
     /// <remarks>
@@ -2579,7 +2618,13 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// </para>
     /// </remarks>
     public async Task<bool> BackgroundReportedAsync(
-        string machine, AgentName agent, int tasks, IEnumerable<BackgroundTask> running, long sequence, CancellationToken cancellationToken = default)
+        string machine,
+        AgentName agent,
+        int tasks,
+        IEnumerable<BackgroundTask> running,
+        long sequence,
+        bool turnOver = false,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(running);
 
@@ -2616,42 +2661,56 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         // A report of none is held too, as nothing running, so a reading the node sent earlier and that lands later still
         // finds something newer to lose to.
         var written = new BackgroundWork(tasks, machine, named, sequence);
-        BackgroundWork? before;
 
-        while (true)
+        lock (_workGate)
         {
-            if (_background.TryGetValue(agent, out var held))
-            {
-                // **Older than what is held: it changes nothing.** The node sends from its runner's notices and from a
-                // rejoin's reading, and nothing orders the two; taking the older last would show work that has ended, or end
-                // work still running and forget the agent's words for it (lens 1 run 1 on #115). Only one node is heard for
-                // an agent, the one joined for the machine its name carries, and its leaving clears what it said, so every
-                // number held was that node's.
-                if (held.Sequence > sequence)
-                {
-                    return false;
-                }
+            BackgroundWork? before;
 
-                if (_background.TryUpdate(agent, written, held))
+            while (true)
+            {
+                if (_background.TryGetValue(agent, out var held))
                 {
-                    before = held;
+                    // **Older than what is held: it changes nothing.** The node sends from its runner's notices and from a
+                    // rejoin's reading, and nothing orders the two; taking the older last would show work that has ended, or end
+                    // work still running and forget the agent's words for it (lens 1 run 1 on #115). Only one node is heard for
+                    // an agent, the one joined for the machine its name carries, and its leaving clears what it said, so every
+                    // number held was that node's.
+                    if (held.Sequence > sequence)
+                    {
+                        return false;
+                    }
+
+                    if (_background.TryUpdate(agent, written, held))
+                    {
+                        before = held;
+                        break;
+                    }
+                }
+                else if (_background.TryAdd(agent, written))
+                {
+                    before = null;
                     break;
                 }
             }
-            else if (_background.TryAdd(agent, written))
-            {
-                before = null;
-                break;
-            }
-        }
 
-        // A task the last report listed and this one does not has ended: its words go now, so words for work that is over
-        // never push out words for work still running when the oldest are dropped past the bound. Only the list this
-        // report replaced: a task begun since keeps its words.
-        if (before is not null)
-        {
-            var listed = named.Select(task => task.Id).ToHashSet(StringComparer.Ordinal);
-            ForgetWords(agent, before.Named.Select(task => task.Id).Where(id => !listed.Contains(id)));
+            var words = _described.TryGetValue(agent, out var said) ? said : DescribedTasks.None;
+
+            _linked.Listed(
+                agent,
+                named.Select(task => (task.Id, words.Find(task.Id)?.Link)),
+                sequence,
+                TurnRunningSince(agent),
+                turnOver,
+                Clock.GetUtcNow());
+
+            // A task the last report listed and this one does not has ended: its words go now, so words for work that is over
+            // never push out words for work still running when the oldest are dropped past the bound. Only the list this
+            // report replaced: a task begun since keeps its words.
+            if (before is not null)
+            {
+                var listed = named.Select(task => task.Id).ToHashSet(StringComparer.Ordinal);
+                ForgetWords(agent, before.Named.Select(task => task.Id).Where(id => !listed.Contains(id)));
+            }
         }
 
         // The node may have left while the agent was looked up, and its release swept the table before this landed. Only
@@ -2758,12 +2817,53 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
         var words = new SaidWords(taskId!, named.Text, told.Text, linked);
         var launch = _launches.TryGetValue(agent, out var launched) ? launched.Token : null;
 
-        _ = _described.AddOrUpdate(
-            agent,
-            _ => DescribedTasks.None.With(words, launch),
-            (_, held) => held.With(words, launch));
+        lock (_workGate)
+        {
+            _ = _described.AddOrUpdate(
+                agent,
+                _ => DescribedTasks.None.With(words, launch),
+                (_, held) => held.With(words, launch));
+
+            _linked.Described(agent, words.Id, linked);
+        }
 
         return new TaskDescribed(true, string.Empty, named.Cut, told.Cut, dropped);
+    }
+
+    /// <summary>What is known of an agent's turns and of its background work, read at one moment (SPEC.md §11.6).</summary>
+    /// <param name="agent">The agent.</param>
+    /// <param name="last">How its last turn ended, or null when none is recorded.</param>
+    /// <returns>The standing.</returns>
+    public TurnStanding Standing(AgentName agent, LatestTurn? last)
+    {
+        lock (_workGate)
+        {
+            var running = TurnRunningSince(agent);
+
+            return new TurnStanding(
+                TurnsReported(agent),
+                running,
+                last?.EndedUtc,
+                last?.Clean ?? false,
+                last?.PermissionDenials ?? 0,
+                BackgroundTasks(agent),
+                RunningTasks(agent),
+                Problem(agent),
+                Setup(agent),
+                SetupRight(agent),
+                MemoryWait(agent),
+                _linked.Ended(agent, alive: running is not null || _attached.ContainsKey(agent.Value)));
+        }
+    }
+
+    /// <summary>Forgets what an agent's ended work was for, once it has been purged: a new agent of that name did none of it.</summary>
+    /// <param name="agent">The agent.</param>
+    public void ForgetLinkedWork(AgentName agent)
+    {
+        lock (_workGate)
+        {
+            _linked.Forget(agent);
+        }
     }
 
     /// <summary>What the node said is running, while it says so and the agent runs; null otherwise.</summary>
@@ -2811,18 +2911,21 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// agent will not describe them again. Words said while no launch was known take this one; were it a new process's,
     /// they show only for an id its node lists, which a runner's random ids do not repeat.
     /// </remarks>
-    private void ForgetBackground(string machine, AgentName agent, string token, long sequence)
+    /// <returns>Whether what runs was reported after the launch, and so is the new process's own and stays.</returns>
+    private bool ForgetBackground(string machine, AgentName agent, string token, long sequence)
     {
         // Held as nothing running at the launch's number rather than removed, so a reading the last process's node made
         // before the launch, and that lands after it, is older and does not bring that work back (lens 3 run 2 on #115).
         var none = new BackgroundWork(0, machine, [], sequence);
+        bool stays;
 
         while (true)
         {
-            if (_background.TryGetValue(agent, out var work)
-                ? (sequence > 0 && work.Sequence > sequence)
+            // Read after the launch, so the new process's own: a launch report handled late leaves it.
+            stays = _background.TryGetValue(agent, out var work) && sequence > 0 && work.Sequence > sequence;
 
-                    // Read after the launch, so the new process's own: a launch report handled late leaves it.
+            if (work is not null
+                ? stays
                     || _background.TryUpdate(agent, none with { Sequence = Math.Max(work.Sequence, sequence) }, work)
                 : _background.TryAdd(agent, none))
             {
@@ -2845,9 +2948,11 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             if (done)
             {
-                return;
+                break;
             }
         }
+
+        return stays;
     }
 
     /// <summary>What a node said an agent has running in the background.</summary>
@@ -3201,14 +3306,19 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         // **Nothing a departed node said is running is claimed to be running any more** (§11.6). A turn
         // reported as begun and never as ended would otherwise read as working for ever.
-        foreach (var turn in _turns.Where(entry => entry.Value.Machine == joined.Machine).ToList())
+        lock (_workGate)
         {
-            _ = _turns.TryRemove(turn);
-        }
+            foreach (var turn in _turns.Where(entry => entry.Value.Machine == joined.Machine).ToList())
+            {
+                _ = _turns.TryRemove(turn);
+            }
 
-        foreach (var work in _background.Where(entry => entry.Value.Machine == joined.Machine).ToList())
-        {
-            _ = _background.TryRemove(work);
+            foreach (var work in _background.Where(entry => entry.Value.Machine == joined.Machine).ToList())
+            {
+                _ = _background.TryRemove(work);
+            }
+
+            _linked.NodeLeft(joined.Machine);
         }
 
         foreach (var problem in _problems.Where(entry => entry.Value.Machine == joined.Machine).ToList())
@@ -4293,9 +4403,21 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
             if (remaining.IsEmpty)
             {
-                if (_attached.TryRemove(
-                    new KeyValuePair<string, ImmutableArray<AttachedAgent>>(
-                        attached.Name.Value, sessions)))
+                bool removed;
+
+                // With when it went, so nobody reads the agent as gone and no time for it.
+                lock (_workGate)
+                {
+                    removed = _attached.TryRemove(
+                        new KeyValuePair<string, ImmutableArray<AttachedAgent>>(attached.Name.Value, sessions));
+
+                    if (removed)
+                    {
+                        _linked.Detached(attached.Name, Clock.GetUtcNow());
+                    }
+                }
+
+                if (removed)
                 {
                     // Its last session: nothing left can report a fetch it was streamed (SPEC.md §9.5).
                     Fetches.Forget(attached.Name);

@@ -326,7 +326,7 @@ public sealed partial class AnAgentAtWorkOnThePageTests
         var only = await client.GetStringAsync(OnlyWorkUri, Ct);
 
         // Known, because an agent whose turns nobody reports may be at work (SPEC.md §11.6).
-        Assert.Equal(("Nothing here is known to be worked on or stopped Show everything", false), Bar(only, "working"));
+        Assert.Equal(("No request here is known to be worked on or stopped Show everything", false), Bar(only, "working"));
         Assert.Matches("""<p class="nothing-shown" id="nothing-shown">Nothing here matches""", only);
         Assert.Matches("""<p class="nothing-shown" id="nothing-shown" hidden="hidden">""", await client.GetStringAsync(PageUri, Ct));
     }

@@ -160,6 +160,7 @@ public sealed class KillingALeftProcessTests
 
         Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
         Assert.Contains("did not say which process", refused.Status.Detail, StringComparison.Ordinal);
+        Assert.Contains("`claude` or `agy` process", refused.Status.Detail, StringComparison.Ordinal);
         await Assert.ThrowsAsync<TimeoutException>(() => node.WaitForCommandAsync(Briefly));
     }
 

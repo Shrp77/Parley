@@ -34,6 +34,10 @@ public sealed class WhichRunnerACommandStartsTests
     [InlineData("agy-wrapper")]
     [InlineData("magy")]
     [InlineData("agy.sh.bak")]
+    [InlineData("agy.js")]
+    [InlineData("agy.bak")]
+    [InlineData("agy.ps1")]
+    [InlineData("/opt/tools/agy.d")]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(null)]
@@ -80,18 +84,14 @@ public sealed class WhichRunnerACommandStartsTests
 [Unit]
 public sealed class AnAntigravityCommandTests
 {
-    private static readonly string Workspace = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "parley-agy-orders"));
-
     [Fact]
-    public void Agy_is_given_both_stream_formats_and_the_workspace_and_nothing_of_Claude_Codes()
+    public void Agy_is_given_both_stream_formats_and_nothing_else()
     {
-        var command = InvocationCommand.Parse("agy", "orders", workspace: Workspace);
+        var command = InvocationCommand.Parse("agy", "orders");
 
         Assert.Equal(RunnerKind.Antigravity, command.Kind);
         Assert.Equal("agy", command.FileName);
-        Assert.Equal(
-            ["--add-dir", Workspace, .. InvocationCommand.AntigravityProtocolArguments],
-            command.Arguments);
+        Assert.Equal(["--input-format", "stream-json", "--output-format", "stream-json"], command.Arguments);
 
         // Streaming mode takes its prompts only from standard input, and Antigravity has no flag naming a session.
         Assert.DoesNotContain("-p", command.Arguments);
@@ -103,33 +103,33 @@ public sealed class AnAntigravityCommandTests
     [Fact]
     public void The_operators_own_arguments_come_first_and_are_kept()
     {
-        var command = InvocationCommand.Parse("agy --model fast", workspace: Workspace);
+        var command = InvocationCommand.Parse("agy --model fast");
 
         Assert.Equal(["--model", "fast"], command.Arguments.Take(2));
     }
 
-    [Fact]
-    public void A_workspace_the_operator_named_is_not_named_twice()
+    [Theory]
+    [InlineData("agy")]
+    [InlineData("agy.cmd")]
+    [InlineData("agy --model fast")]
+    [InlineData("agy --output-format=stream-json")]
+    [InlineData("agy --input-format stream-json --output-format stream-json")]
+    [InlineData("claude")]
+    public void No_runner_is_given_a_permission(string template)
     {
-        var command = InvocationCommand.Parse("agy --add-dir D:/mine", workspace: Workspace);
-
-        Assert.Equal(1, command.Arguments.Count(argument => argument == "--add-dir"));
-        Assert.DoesNotContain(Workspace, command.Arguments);
+        // What an agent may use is the person's to say. In Antigravity --settings also replaces their own allow list.
+        Assert.DoesNotContain(
+            InvocationCommand.Parse(template, "orders").Arguments,
+            argument => argument.StartsWith("--settings", StringComparison.Ordinal)
+                || argument.StartsWith("--dangerously-skip-permissions", StringComparison.Ordinal)
+                || argument.Contains("mcp(", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void A_relative_workspace_is_made_absolute()
-    {
-        // Antigravity before 1.6.1 skipped a relative --add-dir without saying so (its changelog).
-        var command = InvocationCommand.Parse("agy", workspace: "relative-folder");
-        var named = command.Arguments[command.Arguments.ToList().IndexOf("--add-dir") + 1];
-
-        Assert.True(Path.IsPathFullyQualified(named), named);
-    }
-
-    [Fact]
-    public void No_workspace_adds_no_add_dir() =>
-        Assert.DoesNotContain("--add-dir", InvocationCommand.Parse("agy").Arguments);
+    public void Settings_the_operator_gave_are_left_as_they_are() =>
+        Assert.Equal(
+            ["--settings", "mine.json", .. InvocationCommand.AntigravityProtocolArguments],
+            InvocationCommand.Parse("agy --settings mine.json").Arguments);
 
     [Fact]
     public void An_output_format_of_stream_json_gets_only_the_input_format()
@@ -143,26 +143,60 @@ public sealed class AnAntigravityCommandTests
     [InlineData("agy --output-format json")]
     [InlineData("agy --output-format text")]
     [InlineData("agy --output-format")]
+    [InlineData("agy --output-format=json")]
+    [InlineData("agy --output-format=")]
+    [InlineData("agy --output-format stream-json --output-format=json")]
     public void Another_output_format_is_refused_since_stream_input_requires_stream_output(string template)
     {
         var refused = Assert.Throws<ArgumentException>(() => InvocationCommand.Parse(template));
 
         Assert.Contains("stream-json", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("stream-json", AgentRunner.CommandRefusal(template), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("agy -p")]
+    [InlineData("agy --model fast -p hello")]
+    [InlineData("agy.exe -p=hello")]
+    public void A_prompt_of_its_own_is_refused_since_a_session_reads_its_turns_from_standard_input(string template)
+    {
+        var refused = Assert.Throws<ArgumentException>(() => InvocationCommand.Parse(template));
+
+        Assert.Contains("leave out -p", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("leave out -p", AgentRunner.CommandRefusal(template), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("claude -p --output-format json")]
+    [InlineData("agy")]
+    [InlineData("agy --output-format=stream-json")]
+    [InlineData("agy --input-format=text -p hello")]
+    [InlineData(null)]
+    public void A_command_that_can_run_is_not_refused(string? template) =>
+        Assert.Null(AgentRunner.CommandRefusal(template));
+
+    [Fact]
+    public void A_flag_and_its_value_joined_by_an_equals_sign_are_read_as_the_same_flag()
+    {
+        Assert.Equal(
+            ["--output-format=stream-json", "--input-format", "stream-json"],
+            InvocationCommand.Parse("agy --output-format=stream-json").Arguments);
+        Assert.Equal(["--input-format=stream-json"], InvocationCommand.Parse("agy --input-format=stream-json").Arguments);
     }
 
     [Fact]
     public void A_template_naming_its_input_format_is_taken_at_its_word_and_still_spoken_to_as_Antigravity()
     {
-        var command = InvocationCommand.Parse("agy --input-format stream-json --output-format stream-json", workspace: Workspace);
+        var command = InvocationCommand.Parse("agy --input-format stream-json --output-format stream-json");
 
         Assert.Equal(RunnerKind.Antigravity, command.Kind);
         Assert.Equal(["--input-format", "stream-json", "--output-format", "stream-json"], command.Arguments);
     }
 
     [Fact]
-    public void Claude_Code_is_spoken_to_as_before_whatever_the_workspace()
+    public void Claude_Code_is_given_its_own_arguments()
     {
-        var command = InvocationCommand.Parse("claude", "orders", workspace: Workspace);
+        var command = InvocationCommand.Parse("claude", "orders");
 
         Assert.Equal(RunnerKind.Claude, command.Kind);
         Assert.Equal(["-n", "orders", .. InvocationCommand.ProtocolArguments], command.Arguments);
@@ -382,8 +416,15 @@ public sealed class AResidentAntigravitySessionTests : IDisposable
             _workspace,
             TimeProvider.System);
 
-        Assert.True((await agent.TakeTurnAsync("one", TimeSpan.FromSeconds(60), Ct)).Succeeded);
-        Assert.True((await agent.TakeTurnAsync("two", TimeSpan.FromSeconds(60), Ct)).Succeeded);
+        var first = await agent.TakeTurnAsync("one", TimeSpan.FromSeconds(60), Ct);
+        var second = await agent.TakeTurnAsync("two", TimeSpan.FromSeconds(60), Ct);
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+
+        // Both results say the same of the session so far, so the second turn did none of it.
+        Assert.Equal((2, 1), (first.ModelTurns, first.PermissionDenials));
+        Assert.Equal((0, 0), (second.ModelTurns, second.PermissionDenials));
 
         Assert.Equal(2, (await File.ReadAllLinesAsync(Record, Ct)).Length);
     }

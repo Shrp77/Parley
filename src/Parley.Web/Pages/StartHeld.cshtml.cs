@@ -61,7 +61,7 @@ public sealed class StartHeldModel(BrokerDirectory directory) : PageModel
                 var name = HistoryText.Neutralised(line.Agent.Name);
 
                 done.Add((name, pressed.Said, pressed.Asked, pressed.Setup is { } setup
-                    ? new HoldAct(SetupHolds.KeyFor(setup.Kind, StartEverything.Machine(line.Agent)), SetupHolds.Act, name, HoldAct.Link)
+                    ? new HoldAct(SetupHolds.KeyFor(setup, StartEverything.Machine(line.Agent)), SetupHolds.Act, name, HoldAct.Link)
                     : null));
             }
         }

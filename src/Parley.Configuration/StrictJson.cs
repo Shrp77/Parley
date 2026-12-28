@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -31,10 +32,11 @@ namespace Parley.Configuration;
 /// node with every resident agent on the machine (lens 2 run 138).
 /// </para>
 /// <para>
-/// <b>A refusal is a <see cref="JsonException"/> whose message names no key.</b> Every caller already
-/// treats that as "this file cannot be read", and several show the message; the runtime's own message
-/// for a duplicate quotes the key raw, so it is replaced. The other parse failures keep the runtime's
-/// message, which gives a line and position and prints an unprintable byte as hex.
+/// <b>A refusal is a <see cref="JsonException"/> whose message holds nothing of the file.</b> Every caller already
+/// treats that as "this file cannot be read", and several show the message, on another machine's screen too. The runtime's
+/// own message quotes a duplicated key raw, and for a word that is not a literal, such as <c>tru</c>, it quotes the file from
+/// there on: a slip in one server's entry showed the next one's API key (review, lens 2, PR #179). So every message is
+/// Parley's own, and a parse failure says only where it is (<see cref="NotJsonAt"/>).
 /// </para>
 /// </remarks>
 public static class StrictJson
@@ -44,6 +46,15 @@ public static class StrictJson
 
     /// <summary>What a refused name or string that is not valid text reads as, wherever it is shown.</summary>
     public const string BrokenTextMessage = "A name or string in it is not valid Unicode text.";
+
+    /// <summary>What text that is not JSON reads as, wherever it is shown: where the parse stopped, and nothing it read.</summary>
+    /// <param name="line">The line, counted from 1, or <see langword="null"/> when the runtime does not say.</param>
+    /// <param name="position">The place in that line, in bytes counted from 1.</param>
+    /// <returns>One sentence.</returns>
+    public static string NotJsonAt(long? line, long? position) =>
+        line is null || position is null
+            ? "It is not valid JSON."
+            : string.Create(CultureInfo.InvariantCulture, $"It is not valid JSON at line {line}, near character {position}.");
 
     /// <summary>The most bytes a file read through this class may hold.</summary>
     /// <remarks>
@@ -246,6 +257,11 @@ public static class StrictJson
         catch (JsonException refused) when (Duplicated(text, options))
         {
             throw new JsonException(DuplicateMessage, refused);
+        }
+        catch (JsonException refused)
+        {
+            // Not kept as the inner exception: a log or a screen that writes one whole would write the file's text with it.
+            throw new JsonException(NotJsonAt(refused.LineNumber + 1, refused.BytePositionInLine + 1));
         }
         catch (InvalidOperationException broken)
         {

@@ -63,11 +63,17 @@ internal sealed class ExchangeView : TableDialog<ExchangeView>, IKeyTable<Exchan
 
             if (!detail.Found)
             {
-                lines.Add($"There is no exchange #{detail.Exchange} in this project.");
+                lines.Add(Safe.Text(detail.State(ended: null)));
+
+                if (detail.Project is null)
+                {
+                    lines.Add(ExchangeDetail.NumbersAreEachProjects(detail.Exchange));
+                }
+
                 continue;
             }
 
-            lines.Add(Safe.Text($"Exchange #{detail.Exchange} in {detail.Conversation}. {detail.State(detail.Ending())}"));
+            lines.Add(Safe.Text($"Exchange {detail.Called} in {detail.Conversation}. {detail.State(detail.Ending())}"));
 
             if (detail.Messages.Count == 0)
             {

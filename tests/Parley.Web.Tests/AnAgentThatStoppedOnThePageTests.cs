@@ -20,7 +20,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
     [GeneratedRegex("""name="__RequestVerificationToken"[^>]*value="([^"]+)""")]
     private static partial Regex Token();
 
-    [GeneratedRegex("""<div class="work-agent work-rest" id="work-orders@server-b".*?</li>""", RegexOptions.Singleline)]
+    [GeneratedRegex("""<div class="work-agent work-rest" id="work-orders@server-b-1".*?</li>""", RegexOptions.Singleline)]
     private static partial Regex Notice();
 
     private static string Utc(DateTimeOffset at) => at.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
@@ -268,7 +268,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         var follow = await client.GetStringAsync(new Uri(Page + "&handler=Follow", UriKind.Relative), Ct);
 
         Assert.DoesNotMatch(Notice(), follow);
-        Assert.Contains("id=\"work-orders@server-b\" data-work", follow, StringComparison.Ordinal);
+        Assert.Contains("id=\"work-orders@server-b-1\" data-work", follow, StringComparison.Ordinal);
         Assert.Contains("is working on this", follow, StringComparison.Ordinal);
     }
 }

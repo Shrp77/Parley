@@ -1,7 +1,5 @@
-﻿using System.Globalization;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.AspNetCore.WebUtilities;
 using Parley.Core;
 using Parley.Client;
 using Parley.Client.Views;
@@ -50,42 +48,15 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     [BindProperty(SupportsGet = true)]
     public string? Sort { get; set; }
 
-    /// <summary>How many conversations the last bulk act changed, shown once after it.</summary>
+    /// <summary>Whether only the conversations an agent is at work on are in the list, across all its pages (SPEC.md §11.6).</summary>
+    /// <remarks>In the address for the reason <see cref="ShowArchived"/> is.</remarks>
     [BindProperty(SupportsGet = true)]
-    public int Filed { get; set; }
+    public bool OnlyWorkedOn { get; set; }
 
-    /// <summary>How many the last bulk act could not change.</summary>
-    [BindProperty(SupportsGet = true)]
-    public int Failed { get; set; }
-
-    /// <summary>How many of those <i>Archive all closed</i> archived were between agents only; no other act counts them.</summary>
-    [BindProperty(SupportsGet = true)]
-    public int FiledAgentOnly { get; set; }
-
-    /// <summary>Which bulk act was last done, as one of this page's own two tokens.</summary>
-    [BindProperty(SupportsGet = true)]
+    /// <summary>What the last act on this list did, what it left and why, shown once after it.</summary>
+    /// <remarks>Kept apart from the address, which is a link anybody can write, an agent's message included.</remarks>
+    [TempData]
     public string? Did { get; set; }
-
-    /// <summary>The words for the last bulk act, or <see langword="null"/> when the address names none this page does.</summary>
-    /// <remarks>
-    /// The address is a link anybody can write, an agent's message included, so it only chooses between this page's own
-    /// sentences and its counts are held to what one act can change. Its words are never drawn.
-    /// </remarks>
-    public string? DidWords => Did switch
-    {
-        "archived" => "archived",
-        "restored" => "brought back",
-        _ => null,
-    };
-
-    /// <summary>How many the status line says were changed, held to what one act can change.</summary>
-    public int FiledShown => Math.Clamp(Filed, 0, MostAtOnce);
-
-    /// <summary>How many of them the status line says were between agents only, never more than were changed.</summary>
-    public int FiledAgentOnlyShown => Math.Clamp(FiledAgentOnly, 0, FiledShown);
-
-    /// <summary>How many the status line says could not be changed, held to what one act can change.</summary>
-    public int FailedShown => Math.Clamp(Failed, 0, MostAtOnce);
 
     /// <summary>The agents registered in it.</summary>
     public IReadOnlyList<AgentRecord> Agents { get; private set; } = [];
@@ -134,6 +105,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         Participant = Participant,
         ShowAgentOnly = ShowAgentOnly,
         ShowArchived = ShowArchived,
+        OnlyWorkedOn = OnlyWorkedOn,
         Sort = Sort,
     };
 
@@ -208,9 +180,15 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
             }
         }
 
+        // A turn another project asked for is told to that project alone, and the broker decides who is at work.
+        var elsewhere = roster.Value is { } read
+            ? TurnsElsewhere.Names(read, await TurnsElsewhere.AddAsync(directory, project, read, token).ConfigureAwait(false))
+            : [];
+
         var listed = await BrokerDirectory.ReadAsync(async () =>
             await broker.ConversationsAsync(participant, pageToken: PageToken,
-                includeArchived: ShowArchived, omitAgentOnly: !ShowAgentOnly, cancellationToken: token).ConfigureAwait(false))
+                includeArchived: ShowArchived, omitAgentOnly: !ShowAgentOnly,
+                onlyWorkedOn: OnlyWorkedOn, workingElsewhere: elsewhere, cancellationToken: token).ConfigureAwait(false))
             .ConfigureAwait(false);
 
         var rows = ConversationsView.Sorted(
@@ -242,7 +220,7 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
     /// <returns>The page again, showing the result.</returns>
     /// <remarks>
     /// No typed name: nothing is destroyed and one click reverses it, so a confirmation here
-    /// would be a dialog in front of a light switch.
+    /// would be a dialog in front of a light switch. The row's new place in the list says it was done, so only what was not is said.
     /// </remarks>
     public async Task<IActionResult> OnPostArchiveAsync([FromForm] string id, [FromForm] bool archived)
     {
@@ -256,29 +234,45 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
         var token = HttpContext.RequestAborted;
         var broker = new BrokerClient(directory.ClientFor(project));
 
-        _ = await BrokerDirectory.ReadAsync(async () => archived
-            ? await broker.UnarchiveAsync(id, token).ConfigureAwait(false)
-            : await broker.ArchiveAsync(id, token).ConfigureAwait(false)).ConfigureAwait(false);
+        if (archived)
+        {
+            Did = (await BrokerDirectory.ReadAsync(() => broker.UnarchiveAsync(id, token)).ConfigureAwait(false)).Problem;
+        }
+        else
+        {
+            var filed = await ArchiveAsync(project, broker, new ArchiveChoice([id]), token).ConfigureAwait(false);
+
+            Did = filed.Value is { } outcome ? string.Join(' ', ArchiveWords.Left(outcome.Left)) : filed.Problem;
+        }
 
         return LocalRedirect(Place.List(Project));
     }
 
+    /// <summary>Asks the broker to archive, telling it which agents another project says are in a turn.</summary>
+    /// <remarks>When the agents cannot be read nothing is archived, and the reason is said.</remarks>
+    private Task<ProjectRead<ArchiveOutcome>> ArchiveAsync(
+        ProjectSettings project, BrokerClient broker, ArchiveChoice choice, CancellationToken token) =>
+        BrokerDirectory.ReadAsync(async () =>
+        {
+            var elsewhere = await TurnsElsewhere.NamesAsync(directory, project, broker.RegistryAsync, token).ConfigureAwait(false);
+
+            return await broker.ArchiveAsync(choice with { WorkingElsewhere = elsewhere }, token).ConfigureAwait(false);
+        });
+
     /// <summary>The most conversations one bulk act takes, so a forged form cannot hold the broker for minutes.</summary>
     private const int MostAtOnce = 500;
 
-    /// <summary>Files several conversations away at once, brings them back, or files every one with nothing still open.</summary>
+    /// <summary>Files several conversations away at once, brings them back, or files every one that is closed.</summary>
     /// <param name="ids">The ticked conversations. Ignored by <c>archiveclosed</c>.</param>
     /// <param name="op"><c>archive</c>, <c>unarchive</c> or <c>archiveclosed</c>.</param>
     /// <returns>The page again, saying how many were changed and how many were not.</returns>
     /// <remarks>
-    /// Archiving stays unconfirmed for the reason the single act is: nothing is lost and it reverses. Each is its own
-    /// broker call, so one that fails (a conversation destroyed since the page was drawn) is counted and the rest go on.
-    /// <c>archiveclosed</c> files every conversation in the project that holds nothing still open, ended or only quiet:
-    /// what the list shows without its "still open" tag, which is what the person means by closed. It ignores the
-    /// list's filter and ticks. It asks the broker rather than trusting the page, so one where work opened before the
-    /// broker was asked is not filed; work that opens between that answer and its own archive is filed with it. A quiet
-    /// one can take new work later: work that involves the person reaches their Inbox, and the line under the filter
-    /// says how many conversations left out hold work still open. It files those between agents only too, shown or not,
+    /// Archiving stays unconfirmed for the reason the single act is: nothing is lost and it reverses. The broker decides what is
+    /// archived as it archives, from what is open and who is at work at that moment, never from the page.
+    /// <c>archiveclosed</c> files every conversation in the project that holds nothing open and that no agent is at work on, ended or
+    /// only quiet: what the list shows with no tag, which is what the person means by closed. It ignores the
+    /// list's filter and ticks. A quiet one can take new work later: work that involves the person reaches their Inbox, and the line
+    /// under the filter says how many conversations left out are open. It files those between agents only too, shown or not,
     /// and the page afterwards says how many they were (the person's choice, exchange #312).
     /// </remarks>
     public async Task<IActionResult> OnPostBulkAsync([FromForm] string[] ids, [FromForm] string op)
@@ -292,67 +286,48 @@ public sealed class AgentsModel(BrokerDirectory directory) : PageModel
 
         var token = HttpContext.RequestAborted;
         var broker = new BrokerClient(directory.ClientFor(project));
-        var targets = new List<string>();
-        var agentOnly = new HashSet<string>(StringComparer.Ordinal);
+        List<string> ticked = [.. ids.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Take(MostAtOnce)];
 
-        if (string.Equals(op, "archiveclosed", StringComparison.Ordinal))
+        switch (op)
         {
-            string? next = null;
+            case "archiveclosed":
+                var closed = await ArchiveAsync(project, broker, ArchiveChoice.EveryClosed, token).ConfigureAwait(false);
 
-            do
-            {
-                var page = await BrokerDirectory.ReadAsync(async () =>
-                    await broker.ConversationsAsync(pageToken: next, includeArchived: false, cancellationToken: token)
-                        .ConfigureAwait(false)).ConfigureAwait(false);
+                Did = closed.Value is { } all ? ArchiveWords.Say(all) : closed.Problem;
+                break;
 
-                if (page.Value is null)
-                {
-                    break;
-                }
+            case "archive" when ticked.Count > 0:
+                var filed = await ArchiveAsync(project, broker, new ArchiveChoice(ticked), token).ConfigureAwait(false);
 
-                var closed = page.Value.Items.Where(c => !c.Archived && !c.HasOpenExchange).ToList();
+                // How many were between agents only is said where the person did not tick them.
+                Did = filed.Value is { } chosen
+                    ? ArchiveWords.Say(chosen with { AgentOnly = 0 }) + NotChanged(chosen.Unchanged)
+                    : filed.Problem;
+                break;
 
-                targets.AddRange(closed.Select(c => c.Id));
-                agentOnly.UnionWith(closed.Where(c => c.AgentOnly).Select(c => c.Id));
-                next = page.Value.NextPageToken;
-            }
-            while (next is not null && targets.Count < MostAtOnce);
-        }
-        else if (string.Equals(op, "archive", StringComparison.Ordinal) || string.Equals(op, "unarchive", StringComparison.Ordinal))
-        {
-            targets.AddRange(ids.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal));
-        }
-        else
-        {
-            return LocalRedirect(Place.List(Project));
+            case "unarchive" when ticked.Count > 0:
+                Did = await BringBackAsync(broker, ticked, token).ConfigureAwait(false);
+                break;
         }
 
-        var restore = string.Equals(op, "unarchive", StringComparison.Ordinal);
-        int done = 0, failed = 0, doneAgentOnly = 0;
-
-        foreach (var id in targets.Take(MostAtOnce))
-        {
-            var changed = await BrokerDirectory.ReadAsync(async () => restore
-                ? await broker.UnarchiveAsync(id, token).ConfigureAwait(false)
-                : await broker.ArchiveAsync(id, token).ConfigureAwait(false)).ConfigureAwait(false);
-
-            if (changed.Value == true)
-            {
-                done++;
-                doneAgentOnly += agentOnly.Contains(id) ? 1 : 0;
-            }
-            else
-            {
-                failed++;
-            }
-        }
-
-        return LocalRedirect(QueryHelpers.AddQueryString(Place.List(Project), new Dictionary<string, string?>
-        {
-            ["filed"] = done.ToString(CultureInfo.InvariantCulture),
-            ["filedAgentOnly"] = doneAgentOnly.ToString(CultureInfo.InvariantCulture),
-            ["failed"] = failed.ToString(CultureInfo.InvariantCulture),
-            ["did"] = restore ? "restored" : "archived",
-        }));
+        return LocalRedirect(Place.List(Project));
     }
+
+    /// <summary>Brings conversations back, each with its own call, so one that fails is counted and the rest go on.</summary>
+    private static async Task<string> BringBackAsync(BrokerClient broker, List<string> ids, CancellationToken token)
+    {
+        var done = 0;
+
+        foreach (var id in ids)
+        {
+            var changed = await BrokerDirectory.ReadAsync(() => broker.UnarchiveAsync(id, token)).ConfigureAwait(false);
+
+            done += changed.Value ? 1 : 0;
+        }
+
+        return $"{done} {(done == 1 ? "conversation" : "conversations")} brought back." + NotChanged(ids.Count - done);
+    }
+
+    private static string NotChanged(int count) => count <= 0 ? string.Empty
+        : $" {count} could not be changed; they may have been destroyed since this page was drawn.";
 }

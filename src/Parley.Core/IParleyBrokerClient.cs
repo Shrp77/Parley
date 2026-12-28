@@ -66,6 +66,8 @@ public interface IParleyBrokerClient
     /// <param name="omitAgentOnly">
     /// Whether to leave out, and count, the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).
     /// </param>
+    /// <param name="onlyWorkedOn">Whether to list only the conversations an agent is at work on (SPEC.md §11.6), across every page.</param>
+    /// <param name="workingElsewhere">As <see cref="ArchiveChoice.WorkingElsewhere"/>.</param>
     Task<ConversationPage> ConversationsAsync(
         AgentName? participant = null,
         DateTimeOffset? sinceUtc = null,
@@ -73,6 +75,8 @@ public interface IParleyBrokerClient
         string? pageToken = null,
         bool includeArchived = false,
         bool omitAgentOnly = false,
+        bool onlyWorkedOn = false,
+        IReadOnlyCollection<AgentName>? workingElsewhere = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Every message in a conversation, and the state of every exchange they belong to.</summary>
@@ -265,11 +269,15 @@ public interface IParleyBrokerClient
     /// <returns>What was removed, and what the floor held back.</returns>
     Task<PruneResult> PruneAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Put a conversation out of the way.</summary>
-    /// <param name="conversationId">The conversation.</param>
+    /// <summary>Put conversations out of the way.</summary>
+    /// <param name="choice">Which ones.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether anything changed.</returns>
+    /// <returns>What it came to, and which were left.</returns>
     /// <remarks>
+    /// <para>
+    /// <b>A conversation an agent is at work on is left</b> (SPEC.md §11.6), and the broker decides that as it archives, not from what the
+    /// caller last read. With <see cref="ArchiveChoice.AllClosed"/> one is left as well where nobody can say.
+    /// </para>
     /// <para>
     /// <b>Nothing but the listing changes.</b> Messages are still delivered, exchanges still open
     /// and close, and no agent is told. It is an operator's filing decision, made durable so every
@@ -283,7 +291,7 @@ public interface IParleyBrokerClient
     /// not the state changing underneath somebody.
     /// </para>
     /// </remarks>
-    Task<bool> ArchiveAsync(string conversationId, CancellationToken cancellationToken = default);
+    Task<ArchiveOutcome> ArchiveAsync(ArchiveChoice choice, CancellationToken cancellationToken = default);
 
     /// <summary>Return an archived conversation to the ordinary listing.</summary>
     /// <param name="conversationId">The conversation.</param>

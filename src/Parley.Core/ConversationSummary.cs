@@ -21,6 +21,8 @@ namespace Parley.Core;
 /// <param name="LastClosedUtc">When an exchange in it last closed, or null when none has. An exchange can close with no
 /// message in its own conversation (a question settled by a Request elsewhere), so this is apart from
 /// <paramref name="LastActivityUtc"/>; a move carries an exchange's close with it.</param>
+/// <param name="Working">The agents at work on it (SPEC.md §11.6), as the broker decided when it was read.</param>
+/// <param name="WaitsOnPerson">Whether the person has the next word on an open exchange in it, a to-do included.</param>
 /// <remarks>
 /// <para>
 /// <b>Participation is derived and is not evidence of agreement.</b> SPEC.md §5.0 makes an
@@ -45,8 +47,13 @@ public sealed record ConversationSummary(
     RoadmapItemRef? Item = null,
     string? Parent = null,
     bool Closed = false,
-    DateTimeOffset? LastClosedUtc = null)
+    DateTimeOffset? LastClosedUtc = null,
+    IReadOnlyList<AgentName>? Working = null,
+    bool WaitsOnPerson = false)
 {
+    /// <summary>The agents at work on it; empty when none is known to be.</summary>
+    public IReadOnlyList<AgentName> AtWork => Working ?? [];
+
     /// <summary>Whether it is between agents only: somebody is in it, and the person is not.</summary>
     /// <remarks>
     /// Who is in it and never its name: a name like <c>c-ff339a783a70</c> is given to any conversation nobody named, the
@@ -59,7 +66,7 @@ public sealed record ConversationSummary(
 /// <summary>What a listing of conversations left out, over every page of it.</summary>
 /// <param name="Archived">How many archived ones.</param>
 /// <param name="AgentOnly">How many between agents only, not counting any already in <paramref name="Archived"/>.</param>
-/// <param name="Open">How many of both hold work still open.</param>
+/// <param name="Open">How many of both hold an open exchange.</param>
 public sealed record ConversationsOmitted(int Archived, int AgentOnly, int Open)
 {
     /// <summary>A listing that left nothing out.</summary>

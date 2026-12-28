@@ -235,10 +235,11 @@ public static class Activities
     /// <remarks>
     /// One sentence in one place, so the terminal's Health and the web UI's health page cannot come to describe one flag two
     /// ways. It names the remedy because the flag exists for exactly one reason: only a person can get the agent past it.
+    /// Nothing here knows which runner the agent has, so it names both.
     /// </remarks>
     public static string RefusedFlag(AgentName waitingOn, AgentName waiting, string since) =>
         $"{waitingOn.Value} stopped on {waiting.Value}'s request at {since}: a tool call it needed was refused for want of " +
-        "permission. Allow it in that repository's settings, then start the agent again.";
+        "permission. Allow it in that agent's Claude Code or Antigravity settings, then start the agent again.";
 
     private static string Refused(int count) =>
         count == 1 ? "1 permission refused" : count.ToString(CultureInfo.InvariantCulture) + " permissions refused";
@@ -376,7 +377,10 @@ public static class Activities
             return new Activity(presence);
         }
 
-        if (turns.RunningSince is { } running)
+        // Whether it is busy is the broker's rule and the list's too, so no surface says otherwise (SPEC.md §11.6).
+        var busy = AgentAtWork.BusyOf(agent);
+
+        if (busy == Busy.Turn && turns.RunningSince is { } running)
         {
             return agent.Presence == AgentPresence.Running
                 ? new Activity(Doing.Working, running, BackgroundTasks: turns.BackgroundTasks, Tasks: turns.Named)
@@ -400,7 +404,7 @@ public static class Activities
         }
 
         // Its turn ended but work it started runs on, and it takes that up on its own: neither stopped nor idle.
-        if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
+        if (busy == Busy.Background)
         {
             return new Activity(Doing.Background, BackgroundTasks: turns.BackgroundTasks, Tasks: turns.Named);
         }

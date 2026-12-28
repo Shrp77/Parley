@@ -54,7 +54,7 @@ public sealed partial class AgentOnlyConversationsTests
         Assert.Contains("refund-rules", page, StringComparison.Ordinal);
         Assert.Contains("brand-pictures", page, StringComparison.Ordinal);
         Assert.DoesNotContain("c-ff339a783a70", page, StringComparison.Ordinal);
-        Assert.Contains("3 conversations are not shown: 2 agent-to-agent, 1 archived. 1 has work still open.", page, StringComparison.Ordinal);
+        Assert.Contains("3 conversations are not shown: 2 agent-to-agent, 1 archived. 1 of them is open.", page, StringComparison.Ordinal);
         Assert.Contains("Show agent-to-agent</a>", page, StringComparison.Ordinal);
         Assert.Contains("Show archived</a>", page, StringComparison.Ordinal);
     }
@@ -116,14 +116,6 @@ public sealed partial class AgentOnlyConversationsTests
         console.Broker.ConversationPageSize = 1;
 
         Assert.DoesNotContain("but not shown", await PageAsync(console, "&pageToken=7"), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task What_was_archived_is_said_even_when_nothing_is_left_to_list()
-    {
-        using var console = Console(mine: false);
-
-        Assert.Contains("2 conversations archived.", await PageAsync(console, "&did=archived&filed=2"), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -352,6 +352,12 @@ public sealed class BrokerDirectory : IDisposable
             ? null
             : Projects.FirstOrDefault(p => string.Equals(p.Name.Value, name, StringComparison.Ordinal));
 
+    /// <summary>A project's name as this machine spells it, from how somebody wrote it in a message (SPEC.md §5.6).</summary>
+    /// <param name="written">The name, in any letter case.</param>
+    /// <returns>The name, or <see langword="null"/> when this machine has no such project.</returns>
+    public string? NameOf(string written) =>
+        Projects.FirstOrDefault(p => string.Equals(p.Name.Value, written, StringComparison.OrdinalIgnoreCase))?.Name.Value;
+
     /// <summary>The operator client for one project.</summary>
     /// <param name="project">The project to reach.</param>
     /// <returns>A client bound to that project's endpoint.</returns>

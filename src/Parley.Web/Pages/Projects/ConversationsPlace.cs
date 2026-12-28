@@ -1,6 +1,6 @@
 namespace Parley.Web.Pages.Projects;
 
-/// <summary>How a project's Conversations list is being looked at: the agent picked, both switches and the order.</summary>
+/// <summary>How a project's Conversations list is being looked at: the agent picked, the switches and the order.</summary>
 /// <remarks>
 /// One type for every way out of the list and back to it, so an act on a page of its own (ending several, destroying one)
 /// returns the person to the list they left rather than to a fresh one. Bound from an address or a form by these names.
@@ -15,6 +15,9 @@ public sealed class ConversationsPlace
 
     /// <summary>Whether archived conversations are in the list.</summary>
     public bool ShowArchived { get; set; }
+
+    /// <summary>Whether only the conversations an agent is at work on are in the list.</summary>
+    public bool OnlyWorkedOn { get; set; }
 
     /// <summary>How the list is ordered.</summary>
     public string? Sort { get; set; }
@@ -47,6 +50,7 @@ public sealed class ConversationsPlace
         Add("participant", Participant);
         Add("showAgentOnly", ShowAgentOnly ? "true" : null);
         Add("showArchived", ShowArchived ? "true" : null);
+        Add("onlyWorkedOn", OnlyWorkedOn ? "true" : null);
         Add("sort", Sort);
 
         return path + QueryString.Create(parts);

@@ -132,7 +132,7 @@
                 var owes = Banners.Unready(best.Project, who.Value)?.Owes ?? 0;
                 <span role="cell" class="setup-line">
                     <span class="setup-why">@SetupHolds.Reason(setup.Kind)@(owes > 0 ? $" · owes {owes}" : "")</span>
-                    <partial name="_HoldAct" model='new HoldAct(SetupHolds.KeyFor(setup.Kind, Parley.Core.HistoryText.Neutralised(who.Machine)), SetupHolds.Act, who.Value, "tonal")' />
+                    <partial name="_HoldAct" model='new HoldAct(SetupHolds.KeyFor(setup, Parley.Core.HistoryText.Neutralised(who.Machine)), SetupHolds.Act, who.Value, "tonal")' />
                 </span>
             }
         </summary>

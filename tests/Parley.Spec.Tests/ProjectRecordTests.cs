@@ -104,7 +104,7 @@ public sealed partial class ProjectRecordTests
 
         foreach (var required in new[]
                  {
-                     "`archive(conversation)`",
+                     "`archive(conversations ",
                      "`unarchive(conversation)`",
                      "`destroy(conversation)`",
                      "`start(agent)`",

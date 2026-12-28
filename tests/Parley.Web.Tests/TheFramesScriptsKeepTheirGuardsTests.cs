@@ -124,7 +124,7 @@ public sealed class TheFramesScriptsKeepTheirGuardsTests
             code,
             ".then(function (answer) { if (!answer.ok) { throw new Error(String(answer.status)); } return answer.text(); }) " +
             ".then(function (html) { panel.innerHTML = html; }) " +
-            ".catch(function () { panel.textContent = \"Exchange #\" + number + \" could not be read. Press it again to close this.\"; });",
+            ".catch(function () { panel.textContent = \"Exchange \" + called + \" could not be read. Press it again to close this.\"; });",
             "a failed read of an exchange no longer says it could not be read");
     }
 

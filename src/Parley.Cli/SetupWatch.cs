@@ -390,11 +390,22 @@ internal sealed class SetupWatch(
         var setup = CheckoutSetup.Read(folder, registry);
 
         // Two agents in one folder: its tools would take the other's name, and this one's messages would wait unread.
-        return new(
-            setup.Wrong is { } wrong ? SetupProblem.Create(wrong, setup.Path, setup.Detail, calledThere: called)
-                : setup.Identity != identity ? SetupProblem.Create(SetupProblemKind.OtherFolder, setup.Path, calledThere: called)
-                : null,
-            inNoProject);
+        var problem = setup.Wrong is { } wrong ? SetupProblem.Create(wrong, setup.Path, setup.Detail, calledThere: called)
+            : setup.Identity != identity ? SetupProblem.Create(SetupProblemKind.OtherFolder, setup.Path, calledThere: called)
+            : null;
+
+        // Its name is right. A runner that reads its servers from a file of its own needs that one right too, or it has no tools.
+        if (problem is null && RunnerServers.FileOf(catalogue?.CommandFor(identity), folder) is { } servers)
+        {
+            if (isHeld(servers))
+            {
+                return HeldOpen(servers) with { InNoProject = inNoProject };
+            }
+
+            problem = RunnerServers.Problem(servers, called);
+        }
+
+        return new(problem, inNoProject);
     }
 
     private bool Holds(AgentIdentity identity, SetupProblemKind kind)

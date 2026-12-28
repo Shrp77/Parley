@@ -158,12 +158,15 @@ public sealed class ServerInstructionsTests : IDisposable
     }
 
     [Fact]
-    public void The_instructions_give_the_one_form_a_numbered_exchange_is_written_in()
+    public void The_instructions_give_the_form_a_numbered_exchange_is_written_in()
     {
         // Owner, 2026-11-06: a reference opens the exchange where it is mentioned only in this form, so agents are told it.
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains("Write exchange #351, or exchanges #349, #350 and #351, never a bare number", said, StringComparison.Ordinal);
+
+        // Owner, 2026-12-28: numbers are each project's own, and "exchange #N" is looked for in the message's project.
+        Assert.Contains("Another project's, by its name: alpha#351", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -209,6 +212,7 @@ public sealed class ServerInstructionsTests : IDisposable
 
     [Theory]
     [InlineData("and send a parley_result")]
+    [InlineData("It closes the request: send it once the work is done")]
     [InlineData("Call parley_inbox when you start work")]
     [InlineData("it carries only counts")]
     [InlineData("so stopping silently strands the work.")]

@@ -26,12 +26,6 @@ internal sealed class ConversationsRegion : FrameView
     /// <summary>What this region is called, in the status line and to a test.</summary>
     internal const string RegionTitle = "Conversations";
 
-    /// <summary>An exchange nobody has settled.</summary>
-    internal const string Open = "open";
-
-    /// <summary>An exchange that has been concluded.</summary>
-    internal const string Settled = "settled";
-
     /// <summary>What is shown when a project has had none, a short row at a time.</summary>
     /// <remarks>
     /// Rows rather than one sentence, because a list row does not wrap: a sentence wider than the half-width pane a
@@ -217,26 +211,19 @@ internal sealed class ConversationsRegion : FrameView
             when: () => anew || ReferenceEquals(_shown, shown));
     }
 
-    /// <summary>What colour a row earns from where its exchanges stand.</summary>
+    /// <summary>What colour a row earns from its first state tag.</summary>
     /// <param name="row">Which row.</param>
     /// <returns>The colour, or null for a row that is not a conversation.</returns>
     /// <remarks>
-    /// <para>
-    /// Open and settled, and nothing else — because those are the two words this region writes.
-    /// An archived conversation is deliberately <i>not</i> dimmed here: this list does not say
-    /// "archived" on the row, so a dim row would be the one fact on the screen that exists only as
-    /// a colour, which FR-030 forbids and which the suite could not see. The colour follows the
-    /// words rather than getting ahead of them.
-    /// </para>
-    /// <para>
-    /// Open is the one that is coloured because it is the one somebody can act on: an exchange
-    /// nobody has settled is a peer still waiting.
-    /// </para>
+    /// The colour follows the words rather than getting ahead of them. An archived conversation is deliberately <i>not</i> marked by
+    /// colour here: this list does not say "archived" on the row, so that would be the one fact on the screen that exists only as a
+    /// colour, which FR-030 forbids and which the suite could not see.
     /// </remarks>
     private Color? Tint(int row) =>
-        row >= 0 && row < _conversations.Count
-            ? _conversations[row].HasOpenExchange ? Colours.Warn : Colours.Quiet
-            : null;
+        row < 0 || row >= _conversations.Count ? null
+            : StateTags.Of(_conversations[row]) is not [var first, ..] ? Colours.Quiet
+            : first.Kind == StateKind.Working ? Colours.Good
+            : Colours.Warn;
 
     /// <summary>Opens whatever the person is on.</summary>
     /// <returns>Whether there was anything to open.</returns>
@@ -259,19 +246,25 @@ internal sealed class ConversationsRegion : FrameView
 
     /// <summary>How one conversation reads.</summary>
     /// <param name="conversation">The conversation.</param>
-    /// <returns>Its identifier, who was in it, and where it stands.</returns>
+    /// <returns>Its identifier, the state it is in, who was in it, and when it last moved.</returns>
     /// <remarks>
+    /// <para>
+    /// The state comes straight after the name, where a narrow window does not cut it off. A conversation with nothing open and nobody
+    /// at work has no word for it.
+    /// </para>
+    /// <para>
     /// The identifier alone is often a hash somebody's adapter generated, which distinguishes two
     /// rows without telling a reader which one they meant. The participants are what a person
     /// actually remembers a conversation by. A roadmap item's conversation says which item, because
     /// <c>rm1-3</c> alone says nothing.
+    /// </para>
     /// </remarks>
     private static string Line(ConversationSummary conversation) =>
         $"{Safe.Text(Parley.Client.Rendering.ConversationWording.Listed(conversation.Id, conversation.Parent))}  "
+        + string.Concat(StateTags.Of(conversation).Select(tag => $"[{Safe.Text(tag.Words)}]  "))
         + (conversation.Item is { } item ? $"[{Safe.Text(Parley.Client.Roadmaps.ItemWording.Belongs(item))}]  " : string.Empty)
         + $"({string.Join(", ", conversation.Participants.Select(p => Safe.Text(p.Value)))})  "
         + $"{conversation.Messages.ToString(CultureInfo.InvariantCulture)} messages  "
-        + $"[{(conversation.HasOpenExchange ? Open : Settled)}]  "
         + Parley.Client.Rendering.LocalTime.MinuteColumn(conversation.LastActivityUtc);
 
     /// <summary>What one drawing of the list is made from. Compared by reference: the same words read twice are two.</summary>

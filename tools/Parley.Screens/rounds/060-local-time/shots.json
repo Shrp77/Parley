@@ -130,7 +130,7 @@
       "shows": "The same on a phone.",
       "actions": [
         {
-          "click": ".phone-dock [data-pop=\"about\"]"
+          "click": "header [data-pop=\"about\"]"
         },
         {
           "pause": 300

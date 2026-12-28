@@ -113,7 +113,7 @@ public sealed class NotWorkingHereTests
 
         // Nothing calls it stopped, idle or not working.
         Assert.StartsWith(Activities.RunningMark + " waiting for memory since", Activities.Now(row, Now).Words, StringComparison.Ordinal);
-        Assert.Equal("1 agent is waiting for memory", WorkHere.AgentsSay(WorkHere.Of(unread, [Owed], new Dictionary<AgentName, Activity>(), [said])).ToString());
+        Assert.Equal("1 agent is waiting for memory", WorkHere.AgentsSay(WorkHere.Of("prices", unread, [Owed], new Dictionary<AgentName, Activity>(), [said], [row])).ToString());
 
         // The other day is said with its day; and it is let through in the project that asked for the work.
         Assert.Equal("waiting for memory since 13 Dec at 09:20", MemoryHolds.State(wait with { Since = wait.Since.AddDays(-1) }, Now, PersonClock.Utc));
@@ -318,7 +318,8 @@ public sealed class NotWorkingHereTests
 
         Assert.Equal("billing@server-b is not working: 1 permission was refused.", one.Head());
         Assert.Equal("billing@server-b is not working: 2 permissions were refused.", two.Head());
-        Assert.StartsWith("Allow it in that repository’s settings, then start it. It read this", one.Why(Now), StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Allow it in its Claude Code or Antigravity settings, then start it. It read this", one.Why(Now), StringComparison.Ordinal);
         Assert.NotNull(one.Start);
     }
 

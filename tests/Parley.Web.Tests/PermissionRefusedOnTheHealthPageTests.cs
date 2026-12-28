@@ -30,7 +30,7 @@ public sealed class PermissionRefusedOnTheHealthPageTests
         var said = HealthModel.Describe(flag);
 
         Assert.Contains("refused for want of permission", said, StringComparison.Ordinal);
-        Assert.Contains("Allow it in that repository's settings", said, StringComparison.Ordinal);
+        Assert.Contains("Allow it in that agent's Claude Code or Antigravity settings", said, StringComparison.Ordinal);
         Assert.DoesNotContain("retired", said, StringComparison.Ordinal);
     }
 

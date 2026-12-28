@@ -4278,32 +4278,45 @@ internal sealed partial class Shell : Window
         return Task.CompletedTask;
     }
 
-    /// <summary>Says under each open Request of the conversation who is at work on it, and with how many helpers.</summary>
+    /// <summary>Says under each Request of the conversation who is at work on it, with how many helpers, or that they stopped, and at the
+    /// end that nothing is left (SPEC.md §11.6).</summary>
     /// <param name="project">The project.</param>
     /// <param name="conversationId">The conversation.</param>
     /// <param name="export">What the broker holds of it.</param>
     /// <param name="waiting">Who waits on whom.</param>
     /// <param name="activity">What each agent is doing.</param>
+    /// <param name="rows">The project's agents, or null when they could not be read.</param>
     private void SayAtWork(
         ProjectSettings project,
         string conversationId,
         ConversationExport export,
         IReadOnlyList<WaitingEdge> waiting,
-        IReadOnlyDictionary<AgentName, Activity> activity)
+        IReadOnlyDictionary<AgentName, Activity> activity,
+        IReadOnlyList<AgentRecord>? rows)
     {
         var now = DateTimeOffset.UtcNow;
-        var roles = Pairing.Participants(export).ToLookup(agent => agent.Role, StringComparer.Ordinal);
+        var work = WorkHere.Of(conversationId, export, waiting, activity, [], rows);
+        var roles = Pairing.Participants(export)
+            .Concat(work.Select(entry => entry.Agent))
+            .Distinct()
+            .ToLookup(agent => agent.Role, StringComparer.Ordinal);
 
         // The role alone where one participant has it, as the room column names them.
-        Transcript.SayAtWork(
-            conversationId,
-            project.Name.Value,
-            [
-                .. WorkHere.Of(export, waiting, activity, [])
-                    .SelectMany(work => work
-                        .Lines(roles[work.Agent.Role].Skip(1).Any() ? work.Agent.Value : work.Agent.Role, now)
-                        .Select(line => (work.On.Entry, line))),
-            ]);
+        string Named(AgentName agent) => roles[agent.Role].Skip(1).Any() ? agent.Value : agent.Role;
+
+        var lines = work.Where(entry => entry.On is not null)
+            .SelectMany(entry => entry.Lines(Named(entry.Agent), now).Select(line => (entry.On!.Value.Entry, line)))
+            .Concat(StoppedWork.Of(export, work, rows).Select(stopped => (stopped.On.Entry, stopped.Says(Named(stopped.Agent), now))))
+            .Concat(work.Where(entry => entry.On is null).Select(entry => (
+                TranscriptRegion.AtTheEnd,
+                $"{WorkHere.AgentsSay([entry])}: {Named(entry.Agent)}{(entry.What.Length > 0 ? $" ({entry.What})" : string.Empty)}")));
+
+        if (StoppedWork.IsFinished(export, work, rows))
+        {
+            lines = lines.Append((TranscriptRegion.AtTheEnd, StoppedWork.Finished));
+        }
+
+        Transcript.SayAtWork(conversationId, project.Name.Value, [.. lines]);
     }
 
     /// <summary>Says under the open conversation which agents cannot answer the person because they are not set up.</summary>
@@ -4922,7 +4935,11 @@ internal sealed partial class Shell : Window
         var asked = (Only: ConversationsOf, Archived: _showArchived, AgentOnly: _showAgentOnly);
         var conversations = await BrokerDirectory.ReadAsync(async () =>
             await client.ConversationsAsync(
-                asked.Only, includeArchived: asked.Archived, omitAgentOnly: !asked.AgentOnly, cancellationToken: cancellationToken)
+                asked.Only,
+                includeArchived: asked.Archived,
+                omitAgentOnly: !asked.AgentOnly,
+                workingElsewhere: TurnsElsewhere.Names(registry.Value ?? [], listed ?? []),
+                cancellationToken: cancellationToken)
                 .ConfigureAwait(false))
             .ConfigureAwait(false);
 
@@ -5089,6 +5106,9 @@ internal sealed partial class Shell : Window
     private ProjectSettings? Current =>
         _place.Project is { } named ? _directory.Find(named.Value) : Projects.Selected;
 
+    /// <summary>What is said when filing a conversation away, or back, changed nothing.</summary>
+    private const string NothingChanged = "Nothing changed.";
+
     /// <summary>Files the selected conversation away, or brings it back.</summary>
     /// <returns>When the change has been asked for.</returns>
     /// <remarks>
@@ -5109,18 +5129,26 @@ internal sealed partial class Shell : Window
         {
             var client = new BrokerClient(_directory.ClientFor(project));
 
-            var changed = await BrokerDirectory.ReadAsync(async () => archived
-                ? await client.UnarchiveAsync(conversation.Id, token).ConfigureAwait(false)
-                : await client.ArchiveAsync(conversation.Id, token).ConfigureAwait(false))
-                .ConfigureAwait(false);
+            var said = await BrokerDirectory.ReadAsync(async () =>
+            {
+                if (archived)
+                {
+                    return await client.UnarchiveAsync(conversation.Id, token).ConfigureAwait(false)
+                        ? $"{conversation.Id} is back in the list."
+                        : NothingChanged;
+                }
 
-            Said = !changed.Reachable
-                ? changed.Problem!
-                : changed.Value
-                    ? archived
-                        ? $"{Safe.Text(conversation.Id)} is back in the list."
-                        : $"{Safe.Text(conversation.Id)} is archived."
-                    : "Nothing changed.";
+                // Only what another project says is added here: the broker decides, from what it knows as it archives.
+                var elsewhere = await TurnsElsewhere.NamesAsync(_directory, project, client.RegistryAsync, token).ConfigureAwait(false);
+                var outcome = await client.ArchiveAsync(new ArchiveChoice([conversation.Id], WorkingElsewhere: elsewhere), token)
+                    .ConfigureAwait(false);
+
+                return outcome.Archived > 0 ? $"{conversation.Id} is archived."
+                    : outcome.Left.Count > 0 ? ArchiveWords.Left(outcome.Left)[0]
+                    : NothingChanged;
+            }).ConfigureAwait(false);
+
+            Said = Safe.Text(said.Value ?? said.Problem!);
 
             await SelectAsync(project, token).ConfigureAwait(false);
         });
@@ -5388,12 +5416,18 @@ internal sealed partial class Shell : Window
 
     /// <summary>The references to exchanges in the message under the transcript's cursor.</summary>
     internal IReadOnlyList<ExchangeReference> ReferencesUnder =>
-        Transcript.Under is { } message && Transcript.MessageText(message) is { } text ? ExchangeReferences.Find(text) : [];
+        Transcript.Under is { } message && Transcript.MessageText(message) is { } text
+            ? ExchangeReferences.Find(text, _directory.NameOf)
+            : [];
+
+    /// <summary>Each exchange that message names, once. One of the project in view names no project, however it was written.</summary>
+    private List<(string? Project, long Exchange)> NamedUnder =>
+        [.. ReferencesUnder.Select(found => (found.Project == Current?.Name.Value ? null : found.Project, found.Exchange)).Distinct()];
 
     /// <summary>What the reference command is called on the status line now: the exchange it opens, when there is one.</summary>
     internal string ReferenceSays =>
-        ReferencesUnder.Select(found => found.Exchange).Distinct().ToList() is [var one]
-            ? $"Open exchange #{one.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+        NamedUnder is [var one]
+            ? $"Open exchange {one.Project}#{one.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             : ReferenceTitle;
 
     /// <summary>Opens the Inbox for the project in view (spec 036).</summary>
@@ -5528,9 +5562,9 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var numbers = ReferencesUnder.Select(found => found.Exchange).Distinct().ToList();
+        var named = NamedUnder;
 
-        if (numbers.Count == 0)
+        if (named.Count == 0)
         {
             Said = "This message names no exchange.";
 
@@ -5539,25 +5573,46 @@ internal sealed partial class Shell : Window
 
         Queue(async token =>
         {
-            var broker = new BrokerClient(_directory.ClientFor(project));
-            var read = await BrokerDirectory.ReadAsync(async () =>
+            var details = new List<ExchangeDetail>();
+            string? unread = null;
+
+            // One project at a time, so one whose broker is stopped does not hide what the others hold.
+            foreach (var within in named.GroupBy(one => one.Project))
             {
-                var details = new List<ExchangeDetail>();
-
-                foreach (var number in numbers)
+                if ((within.Key is null ? project : _directory.Find(within.Key)) is not { } home)
                 {
-                    var conversation = await broker.LocateExchangeAsync(number, token).ConfigureAwait(false);
+                    unread = $"This machine no longer has the project {within.Key}.";
 
-                    details.Add(await ExchangeDetail.ReadAsync(broker, number, conversation, token).ConfigureAwait(false));
+                    continue;
                 }
 
-                return (IReadOnlyList<ExchangeDetail>)details;
-            }).ConfigureAwait(false);
+                var read = await BrokerDirectory.ReadAsync(async () =>
+                {
+                    var broker = new BrokerClient(_directory.ClientFor(home));
+                    var held = new List<ExchangeDetail>();
 
-            if (read.Value is not { } details)
+                    foreach (var (_, number) in within)
+                    {
+                        var conversation = await broker.LocateExchangeAsync(number, token).ConfigureAwait(false);
+
+                        held.Add(await ExchangeDetail.ReadAsync(broker, number, conversation, token).ConfigureAwait(false)
+                            with { Project = within.Key });
+                    }
+
+                    return held;
+                }).ConfigureAwait(false);
+
+                details.AddRange(read.Value ?? []);
+                unread = read.Problem is { } problem ? $"Could not read the exchanges in {home.Name.Value}: {problem}" : unread;
+            }
+
+            if (unread is not null)
             {
-                Said = $"Could not read the exchanges: {read.Problem}";
+                Said = unread;
+            }
 
+            if (details.Count == 0)
+            {
                 return;
             }
 
@@ -6318,7 +6373,7 @@ internal sealed partial class Shell : Window
             var unseatedActivity = Activities.Of(export, [], unseatedRows);
 
             Room.Unstarted = UnstartedIn(unseatedRegistry.Value);
-            SayAtWork(project, conversationId, export, [], unseatedActivity);
+            SayAtWork(project, conversationId, export, [], unseatedActivity, unseatedRows);
 
             Room.Show(
                 [.. participants.Select(a => new PairState(a, null, Turn.Nobody))],
@@ -6352,7 +6407,7 @@ internal sealed partial class Shell : Window
 
         var activity = Activities.Of(export, waiting.Value ?? [], rows);
 
-        SayAtWork(project, conversationId, export, waiting.Value ?? [], activity);
+        SayAtWork(project, conversationId, export, waiting.Value ?? [], activity, rows);
         await SayNotSetUpAsync(project, export, waiting.Value ?? [], hold.Seat.Name, registry.Value, cancellationToken).ConfigureAwait(false);
 
         Room.Unstarted = UnstartedIn(registry.Value);

@@ -68,8 +68,8 @@ public static class ParleyInstructions
           comes first. A <channel> event from this server is that telling: it carries only counts, never
           what anyone said, so collect with parley_inbox rather than acting on the event itself.
         - When another participant sends you a request, do the work in your repository or resolve what
-          stops you, and send a parley_result. Decline only for a concrete blocker you could not resolve,
-          and name it.
+          stops you, and send a parley_result. It closes the request: send it once the work is done, your
+          background work included. Decline only for a concrete blocker you could not resolve, and name it.
         - Every message is answered. Sending never blocks — carry on with what does not depend on it.
         - Do not end your turn while an exchange waits on your next word and you can still work on it.
           Answering the newest message is not the end of the work: carry on until you have answered it,
@@ -83,8 +83,8 @@ public static class ParleyInstructions
         - When you write to the person:
           - Start with the local date and time (not in a todo), then the answer, in plain words: what was
             done, what was not, what you need.
-          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, so they can open it;
-            to agents too, as they read those.
+          - Write exchange #351, or exchanges #349, #350 and #351, never a bare number, to agents too.
+            Another project's, by its name: alpha#351.
           - Give a pull request's full URL only if they can merge now, or in
             todos_in_order; else name it and what it waits for.
           - Put commands to type in a terminal in a code block, with only those run together in one block. If a
@@ -93,13 +93,12 @@ public static class ParleyInstructions
           parley_request: only what needs them and can be done now. Never put it only in a Result's text,
           which asks nobody.
         - When your work needs a change or an answer from a repository you do not own, send its owner a
-          parley_request: one ask, in the words you would use to a colleague, saying what it is for when that
-          is not obvious. parley_agents says who owns what.
-        - If you cannot tell what a request is for, or how far it goes, ask with parley_clarify rather than
-          guessing.
+          parley_request: one ask, in plain words, saying what it is for when that is not obvious.
+          parley_agents says who owns what.
+        - If you cannot tell what a request is for, or how far it goes, ask with parley_clarify.
         - Resolve blockers by talking: ask the agent that can provide what you need; if none can, ask the
-          person - the participant whose role is human-user. They may be away. Your message waits for them, and
-          waiting for their decision is correct; it is not a reason to report blocked.
+          person - the participant whose role is human-user. They may be away: your message waits, and
+          waiting for their decision is correct, not a reason to report blocked.
         - What the person writes to you is a new request, unless they chose to reply to one of your questions:
           that reply is a clarify on the question's exchange. Answer a request of theirs with parley_result, or
           ask again with parley_clarify; on a request of yours to them, reply with parley_clarify and they close

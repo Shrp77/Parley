@@ -80,5 +80,5 @@
 </ol>
 @if (Model.Keep is { } keep)
 {
-    <p class="setup-keep"><span class="icon" aria-hidden="true">info</span><span><partial name="_HoldText" model='HoldText.Split(keep, ".mcp.json")' /></span></p>
+    <p class="setup-keep"><span class="icon" aria-hidden="true">info</span><span><partial name="_HoldText" model='HoldText.Split(keep, Parley.Client.Views.SetupHolds.Files)' /></span></p>
 }

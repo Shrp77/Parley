@@ -41,8 +41,7 @@ public static class MemoryHolds
     /// <param name="agent">The agent.</param>
     /// <returns>As <see cref="AnyFor"/>, and null when only a command of a session opened beside the agent's own process waits: the
     /// agent is then as busy, as idle or as stopped as it would be without it.</returns>
-    public static MemoryWait? HeldBy(AgentRecord agent) =>
-        AnyFor(agent) is { } wait && (!wait.Opened || agent.OpenOutside) ? wait : null;
+    public static MemoryWait? HeldBy(AgentRecord agent) => AgentAtWork.MemoryHeld(agent);
 
     /// <summary>Whatever waits for an agent, so what <see cref="Act"/> would let through, or null.</summary>
     /// <param name="agent">The agent.</param>

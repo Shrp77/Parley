@@ -234,6 +234,21 @@ internal static class Conversions
         };
     }
 
+    /// <summary>Converts linked work that ended for the registry row.</summary>
+    /// <param name="work">The work.</param>
+    /// <returns>The wire row; its link in its one spelling.</returns>
+    public static Wire.LinkedWork Out(LinkedWork work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+
+        return new Wire.LinkedWork
+        {
+            Link = work.Link.Written,
+            BeganUtc = Stamp(work.Began),
+            StoppedUtc = work.Stopped is { } stopped ? Stamp(stopped) : string.Empty,
+        };
+    }
+
     /// <summary>Converts a message type for the wire.</summary>
     /// <param name="type">The type.</param>
     /// <returns>The wire value.</returns>
@@ -791,6 +806,7 @@ internal static class Conversions
             Move = record.Move is { } move ? Out(move) : null,
             NotStartedHere = record.NotStartedHere,
             MessagesWaiting = record.MessagesWaiting,
+            LinkedWork = { (record.Turns?.Ended ?? []).Select(Out) },
         };
     }
 

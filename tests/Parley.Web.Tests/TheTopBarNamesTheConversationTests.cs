@@ -20,8 +20,28 @@ public sealed class TheTopBarNamesTheConversationTests
     {
         var where = await WhereAsync($"/Conversations/Detail?project={TranscriptConsole.Project}&id=shared");
 
-        Assert.Contains("<a class=\"crumb\" href=\"/Projects/Agents?project=alpha\" title=\"This project\">alpha</a>", where, StringComparison.Ordinal);
+        // Two lines: small, the project, the build and when the page was read; then the name, and the place for its state.
+        Assert.Matches(
+            "^<span class=\"where-sub\"><a class=\"crumb\" href=\"/Projects/Agents\\?project=alpha\" title=\"This project\">alpha</a>"
+            + $".* · Web {Regex.Escape(WebBuild.Version)}</span><span class=\"as-of\" role=\"status\"> · As of [^<]+\\.</span>",
+            where);
         Assert.Contains("<span class=\"crumb-here\" title=\"shared\">shared</span>", where, StringComparison.Ordinal);
+        Assert.InRange(
+            where.IndexOf("<span class=\"where-state\" id=\"conversation-state\"></span>", StringComparison.Ordinal),
+            where.IndexOf("crumb-here", StringComparison.Ordinal),
+            where.Length);
+        Assert.Contains(".where-state:empty,", ScriptSource.Styles(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A phone has no room for a long name at the size of a short one, so it is told which is which.</summary>
+    [Theory]
+    [InlineData("summer-range-price-lists", "crumb-here")]
+    [InlineData("summer-range-price-list-2", "crumb-here long")]
+    public async Task A_name_over_24_characters_is_marked_long_and_is_whole_in_its_title(string name, string drawn)
+    {
+        var where = await WhereAsync($"/Conversations/Detail?project={TranscriptConsole.Project}&id={name}");
+
+        Assert.Contains($"<span class=\"{drawn}\" title=\"{name}\">{name}</span>", where, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -56,7 +76,7 @@ public sealed class TheTopBarNamesTheConversationTests
         using var client = console.CreateClient();
 
         var page = await client.GetStringAsync(new Uri(path, UriKind.Relative), Ct);
-        var where = Regex.Match(page, "<header>\\s*<span class=\"where\">(?<where>.*?)<span class=\"stamps\">", RegexOptions.Singleline, TimeSpan.FromSeconds(2));
+        var where = Regex.Match(page, "<header[^>]*>\\s*<span class=\"where\">\\s*(?<where>.*?)<nav aria-label=\"Console\">", RegexOptions.Singleline, TimeSpan.FromSeconds(2));
 
         Assert.True(where.Success, "the top bar does not say where the page is");
         return where.Groups["where"].Value;

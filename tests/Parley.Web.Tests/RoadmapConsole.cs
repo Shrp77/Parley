@@ -314,8 +314,14 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <summary>Every operation asked of this broker, by its path.</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Paths { get; } = new();
 
-    /// <summary>Every conversation the broker was asked to archive, in order.</summary>
-    public System.Collections.Concurrent.ConcurrentQueue<string> ArchiveAsked { get; } = new();
+    /// <summary>Every act of archiving the broker was asked for, in order.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<Wire.ArchiveRequest> ArchiveAsked { get; } = new();
+
+    /// <summary>What archiving came to, or null for everything that was named.</summary>
+    public Wire.ArchiveReply? Archives { get; set; }
+
+    /// <summary>Every listing of conversations asked for, in order.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<Wire.ListConversationsRequest> ListingsAsked { get; } = new();
 
     /// <summary>How many messages the person's seat is told are waiting. This script serves no delivery stream.</summary>
     public int MessagesWaiting { get; set; }
@@ -412,7 +418,7 @@ public sealed class RoadmapBroker : HttpMessageHandler
 
         if (request.RequestUri!.AbsolutePath == "/parley.v1.Operators/Archive")
         {
-            ArchiveAsked.Enqueue(Wire.ConversationRequest.Parser.ParseFrom(payload).ConversationId);
+            ArchiveAsked.Enqueue(Wire.ArchiveRequest.Parser.ParseFrom(payload));
         }
 
         // The seat: the broker's first event, and then a stream that stays open as long as the seat is held.
@@ -492,7 +498,12 @@ public sealed class RoadmapBroker : HttpMessageHandler
                 "/parley.v1.Operators/DescribeWaiting" => new Wire.WaitingReply { Edges = { Edges } },
                 "/parley.v1.Operators/ListConversations" => Listed(Wire.ListConversationsRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/Export" => Export(Wire.ExportRequest.Parser.ParseFrom(payload).ConversationId),
-                "/parley.v1.Operators/Archive" => new Wire.DidItReply { Changed = true },
+                "/parley.v1.Operators/Archive" => Archives
+                    ?? new Wire.ArchiveReply { Archived = Wire.ArchiveRequest.Parser.ParseFrom(payload).ConversationIds.Count },
+                "/parley.v1.Operators/Unarchive" => new Wire.DidItReply
+                {
+                    Changed = Conversations.Any(c => c.Archived && c.ConversationId == Wire.ConversationRequest.Parser.ParseFrom(payload).ConversationId),
+                },
                 "/parley.v1.Operators/Implements" => new Wire.ImplementsReply { ProtocolVersion = Parley.Core.ProtocolVersion.Current },
                 "/parley.v1.Operators/SpinOff" => Spun(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
                 "/parley.v1.Operators/AbandonSpinOff" => Taken(Wire.SpinOffRequest.Parser.ParseFrom(payload)),
@@ -859,10 +870,13 @@ public sealed class RoadmapBroker : HttpMessageHandler
     /// <returns>The conversations, and a token when more follow.</returns>
     private Wire.ListConversationsReply Listed(Wire.ListConversationsRequest request)
     {
+        ListingsAsked.Enqueue(request);
+
         // Narrowed to a participant whichever way the switch is, as the real broker does; a conversation that names nobody
         // is kept, because the Inbox's fixtures name nobody in theirs.
         var matched = Conversations
             .Where(c => request.Participant.Length == 0 || c.Participants.Count == 0 || c.Participants.Contains(request.Participant))
+            .Where(c => !request.OnlyWorkedOn || c.Working.Count > 0)
             .ToList();
         bool Filed(Wire.ConversationSummary c) => OmitsArchived && !request.IncludeArchived && c.Archived;
         bool AgentsOwn(Wire.ConversationSummary c) => request.OmitAgentOnly && c.Participants.Count > 0

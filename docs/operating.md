@@ -73,7 +73,17 @@ the way a mail app does: the type, both addresses in full, the model that wrote 
 a to-do ended, who read it, the date and time to the second, and the buttons **Spin off**,
 **Thread** (when the thread has more than one entry) and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
 
-The message box is always at the bottom of the screen, however short the conversation is. On a phone it is above the bar of pages.
+The message box is always at the bottom of the screen, however short the conversation is.
+
+On a phone it is one row above the bar of pages: the box, a paper clip to add files, and *Send*. While it is empty it says who you would
+write to, such as *Write to orders*. Tap it to write. The *To* line comes up above it, the box grows with your words, and the bar of
+pages and the timeline make room until you leave it. Words you have not sent stay in the box.
+
+**The top bar** of a conversation says, in small letters, the project, the console's version and when the page was read. Under that is
+the conversation's name, and beside it, or under it on a tablet and a phone, how the conversation stands, in the same words as
+[the list of conversations](#conversations): *Working: orders*, *Waiting on you* or *Open*. It changes while you read. On a phone *Waiting on you*
+is said by its button there. Tap the name on a phone to see only the requests being worked on or stopped, as **Show** does on
+a wider screen.
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
@@ -109,14 +119,12 @@ and one to the one below. Open the list again, and it is where you left it.
   to-dos out. When there is nothing to ask about, the button is off
   and says why.
 
-On a phone the conversation has the whole screen below the top bar. Two buttons sit just above the message box:
-**Waiting on you**, with how many, and **Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* is the
-same list, with *Previous* and *Next* at its top. *Details* also holds what waits on you in your other conversations, as its
-last part, and the console's version. Close a sheet with its X,
+On a phone the conversation has the whole screen between the top bar and the message box. Three buttons are in the top bar:
+**Waiting**, with how many things wait on you here, **Details** and **Find**. *Waiting* and *Details* each bring up a sheet from the
+bottom of the screen. *Waiting on you* is the same list, with *Previous* and *Next* at its top. *Details* also holds what waits on you
+in your other conversations, and at its foot when the page was read and the console's version. Close a sheet with its X,
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
-are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
-arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it
-and otherwise under the project's name, or on its own where there is neither.
+are kept. *Find* turns the top bar into the search field, with *Show only some* beside it and arrows to step through what it found.
 
 With scripts off, on a phone or a tablet, these parts come after the conversation instead, and the buttons are links to them.
 A conversation shown inside a roadmap item has no menu, no top bar and no sheets, so its buttons are in the page itself, at every
@@ -213,7 +221,12 @@ its density, where a page puts its commands and what Enter does in a box you typ
 *Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
 [Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
-**The bell** at the top tells you when something needs you.
+**The bell** at the top tells you when something needs you. In a conversation on a phone it is *Notifications*, under *More* in the bar at
+the bottom, and *More* shows how many are new.
+
+**Not connected**, in red at the top, means the console could not reach Parley when it drew the page. Reload the page. If it still says so,
+Parley may have stopped: see [Stopping and restarting the broker](#stopping-and-restarting-the-broker). While
+ you are connected the page says nothing about it.
 
 ### The graph
 
@@ -387,6 +400,11 @@ to copy it.
 When an agent writes `exchange #351`, or `exchanges #349 and #351`, each number is a button that
 opens that exchange under the line it is on.
 
+Each project has its own numbers, so exchange 351 in one project is not exchange 351 in another. To name one in another
+project, write that project's name and the number with nothing between them: `alpha#351`. That is a button too, and it
+opens the exchange from that project. You can write it yourself, and so can an agent. If a number isn't found, the panel
+says which project it looked in.
+
 **What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
 *Enter key* card:
 
@@ -464,7 +482,7 @@ In the inbox, `Alt+u` sends the agent on the row a new request that follows up o
 *to do* row done (`Alt+t` closes it without an answer instead). In a conversation's transcript, `Alt+d` lists the to-dos waiting on
 you there and marks the one you pick done, and `Alt+t` lists them and closes the one you pick. The transcript shows how each to-do
 ended, and when, under the to-do itself. On a message that names
-exchanges (`exchange #351`), `Alt+g` opens them.
+exchanges (`exchange #351`, or `alpha#351` for one in the project alpha), `Alt+g` opens them.
 
 **Which questions are still open.** `Alt+o`, on a project's conversations or in the room, does what the web console's
 *Ask which are still open* button does: each agent with questions waiting on you is asked which of them are still open.
@@ -492,6 +510,13 @@ turn while they carry on. The request still says it is being worked on, with a b
 each helper is doing.
 
 - **A progress note does not take it away.** It goes when the agent sends its result, or when the work stops.
+- **A closed request can say it too.** *orders* answers you, and a helper it started for that request goes on. The request then
+  says *orders is still working on this*, until the helper is done and *orders* has read what it found.
+- **When that work stops and nothing new came,** the request says so: *orders stopped working at 14:43 and sent nothing after
+  that. Nothing is open here now.* If something is still open here, it names it instead. Parley can see that an agent
+  stopped, not whether it finished, so ask if you expected more.
+- **When nothing is left,** the last line of the conversation says *Finished. Nothing is open in this conversation, and no agent
+  is working on it.* If Parley can't tell what an agent here is doing, it doesn't say that.
 - **When Claude can't take the agent's turns** on that machine, helpers that still run don't count as work. The request you sent it
   gives that reason instead, because the agent can't go on until Claude works there again.
 - **When the agent's setup is wrong** and Parley can't start it, the request you sent it says so, even before the agent has
@@ -507,8 +532,11 @@ each helper is doing.
 **To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
 *2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
 working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. A phone held
-sideways is too low for the bar: hold it upright, or look at the requests themselves, which say the same. Press
-**Show** to see only the requests being worked on or stopped, each with its latest message.
+sideways is too low for the bar, and one held upright keeps the room for the messages: tap the conversation's name at the top instead. An agent can also work for the conversation
+and for no request in it. Then the bar says what it is doing after its name, such as *catalogue (Making small copies of the
+pictures)*, and has no **Show**.
+
+Press **Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked
 on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
 only other filters are on, they stay unless they would hide what you sent, and then everything is shown. *Being worked on* lasts
@@ -517,7 +545,8 @@ browser's Back takes you back to only the requests being worked on. On a phone, 
 when a link showed everything while *Find* was open, everything stays shown. Unlike the other filters it is
 not remembered for your next visit, so a new question to you is never hidden when you come back. While you read one thread, the
 bar names who is working again, because the thread is shown whole. When Parley knows of no work here while you look at only those
-requests, the page says *Nothing here is known to be worked on or stopped*. An agent you opened yourself may still be working.
+requests, the page says *No request here is known to be worked on or stopped*. An agent you opened yourself may still be working.
+If Parley can't read what the agents are doing, the last line of the conversation says that, and nothing says who is working.
 In the terminal, the list beside the conversation says who is working and who stopped.
 
 **When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
@@ -534,8 +563,9 @@ request.*
   the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
 - **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
   room. *Start anyway* does not wait.
-- **A permission was refused.** Allow it in that repository's Claude Code settings first, then press *Start
-  it*. Otherwise it is likely to stop at the same place.
+- **A permission was refused.** Allow it first, in that repository's Claude Code settings, or for an agent that runs on
+  Antigravity in [Antigravity's settings](runners.md#using-antigravity). Then press *Start it*. Otherwise it is likely to stop
+  at the same place.
 - **You stopped it.** The notice says *billing is stopped, so this waits*, and the line above the message box has *Start billing*. Press it
   and the agent reads what waits.
 - **It can't be started now.** There is no button, and the notice says what to do: check that its machine is on
@@ -606,8 +636,9 @@ Parley does not record which conversation a turn is for. The conversation's page
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past
-it, by allowing the command in that repository's Claude Code permission settings and starting the
-agent again.
+it, by allowing the command and starting the agent again. Allow it in that repository's Claude Code
+permission settings or, for an agent that runs on Antigravity, in
+[Antigravity's settings](runners.md#using-antigravity).
 
 **When an agent's setup is wrong, every page says why.** Say *billing* owes you five answers, and somebody
 switched branches in its repository last night. That brought back an old `.mcp.json`, the file that tells Parley
@@ -617,6 +648,8 @@ out of date on devbox.*
 
 - *What to do* (`Alt+l` on the terminal's agents pane) gives the command, usually `parley repair billing`. Run it on
   the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
+- An agent that runs on Antigravity also needs its `.agents/mcp_config.json`. When that file is missing or can't be used, the command
+  is `parley enroll .`, and you run it in the agent's folder.
 - If the agent was renamed on its machine and Parley's screens still have the old name, the command uses the new one, and the steps
   say so: *billing is now called invoicing there.*
 - Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that
@@ -930,14 +963,23 @@ timezone, sortable either way.
   - In the web console they are hidden again the next time you open the list; a link you copy keeps what you were
     looking at. In the terminal they stay shown until you press `Alt+a` in the list again, or close it.
   - Nothing else about them changes: agents carry on, and anything that needs you still reaches your Inbox.
-- **Archive** files a conversation out of the list. The count of what is hidden stays on screen,
+- **Each conversation says how it stands.** *Working: orders* means an agent is at work on it now, even if its request is
+  already closed. *Waiting on you* means you have the next word on something in it, a to-do included. *Open* means a question or a
+  request there has no answer yet, and neither of the others is so. With no tag, nothing is open and nobody is known to be
+  working on it. In the web console, *Only those being worked on* under *Filter* shows just the first kind.
+  These are in a column of their own, *State*, or under the name where the list is narrow. The list of a phone leaves out how many
+  messages there are and who is in a conversation between agents: open the row to see them.
+- **Archive** files a conversation out of the list. One that an agent is working on stays where it is, and you are told who is
+  working. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
   it.
 - **Several at once**, in the web console's conversation list. Tick the rows you mean, then:
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
-  - *Archive all closed* files every conversation in the project without a *still open* tag that
+  - *Archive all closed* files every conversation in the project with no tag that
     is not yet archived, whatever is ticked or filtered: the ones that ended and the ones that have
-    only gone quiet. It leaves out every one with work still open when you press it. A quiet one can
+    only gone quiet. It leaves out every one with something open or an agent at
+    work when you press it, and says which it left because of an agent: "2 conversations archived. spring-prices was
+    left, because orders is working on it." If Parley can't read what the agents are doing, it archives nothing and says why. A quiet one can
     take new work later. Work that involves you reaches your Inbox and the bell; work between two
     agents does not, so the line that counts what is not shown counts it too (above the list in the
     web console, below it in the terminal):
@@ -951,7 +993,8 @@ timezone, sortable either way.
     participant holding open work is told your reason.
 
   Archiving changes at most 500 conversations at a time, and ending at most 100. Each row also has
-  its own Archive button.
+  its own Archive button, an icon on a phone. A row that an agent is working on has none until the work is over.
+
 - **Destroy** deletes a conversation and every participant's half of it. It is described first,
   and keeping is offered first. If a move had split a question from what settled it, and what settled it goes, the
   question stays in its conversation and reads as closed.
@@ -1427,6 +1470,13 @@ with the time, in UTC; the banner and what the web console writes are kept as th
 - whether the web console it started is serving, and everything that console writes, its warnings
   included (such as a name in `webUi.hosts` it left out, or the other names it answers to), with any
   control characters in them made harmless;
+- when an agent's process that this machine's node started ends by itself: its exit code and the last
+  lines of what it wrote as errors, so you can see that it was signed out, say. Those lines are the
+  program's own and could hold a password or a key. So a line that names one is left out with the line
+  after it, and any word that does not look ordinary is written `[…]`. Read the lines before you send
+  them to somebody all the same;
+- when an agent's turn was refused a permission: how many times, and the kinds of tool, such as `Bash`, `command`
+  or `mcp`. It never gives the command, which could hold a password;
 - an exception that ends the process, and one a background task raised that nothing handled;
 - that the process is exiting, with its exit code.
 

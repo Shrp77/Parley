@@ -69,7 +69,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 Problem(row.RunnerProblem),
                 Setup(row.SetupProblem),
                 row.SetupRight,
-                Memory(row.MemoryWait)),
+                Memory(row.MemoryWait),
+                [.. row.LinkedWork.Take(LinkedWork.MostUnread + LinkedWork.MostStopped).Select(Ended).OfType<LinkedWork>()]),
             row.OpenOutside,
             AgentIdentity.TryRead(row.Identity, out var identity) ? identity : default,
             row.Unsupervised,
@@ -131,6 +132,8 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         string? pageToken = null,
         bool includeArchived = false,
         bool omitAgentOnly = false,
+        bool onlyWorkedOn = false,
+        IReadOnlyCollection<AgentName>? workingElsewhere = null,
         CancellationToken cancellationToken = default)
     {
         var request = new Wire.ListConversationsRequest
@@ -140,7 +143,9 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             UntilUtc = Render(untilUtc),
             PageToken = pageToken ?? string.Empty,
             IncludeArchived = includeArchived,
-            OmitAgentOnly = omitAgentOnly
+            OmitAgentOnly = omitAgentOnly,
+            OnlyWorkedOn = onlyWorkedOn,
+            WorkingElsewhere = { (workingElsewhere ?? []).Select(agent => agent.Value) }
         };
 
         var reply = await _operators.ListConversationsAsync(request, cancellationToken: cancellationToken);
@@ -156,7 +161,9 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             ItemOf(row.Item),
             string.IsNullOrEmpty(row.Parent) ? null : row.Parent,
             row.Closed,
-            Read(row.LastClosedUtc)));
+            Read(row.LastClosedUtc),
+            [.. row.Working.Select(Named)],
+            row.WaitsOnPerson));
 
         return new ConversationPage(
             [.. conversations],
@@ -165,12 +172,24 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> ArchiveAsync(string conversationId, CancellationToken cancellationToken = default)
+    public async Task<ArchiveOutcome> ArchiveAsync(ArchiveChoice choice, CancellationToken cancellationToken = default)
     {
-        var reply = await _operators.ArchiveAsync(
-            new Wire.ConversationRequest { ConversationId = conversationId }, cancellationToken: cancellationToken);
+        ArgumentNullException.ThrowIfNull(choice);
 
-        return reply.Changed;
+        var reply = await _operators.ArchiveAsync(
+            new Wire.ArchiveRequest
+            {
+                ConversationIds = { choice.Ids },
+                AllClosed = choice.AllClosed,
+                WorkingElsewhere = { (choice.WorkingElsewhere ?? []).Select(agent => agent.Value) },
+            },
+            cancellationToken: cancellationToken);
+
+        return new ArchiveOutcome(
+            reply.Archived,
+            reply.AgentOnly,
+            reply.Unchanged,
+            [.. reply.Left.Select(left => new ConversationLeft(left.ConversationId, [.. left.Agents.Select(Named)]))]);
     }
 
     /// <inheritdoc/>
@@ -1011,6 +1030,14 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         BackgroundTaskText.Description(row.Description).Text,
         BackgroundTaskText.Link(row.Link),
         row.Said);
+
+    // A link this build cannot read, or a time, is no claim it can draw. Never a stop time read as none, which would say it still works.
+    private static LinkedWork? Ended(Wire.LinkedWork row) =>
+        BackgroundTaskText.Link(row.Link) is { } link && LinkedWork.Places(link)
+            && Read(row.BeganUtc) is { } began
+            && (row.StoppedUtc.Length == 0 || Read(row.StoppedUtc) is not null)
+                ? new LinkedWork(link, began, Read(row.StoppedUtc))
+                : null;
 
     // Held to the rules again, as a task is. A reason this build does not know is none it can draw.
     private static RunnerProblem? Problem(Wire.RunnerProblem? row)

@@ -88,10 +88,21 @@ Read this before adding or changing a page, a box or a handler in the web consol
   panel, beside it and over the conversation. A new part needs its button and its rule
   (`ClosedPanelBringsOutOneBoxTests`). Pressed with a key, a button takes the focus into its part, and Escape takes it back. A framed page has
   no side menu and draws them itself.
-- **A conversation on a phone has no side menu and no panel.** The parts are sheets from the bottom, brought up by the dock above the
-  message box (*Waiting on you*, *Details*) and the top bar's Find, `data-pop` buttons worked by the same script. *Other
+- **A conversation on a phone has no side menu and no panel.** The parts are sheets from the bottom. The top bar brings them up, with
+  *Waiting on you*, *Details* and *Find*: `data-pop` buttons worked by the same script (`@section TopBar`, `data-pop-topbar`). *Other
   conversations* is the last part of *Details*, and the links are in it too. The script marks the page `.sheets`; a framed page
-  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`).
+  and a page with no script keep the panel (`specs/070-phone-conversation-sheets/`). A phone draws only those three. A tablet and a
+  desktop draw only the side menu's five, so a part has two buttons and one of them is in view: the script gives the focus back to that
+  one. A short word is drawn under each icon, and the button's name says it in full, with the count.
+- **A conversation's top bar has two lines** (`header.in-conversation`): small, the project, the build and when the page was read;
+  then the name. The state is in `#conversation-state` (`_ConversationState`, `@section State`), beside the name on a desktop and under
+  it on a tablet and a phone, and takes no room while it is empty. It is `DetailModel.Tags`, drawn by the list's own `_StateTag`; the
+  follow replaces it, and the digest is over it. A phone leaves out *Waiting on you*, which its button says, and there the name and the
+  state are one link (`.where-show`) that does what the bar's *Show* does, drawn when the bar would offer it. A phone also leaves out when the page was read, which is at the foot of *Details*, and the bell, which is
+  *Notifications* in *More*, with its count on *More*. Every other page keeps the bell in its top bar.
+- **Being connected has no sign.** When no project's seat is held, the frame says *Not connected* with an icon, `role="status"`, in the
+  place of the state. It is true as of the page's own reading and is not asked again while the page is open. A page that defers its
+  reading (the home page) draws it hidden and shows it by the answer to `Presence`.
 - **What waits on the person in a conversation is one list, drawn once** (`_WaitingOnYou`, `WaitingHere`), for the box, the phone's sheet
   and the open panel. No pages and no groups by agent: the title and the foot stay, and the entries scroll. Every line names its
   exchange. The server draws it oldest first; the script turns the elements themselves round by `parley.waiting.order` in
@@ -118,18 +129,31 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - **Every code block has a Copy button in its corner**, drawn by `MarkdownText` for a message and a Markdown file alike and
   worked by one script, `Shared/_CopyCode.cshtml` (`specs/069-copy-code/`). It holds no text, so Find and *Copy text* never
   meet it, and it is shown only where the script runs.
-- **The Conversations list's place (the agent picked, both switches, the order) is one type, `ConversationsPlace`.** Every
+- **What an act on the list did is said once, from TempData** (`AgentsModel.Did`), never from the address, which anybody can write a
+  link to. Its words are `ArchiveWords`', and a row's tags `StateTags`', as in the terminal.
+- **Each part of a row in the Conversations list has a fixed place** (`specs/080-working-state/`), so the first tags of all rows start
+  at one pixel and all rows are equally high. The list asks its own width, not the window's, because a pinned graph takes half of it
+  (`@container grid`): *State* is a column down to 56rem, then a line under the name, and at 40rem the time is short, *Archive* is an
+  icon of 48px, and the opened row says what was left out. A row with an agent at work has an empty `.row-act`, never one cell
+  less. A new part needs a place at each width.
+- **The Conversations list's place (the agent picked, the switches, the order) is one type, `ConversationsPlace`.** Every
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
   keep it.
 - **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`,
   `specs/076-work-in-the-request/`). `WorkHere` decides where, for this page and the terminal's room; whether an agent is
   busy is `Activities`', and whether it has stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the
-  Request's bubble and in the followed region; the bar (`_WorkBar.cshtml`) is the first row of the message box and is swapped
+  Request's bubble and in the followed region, on a closed Request too. An agent can have a row on several Requests, so a row's `id` is the
+  agent and the exchange, and the script finds an agent by `data-work`. Under a Request `.stopped-line` says who stopped and sent
+  nothing, and `.end-line` is last: that the conversation is finished, or that the agents could not be read (`AgentsProblem`), and then
+  nothing says who is working. Both are plain text, no live region. The bar
+ (`_WorkBar.cshtml`) is the first row of the message box and is swapped
   beside it by the follow, which puts back the lists that were open and the focus (on the row, when what had it is gone; then
   on the entry; then on the bar, or the message box's form with no bar, never its text box, which opens a phone's keyboard).
-  In a window under 600 px high (a phone held sideways) the bar is not drawn, because it left the messages no room; while the
-  filter is on it is one low row with *Show everything*, and the text box gives up the height.
+  In a window under 600 px high (a phone held sideways) and on a phone the bar is not drawn, because it left the messages no room. While
+  the filter is on it is there, with *Show everything*; in a low window it is one low row and the text box gives up the height. A framed
+  page has no top bar, so its bar is always drawn.
+
   A strip grows at an entry's foot, so what is being read is the first entry that starts in the upper half of the screen, and
   one that spans that half only when none does. `parleyReading` is that one rule, for the follow, for every choice of what to
   show and for the page that answers *Mark as done*, and its `back` is the only thing that puts the reader back: at the first
@@ -154,10 +178,19 @@ Read this before adding or changing a page, a box or a handler in the web consol
   with it every filter when any would hide the message (`data-just-sent` for a send with files); Mark as done, Close,
   *Start it* and *Ask which are still open* leave it. With no script a link to a hidden message, such as one in *Waiting on
   you*, still shows that message (`:target`). It keeps the Requests with a strip, worked on or stopped, and each one's latest
-  message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that
-  nothing is. The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
+  message, and hides notes and placed files. With no strip the bar says that no Request is *known* to be worked on, never
+  that none is.
+ The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
   a second reading. Its words take two lines at most at every width and text size: they are written whole, for a screen
   reader and the title, and the style cuts the names, never the count.
+- **On a phone the message box is one row that is always there**: the words, the paper clip, *Send*. Tapped, it says who the words go to
+  and grows with them to five lines, then scrolls. While the focus is in it, `data-typing` on the root hides the bar of pages and the
+  timeline; it is the focus that decides, never the window's height, and with no script `:focus` does it. The attribute goes a moment after the focus
+  does and a press in the box keeps the focus, so *Send* never moves from under a finger. A reply, a refused send and attached files have rows of
+  their own above it and are never put away. Only a conversation's page sets `interactive-widget=resizes-content`: on another page the bar
+  of pages would stand on the keyboard. `keepPlace` keeps the message just above the box where it is while the box and the keyboard come and go.
+- **What is stacked shares its edges.** The bar over the message box has no ground of its own: it starts where *To* and the box start and
+  ends where *Send* ends. The buttons under a message are one height. Everything in a sheet starts 16 px from its left edge.
 - **The message box is at the bottom of the screen because the page is a column**, at least as tall as its room, and the box takes
   the space left above it. It stays `position: sticky`, never fixed: the folded box, `--composer-h` and the phone's bar of pages
   need it so. Where the panel is above the conversation (60rem and under) it scrolls in itself, and with no script it comes after,
@@ -176,6 +209,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   an agent that is not attached, where a runner's hold is said of one that is (`SetupHolds.HeldAcross`: attached in any project, it
   took its name there and works). Every place that would offer *Start it* (never *Start* on the agent's own page, which reads the setup again) offers *What to do*, which opens the banner's steps
   (`_HoldAct`). A start that is pressed all the same is asked, since the file may be right by now, and answered with the node's reading of it.
+  A reason about the runner's own file (`.agents/mcp_config.json`) is told by its path and has its own banner and key
+  (`SetupHolds.KeyFor`), because `parley enroll .` fixes it and `parley repair` does not.
 - **A missing folder has no steps but a question** (`WorkHold.Question`, its words in `MissingFolders`): Parley can't tell moved from deleted, so it gives
   an answer for each. **A move of a repository has one page and one address** (`/Projects/Move`, `specs/067-moved-folder/`), read from the
   banners' shared read (`RunnerBanners.MoveOf`); `steps=true` in the address is how a page left open knows that its move has ended. Its words are

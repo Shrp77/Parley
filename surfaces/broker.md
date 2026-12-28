@@ -67,7 +67,8 @@ The broker provides two participants in every project, neither with a machine:
   its paths (`parley enroll` and an include, and the terminal's add through `Enrolment.AddAsync`), by `.mcp.json`'s
   enrolment rules, under the registry lock, refusing a `.agents` that is a link, a file or off this machine. The move and
   `parley repair` do not write it, and nothing removes it: leaving, forgetting, retiring and purging leave it, as they
-  leave `.mcp.json`.
+  leave `.mcp.json`. The node (`SetupWatch`) and the repair's check read it by one rule, `RunnerServers`: an agent whose
+  runner's file is missing or has no `parley` server with a command is not set up and is not started.
   A repository's `.parley` folder has two writers in code, both through `ParleyFolder` (Parley.Configuration) and both
   create-only: enrolment writes `.parley/peers.md` and `.parley/files/.gitignore` under the registry lock, and the adapter
   makes the files folder and its ignore for a fetch; neither writes through a link or over a file already there. The
@@ -100,6 +101,16 @@ The broker provides two participants in every project, neither with a machine:
   loses it, since nothing there could end the stop (`StoppedHere.Forget`). A surface ends the stop in every
   project and asks for the start in the last (`AgentActing`).
 - **Background work** is held in the broker's memory, names beside the count, and nothing is stored (SPEC.md §11.6).
+- **Which conversations an agent is at work on is one pure rule**, `ConversationWork` over `AgentAtWork` in `Parley.Core`
+  (`specs/080-working-state/`). The broker reads it for the list, its filter and the archive acts, and every surface for the
+  conversation it shows. Write no second rule for *busy*. `AgentAtWork.BusyOf` says *unknown* where nobody reports the turns: that
+  claims no work and leaves nothing from an archive, and it also keeps a page from saying *Finished*.
+- **What ended background work was for is `LinkedWorkMemory`**, in memory and bounded. It goes by when a turn began and by a
+  report's sequence number, never by a time that passed. Running turns, background work, the agent's words and this change and are read
+  under `_workGate`, or a reader could see a helper that neither runs nor ended, and archive its conversation.
+- **A node reports only changes**, so the end of a wait for a turn that never begins has to be said: `ResidentAgent` says
+  `turn_over` as the turn ends, or once `TakesItUpWithin` has passed with nothing running and no turn.
+- **The list asks the store the same few questions however long it is** (`OperatorConsole.DescribeWorkAsync`): no query per row.
 - **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that
   changes nothing, and the person is shown each reader (SPEC.md §5.8).
 
