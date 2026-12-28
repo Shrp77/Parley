@@ -75,7 +75,8 @@ public sealed record StoppedWork(AgentName Agent, RequestHere On, DateTimeOffset
     /// <param name="export">The conversation.</param>
     /// <param name="work">Who is at work here, from <see cref="WorkHere.Of"/>.</param>
     /// <param name="rows">This project's agents, or null when they could not be read.</param>
-    /// <returns>True when a surface says <see cref="Finished"/>; false as well when nobody can say whether an agent in it is at work.</returns>
+    /// <returns>True when a surface says <see cref="Finished"/>; false as well when nobody can say whether an agent in it is at work, or
+    /// one runs background work that it did not say the place of.</returns>
     public static bool IsFinished(ConversationExport export, IReadOnlyList<WorkHere> work, IReadOnlyList<AgentRecord>? rows)
     {
         ArgumentNullException.ThrowIfNull(export);
@@ -91,8 +92,19 @@ public sealed record StoppedWork(AgentName Agent, RequestHere On, DateTimeOffset
 
         var parties = export.Messages.SelectMany(message => new[] { message.From, message.To }).ToHashSet();
 
-        return !rows.Any(row => parties.Contains(row.Name) && AgentAtWork.BusyOf(row) == Busy.Unknown);
+        return !rows.Any(row => parties.Contains(row.Name) && MayWorkHereUnseen(row));
     }
+
+    /// <summary>Whether an agent may be at work here with nobody able to say so.</summary>
+    /// <remarks>A turn alone is no reason: it is claimed nowhere, and nearly every agent has one now and then.</remarks>
+    private static bool MayWorkHereUnseen(AgentRecord row) => AgentAtWork.BusyOf(row) switch
+    {
+        Busy.No => false,
+        Busy.Unknown => true,
+
+        // The count is what the runner said and the list is bounded, so a task that is not listed has no known place either.
+        _ => row.Turns is { } turns && turns.BackgroundTasks > turns.Named.Count(task => LinkedWork.Places(task.Link)),
+    };
 
     /// <summary>The line.</summary>
     /// <param name="name">The agent's name, as the surface shows it.</param>

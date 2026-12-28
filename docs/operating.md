@@ -516,7 +516,8 @@ each helper is doing.
   that. Nothing is open here now.* If something is still open here, it names it instead. Parley can see that an agent
   stopped, not whether it finished, so ask if you expected more.
 - **When nothing is left,** the last line of the conversation says *Finished. Nothing is open in this conversation, and no agent
-  is working on it.* If Parley can't tell what an agent here is doing, it doesn't say that.
+  is working on it.* If Parley can't tell what an agent here is doing, it doesn't say that. The same goes while an agent here has
+  a helper running and hasn't said which conversation the helper is for.
 - **When Claude can't take the agent's turns** on that machine, helpers that still run don't count as work. The request you sent it
   gives that reason instead, because the agent can't go on until Claude works there again.
 - **When the agent's setup is wrong** and Parley can't start it, the request you sent it says so, even before the agent has
