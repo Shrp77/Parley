@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Parley.Configuration;
 
 namespace Parley.Headless;
 
@@ -55,7 +56,7 @@ public sealed class LearntMemory
 
         try
         {
-            _kinds.AddRange((JsonSerializer.Deserialize<List<MeasuredKind>>(File.ReadAllText(path)) ?? [])
+            _kinds.AddRange((StrictJson.Parse(StrictJson.ReadFile(path))?.Deserialize<List<MeasuredKind>>() ?? [])
                 .Where(one => one is { Kind: not null, Repository: not null, Runs: not null })
                 .Select(one => one with { Runs = [.. one.Runs.Where(run => run > 0).TakeLast(RunsKept)] })
                 .Where(one => one.Runs.Count > 0)
