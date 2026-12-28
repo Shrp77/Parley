@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 TIMEOUT = 4
@@ -290,8 +291,16 @@ def main() -> int:
     if tool is None:
         return 0
 
+    # One budget, however many times it is asked, so a retry never takes the hook past its own timeout in hooks.json.
+    deadline = time.monotonic() + TIMEOUT
+
     def ask(*more: str) -> subprocess.CompletedProcess:
-        return subprocess.run([tool, "room", *more], capture_output=True, text=True, timeout=TIMEOUT, check=False, cwd=str(folder))
+        left = deadline - time.monotonic()
+
+        if left <= 0:
+            raise TimeoutError
+
+        return subprocess.run([tool, "room", *more], capture_output=True, text=True, timeout=left, check=False, cwd=str(folder))
 
     # A sub-agent must not take the place kept for its agent. A tool older than these flags refuses them, and is asked as before.
     helper = bool(payload.get("agent_id"))

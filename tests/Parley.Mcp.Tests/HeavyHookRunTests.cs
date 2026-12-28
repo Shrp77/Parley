@@ -26,7 +26,7 @@ public sealed class HeavyHookRunTests : IDisposable
     }
 
     /// <summary>Runs the hook with a <c>parley</c> that notes it was asked and says <paramref name="answer"/>.</summary>
-    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "", bool knowsKind = true)
+    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "", bool knowsKind = true, bool slow = false)
     {
         if (Python.Value is null)
         {
@@ -39,12 +39,12 @@ public sealed class HeavyHookRunTests : IDisposable
 
         if (OperatingSystem.IsWindows())
         {
-            File.WriteAllText(Path.Combine(tools, "parley.cmd"), $"@echo %* > \"{asked}\"\r\n{(knowsKind ? string.Empty : "@echo %* | findstr /c:\"--kind\" >nul && exit /b 64\r\n")}@echo {answer}\r\n@exit /b {exit}\r\n");
+            File.WriteAllText(Path.Combine(tools, "parley.cmd"), $"@echo %* > \"{asked}\"\r\n{(knowsKind ? string.Empty : "@echo %* | findstr /c:\"--kind\" >nul && exit /b 64\r\n")}{(slow ? "@ping -n 4 127.0.0.1 >nul\r\n" : string.Empty)}@echo {answer}\r\n@exit /b {exit}\r\n");
         }
         else
         {
             var tool = Path.Combine(tools, "parley");
-            File.WriteAllText(tool, $"#!/bin/sh\necho \"$@\" > '{asked}'\n{(knowsKind ? string.Empty : "case \"$*\" in *--kind*) exit 64;; esac\n")}echo '{answer}'\nexit {exit}\n");
+            File.WriteAllText(tool, $"#!/bin/sh\necho \"$@\" > '{asked}'\n{(knowsKind ? string.Empty : "case \"$*\" in *--kind*) exit 64;; esac\n")}{(slow ? "sleep 3\n" : string.Empty)}echo '{answer}'\nexit {exit}\n");
             File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
@@ -94,6 +94,13 @@ public sealed class HeavyHookRunTests : IDisposable
         }).Said), StringComparison.Ordinal);
         Assert.NotEmpty(Refusal(Run(new { hook_event_name = "PreToolUse", tool_name = "Agent", tool_input = new { prompt = "look" }, cwd = _root }).Said));
     }
+
+    /// <summary>Each question takes three seconds and is refused. A third would end after the hook's own limit in <c>hooks.json</c>.</summary>
+    [Fact]
+    public void Every_question_together_stays_within_the_hooks_own_time() =>
+        Assert.False(Run(
+            new { hook_event_name = "PreToolUse", tool_name = "Bash", tool_input = new { command = "npm test" }, cwd = _root, agent_id = "a1" },
+            exit: 64, asks: "room", slow: true).Asked);
 
     [Fact]
     public void A_sub_agent_is_said_to_be_one_and_asks_an_older_tool_as_before()
