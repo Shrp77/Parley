@@ -23,9 +23,9 @@ enrol the repository with `--command agy`:
 parley enroll C:\src\orders --command agy
 ```
 
-**First choose how Antigravity asks for permission.** If you never chose a mode, it starts in `auto` on most computers. In
-`auto` it changes files in the repository, reads files anywhere, makes new files in most places, and runs commands it
-judges safe, all without a rule from you. The rules below are then not the limit. To make them the limit, type `/config` in `agy`
+**First choose how Antigravity asks for permission.** If you never chose a mode, it often starts in `auto`. In
+`auto` it changes files in the repository and in other repositories on the computer, reads files anywhere, makes new files in
+most places, and runs commands it judges safe, all without a rule from you. The rules below are then not the limit. To make them the limit, type `/config` in `agy`
 and choose *request review* for *Agent Mode* (*Default* before version 1.6.2). That saves this line in `~/.gemini/antigravity-cli/settings.json`:
 
 ```json
@@ -33,7 +33,9 @@ and choose *request review* for *Agent Mode* (*Default* before version 1.6.2). T
 ```
 
 It holds for every Antigravity session on the machine, your own too. Parley passes no mode, so an agent starts in whatever
-that file says. The rest of this page is about request review.
+that file says. Three things you may have set yourself still go past it: `"toolPermission": "always-proceed"` in the same file,
+`--mode` or `--settings` in the agent's own command, and Antigravity's own settings for one project. The rest of this page is
+about request review.
 
 Then let Antigravity use Parley's tools. An agent often works with nobody there to approve a tool, and
 Antigravity refuses a tool that needs approval and that no rule allows. You say so once on each
@@ -62,6 +64,7 @@ This example is for Windows and an agent that works in `C:\src\orders`:
 
 ```json
 {
+  "agentMode": "",
   "permissions": {
     "allow": [
       "mcp(parley/*)",
