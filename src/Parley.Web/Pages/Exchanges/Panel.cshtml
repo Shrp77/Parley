@@ -13,7 +13,7 @@
     }
     else if (detail is null || !detail.Found)
     {
-        <p class="exchange-panel-state">There is no exchange #@Model.Id in @Model.Project.</p>
+        <p class="exchange-panel-state">There is no exchange #@Model.Id in @Model.Project. @ExchangeDetail.NumbersAreEachProjects(Model.Id)</p>
     }
     else
     {

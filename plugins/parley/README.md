@@ -30,7 +30,8 @@ they act on every agent's files at once, or place a file as the person.
 
 ## Naming an exchange
 
-An agent that mentions a numbered exchange writes `exchange #351`, or `exchanges #349, #350 and #351`. Parley tells every
+An agent that mentions a numbered exchange writes `exchange #351`, or `exchanges #349, #350 and #351`. For one in another
+project it writes that project's name and the number, `alpha#351`, because each project has its own numbers. Parley tells every
 agent this when it connects. In the web console each such number opens that exchange under the line it is on; in the
 terminal it is offered on the status line. A number written any other way stays plain text.
 

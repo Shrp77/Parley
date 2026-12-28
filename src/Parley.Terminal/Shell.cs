@@ -5388,12 +5388,18 @@ internal sealed partial class Shell : Window
 
     /// <summary>The references to exchanges in the message under the transcript's cursor.</summary>
     internal IReadOnlyList<ExchangeReference> ReferencesUnder =>
-        Transcript.Under is { } message && Transcript.MessageText(message) is { } text ? ExchangeReferences.Find(text) : [];
+        Transcript.Under is { } message && Transcript.MessageText(message) is { } text
+            ? ExchangeReferences.Find(text, _directory.NameOf)
+            : [];
+
+    /// <summary>Each exchange that message names, once. One of the project in view names no project, however it was written.</summary>
+    private List<(string? Project, long Exchange)> NamedUnder =>
+        [.. ReferencesUnder.Select(found => (found.Project == Current?.Name.Value ? null : found.Project, found.Exchange)).Distinct()];
 
     /// <summary>What the reference command is called on the status line now: the exchange it opens, when there is one.</summary>
     internal string ReferenceSays =>
-        ReferencesUnder.Select(found => found.Exchange).Distinct().ToList() is [var one]
-            ? $"Open exchange #{one.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+        NamedUnder is [var one]
+            ? $"Open exchange {one.Project}#{one.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
             : ReferenceTitle;
 
     /// <summary>Opens the Inbox for the project in view (spec 036).</summary>
@@ -5528,9 +5534,9 @@ internal sealed partial class Shell : Window
             return Task.CompletedTask;
         }
 
-        var numbers = ReferencesUnder.Select(found => found.Exchange).Distinct().ToList();
+        var named = NamedUnder;
 
-        if (numbers.Count == 0)
+        if (named.Count == 0)
         {
             Said = "This message names no exchange.";
 
@@ -5539,25 +5545,46 @@ internal sealed partial class Shell : Window
 
         Queue(async token =>
         {
-            var broker = new BrokerClient(_directory.ClientFor(project));
-            var read = await BrokerDirectory.ReadAsync(async () =>
+            var details = new List<ExchangeDetail>();
+            string? unread = null;
+
+            // One project at a time, so one whose broker is stopped does not hide what the others hold.
+            foreach (var within in named.GroupBy(one => one.Project))
             {
-                var details = new List<ExchangeDetail>();
-
-                foreach (var number in numbers)
+                if ((within.Key is null ? project : _directory.Find(within.Key)) is not { } home)
                 {
-                    var conversation = await broker.LocateExchangeAsync(number, token).ConfigureAwait(false);
+                    unread = $"This machine no longer has the project {within.Key}.";
 
-                    details.Add(await ExchangeDetail.ReadAsync(broker, number, conversation, token).ConfigureAwait(false));
+                    continue;
                 }
 
-                return (IReadOnlyList<ExchangeDetail>)details;
-            }).ConfigureAwait(false);
+                var read = await BrokerDirectory.ReadAsync(async () =>
+                {
+                    var broker = new BrokerClient(_directory.ClientFor(home));
+                    var held = new List<ExchangeDetail>();
 
-            if (read.Value is not { } details)
+                    foreach (var (_, number) in within)
+                    {
+                        var conversation = await broker.LocateExchangeAsync(number, token).ConfigureAwait(false);
+
+                        held.Add(await ExchangeDetail.ReadAsync(broker, number, conversation, token).ConfigureAwait(false)
+                            with { Project = within.Key });
+                    }
+
+                    return held;
+                }).ConfigureAwait(false);
+
+                details.AddRange(read.Value ?? []);
+                unread = read.Problem is { } problem ? $"Could not read the exchanges in {home.Name.Value}: {problem}" : unread;
+            }
+
+            if (unread is not null)
             {
-                Said = $"Could not read the exchanges: {read.Problem}";
+                Said = unread;
+            }
 
+            if (details.Count == 0)
+            {
                 return;
             }
 

@@ -1400,10 +1400,14 @@ registry and the flags report (§10.2 `registry()`, `flags()`); it says that a t
 working on the person's message. From any of them the person may follow up, which is a new Request to that agent in
 that conversation and never reopens the exchange; the facilitator is not followed up, since it receives nobody's work.
 
-**A message names a numbered exchange in one form**: `exchange #351`, or for several `exchanges #349, #350 and #351`
-(separated by commas, "and" or "or", in any letter case). Every agent is told the form when it connects. A surface may
-draw each such number as something the person can open, showing that exchange where it is mentioned, found by
-`locate_exchange()` (§10.2) in the message's own project. It is a convention for display only: the broker never reads a
+**A message names a numbered exchange in a fixed form**: `exchange #351`, or for several `exchanges #349, #350 and #351`
+(separated by commas, "and" or "or", in any letter case). An exchange of another project is that project's name and the
+number, with no word before it: `alpha#351`. Exchange numbers are each project's own, so the same number is another exchange
+there. Every agent is told both when it connects. A surface may
+draw each as something the person can open, showing that exchange where it is mentioned, found by
+`locate_exchange()` (§10.2) in the message's own project, or in the one named. A name counts, in any letter case, only when it
+is a project the surface's own machine has (§4.1); otherwise it is plain text, as `C#1` is. A number a project does not hold is
+said not to be there, naming the project that was looked in. It is a convention for display only: the broker never reads a
 reference out of a message, nothing is addressed by one, and a message without the form is not refused. A number written
 any other way is plain text.
 
