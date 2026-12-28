@@ -7,6 +7,7 @@ using Parley.Client;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Setup;
 using Parley.Store;
 using Xunit;
 using Wire = Parley.Transport;
@@ -135,12 +136,11 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
 
             // A heavy command: it may start with room, is held without, and its agent is given a turn once there is.
             var agents = new Wire.Agents.AgentsClient(channel);
-            async Task<Wire.AskRoomReply> Room(string role, bool opened = false, bool helper = false) => await agents.AskRoomAsync(
+            async Task<Wire.AskRoomReply> Room(string role, bool opened = false) => await agents.AskRoomAsync(
                 new Wire.AskRoomRequest
                 {
                     Agent = Name(role).Value,
                     LaunchToken = opened ? string.Empty : _residents.Values.FirstOrDefault(r => r.Name.Role == role)?.IssuedToken ?? string.Empty,
-                    SubAgent = helper,
                 },
                 cancellationToken: Ct);
 
@@ -172,8 +172,14 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
             _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
 
-            // A sub-agent that asks first leaves the place to its agent.
-            Assert.NotNull((await Room("orders", helper: true)).Wait);
+            // A sub-agent that asks first, through the tool as the hook does, leaves the place to its agent.
+            var asked = new StringWriter();
+            _ = await RoomHere.RunAsync(
+                new RepositoryAgent(Name("orders"), [new RepositoryInclusion(Project, _broker.Address)]),
+                asked,
+                _residents.Values.Single(r => r.Name.Role == "orders").IssuedToken,
+                subAgent: true);
+            Assert.StartsWith("held 1 ", asked.ToString(), StringComparison.Ordinal);
             Assert.Null((await Room("orders")).Wait);
             Assert.NotNull((await Room("orders")).Wait);
 
