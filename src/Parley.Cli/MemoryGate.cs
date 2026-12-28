@@ -24,8 +24,10 @@ internal sealed class MemoryGate
     private readonly WorkQueue _queue;
     private readonly Lock _releasing = new();
     private readonly Dictionary<string, Told> _told = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, long> _rooms = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (long Until, CommandWatch Watch)> _rooms = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<CommandWatch, int> _watched = new();
     private bool _runs;
+    private int _kept;
 
     // From the clock, so a node that starts again is never behind what the one before it said.
     private long _sequence = DateTimeOffset.UtcNow.Ticks;
@@ -57,8 +59,31 @@ internal sealed class MemoryGate
     /// <summary>How long an agent told that there is room has to start its command before it must ask again.</summary>
     internal TimeSpan RoomKept { get; set; } = TimeSpan.FromMinutes(10);
 
+    /// <summary>What each kind of command was measured to take here.</summary>
+    internal LearntMemory Learnt { get; set; } = new();
+
+    /// <summary>Keeps what is learnt in a file beside the node's own configuration, and reads what is there. Once: one machine has one.</summary>
+    /// <param name="configuration">The node's configuration file.</param>
+    internal void KeepLearntBeside(string configuration)
+    {
+        if (Interlocked.Exchange(ref _kept, 1) == 0)
+        {
+            Learnt = new LearntMemory(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configuration))!, "memory-use.json"));
+        }
+    }
+
+    /// <summary>How a command is watched. Tests replace it.</summary>
+    internal Func<CommandWatch> Watching { get; set; } = static () => new CommandWatch();
+
+    /// <summary>How often a command that runs is looked at.</summary>
+    internal TimeSpan LooksEvery { get; set; } = TimeSpan.FromSeconds(1);
+
     /// <summary>What waits, in the order it will go.</summary>
     internal IReadOnlyList<WaitingWork> Waiting => _queue.Waiting;
+
+    /// <summary>What every decision goes by now.</summary>
+    /// <returns>As <see cref="WorkQueue.Left"/>.</returns>
+    internal MachineMemory? Left() => _queue.Left();
 
     /// <summary>The gate for a table of running agents.</summary>
     /// <param name="residents">The table.</param>
@@ -95,18 +120,25 @@ internal sealed class MemoryGate
     /// <param name="opened">Whether a session a person opened asks: it waits beside the agent's own process, never in its place.</param>
     /// <param name="helper">Whether a sub-agent asks. It waits as its agent does, and never takes the place kept for its agent, which was
     /// told to run its own command and would find the place gone.</param>
+    /// <param name="kind">The kind of command, such as <c>dotnet test</c>, or null when the hook did not say.</param>
+    /// <param name="process">The agent's process, whose next command is measured, or 0 when this node does not run it.</param>
     /// <returns>Null when it may start now, or how much there is and how much it needs.</returns>
     internal async Task<MemoryWait?> AskRoomAsync(
         string agent, string? project, Func<Task> wake, Func<MemoryWait?, long, Task> tell, TextWriter output,
-        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false, bool helper = false)
+        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false, bool helper = false, string? kind = null, int process = 0)
     {
         var key = Key(agent, project) + (opened ? OpenedSuffix : CommandSuffix);
 
         // It waited its turn already, so it does not wait a second time for the same command.
-        if (!helper && _rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept)
+        if (!helper && _rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept.Until)
         {
+            Measure(kept.Watch, agent, kind, process);
+
             return null;
         }
+
+        var watch = Watching();
+        var expected = Learnt.Expected(kind, RoleOf(agent), Read()?.TotalBytes ?? 0) with { Taken = () => watch.Taken };
 
         var may = await AskAsync(
             key,
@@ -114,11 +146,11 @@ internal sealed class MemoryGate
             person: false,
             () =>
             {
-                _rooms[key] = Environment.TickCount64 + (long)RoomKept.TotalMilliseconds;
+                _rooms[key] = (Environment.TickCount64 + (long)RoomKept.TotalMilliseconds, watch);
 
                 return wake();
             },
-            ExpectedMemory.Command,
+            expected,
 
             // Let through as it asks: it is told by the answer, and a turn for it would be one too many.
             now: static () => Task.CompletedTask,
@@ -126,6 +158,8 @@ internal sealed class MemoryGate
 
         if (may)
         {
+            Measure(watch, agent, kind, process);
+
             return null;
         }
 
@@ -133,6 +167,45 @@ internal sealed class MemoryGate
 
         // Gone from the queue already: there was room meanwhile, and asking again finds it kept.
         return work is not null ? WaitOf(work) : null;
+    }
+
+    // One agent is one repository on a machine, and its role is the name that stays the same in every project.
+    private static string RoleOf(string agent) => agent.Split('@')[0];
+
+    // Never waited for: the command runs while it is watched, and a watch that fails must stop nothing.
+    private void Measure(CommandWatch watch, string agent, string? kind, int process)
+    {
+        if (kind is null || !watch.Begin(process))
+        {
+            return;
+        }
+
+        _watched[watch] = process;
+        _ = WatchAsync();
+
+        async Task WatchAsync()
+        {
+            try
+            {
+                do
+                {
+                    await Task.Delay(LooksEvery).ConfigureAwait(false);
+                }
+                while (watch.Look([.. _watched.Where(one => one.Value == process && one.Key != watch).Select(one => one.Key.Command)]));
+
+                Learnt.Ran(kind, RoleOf(agent), watch.Most);
+            }
+#pragma warning disable CA1031 // What cannot be measured is not learnt, and the command goes on.
+            catch (Exception)
+            {
+                // The first guess stands.
+            }
+#pragma warning restore CA1031
+            finally
+            {
+                _ = _watched.TryRemove(watch, out _);
+            }
+        }
     }
 
     private async Task<bool> AskAsync(
@@ -302,7 +375,7 @@ internal sealed class MemoryGate
     private static string Named(string key) => Inert.Line(OfAgent(key)[(key.IndexOf('/', StringComparison.Ordinal) + 1)..]);
 
     private MemoryWait? WaitOf(WaitingWork work) => _queue.Left() is { } memory
-        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt, IsOpened(work.Key))
+        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _queue.NeededFor(work.Key, memory.TotalBytes), IsOpened(work.Key))
         : null;
 
     /// <summary>Tells a broker how one piece of work stands now.</summary>

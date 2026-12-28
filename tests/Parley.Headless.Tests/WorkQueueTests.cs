@@ -23,6 +23,49 @@ public sealed class WorkQueueTests
         return Task.CompletedTask;
     });
 
+    private static ExpectedMemory Learnt(long bytes, Func<long>? taken = null) => new(bytes, TimeSpan.FromMinutes(1), Learnt: true, taken);
+
+    [Theory]
+    [InlineData(4, 0.5, true)]
+    [InlineData(3, 0.5, false)]
+    [InlineData(12, 9, false)]
+    [InlineData(13, 9, true)]
+    public async Task A_measured_kind_waits_for_what_it_takes_and_not_for_the_first_guess(long free, double takes, bool goes)
+    {
+        _free = free * Gibibyte;
+
+        Assert.Equal(goes, await Queue().AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt((long)(takes * Gibibyte))));
+    }
+
+    [Fact]
+    public async Task Nothing_waits_for_more_than_half_the_machine_and_one_that_waits_says_what_it_needs()
+    {
+        var queue = Queue();
+        Assert.False(await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt(200 * Gibibyte)));
+        Assert.False(await Ask(queue, "billing"));
+
+        Assert.Equal(40 * Gibibyte, queue.NeededFor("orders", 64 * Gibibyte));
+        Assert.Equal(MemoryLimits.For(64 * Gibibyte).ReleaseAt, queue.NeededFor("billing", 64 * Gibibyte));
+    }
+
+    [Fact]
+    public async Task What_a_command_has_taken_already_is_not_counted_twice()
+    {
+        var taken = 0L;
+        _free = 20 * Gibibyte;
+        var queue = Queue();
+        Assert.True(await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt(6 * Gibibyte, () => taken)));
+        Assert.Equal(14 * Gibibyte, queue.Left()?.FreeBytes);
+
+        // It grew, and the reading shows that.
+        (taken, _free) = (4 * Gibibyte, 16 * Gibibyte);
+        Assert.Equal(14 * Gibibyte, queue.Left()?.FreeBytes);
+
+        // It ended, or took more than it ever did before.
+        (taken, _free) = (long.MaxValue, 20 * Gibibyte);
+        Assert.Equal(20 * Gibibyte, queue.Left()?.FreeBytes);
+    }
+
     [Fact]
     public async Task Low_memory_holds_work_and_starts_none()
     {

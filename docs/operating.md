@@ -830,6 +830,10 @@ test runs ends, the fourth starts by itself.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
   Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is, and keeps its place for ten minutes. A helper agent of its never uses that place up. A session you
   opened yourself cannot be woken, so it tries again later. This needs the Parley plugin.
+- **Parley learns what each kind of command takes.** At first it sets 3 GB aside for every build or test run. After a kind has run
+  three times in a repository, such as `go test` or `dotnet build`, it goes by what those runs really took. So a small test
+  soon starts where a large build still waits. It keeps the kind and the amounts, never the command itself, in `memory-use.json`
+  beside the node's settings. Delete that file and start Parley again to have it learn from the beginning.
 - **If it waits though nothing else runs**, other programs hold the memory. Close some, or lower the amount below.
 - **On Windows, what is left is what Windows can still promise to programs**, which can be far less than the free memory that Task
   Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as

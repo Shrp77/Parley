@@ -2246,9 +2246,10 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="launchToken">The launch token of the session that asks, or empty for one a person opened.</param>
     /// <param name="subAgent">Whether a sub-agent of that session asks.</param>
+    /// <param name="kind">The kind of command, or empty when the hook did not say.</param>
     /// <param name="cancellationToken">Ends with the call.</param>
     /// <returns>The node's answer, or that it may where no node answers in time.</returns>
-    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, bool subAgent, CancellationToken cancellationToken)
+    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, bool subAgent, string kind, CancellationToken cancellationToken)
     {
         _ = _unwanted.TryRemove(agent, out _);
 
@@ -2264,7 +2265,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         try
         {
-            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken, subAgent)
+            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken, subAgent, kind)
                 ? await answer.Task.WaitAsync(RoomPatience, cancellationToken).ConfigureAwait(false)
                 : default;
         }

@@ -196,6 +196,55 @@ public sealed class WorkWaitsForMemoryTests
     }
 
     [Fact]
+    public async Task What_a_kind_took_three_times_decides_when_the_next_one_goes()
+    {
+        var runs = new List<ListedProcess> { new(10, 1, "agent") };
+        _gate.LooksEvery = TimeSpan.FromMilliseconds(20);
+        _gate.Watching = () => new CommandWatch(() => { lock (runs) { return [.. runs]; } }, _ => Gibibyte / 2);
+
+        Task<MemoryWait?> Asks(string kind) => _gate.AskRoomAsync(
+            "orders@test", "alpha", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: kind, process: 10);
+
+        for (var run = 1; run <= 3; run++)
+        {
+            _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+            Assert.Null(await Asks("go test"));
+
+            lock (runs)
+            {
+                runs.Add(new ListedProcess(100 + run, 10, "go"));
+            }
+
+            await UntilAsync(() => _gate.Left()?.FreeBytes < 40 * Gibibyte);
+            await Task.Delay(200, Ct);
+
+            lock (runs)
+            {
+                runs.RemoveAt(1);
+            }
+
+            await UntilAsync(() => _gate.Learnt.Kinds is [var kind] && kind.Runs.Count == run);
+        }
+
+        // Too little for one that nobody knows, and enough for this one.
+        _ = Interlocked.Exchange(ref _free, 5 * Gibibyte);
+        Assert.Null(await Asks("go test"));
+        Assert.NotNull(await Asks("dotnet test"));
+    }
+
+    [Theory]
+    [InlineData(new string[0], true, false, null)]
+    [InlineData(new[] { "--sub-agent", "--kind", "dotnet build + dotnet test" }, true, true, "dotnet build + dotnet test")]
+    [InlineData(new[] { "--kind", "curl -H 'token: x'" }, true, false, null)]
+    [InlineData(new[] { "--kind" }, false, false, null)]
+    [InlineData(new[] { "--other" }, false, false, null)]
+    public void The_hooks_words_are_read_and_a_kind_that_is_none_is_left_out(string[] words, bool read, bool subAgent, string? kind)
+    {
+        Assert.Equal(read, RoomHere.TryRead(words, out var from, out var said));
+        Assert.Equal((subAgent, kind), (from, said));
+    }
+
+    [Fact]
     public async Task A_sub_agent_starts_at_once_when_there_is_room()
     {
         _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);

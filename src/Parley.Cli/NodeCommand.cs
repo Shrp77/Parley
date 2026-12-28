@@ -226,12 +226,20 @@ public static class NodeCommand
 
         try
         {
-            if (MemoryGate.For(residents).Read() is null)
+            var gate = MemoryGate.For(residents);
+            gate.KeepLearntBeside(catalogueFile);
+
+            if (gate.Learnt.Problem is { } unlearnt)
+            {
+                await output.WriteLineAsync($"  {unlearnt}").ConfigureAwait(false);
+            }
+
+            if (gate.Read() is null)
             {
                 await output.WriteLineAsync("  This machine's memory cannot be read here, so nothing waits for it.").ConfigureAwait(false);
             }
 
-            if (MemoryGate.For(residents).Problem is { } problem)
+            if (gate.Problem is { } problem)
             {
                 await output.WriteLineAsync($"  {problem}").ConfigureAwait(false);
             }
@@ -284,7 +292,8 @@ public static class NodeCommand
                         TellWait(asked.Agent), output, cancellationToken,
 
                         // This process alone was told to wait: one started after it never asked.
-                        ours ? () => asker!.IsAlive : null, opened: !ours, helper: asked.SubAgent).ConfigureAwait(false);
+                        ours ? () => asker!.IsAlive : null, opened: !ours, helper: asked.SubAgent,
+                        kind: CommandKind.Known(asked.Kind), process: ours ? asker!.ProcessId : 0).ConfigureAwait(false);
 
                     await reporter.AnswerRoomAsync(asked.Token, wait, ours).ConfigureAwait(false);
                 }

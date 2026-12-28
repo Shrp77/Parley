@@ -1,0 +1,135 @@
+namespace Parley.Headless;
+
+/// <summary>What one heavy command takes, from when it was let through until it ends (SPEC.md §11.6).</summary>
+/// <remarks>
+/// <para>
+/// <b>The command is the first process that the agent starts after it was let through.</b> The node does not start it, the runner
+/// does, so nothing names it. While two are there nobody can say which it is, and if that lasts nothing is learnt: a wrong
+/// amount would hold work or let it through for ten runs.
+/// </para>
+/// <para>
+/// <b>What it started is remembered</b>, because a shell may end before the program it started, which then has no parent left.
+/// </para>
+/// </remarks>
+/// <param name="list">Lists the processes, or null where they cannot be.</param>
+/// <param name="reserved">What one process has reserved.</param>
+public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<int, long> reserved)
+{
+    /// <summary>How many looks a command has to appear in.</summary>
+    internal const int LooksToAppear = 10;
+
+    /// <summary>How many looks it must be seen in before it is worth learning from. A mistake in a command ends it at once.</summary>
+    internal const int LooksToCount = 2;
+
+    private readonly HashSet<int> _before = [];
+    private readonly HashSet<int> _its = [];
+    private int _agent;
+    private int _command;
+    private int _looks;
+    private int _seen;
+    private long _most;
+    private long _now;
+
+    /// <summary>Initializes a new instance of the <see cref="CommandWatch"/> class that reads this machine.</summary>
+    public CommandWatch()
+        : this(ProcessTree.List, ProcessTree.Reserved)
+    {
+    }
+
+    /// <summary>The most it had reserved, or 0 when it was not seen for long enough or could not be told apart.</summary>
+    public long Most => _seen >= LooksToCount ? Interlocked.Read(ref _most) : 0;
+
+    /// <summary>What it has reserved now. Once it has ended, more than anything could be expected to take: nothing is still to come.</summary>
+    public long Taken => Interlocked.Read(ref _now);
+
+    /// <summary>Notes what runs before the command does.</summary>
+    /// <param name="agent">The agent's process.</param>
+    /// <returns>Whether it can be watched.</returns>
+    public bool Begin(int agent)
+    {
+        if (agent <= 0 || list() is not { } listed)
+        {
+            return false;
+        }
+
+        _agent = agent;
+        _before.UnionWith(ProcessTree.Under(listed, agent));
+
+        return true;
+    }
+
+    /// <summary>Looks once.</summary>
+    /// <param name="others">Processes that another watch of this agent has taken for its own command.</param>
+    /// <returns>Whether to look again.</returns>
+    public bool Look(IReadOnlyCollection<int> others)
+    {
+        ArgumentNullException.ThrowIfNull(others);
+
+        if (list() is not { } listed)
+        {
+            return false;
+        }
+
+        if (_command != 0 && !listed.Any(process => process.Id == _command))
+        {
+            if (_seen >= LooksToCount)
+            {
+                _ = Interlocked.Exchange(ref _now, long.MaxValue);
+
+                return false;
+            }
+
+            // Too short to be worth learning from, and as likely one of the runner's own hooks: the command may be still to come.
+            _ = _before.Add(_command);
+            _its.Clear();
+            (_command, _seen) = (0, 0);
+            _ = Interlocked.Exchange(ref _most, 0);
+            _ = Interlocked.Exchange(ref _now, 0);
+        }
+
+        if (_command == 0 && !Find(listed, others))
+        {
+            return ++_looks < LooksToAppear;
+        }
+
+        _its.IntersectWith(listed.Select(process => process.Id));
+
+        foreach (var root in _its.ToList())
+        {
+            _its.UnionWith(ProcessTree.Under(listed, root));
+        }
+
+        var now = _its.Sum(reserved);
+        _ = Interlocked.Exchange(ref _now, now);
+        _ = Interlocked.Exchange(ref _most, Math.Max(_most, now));
+        _seen++;
+
+        return true;
+    }
+
+    /// <summary>The process it took for its command, or 0.</summary>
+    public int Command => _command;
+
+    // The new ones nearest the agent: whatever those started is theirs.
+    private bool Find(IReadOnlyList<ListedProcess> listed, IReadOnlyCollection<int> others)
+    {
+        var under = ProcessTree.Under(listed, _agent).ToHashSet();
+        var tops = listed
+            .Where(process => under.Contains(process.Id) && !_before.Contains(process.Id) && !others.Contains(process.Id)
+                && _before.Contains(process.Parent))
+            .Select(process => process.Id)
+            .Distinct()
+            .ToList();
+
+        // With two there, one of them may be gone at the next look.
+        if (tops.Count != 1)
+        {
+            return false;
+        }
+
+        _command = tops[0];
+        _ = _its.Add(_command);
+
+        return true;
+    }
+}

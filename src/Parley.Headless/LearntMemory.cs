@@ -93,7 +93,11 @@ public sealed class LearntMemory
         lock (_gate)
         {
             return kind is not null && Find(kind, repository) is { Known: true } known
-                ? ExpectedMemory.Command with { Bytes = Math.Clamp(known.Runs.Max() / 10 * 11, Floor, Math.Max(Floor, totalBytes / 4)) }
+                ? ExpectedMemory.Command with
+                {
+                    Bytes = Math.Clamp(known.Runs.Max() / 10 * 11, Floor, Math.Max(Floor, totalBytes / 4)),
+                    Learnt = true,
+                }
                 : ExpectedMemory.Command;
         }
     }

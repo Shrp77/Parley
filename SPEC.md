@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.39
+**Version:** 0.40
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -5043,6 +5043,14 @@ its node counts before it adds.
   A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
   the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn. While only
   the opened session's command waits, the agent is shown as it would be without it, and *Start anyway* is still offered.
+- **What a kind of command takes is measured, and stands in place of the first guess.** The hook says the kind (`kind`), such as
+  `dotnet test`: a few words of its own, and never the command, which may hold a password. A node that runs the agent's process
+  watches the first process that agent starts next, with all it starts, and notes the most they had reserved together. After
+  three runs in one repository the highest of the last ten, and a tenth more, is what is set aside for that kind there. It also
+  decides when it goes: a small command waits for less and a large one for more, at least half the machine's amount always
+  stays, and nothing waits for more than half the machine. What a command is seen to have taken already is not set aside a
+  second time. A kind is not learnt where a node cannot see what it takes: a container, a sub-agent, a session somebody opened,
+  a command over at once, or two that cannot be told apart. What was learnt stays on the machine, and no agent is told of it.
 - **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends
@@ -6341,7 +6349,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.39** and the storage schema version is **19**.
+The protocol version is **0.40** and the storage schema version is **19**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

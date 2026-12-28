@@ -26,7 +26,7 @@ public sealed class HeavyHookRunTests : IDisposable
     }
 
     /// <summary>Runs the hook with a <c>parley</c> that notes it was asked and says <paramref name="answer"/>.</summary>
-    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "room")
+    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "")
     {
         if (Python.Value is null)
         {
@@ -61,7 +61,7 @@ public sealed class HeavyHookRunTests : IDisposable
         Assert.True(hook.WaitForExit(30_000));
         Assert.Equal(0, hook.ExitCode);
 
-        return (said.Result.Trim(), File.Exists(asked) && File.ReadAllText(asked).Trim() == asks);
+        return (said.Result.Trim(), File.Exists(asked) && File.ReadAllText(asked).Replace("\"", string.Empty, StringComparison.Ordinal).Trim() is var words && words.Split(' ')[0] == "room" && (asks.Length == 0 || words == asks));
     }
 
     private object Bash(string command) => new { hook_event_name = "PreToolUse", tool_name = "Bash", tool_input = new { command }, cwd = _root };
@@ -100,10 +100,10 @@ public sealed class HeavyHookRunTests : IDisposable
     {
         var helper = new { hook_event_name = "PreToolUse", tool_name = "Bash", tool_input = new { command = "npm test" }, cwd = _root, agent_id = "a1" };
 
-        Assert.True(Run(helper, asks: "room --sub-agent").Asked);
+        Assert.True(Run(helper, asks: "room --sub-agent --kind npm test").Asked);
 
         // A tool that does not know the flag refuses it. The last question it was asked is the one without.
-        Assert.True(Run(helper, exit: 64).Asked);
+        Assert.True(Run(helper, exit: 64, asks: "room").Asked);
     }
 
     [Theory]
@@ -117,6 +117,25 @@ public sealed class HeavyHookRunTests : IDisposable
     [InlineData("pwsh scripts/latest.ps1")]
     [InlineData("git ls-files | xargs grep make")]
     public void An_ordinary_command_is_not_even_asked_about(string command) => Assert.Equal((string.Empty, false), Run(Bash(command)));
+
+    [Theory]
+    [InlineData("cd src && dotnet test --filter Password=hunter2", "dotnet test")]
+    [InlineData("TOKEN=hunter2 go test ./...", "go test")]
+    [InlineData("dotnet build && dotnet test && dotnet build", "dotnet build + dotnet test")]
+    [InlineData("npm run test:secret", "npm test")]
+    [InlineData("C:/src/hunter2/Orders.Tests.exe -class X", "tests")]
+    [InlineData("python -m pytest -k hunter2", "pytest")]
+    [InlineData("npx playwright test", "playwright")]
+    [InlineData("cmake --build .", "cmake build")]
+    public void The_kind_is_said_in_the_hooks_own_words_and_nothing_else_of_the_command(string command, string kind) =>
+        Assert.True(Run(Bash(command), asks: "room --kind " + kind).Asked);
+
+    [Fact]
+    public void What_runs_outside_the_agents_processes_is_asked_about_without_a_kind()
+    {
+        Assert.True(Run(Bash("podman build ."), asks: "room").Asked);
+        Assert.True(Run(new { hook_event_name = "PreToolUse", tool_name = "Agent", tool_input = new { prompt = "look" }, cwd = _root }, asks: "room").Asked);
+    }
 
     [Theory]
     [InlineData("env -u CI make")]

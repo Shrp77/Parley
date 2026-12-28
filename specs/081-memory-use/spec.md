@@ -98,7 +98,9 @@ A list of kinds, with the usual amount, how often it was measured, and the first
 - **FR-004**: What is set aside for a kind is on the high side of its recent runs, never under a small floor, and never over what
   the machine could give.
 - **FR-005**: A kind that cannot be measured keeps the first guess, and says so.
-- **FR-006**: The limits under which work is held, and the person's own setting for them, stay as they are.
+- **FR-006**: For a kind that is not known, the amount under which work is held stays as it is. For a known one, what it takes stands
+  in place of the 3 GB that is part of that amount: a small one waits for less, a large one for more. The person's own setting
+  still decides the amount, and 0 still turns it off.
 - **FR-007**: What was learnt is kept across a restart of the node, on the machine it was learnt on.
 - **FR-008**: Measuring starts no process, and a measurement that fails stops nothing.
 - **FR-009**: The page shows the limit, what is reserved, what is in use, what is left, the line, what waits, and the programs that

@@ -15,12 +15,17 @@ read every second until it ends. Two let through at once are told apart by their
 neither is learnt. Reading starts no process: Toolhelp and `PROCESS_MEMORY_COUNTERS_EX.PrivateUsage` on Windows, `/proc` on Linux.
 
 **D3. Not measured, so not learnt:** a container command (its memory is in a virtual machine or a service), a sub-agent (it runs in
-the agent's process), a command under two seconds, one that was let through by *Start anyway*, and anything on a Mac. These keep the
+the agent's process), a command under two seconds, one
+of a session that a person opened, whose process the node does not run, and anything on a Mac. These keep the
 first guess, and the list says why.
 
 **D4. What is set aside** is the highest of the last ten runs of that kind in that repository, plus a tenth, between 0.25 GB and a
 quarter of the machine. It takes three runs before it is used. One larger run counts at once, because it is the highest. A run that
 finds a helper from the last one already there is lower and changes nothing until ten such have passed.
+
+**D4a. What holds a known kind** is the machine's amount less the 3 GB guess that is in it, and never under half of it, plus what the
+kind takes. On a machine that can promise 61.6 GB a `go test` of 0.5 GB then goes at 3.7 GB left where it waited for 6.2, and a
+build of 9 GB waits for 12.
 
 **D5. For how long it is set aside** stays a minute, less what the command is already seen to use: as it grows, the reading shows it,
 and the same memory is no longer counted twice. Today it is counted twice for up to a minute, which is part of what felt too strict.
