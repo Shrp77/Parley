@@ -26,14 +26,14 @@ parley enroll C:\src\orders --command agy
 **First choose how Antigravity asks for permission.** If you never chose a mode, it starts in `auto` on most computers. In
 `auto` it changes files in the repository, reads files anywhere, makes new files in most places, and runs commands it
 judges safe, all without a rule from you. The rules below are then not the limit. To make them the limit, type `/config` in `agy`
-and choose *Default* for *Agent Mode*. That saves this line in `~/.gemini/antigravity-cli/settings.json`:
+and choose *request review* for *Agent Mode* (*Default* before version 1.6.2). That saves this line in `~/.gemini/antigravity-cli/settings.json`:
 
 ```json
 "agentMode": ""
 ```
 
 It holds for every Antigravity session on the machine, your own too. Parley passes no mode, so an agent starts in whatever
-that file says. The rest of this page is about the default mode.
+that file says. The rest of this page is about request review.
 
 Then let Antigravity use Parley's tools. An agent often works with nobody there to approve a tool, and
 Antigravity refuses a tool that needs approval and that no rule allows. You say so once on each
@@ -96,7 +96,7 @@ hold a password.
 **`auto` mode is another way, and we have not tested it.** You need fewer rules, and you leave more to Antigravity: it runs
 commands in a sandbox, and outside the sandbox it runs the ones it judges safe. An agent still needs `mcp(parley/*)`. Google
 turns `auto` on by itself for personal and pay-as-you-go accounts where the sandbox works: on macOS, on most Linux systems, and on Windows 11 24H2
-with the August 2026 update or a later one. Elsewhere, and for company accounts, `agy` starts in its default mode, also if
+with the August 2026 update or a later one. Elsewhere, and for company accounts, `agy` starts in request review, also if
 you ask for `auto`. [Google's page](https://antigravity.google/docs/cli/modes.md) lists what each mode allows.
 
 **If you add `--settings` to the command**, the allow list in it replaces the one in your own settings
@@ -278,7 +278,7 @@ These have not been checked:
 - **Two refusals of the same kind.** Whether `denied_actions` gets a second entry is not known. It
   matters only if the message on the refused step changes.
 - **`auto` mode**, which is what `agy` starts in where the sandbox works. Every check above was made on a Windows without the
-  sandbox. There, with `--mode auto`, `agy` warned, carried on in its default mode and refused the command.
+  sandbox. There, with `--mode auto`, `agy` warned, carried on in request review and refused the command.
 - **Background work.** An agent may end its turn while a helper or a command it started still runs. Claude Code then gives
   it a turn when that ends. Whether `agy` does so in this kind of session is not known. If it doesn't, the
   request waits until new work arrives or you start the agent again, and Parley doesn't show that the helper is running.
@@ -290,7 +290,7 @@ Google's pages this rests on:
 - [CLI reference](https://antigravity.google/docs/cli/reference.md): the flags and the formats.
 - [MCP](https://antigravity.google/docs/cli/mcp.md): `.agents/mcp_config.json` and its schema.
 - [Permissions](https://antigravity.google/docs/cli/permissions.md): the rules, and how they match.
-- [Modes](https://antigravity.google/docs/cli/modes.md): `auto` and the default mode, and which one it starts in.
+- [Modes](https://antigravity.google/docs/cli/modes.md): `auto` and request review (`default` on that page), and which one it starts in.
 - [Rules](https://antigravity.google/docs/rules.md): `AGENTS.md`, `GEMINI.md` and `.agents/rules`.
 - [Install](https://antigravity.google/docs/cli/install.md): the command is `agy`; on Windows it is
   `agy.exe`.
