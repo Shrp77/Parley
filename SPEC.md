@@ -5092,7 +5092,7 @@ a file of its own (§4.1.2) it then reads that file too: with no usable `parley`
 Parley tools at all. Last, for an agent Antigravity runs, it reads the settings the person keeps for Antigravity in their home folder.
 Those hold their permission rules and the mode an agent starts in, and Antigravity ignores a file it cannot read, says nothing of it to
 a session nobody watches, and runs on its defaults: no rules, and where the machine has it a mode that approves by itself.
-From a file it can read whose permission rules have the wrong shape it drops every rule, those that refuse too.
+From a file it can read whose permission rules have the wrong shape, or their name another capital, it drops every rule, those that refuse too.
 
 - **Thirteen reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
