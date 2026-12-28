@@ -126,6 +126,7 @@ public sealed class FileToolTests : IDisposable
     [InlineData(".gemini/notes.md")]
     [InlineData(".agents/rules/notes.md")]
     [InlineData("sub/.Agents/notes.md")]
+    [InlineData(".agent/rules/notes.md")]
     [InlineData("AGENT.md")]
     [InlineData(".windsurf/rules/notes.md")]
     [InlineData(".clinerules/notes.md")]
