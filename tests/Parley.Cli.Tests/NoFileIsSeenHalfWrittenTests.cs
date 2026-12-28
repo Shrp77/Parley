@@ -124,7 +124,7 @@ public sealed class NoFileIsSeenHalfWrittenTests : IDisposable
             {
                 for (var step = 0; step < Each; step++)
                 {
-                    using var locked = await Enrolment.LockAsync(registry, Ct);
+                    using var locked = await PatientlyAsync(registry);
                     using var held = await Enrolment.HoldAsync(registry, Ct);
 
                     var count = int.Parse(await Enrolment.ReadHeldAsync(held!, Ct), System.Globalization.CultureInfo.InvariantCulture);
@@ -137,6 +137,22 @@ public sealed class NoFileIsSeenHalfWrittenTests : IDisposable
 
         Assert.Equal(Writers * Each, int.Parse(File.ReadAllText(registry), System.Globalization.CultureInfo.InvariantCulture));
         Assert.DoesNotContain(Directory.GetFiles(_root), file => file.EndsWith(".writing", StringComparison.Ordinal));
+    }
+
+    // A writer gives up after ten seconds, and nothing makes the lock's queue fair, so on a slow machine one of many can wait
+    // that long. Told so, it has written nothing and asks again: what is counted here is updates, not patience.
+    private static async Task<IDisposable> PatientlyAsync(string registry)
+    {
+        for (var asked = 1; ; asked++)
+        {
+            try
+            {
+                return await Enrolment.LockAsync(registry, Ct);
+            }
+            catch (IOException busy) when (asked < 6 && busy.Message.Contains("is held by another run", StringComparison.Ordinal))
+            {
+            }
+        }
     }
 
     [Fact]
