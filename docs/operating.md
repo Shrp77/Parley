@@ -73,7 +73,14 @@ the way a mail app does: the type, both addresses in full, the model that wrote 
 a to-do ended, who read it, the date and time to the second, and the buttons **Spin off**,
 **Thread** (when the thread has more than one entry) and **Move**. *Waiting on you* and its buttons stay under the message, always in view.
 
-The message box is always at the bottom of the screen, however short the conversation is. On a phone it is above the bar of pages.
+The message box is always at the bottom of the screen, however short the conversation is.
+
+On a phone it is one row above the bar of pages: the box, a paper clip to add files, and *Send*. While it is empty it says who you would
+write to, such as *Write to orders*. Tap it to write. The *To* line comes up above it, the box grows with your words, and the bar of
+pages and the timeline make room until you leave it. Words you have not sent stay in the box.
+
+**The top bar** of a conversation says, in small letters, the project, the console's version and when the page was read. Under that is
+the conversation's name.
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
@@ -109,14 +116,12 @@ and one to the one below. Open the list again, and it is where you left it.
   to-dos out. When there is nothing to ask about, the button is off
   and says why.
 
-On a phone the conversation has the whole screen below the top bar. Two buttons sit just above the message box:
-**Waiting on you**, with how many, and **Details**. Each brings up a sheet from the bottom of the screen. *Waiting on you* is the
-same list, with *Previous* and *Next* at its top. *Details* also holds what waits on you in your other conversations, as its
-last part, and the console's version. Close a sheet with its X,
+On a phone the conversation has the whole screen between the top bar and the message box. Three buttons are in the top bar:
+**Waiting**, with how many things wait on you here, **Details** and **Find**. *Waiting* and *Details* each bring up a sheet from the
+bottom of the screen. *Waiting on you* is the same list, with *Previous* and *Next* at its top. *Details* also holds what waits on you
+in your other conversations, and at its foot when the page was read and the console's version. Close a sheet with its X,
 by swiping it down, by tapping the dimmed page, or with your phone's Back button. Your unsent words in the message box
-are kept. *Find* is the magnifier in the top bar: the bar becomes the search field, with *Show only some* beside it and
-arrows to step through what it found. The version of the console is in the top bar, under the time when the bar shows it
-and otherwise under the project's name, or on its own where there is neither.
+are kept. *Find* turns the top bar into the search field, with *Show only some* beside it and arrows to step through what it found.
 
 With scripts off, on a phone or a tablet, these parts come after the conversation instead, and the buttons are links to them.
 A conversation shown inside a roadmap item has no menu, no top bar and no sheets, so its buttons are in the page itself, at every
@@ -213,7 +218,12 @@ its density, where a page puts its commands and what Enter does in a box you typ
 *Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
 [Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
-**The bell** at the top tells you when something needs you.
+**The bell** at the top tells you when something needs you. In a conversation on a phone it is *Notifications*, under *More* in the bar at
+the bottom, and *More* shows how many are new.
+
+**Not connected**, in red at the top, means the console could not reach Parley when it drew the page. Reload the page. If it still says so,
+Parley may have stopped: see [Stopping and restarting the broker](#stopping-and-restarting-the-broker). While
+ you are connected the page says nothing about it.
 
 ### The graph
 
@@ -507,7 +517,8 @@ each helper is doing.
 **To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
 *2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
 working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. A phone held
-sideways is too low for the bar: hold it upright, or look at the requests themselves, which say the same. Press
+sideways is too low for the bar, and one held upright keeps the room for the messages: look at the requests themselves, which say the same. Press
+
 **Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked
 on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
