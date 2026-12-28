@@ -412,6 +412,9 @@
                 badge.title = said.waiting + ' in your inbox';
                 badge.hidden = false;
             }
+
+            var off = document.querySelector('[data-not-connected] > span');
+            if (off) { off.hidden = said.connected; }
         }).catch(function () { });
 
         if (kind === 'projects') {

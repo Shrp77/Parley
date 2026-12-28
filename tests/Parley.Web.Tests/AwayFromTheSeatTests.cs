@@ -133,7 +133,9 @@ public sealed class AwayFromTheSeatTests
 
         Assert.Contains("3", chip, StringComparison.Ordinal);
         Assert.Contains("seat-waiting", chip, StringComparison.Ordinal);
-        Assert.DoesNotContain("seat-waiting", SeatChip(page), StringComparison.Ordinal);
+
+        // One count, in one place: the top bar has none for the Inbox.
+        Assert.DoesNotContain("seat-waiting", page[page.IndexOf("<header", StringComparison.Ordinal)..page.IndexOf("</header>", StringComparison.Ordinal)], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -181,16 +183,14 @@ public sealed class AwayFromTheSeatTests
     {
         // The line this must not cross. A count is a reason to come back; it is never a claim that somebody is here.
         // A page render does try to take the seat — being at the console is being here — but when it
-        // cannot, the mark that says "here" must not be drawn beside the count.
+        // cannot, the page has to say so, whatever it counts.
         using var console = new WaitingConsole();
         console.Broker.Messages = 1;
 
         using var client = Seated(console);
         var page = await client.GetStringAsync(InboxUri, TestContext.Current.CancellationToken);
 
-        // Asserted on the rendered element rather than on the class name: the stylesheet names `seat-dot` on every
-        // page, so searching the whole document finds the rule and proves nothing.
-        Assert.DoesNotContain("<span class=\"seat-dot\"", page, StringComparison.Ordinal);
+        Assert.Matches("""<span class="not-connected" role="status" data-not-connected><span><svg [\s\S]*?</svg> Not connected</span></span>""", page);
         Assert.True(console.Broker.Asked > 0, "the console never asked how much was waiting");
     }
 
@@ -204,13 +204,6 @@ public sealed class AwayFromTheSeatTests
         var at = page.IndexOf("href=\"/Inbox\" title=\"Inbox\"", StringComparison.Ordinal);
 
         Assert.True(at >= 0, "the navigation has no Inbox item");
-        return page[at..page.IndexOf("</a>", at, StringComparison.Ordinal)];
-    }
-
-    private static string SeatChip(string page)
-    {
-        var at = page.IndexOf("<a class=\"seat-who\"", StringComparison.Ordinal);
-
         return page[at..page.IndexOf("</a>", at, StringComparison.Ordinal)];
     }
 }

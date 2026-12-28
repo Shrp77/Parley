@@ -594,10 +594,11 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
     }
 
     /// <summary>Takes the person's seats and counts what is waiting for them, for the page to show once it has loaded.</summary>
-    /// <returns>The count, and whether every project answered.</returns>
+    /// <returns>The count, whether every project answered, and whether the console is connected to any project.</returns>
     /// <remarks>
     /// The frame does this while it draws, on every page that waits for it; this page does not wait, so it asks here
-    /// instead. A render counts as the person being at the console unless it is the page reloading itself.
+    /// instead. A render counts as the person being at the console unless it is the page reloading itself. With no project
+    /// there is nothing to be connected to, so that is not said to be missing.
     /// </remarks>
     public async Task<IActionResult> OnGetPresenceAsync()
     {
@@ -605,7 +606,7 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
             seats, directory, HttpContext.RequestAborted,
             person: !Request.Query.ContainsKey(PersonSeats.Reloaded)).ConfigureAwait(false);
 
-        return new JsonResult(new { waiting, certain });
+        return new JsonResult(new { waiting, certain, connected = directory.Projects.Count == 0 || seats.Seats().Count > 0 });
     }
 
     /// <summary>The banners saying where Claude cannot take turns (feature 049), for this page to draw once it has loaded.</summary>
