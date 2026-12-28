@@ -12,6 +12,9 @@ internal sealed record SetupStanding(SetupProblem? Problem, long Sequence, bool 
 {
     /// <summary>Gets the folder that was read, or empty when this says nothing of one.</summary>
     public string Folder { get; init; } = string.Empty;
+
+    /// <summary>Gets whether the agent may start in a mode of its runner that approves by itself, which the person is told and nothing is held for.</summary>
+    public bool MayApproveItself { get; init; }
 }
 
 /// <summary>
@@ -49,6 +52,9 @@ internal sealed class SetupWatch(
     /// <remarks>With <see cref="ReadAgain"/>, shorter than the broker listens for the answer to a start or a restart
     /// (<c>BrokerRuntime.SetupPatience</c>), or the person is told one was asked for that was refused.</remarks>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
+
+    /// <summary>Gets or sets where the home folder is that a runner keeps the person's settings in.</summary>
+    internal Func<string?> Home { get; set; } = RunnerSettings.Home;
 
     private readonly Lock _lock = new();
     private readonly Dictionary<AgentIdentity, Held> _held = [];
@@ -107,7 +113,7 @@ internal sealed class SetupWatch(
                     _ = _held.Remove(identity);
                 }
 
-                return (new SetupStanding(null, sequence, Starting: true) { Folder = folder }, false);
+                return (new SetupStanding(null, sequence, Starting: true) { Folder = folder, MayApproveItself = reading.MayApproveItself }, false);
             }
 
             // The same reason at another path is new too: enrolled in a second folder that went missing, it would be told as the first.
@@ -222,7 +228,7 @@ internal sealed class SetupWatch(
     private async Task LookAgainAsync(AgentIdentity identity, Held was)
     {
         var sequence = BackgroundSnapshot.NextSequence();
-        var (problem, inNoProject, _) = await ReadAsync(identity, was.Registry, was.Folder).ConfigureAwait(false);
+        var (problem, inNoProject, _, _) = await ReadAsync(identity, was.Registry, was.Folder).ConfigureAwait(false);
 
         lock (_lock)
         {
@@ -349,7 +355,7 @@ internal sealed class SetupWatch(
     /// <param name="registry">Where this machine's Agents registry is.</param>
     /// <param name="folder">Its folder, as the registry last gave it.</param>
     /// <param name="isHeld">Asked of each file before it is opened.</param>
-    private static Reading Read(AgentIdentity identity, string registry, string folder, Func<string, bool> isHeld)
+    private Reading Read(AgentIdentity identity, string registry, string folder, Func<string, bool> isHeld)
     {
         if (isHeld(registry))
         {
@@ -405,7 +411,21 @@ internal sealed class SetupWatch(
             problem = RunnerServers.Problem(servers, called);
         }
 
-        return new(problem, inNoProject);
+        // Last, because it is the machine's and not this checkout's: what is wrong here is said of the agent first.
+        var mayApproveItself = false;
+        var command = catalogue?.CommandFor(identity);
+
+        if (problem is null && RunnerSettings.FileOf(command, Home()) is { } settings)
+        {
+            if (isHeld(settings))
+            {
+                return HeldOpen(settings) with { InNoProject = inNoProject };
+            }
+
+            (problem, mayApproveItself) = RunnerSettings.Read(settings, command, called);
+        }
+
+        return new(problem, inNoProject, MayApproveItself: mayApproveItself);
     }
 
     private bool Holds(AgentIdentity identity, SetupProblemKind kind)
@@ -458,7 +478,8 @@ internal sealed class SetupWatch(
     /// <param name="Problem">Why its tools would have no name, or null.</param>
     /// <param name="InNoProject">Whether the registry, read now, has the agent in no project.</param>
     /// <param name="GivenUpOn">Whether a file was waited for and not opened.</param>
-    private sealed record Reading(SetupProblem? Problem, bool InNoProject, bool GivenUpOn = false);
+    /// <param name="MayApproveItself">Whether its runner's settings leave it a mode that approves by itself.</param>
+    private sealed record Reading(SetupProblem? Problem, bool InNoProject, bool GivenUpOn = false, bool MayApproveItself = false);
 
     private sealed record Held(string Registry, string Folder, SetupProblem Problem, long Sequence);
 }

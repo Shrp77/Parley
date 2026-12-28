@@ -43,7 +43,7 @@ operation carries any of it, held by `AgentsRepliesCarryNoTurnTypeTests`.
 **D8. Programs are grouped by name, the largest ten**, read on demand while the page is open, by the node, with no command lines and
 no window titles.
 
-**D9. Version** 0.87.0, protocol 0.40. No schema change: nothing of this is the store's.
+**D9. Version** 0.87.0, protocol 0.41. No schema change: nothing of this is the store's.
 
 ## Phases
 

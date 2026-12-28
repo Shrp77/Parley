@@ -651,6 +651,9 @@ out of date on devbox.*
   the machine it names. *Copy* puts it on your clipboard; in the terminal, *Copy the command* does.
 - An agent that runs on Antigravity also needs its `.agents/mcp_config.json`. When that file is missing or can't be used, the command
   is `parley enroll .`, and you run it in the agent's folder.
+- It also needs Antigravity's own settings file to be readable: *Antigravity’s settings file can’t be used*. That is one file for all
+  your Antigravity agents on that computer, with your permission rules in it, and Antigravity ignores all of it over one typing mistake. Correct the file, and the agents start again. See
+  [Runners](runners.md#using-antigravity).
 - If the agent was renamed on its machine and Parley's screens still have the old name, the command uses the new one, and the steps
   say so: *billing is now called invoicing there.*
 - Sometimes nothing is wrong with the file, and another program just has it open: *its setup is held open by another program*. Close that

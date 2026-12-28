@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.40
+**Version:** 0.41
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -506,8 +506,8 @@ for the reason `.mcp.json` does. Nothing is written through a `.agents` that is 
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
 no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own. An agent whose
 runner's file is missing or starts no adapter is not set up, and is not started (§11.6). What Antigravity lets
-its agents use is the person's to say, in its own settings outside the repository, which Parley never writes or reads. An
-enrolment names the rule it needs for Parley's tools.
+its agents use is the person's to say, in its own settings outside the repository, which Parley never writes. It reads them for one
+thing: an agent is not started while Antigravity would drop them (§11.6). An enrolment names the rule it needs for Parley's tools.
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
@@ -5107,14 +5107,20 @@ The node then gets the work going again without being asked (§11.1).
 so it reads as one with nothing to do, at every wake, for as long as nobody reads its transcript. So before a node launches an
 agent it reads the agent's folder as the adapter would, by the same rule. For an agent whose runner reads its servers from
 a file of its own (§4.1.2) it then reads that file too: with no usable `parley` server there, the session would have no
-Parley tools at all.
+Parley tools at all. Last, for an agent Antigravity runs, it reads the settings the person keeps for Antigravity in their home folder.
+Those hold their permission rules and the mode an agent starts in, and Antigravity ignores a file it cannot read, says nothing of it to
+a session nobody watches, and runs on its defaults: no rules, and where the machine has it a mode that approves by itself.
+From a file it can read whose permission rules have the wrong shape it drops every rule, those that refuse too.
 
-- **Twelve reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
+- **Thirteen reasons are told apart**: the `.mcp.json` is in the *old format*, *missing*, *unreadable*, holds a *refused setting*,
   sets *one thing twice*, gives *no identity*, gives one this machine has *not enrolled*, or one enrolled at *another folder*;
-  the *Agents registry cannot be read*; either file is *held open* by another program; the *folder is not there* (§14); or it is there and *cannot be opened*. A
+  the *Agents registry cannot be read*; either file is *held open* by another program; the *folder is not there* (§14); it is there and *cannot be opened*; or the person's *settings for the runner cannot be read*. A
   `.mcp.json` with no `parley` entry is none of them: the adapter may be configured elsewhere, and takes its name all the same.
   Three of them are also said of the runner's own file, and the path says which file it is: *missing*, *held open*, and
   *unreadable*, which there includes a file with no `parley` server that has a command.
+  The person's settings are one file for the machine, so one fix starts every agent held for it. Only a file the runner would drop, or drop the rules
+  of, is a reason: none at all is not, nor is one that leads to another machine, which is not looked up. One that can be read and does not choose
+  request review holds nobody, since that is the person's to choose, and the node says so in its log at each start. Neither the file nor a word from it is sent: only its path, and where the mistake is.
 - **The reason is the node's own reading, never an agent's words.** It travels with the path it is about, at most 400
   characters, and the setting's name (only when it is letters, digits and underscores, at most 64) or the reader's complaint, at most 200, each held to one neutralised line by the node and again by the broker.
 - **Nothing is launched and no turn is spent** while it holds, whoever asked. A file that reads wrong is read once more a moment later
@@ -6362,7 +6368,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.40** and the storage schema version is **19**.
+The protocol version is **0.41** and the storage schema version is **19**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

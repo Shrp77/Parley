@@ -547,7 +547,7 @@ public static class EnrollmentPlan
         {
             clientMcpOutput = RunnerFileRefusal.Mark(() => DescribeClientMcp(clientMcpConfiguration, notes));
 
-            // Said at every enrolment and never checked: that file is the person's, and nothing here opens it.
+            // Said at every enrolment, whatever the file holds: it is the person's, and the node reads it before each start (RunnerSettings).
             notes.Add(AllowInAntigravity);
         }
 

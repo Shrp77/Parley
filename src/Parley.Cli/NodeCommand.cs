@@ -2524,7 +2524,7 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent>, SetupWatch> Setups = new();
 
     /// <summary>The one watch over the checkouts a table's nodes start, whichever project asked (feature 065).</summary>
-    private static SetupWatch SetupsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+    internal static SetupWatch SetupsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         Setups.GetValue(residents, static table => new SetupWatch(
             TimeProvider.System,
             (identity, standing) => TellSetupAsync(table, identity, null, standing),
@@ -2568,6 +2568,13 @@ public static class NodeCommand
                 + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and "
                 + (goesOn ? "the agent is started there" : "starts by itself for what is waiting")
                 + " once that is put right.").ConfigureAwait(false);
+        }
+
+        if (standing.MayApproveItself && !running && !goesOn)
+        {
+            await asker.Output.WriteLineAsync(
+                $"  {asker.Agent.Value}: Antigravity's settings do not choose request review, so it may run commands without asking "
+                + "(docs/runners.md in Parley's repository).").ConfigureAwait(false);
         }
 
         if (!goesOn || standing.Problem is null)

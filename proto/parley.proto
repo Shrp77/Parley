@@ -998,6 +998,7 @@ enum SetupProblemKind {
   SETUP_PROBLEM_KIND_FOLDER_MISSING = 10;     // the folder is not there
   SETUP_PROBLEM_KIND_FILE_HELD = 11;          // another program has .mcp.json or the registry open, so it cannot be read
   SETUP_PROBLEM_KIND_FOLDER_UNREADABLE = 12;  // the folder cannot be opened from this machine, or leads to another
+  SETUP_PROBLEM_KIND_RUNNER_SETTINGS_UNREADABLE = 13;  // the runner would drop the person's settings for it, their permission rules included
 }
 
 message RunnerStanding {
