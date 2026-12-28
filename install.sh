@@ -592,8 +592,16 @@ done
 # The version every package just took, read from the packages rather than from the project file.
 # What matters is what was produced, and a build that ignored the property would be exactly the
 # defect this check should catch.
-built=$(find "$root/src/Parley.Cli/bin/Release" -maxdepth 1 -name 'Parley.Cli.*.nupkg' \
-        | head -1 | sed -E 's/.*Parley\.Cli\.(.*)\.nupkg/\1/')
+# Read from whichever package was just built, rather than from Parley.Cli's: a run can pack only
+# a surface, and Parley.Cli's package would then not exist.
+for first in "${!packages[@]}"; do
+    if is_wanted "$first"; then break; fi
+done
+
+packed="$root/$(dirname "${projects[$first]}")/bin/Release"
+built=$(find "$packed" -maxdepth 1 -name "${packages[$first]}.*.nupkg" 2>/dev/null | head -1 || true)
+built="${built##*/${packages[$first]}.}"
+built="${built%.nupkg}"
 
 if [ -z "$built" ]; then
     echo "Nothing was packed. The build produced no package." >&2

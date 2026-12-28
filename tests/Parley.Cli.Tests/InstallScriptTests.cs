@@ -74,6 +74,28 @@ public sealed class InstallScriptTests
             "package it just built would be deleted or the old ones would still be there.");
     }
 
+    [Fact]
+    public void Each_script_reads_the_version_only_from_the_folder_it_packed_into()
+    {
+        // A worktree under .claude/worktrees is a second checkout with packages of its own. A search of
+        // the whole repository could read its version, and then no tool of that version is found to install.
+        Assert.Contains(
+            Executable(Windows),
+            line => line.Contains("$built = Get-ChildItem -Path $packed ", StringComparison.Ordinal));
+        Assert.Contains(
+            Executable(Windows),
+            line => line.Contains("$packed = Join-Path $root (Split-Path -Parent $first.Project", StringComparison.Ordinal)
+                && line.Contains(@"'bin\Release'", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            Executable(Windows),
+            line => line.Contains("nupkg", StringComparison.Ordinal) && line.Contains("-Recurse", StringComparison.Ordinal));
+
+        // The first tool this run packs, not always Parley.Cli: --only parley-terminal packs no Parley.Cli.
+        Assert.Contains("if is_wanted \"$first\"; then break; fi", Code(Unix), StringComparison.Ordinal);
+        Assert.Contains("packed=\"$root/$(dirname \"${projects[$first]}\")/bin/Release\"", Code(Unix), StringComparison.Ordinal);
+        Assert.Contains("built=$(find \"$packed\" -maxdepth 1 -name \"${packages[$first]}.*.nupkg\" ", Code(Unix), StringComparison.Ordinal);
+    }
+
     [Theory]
     [MemberData(nameof(BothScripts))]
     public void Each_script_uninstalls_before_installing(string script)

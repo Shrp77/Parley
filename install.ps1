@@ -741,8 +741,11 @@ $first = $tools | Where-Object { Wanted $_ } | Select-Object -First 1
 
 if (-not $first) { Write-Error 'No tool was selected, so nothing would be installed.' }
 
-$built = Get-ChildItem -Path $root -Filter "$($first.Package).*.nupkg" -Recurse |
-    Where-Object { $_.FullName -like '*\bin\Release\*' } |
+# Only from that tool's own output, never a search of the whole repository: a worktree under
+# .claude\worktrees is a second checkout with packages of its own, at whatever version it was left.
+$packed = Join-Path $root (Split-Path -Parent $first.Project | Join-Path -ChildPath 'bin\Release')
+
+$built = Get-ChildItem -Path $packed -Filter "$($first.Package).*.nupkg" -ErrorAction SilentlyContinue |
     ForEach-Object { $_.BaseName -replace "^$([regex]::Escape($first.Package))\.", '' } |
     Select-Object -First 1
 
