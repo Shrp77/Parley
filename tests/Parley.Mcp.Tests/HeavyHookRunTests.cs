@@ -104,6 +104,9 @@ public sealed class HeavyHookRunTests : IDisposable
 
         // A tool that does not know the flag refuses it. The last question it was asked is the one without.
         Assert.True(Run(helper, exit: 64).Asked);
+
+        // One that failed in another way is not asked as if the agent itself did, which would give its place away.
+        Assert.Equal((string.Empty, true), Run(helper, exit: 1, asks: "room --sub-agent"));
     }
 
     [Theory]

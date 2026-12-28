@@ -20,6 +20,9 @@ internal static class RoomHere
     /// <summary>Says that a sub-agent asks, which never takes the place kept for its agent (SPEC.md §11.6).</summary>
     internal const string SubAgentFlag = "--sub-agent";
 
+    /// <summary>The options only this command takes.</summary>
+    internal static readonly string[] OwnOptions = [SubAgentFlag];
+
     /// <summary>Asks, and prints a line only when the command must wait.</summary>
     /// <param name="here">The repository's agent, or null when the folder is not one.</param>
     /// <param name="output">Where <c>held WOKEN FREE NEEDS</c> goes: 1 when its node gives it a turn once there is room, else 0, then the

@@ -23,6 +23,9 @@ from pathlib import Path
 
 TIMEOUT = 4
 
+# What `parley` ends with when it does not know an option.
+REFUSED_OPTION = 64
+
 SHELLS = frozenset({"Bash", "PowerShell"})
 SUBAGENTS = frozenset({"Agent", "Task"})
 
@@ -277,7 +280,7 @@ def main() -> int:
     # A sub-agent must not take the place kept for its agent. A tool older than the flag refuses it, and is asked as before.
     helper = bool(payload.get("agent_id"))
     asked = ask("--sub-agent") if helper else ask()
-    if helper and asked.returncode != 0:
+    if helper and asked.returncode == REFUSED_OPTION:
         asked = ask()
 
     words = asked.stdout.split()

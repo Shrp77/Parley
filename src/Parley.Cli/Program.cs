@@ -417,7 +417,8 @@ var stray = forwarding
     : arguments.Find(a => a.StartsWith('-')
         && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "broker" && BrokerCommand.OwnOptions.Contains(a))
-        && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a)));
+        && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "room" && RoomHere.OwnOptions.Contains(a)));
 
 if (stray is not null)
 {
