@@ -139,14 +139,12 @@ public static class Enrolment
                 : null)
             {
                 var mark = notes is not null && HeldHasByteOrderMark(notes);
+                var launchText = held is null ? null : await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false);
 
-                plan = decide(
-                    held is null ? null : await ReadHeldAsync(held, cancellationToken).ConfigureAwait(false),
-                    notes is null
-                        ? await DeclinedTextAsync(declined, instructionsPath, cancellationToken)
-                            .ConfigureAwait(false)
-                        : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false),
-                    clientHeld is null ? null : await ReadHeldAsync(clientHeld, cancellationToken).ConfigureAwait(false));
+                (var instructionsText, declined) =
+                    await ReadInstructionsAsync(notes, declined, instructionsPath, cancellationToken).ConfigureAwait(false);
+
+                plan = decide(launchText, instructionsText, await ReadRunnerFileAsync(clientHeld, cancellationToken).ConfigureAwait(false));
 
                 if (plan.LaunchConfiguration is { } launch)
                 {
@@ -216,28 +214,60 @@ public static class Enrolment
         };
     }
 
-    private static async Task<FileStream?> HoldInCheckedFolderAsync(string path, CancellationToken cancellationToken)
+    /// <summary>What an enrolment that writes nothing would find in the runner's own server file.</summary>
+    /// <param name="workspace">The repository.</param>
+    /// <returns>Its text, or null when it is not there.</returns>
+    /// <exception cref="InvalidDataException">The write would refuse it, for the reason the message gives.</exception>
+    /// <exception cref="System.Text.Json.JsonException">It is longer than any file Parley reads.</exception>
+    /// <exception cref="IOException">Something is there and could not be read.</exception>
+    internal static string? PlannedRunnerFile(string workspace)
     {
+        var path = ClientMcpPath(workspace);
         var folder = Path.GetDirectoryName(path)!;
 
         if (RunnerFolderRefusal(folder) is { } refused)
         {
-            throw new InvalidDataException(refused + ".");
+            throw new InvalidDataException(refused);
         }
 
-        return LocalOpen.Folder(folder) == LocalOpenStatus.Opened
-            ? await HoldAsync(path, cancellationToken).ConfigureAwait(false)
-            : null;
-    }
-
-    private static void EnsureCheckedFolder(string folder)
-    {
-        // Asked again, and made the way the .parley folder is: whatever was there when the plan looked may have changed.
-        if ((RunnerFolderRefusal(folder) ?? ParleyFolder.Make(folder)) is { } refused)
+        if (LocalOpen.Folder(folder) != LocalOpenStatus.Opened)
         {
-            throw new InvalidDataException(refused.TrimEnd('.') + ".");
+            return null;
         }
+
+        var (read, text) = LocalOpen.ReadText(path, json: true);
+
+        return read is LocalOpenStatus.OffThisMachine or LocalOpenStatus.Changed
+            ? throw new InvalidDataException($"{path} leads to another machine, and Parley does not look up a path there")
+            : text;
     }
+
+    private static Task<FileStream?> HoldInCheckedFolderAsync(string path, CancellationToken cancellationToken) =>
+        RunnerFileRefusal.MarkAsync(async () =>
+        {
+            var folder = Path.GetDirectoryName(path)!;
+
+            if (RunnerFolderRefusal(folder) is { } refused)
+            {
+                throw new InvalidDataException(refused + ".");
+            }
+
+            return LocalOpen.Folder(folder) == LocalOpenStatus.Opened
+                ? await HoldAsync(path, cancellationToken).ConfigureAwait(false)
+                : null;
+        });
+
+    private static async Task<string?> ReadRunnerFileAsync(FileStream? held, CancellationToken cancellationToken) =>
+        held is null
+            ? null
+            : await RunnerFileRefusal.MarkAsync(() => ReadHeldAsync(held, cancellationToken)).ConfigureAwait(false);
+
+    private static void EnsureCheckedFolder(string folder) =>
+        _ = RunnerFileRefusal.Mark(() =>
+            // Asked again, and made the way the .parley folder is: whatever was there when the plan looked may have changed.
+            (RunnerFolderRefusal(folder) ?? ParleyFolder.Make(folder)) is { } refused
+                ? throw new InvalidDataException(refused.TrimEnd('.') + ".")
+                : folder);
 
     /// <summary>What is already in a repository's <c>.parley</c> folder, for the plan to leave as found.</summary>
     /// <param name="workspace">The repository.</param>
@@ -594,22 +624,81 @@ public static class Enrolment
         return await Bounded(StrictJson.ReadAsync(stream, cancellationToken), stream.Name).ConfigureAwait(false);
     }
 
+    /// <summary>Reads the standing instructions for the plan, whether they are held, declined or absent.</summary>
+    /// <param name="held">The handle, or null when the file is absent or was declined.</param>
+    /// <param name="declined">Why it was declined, or null.</param>
+    /// <param name="path">Where they live.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>Their text, or null when there are none; and why they are left alone, or null when they may be written.</returns>
+    private static async Task<(string? Text, string? Declined)> ReadInstructionsAsync(
+        FileStream? held, string? declined, string path, CancellationToken cancellationToken)
+    {
+        if (held is null)
+        {
+            return (await DeclinedTextAsync(declined, path, cancellationToken).ConfigureAwait(false), declined);
+        }
+
+        return await ReadHeldProseAsync(held, path, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>What an enrolment that writes nothing would find in the standing instructions, as the write finds it.</summary>
+    /// <param name="path">Where they live.</param>
+    /// <param name="cancellationToken">Stops the read.</param>
+    /// <returns>As the write reads them: their text, and why they would be left alone.</returns>
+    /// <exception cref="IOException">Something is there and could not be read.</exception>
+    internal static async Task<(string? Text, string? Declined)> PlannedInstructionsAsync(string path, CancellationToken cancellationToken)
+    {
+        if (InstructionsDeclined(path) is { } declined)
+        {
+            return (await DeclinedTextAsync(declined, path, cancellationToken).ConfigureAwait(false), declined);
+        }
+
+        return LocalOpen.ReadBytes(path).Bytes is { } bytes ? Prose(bytes, path) : (null, null);
+    }
+
     /// <summary>Reads a held instructions file from the start, whole.</summary>
     /// <param name="stream">The handle.</param>
+    /// <param name="path">Where it lives, for the note.</param>
     /// <param name="cancellationToken">Stops the read.</param>
-    /// <returns>Its text.</returns>
+    /// <returns>Its text, and why it may not be written back, or null when it may.</returns>
     /// <remarks>
     /// Not bounded as <see cref="ReadHeldAsync"/> is. The bound is for JSON files nobody writes long, and an
     /// instructions file is somebody's prose, of any length: bounded, a long one stopped the enrolment it is merely
     /// appended to (lens 3 run 147).
     /// </remarks>
-    private static async Task<string> ReadHeldProseAsync(FileStream stream, CancellationToken cancellationToken)
+    private static async Task<(string Text, string? Declined)> ReadHeldProseAsync(
+        FileStream stream, string path, CancellationToken cancellationToken)
     {
         stream.Position = 0;
 
-        using var reader = new StreamReader(stream, leaveOpen: true);
+        using var whole = new MemoryStream();
 
-        return await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        await stream.CopyToAsync(whole, cancellationToken).ConfigureAwait(false);
+
+        return Prose(whole.ToArray(), path);
+    }
+
+    /// <summary>Reads prose, and says whether writing it back as UTF-8 would keep what is there.</summary>
+    /// <param name="bytes">The whole file.</param>
+    /// <param name="path">Where it lives, for the note.</param>
+    /// <returns>Its text, and why it may not be written back, or null when it may.</returns>
+    /// <remarks>
+    /// <b>The pointer is appended by writing the whole file again</b>, so a file in another encoding would come back with
+    /// every accented letter turned into a replacement character, which no later run can undo. It is left alone, as a link
+    /// is, and its text is still read, so a pointer it already holds is seen. A NUL is taken for another encoding too:
+    /// UTF-16 with no byte-order mark is otherwise valid UTF-8.
+    /// </remarks>
+    private static (string Text, string? Declined) Prose(byte[] bytes, string path)
+    {
+        using var reader = new StreamReader(new MemoryStream(bytes));
+
+        return (
+            reader.ReadToEnd(),
+            System.Text.Unicode.Utf8.IsValid(bytes) && !bytes.AsSpan().Contains((byte)0)
+                ? null
+                : Declining(
+                    path,
+                    "it is not valid UTF-8, so adding a line would damage what it holds. Save it as UTF-8, then enrol again"));
     }
 
     // A file refused for its size, as the InvalidDataException every caller here already reports.
@@ -1105,19 +1194,19 @@ public static class Enrolment
                         : null;
                     var (hasPeers, hasIgnore) = ParleyFilesThere(entry.Workspace);
 
+                    (var instructionsText, declined) =
+                        await ReadInstructionsAsync(notes, declined, instructions, cancellationToken).ConfigureAwait(false);
+
                     plan = EnrollmentPlan.Describe(
                         entry,
                         declared,
-                        notes is null
-                            ? await DeclinedTextAsync(declined, instructions, cancellationToken)
-                                .ConfigureAwait(false)
-                            : await ReadHeldProseAsync(notes, cancellationToken).ConfigureAwait(false),
+                        instructionsText,
                         agents.ContainsKey(key),
                         listed,
                         identity,
                         hasPeers,
                         hasIgnore,
-                        clientHeld is null ? null : await ReadHeldAsync(clientHeld, cancellationToken).ConfigureAwait(false),
+                        await ReadRunnerFileAsync(clientHeld, cancellationToken).ConfigureAwait(false),
                         includeClientMcp,
                         existingCommand);
 

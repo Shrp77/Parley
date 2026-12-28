@@ -83,7 +83,10 @@ never be read.
 If `.agents` is a link, a file, or a folder on another machine, the enrolment is refused and nothing
 is written through it. This is stricter than for `.parley`, where Parley skips the folder and carries
 on: an agent whose runner finds no `parley` server has no tools at all, not even ones that say what
-is wrong.
+is wrong. A refusal names the file it is about, so you know which of the two to open.
+
+An instructions file that is not saved as UTF-8 is left as it is, for either runner, and the
+enrolment says so and carries on. Save it as UTF-8 and enrol again to add the pointer.
 
 ## How the node speaks to each runner
 

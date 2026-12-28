@@ -246,6 +246,69 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
     }
 
     [Theory]
+    [InlineData("[]", false)]
+    [InlineData("[]", true)]
+    [InlineData("{ \"mcpServers\": {", false)]
+    [InlineData("{ \"mcpServers\": {", true)]
+    [InlineData("{\"mcpServers\":{\"parley\":{\"serverUrl\":\"https://example.com/other\"}}}", false)]
+    [InlineData("{\"mcpServers\":{\"parley\":{\"serverUrl\":\"https://example.com/other\"}}}", true)]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    public async Task A_refusal_over_the_runner_file_names_that_file_and_not_the_other(string? text, bool describe)
+    {
+        var orders = Checkout("orders");
+
+        if (text is null)
+        {
+            // A file where the folder belongs.
+            await File.WriteAllTextAsync(Path.Combine(orders, ".agents"), "mine", Ct);
+        }
+        else
+        {
+            Directory.CreateDirectory(Path.Combine(orders, ".agents"));
+            await File.WriteAllTextAsync(RunnerFile(orders), text, Ct);
+        }
+
+        var (code, _, complained) = await RunAsync([orders, "--command", "agy"], describe);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains($"{Slashed(RunnerFile(orders))} cannot be merged into", Slashed(complained), StringComparison.Ordinal);
+        Assert.DoesNotContain(".mcp.json", complained, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refusal_over_the_launch_configuration_still_names_that_one()
+    {
+        var orders = Checkout("orders");
+
+        await File.WriteAllTextAsync(Path.Combine(orders, ".mcp.json"), "[]", Ct);
+
+        var (code, _, complained) = await EnrollAsync(orders, "--command", "agy");
+
+        Assert.NotEqual(0, code);
+        Assert.Contains($"{Slashed(Path.Combine(orders, ".mcp.json"))} cannot be merged into", Slashed(complained), StringComparison.Ordinal);
+    }
+
+    // Enrolment writes a folder with forward slashes on every platform.
+    private static string Slashed(string text) => text.Replace('\\', '/');
+
+    [Fact]
+    public async Task Adding_an_agent_whose_runner_file_is_not_JSON_names_that_file()
+    {
+        // The terminal prints the refusal's own words, so the words have to name the file.
+        var orders = Checkout("orders");
+
+        Directory.CreateDirectory(Path.Combine(orders, ".agents"));
+        await File.WriteAllTextAsync(RunnerFile(orders), "{ \"mcpServers\": {", Ct);
+
+        var entry = new EnrollmentEntry(orders, "orders", null, Unattended: true) { Enroll = true, Command = "agy" };
+        var refused = await Assert.ThrowsAsync<InvalidDataException>(
+            () => Enrolment.AddAsync(entry, "acme", Registry, Path.Combine(orders, "AGENTS.md"), Ct));
+
+        Assert.Contains(".agents/mcp_config.json", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("agy --output-format=json", "--output-format")]
     [InlineData("agy --output-format json", "--output-format")]
     [InlineData("agy -p hello", "-p")]

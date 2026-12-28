@@ -545,7 +545,7 @@ public static class EnrollmentPlan
 
         if (includeClientMcpConfig)
         {
-            clientMcpOutput = DescribeClientMcp(clientMcpConfiguration, notes);
+            clientMcpOutput = RunnerFileRefusal.Mark(() => DescribeClientMcp(clientMcpConfiguration, notes));
         }
 
         // A line that names a different directory is rewritten. The registry is the file a node reads
@@ -588,7 +588,7 @@ public static class EnrollmentPlan
 
     private static string? DescribeClientMcp(string? clientMcpConfiguration, List<string> notes)
     {
-        var label = AgentRunner.AntigravityMcpRelativePath.Replace('\\', '/');
+        var label = RunnerFileRefusal.Label;
         var parsed = clientMcpConfiguration is null ? null : StrictJson.Parse(clientMcpConfiguration);
 
         if (parsed is not null and not JsonObject)

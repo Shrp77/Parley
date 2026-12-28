@@ -490,7 +490,8 @@ not that one line is never rewritten, because only a reader of its lines can tel
 and roster a tool wrote; the plan names it, and the plugin's `/parley:write-peers` moves the project's lines into
 `.parley/peers.md` word for word and leaves the line in its place. Nothing is written through a `.parley` or
 `.parley/files` that is a link, a file or a folder off this machine: that write is declined with a sentence and the rest
-of the enrolment goes on. `.mcp.json` stays at the root, and `.parley` holds nothing about the machine or its memberships.
+of the enrolment goes on. An instructions file that is a link, or is not valid UTF-8 text, is left alone in the same way:
+adding a line writes the whole file again, which would damage one saved in another encoding. `.mcp.json` stays at the root, and `.parley` holds nothing about the machine or its memberships.
 
 **A runner that reads its servers from a file of its own is given the same entry there.** The registry's `command` says
 which runner starts the agent (§11.1). Claude Code reads `.mcp.json`. Google's Antigravity CLI (`agy`) reads a workspace's
@@ -503,7 +504,7 @@ that one is there. The file holds no identifier, project, machine or name: `.mcp
 and is still the one file that says which agent the repository is. It sits where its runner reads it, outside `.parley`,
 for the reason `.mcp.json` does. Nothing is written through a `.agents` that is a link, a file or a folder off this
 machine; unlike a `.parley` write, that refuses the enrolment, since an agent whose runner finds no `parley` server has
-no tools to say what is wrong.
+no tools to say what is wrong. A refusal names the file it is about, `.mcp.json` or the runner's own.
 
 **Each machine holds one Agents registry**: `node.json` at its root (§4.1), never in a repository and never
 sent to another machine.
