@@ -27,6 +27,10 @@ public enum Busy
 /// </remarks>
 public sealed record AgentAtWork(AgentName Agent, Busy Now, IReadOnlyList<TaskLink> Links)
 {
+    /// <summary>How many of its running tasks nobody said the place of: linked to no exchange and no conversation, or not listed. None
+    /// where such work does not count.</summary>
+    public int Unplaced { get; init; }
+
     /// <summary>Reads an agent's row.</summary>
     /// <param name="agent">The row, with what its node reported.</param>
     /// <returns>Whether it is at work, and on what it said.</returns>
@@ -48,7 +52,11 @@ public sealed record AgentAtWork(AgentName Agent, Busy Now, IReadOnlyList<TaskLi
                 .OfType<TaskLink>()
                 .Where(LinkedWork.Places)
                 .Distinct(),
-        ]);
+        ])
+        {
+            // The count is what the runner said and the list is bounded, so a task that is not listed has no known place either.
+            Unplaced = counts ? Math.Max(0, turns.BackgroundTasks - turns.Named.Count(task => LinkedWork.Places(task.Link))) : 0,
+        };
     }
 
     /// <summary>Whether an agent is at work.</summary>

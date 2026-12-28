@@ -146,6 +146,11 @@ public sealed class StoppedWorkTests
         Assert.False(Finished(Row(Orders, Idle with { BackgroundTasks = 2, Tasks = [elsewhere, nowhere] })));
         Assert.False(Finished(Row(Orders, Idle with { RunningSince = Noon, BackgroundTasks = 1, Tasks = [nowhere] })));
 
+        // A turn that waits for memory ends nothing that runs.
+        MemoryWait waits = new(Noon, 1, 2);
+        Assert.False(Finished(Row(Orders, Idle with { BackgroundTasks = 1, Tasks = [nowhere], Memory = waits })));
+        Assert.True(Finished(Row(Orders, Idle with { BackgroundTasks = 1, Tasks = [elsewhere], Memory = waits })));
+
         // Placed in another conversation, run by one that is not in this one, or by one that no turn can follow.
         Assert.True(Finished(Row(Orders, Idle with { BackgroundTasks = 1, Tasks = [elsewhere] })));
         Assert.True(Finished(Row(Orders, Idle), Row(Billing, Idle with { BackgroundTasks = 1, Tasks = [nowhere] })));

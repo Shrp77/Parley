@@ -97,14 +97,7 @@ public sealed record StoppedWork(AgentName Agent, RequestHere On, DateTimeOffset
 
     /// <summary>Whether an agent may be at work here with nobody able to say so.</summary>
     /// <remarks>A turn alone is no reason: it is claimed nowhere, and nearly every agent has one now and then.</remarks>
-    private static bool MayWorkHereUnseen(AgentRecord row) => AgentAtWork.BusyOf(row) switch
-    {
-        Busy.No => false,
-        Busy.Unknown => true,
-
-        // The count is what the runner said and the list is bounded, so a task that is not listed has no known place either.
-        _ => row.Turns is { } turns && turns.BackgroundTasks > turns.Named.Count(task => LinkedWork.Places(task.Link)),
-    };
+    private static bool MayWorkHereUnseen(AgentRecord row) => AgentAtWork.Of(row) is { Now: Busy.Unknown } or { Unplaced: > 0 };
 
     /// <summary>The line.</summary>
     /// <param name="name">The agent's name, as the surface shows it.</param>
