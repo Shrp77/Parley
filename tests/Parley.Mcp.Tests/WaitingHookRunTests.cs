@@ -423,6 +423,7 @@ public sealed class WaitingHookRunTests : IAsyncDisposable
         var told = Context(Run("Stop"), "Stop");
 
         Assert.Contains("1 exchange still waits on your next word", told, StringComparison.Ordinal);
+        Assert.Contains("a sub-agent or command you started for it that still runs", told, StringComparison.Ordinal);
         Assert.Contains("parley_result", told, StringComparison.Ordinal);
         Assert.Contains("blocked", told, StringComparison.Ordinal);
         Assert.Contains("parley_clarify", told, StringComparison.Ordinal);

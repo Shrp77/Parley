@@ -57,7 +57,7 @@ public static class StateTags
 
         if (working.Count > 0)
         {
-            tags.Add(new StateTag(StateKind.Working, "Working: " + Names(working, participants)));
+            tags.Add(new StateTag(StateKind.Working, "Working: " + Names([.. working.OrderBy(agent => agent.Value, StringComparer.Ordinal)], participants)));
         }
 
         if (waitsOnPerson)

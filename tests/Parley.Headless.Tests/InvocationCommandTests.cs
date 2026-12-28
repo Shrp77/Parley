@@ -89,6 +89,7 @@ public sealed class InvocationCommandTests
     [Theory]
     [InlineData("An empty inbox does not mean there is nothing to do")]
     [InlineData("still_owed in its answer names every exchange that still waits on your next word")]
+    [InlineData("or on a sub-agent or command you started for it that still runs")]
     [InlineData("send the parley_result that says so")]
     [InlineData("unless you have checked that session is running now")]
     public void The_prompt_never_lets_an_empty_inbox_read_as_nothing_to_do(string phrase) =>
