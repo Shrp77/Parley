@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using Parley.Configuration;
 using Parley.Core;
@@ -138,6 +139,8 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     [InlineData("{}")]
     [InlineData("""{ "agentMode": "auto" }""")]
     [InlineData("""{ "agentMode": "", "agentMode": "auto" }""")]
+    [InlineData("""{ "AgentMode": "" }""")]
+    [InlineData("""{ "agentMode": "\uD800" }""")]
     public async Task One_whose_settings_do_not_choose_request_review_starts_and_that_is_said(string? settings)
     {
         Enrol(AgyStub.Command(_root, AgyStub.Answers));
@@ -182,11 +185,18 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     [InlineData("{ \"permissions\": { \"allow\": [\"write_file(C:\\src\\orders)\"] } }", "line 1")]
     [InlineData("", "line 1")]
     [InlineData("[]", "no settings")]
+    [InlineData("""{ "permis\uD800ns1": {}, "agentMode": "" }""", "not valid Unicode")]
     [InlineData("{ // mine\n  \"agentMode\": \"\"\n}", "line 1")]
     [InlineData("""{ "permissions": { "allow": ["mcp(parley/*)",] } }""", "line 1")]
     [InlineData("""{ "agentMode": "", "permissions": "all" }""", "\"permissions\" has to be a group")]
     [InlineData("""{ "agentMode": "", "permissions": { "allow": "all", "deny": ["command(rm)"] } }""", "\"allow\" under")]
     [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "deny": "all" } }""", "\"deny\" under")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "ask": "all" } }""", "\"ask\" under")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": ["mcp(parley/*)", 5] } }""", "\"allow\" under")]
+    [InlineData("""{ "agentMode": "", "Permissions": { "deny": ["command(rm)"] } }""", "small letters")]
+    [InlineData("""{ "permissions": { "allow": [] }, "Permissions": { "deny": ["command(rm)"] } }""", "small letters")]
+    [InlineData("""{ "Permissions": { "deny": ["command(rm)"] }, "permissions": { "allow": [] } }""", "small letters")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "Deny": "all" } }""", "\"deny\" under")]
     public async Task What_is_wrong_with_the_settings_is_said_by_its_line(string held, string where)
     {
         await WriteSettingsAsync(held);
@@ -219,6 +229,27 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
         await WriteSettingsAsync("\uFEFF{ \"agentMode\": \"\" }");
 
         Assert.Equal((null, false), RunnerSettings.Read(Settings));
+
+        foreach (var wide in new[] { Encoding.Unicode, Encoding.BigEndianUnicode })
+        {
+            await File.WriteAllTextAsync(Settings, "{ \"agentMode\": \"\" }", wide, TestContext.Current.CancellationToken);
+            Assert.Contains("not saved as UTF-8", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
+        }
+
+        foreach (var losesNoRule in new[]
+        {
+            """{ "agentMode": "", "permissions": null }""",
+            """{ "agentMode": "", "Permissions": null }""",
+            """{ "agentMode": "", "Permissions": {} }""",
+            """{ "agentMode": "", "permissions": { "allow": null, "Deny": ["command(rm)"] } }""",
+        })
+        {
+            await File.WriteAllTextAsync(Settings, losesNoRule, TestContext.Current.CancellationToken);
+            Assert.True(RunnerSettings.Read(Settings) == (null, false), losesNoRule);
+        }
+
+        await File.WriteAllTextAsync(Settings, new string(' ', StrictJson.MostBytes + 1), TestContext.Current.CancellationToken);
+        Assert.Contains("1 MiB", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
 
         using (new FileStream(Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {

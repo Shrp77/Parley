@@ -296,6 +296,14 @@ public static class LocalOpen
                 return whole.ToArray();
             });
 
+    /// <summary>Reads a JSON file's bytes, no more of them than <see cref="ReadText"/> would, for a caller that asks how they are
+    /// encoded.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>What came of it, and the bytes when it was read; none when nothing is there or it leads elsewhere.</returns>
+    /// <exception cref="IOException">As <see cref="ReadText"/> throws it.</exception>
+    /// <exception cref="System.Text.Json.JsonException">The file is larger than <see cref="StrictJson.MostBytes"/>.</exception>
+    public static (LocalOpenStatus Status, byte[]? Bytes) ReadJsonBytes(string path) => Read(path, StrictJson.ReadBytes);
+
     private static (LocalOpenStatus Status, T? Held) Read<T>(string path, Func<FileStream, T> read)
         where T : class
     {
