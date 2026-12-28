@@ -3254,7 +3254,8 @@ public sealed class ParleyTools
             + "messages does not mean there is nothing to do. Read one you do not remember with parley_read_exchange. Then carry "
             + "the work on, or, if it is already done, say so with parley_result, which closes the exchange (on your own request, "
             + "parley_clarify, with accept_reply if it is to the person and their reply finished it). Never assume another session has it: check that "
-            + "session is running now, and if it is not, or you cannot tell, the work is yours. Never say there is nothing to do "
+            + "session is running now, and if it is not, or you cannot tell, the work is yours. While a sub-agent or command you "
+            + "started for one still runs, leave it open and say that you wait for it. Never say there is nothing to do "
             + "while anything is listed here or counted in still_owed_not_listed.";
 
         private readonly JsonArray _stillOwed = [];
