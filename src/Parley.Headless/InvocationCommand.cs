@@ -29,10 +29,6 @@ public sealed record InvocationCommand(
     /// <summary>Which runner protocol this command speaks.</summary>
     public RunnerKind Kind { get; init; } = RunnerKind.Claude;
 
-    /// <summary>Gets whether Parley added settings for the session (<see cref="SessionSettings"/>), which an Antigravity
-    /// from before it had <c>--settings</c> does not start with.</summary>
-    public bool GivesSettings { get; init; }
-
     /// <summary>
     /// The text that gives a resident agent a turn.
     /// </summary>
@@ -224,14 +220,8 @@ public sealed record InvocationCommand(
             List<string> agyArgs = [.. given];
 
             // No --add-dir: agy 1.6.4 reads the `.agents/` of the folder it starts in with and without it, and starts the
-            // servers it names in that folder.
-            var grants = AgentRunner.TakesSessionSettings(given);
-
-            if (grants)
-            {
-                agyArgs.Add(AgentRunner.SessionSettingsFlag);
-                agyArgs.Add(SessionSettings(fileName));
-            }
+            // servers it names in that folder. And no permission: what the agent may use is the person's to say, and agy's
+            // --settings would replace the allow list in their own settings, not add to it.
 
             // An output format the template named is stream-json, or it was refused above, so only the input half is missing.
             agyArgs.AddRange(AgentRunner.Names(agyArgs, "--output-format")
@@ -241,7 +231,6 @@ public sealed record InvocationCommand(
             return new InvocationCommand(fileName, agyArgs, timeout ?? DefaultTimeout)
             {
                 Kind = RunnerKind.Antigravity,
-                GivesSettings = grants,
             };
         }
 
@@ -260,30 +249,6 @@ public sealed record InvocationCommand(
         {
             Kind = RunnerKind.Claude,
         };
-    }
-
-    /// <summary>The settings that let one Antigravity session use Parley's own tools, and nothing more.</summary>
-    /// <param name="fileName">The executable.</param>
-    /// <returns>The JSON <c>--settings</c> takes.</returns>
-    /// <remarks>
-    /// <para>
-    /// A session has nobody to approve a tool, so without a rule Antigravity refuses every one of Parley's and the agent cannot
-    /// read what it was started for. The rule covers the server enrolment writes, by its name, for this session alone: the
-    /// person's own settings are neither read nor written.
-    /// </para>
-    /// <para>
-    /// An <c>agy.cmd</c> is read by <c>cmd.exe</c>, which takes a parenthesis outside its quotes for the end of a block when the
-    /// wrapper passes its arguments on inside one. There the two are written as JSON's own escapes, which leaves nothing in the
-    /// argument that <c>cmd.exe</c> acts on.
-    /// </para>
-    /// </remarks>
-    internal static string SessionSettings(string fileName)
-    {
-        const string Settings = """{"permissions":{"allow":[""" + "\"" + AgentRunner.ParleyToolsRule + "\"" + "]}}";
-
-        return fileName.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
-            ? Settings.Replace("(", "\\u0028", StringComparison.Ordinal).Replace(")", "\\u0029", StringComparison.Ordinal)
-            : Settings;
     }
 
     /// <summary>Renders the command for a log or a refusal message.</summary>

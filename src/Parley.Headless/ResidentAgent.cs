@@ -106,9 +106,6 @@ public sealed class ResidentAgent : IAsyncDisposable
     private long _prompts;
     private long _lines;
 
-    // Whether its command was given settings for the session, which a runner that does not know them refuses to start with.
-    private readonly bool _givenSettings;
-
     // Read and written only on the pump.
     private readonly AntigravityTurns _turnsOfAgy = new();
 
@@ -126,10 +123,9 @@ public sealed class ResidentAgent : IAsyncDisposable
     private volatile RunnerStanding? _standing;
 
     private ResidentAgent(
-        AgentName name, string workspace, Process process, RunnerKind kind, bool givenSettings, TimeProvider clock)
+        AgentName name, string workspace, Process process, RunnerKind kind, TimeProvider clock)
     {
         Name = name;
-        _givenSettings = givenSettings;
         Workspace = workspace;
         _process = process;
         _kind = kind;
@@ -479,7 +475,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                 ex);
         }
 
-        return new ResidentAgent(name, workspace, process, command.Kind, command.GivesSettings, clock)
+        return new ResidentAgent(name, workspace, process, command.Kind, clock)
         {
             IssuedToken = environment is not null && environment.TryGetValue(Parley.Core.LaunchToken.Variable, out var token)
                 ? token
@@ -1418,13 +1414,7 @@ public sealed class ResidentAgent : IAsyncDisposable
 
         _ = await Task.WhenAny(_errorPump, Task.Delay(LastWords)).ConfigureAwait(false);
 
-        // Its session is named on the output pump, which reads to the end by itself once the process has gone.
-        _ = await Task.WhenAny(_outputPump, Task.Delay(LastWords)).ConfigureAwait(false);
-
-        var ending = new ProcessEnding(_process.ExitCode, _errors.Lines())
-        {
-            MayNotKnowSettings = _givenSettings && _sessionId is null && _process.ExitCode != 0,
-        };
+        var ending = new ProcessEnding(_process.ExitCode, _errors.Lines());
 
         // Told to nobody, it would be dropped: a process can end before anybody has begun to watch it.
         await _watched.Task.ConfigureAwait(false);

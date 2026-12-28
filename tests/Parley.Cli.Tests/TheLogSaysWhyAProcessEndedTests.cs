@@ -67,32 +67,6 @@ public sealed class TheLogSaysWhyAProcessEndedTests : IDisposable
         await EndedAsync();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task One_that_does_not_know_the_settings_it_was_given_says_what_to_do(bool began)
-    {
-        // How an agy from before --settings ends. One whose session began took its command, and ended for another reason.
-        string[] init = began ? ["[Console]::Out.WriteLine('{\"event\":\"init\",\"conversation_id\":\"c1\"}')"] : [];
-
-        await StartAsync(Catalogued(AgyStub.Command(
-            _root, [.. init, "[Console]::Error.WriteLine('flags provided but not defined: -settings')", "exit 2"])));
-        await UntilAsync("    | flags provided but not defined: -settings");
-
-        Assert.Equal(
-            !began,
-            Text().Contains("which an older version does not know: if that is what it says, update Antigravity", StringComparison.Ordinal));
-        await EndedAsync();
-    }
-
-    [Fact]
-    public async Task One_with_settings_of_its_own_is_not_told_that_Parley_gave_it_any()
-    {
-        await StartAsync(Catalogued(AgyStub.Command(_root, "exit 2") + " --settings mine.json"));
-        await UntilAsync("its process ended by itself, with exit code 2. It wrote nothing to standard error.");
-        await EndedAsync();
-    }
-
     [Fact]
     public async Task One_that_wrote_nothing_says_so()
     {

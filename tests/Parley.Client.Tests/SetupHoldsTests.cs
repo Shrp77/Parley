@@ -317,6 +317,9 @@ public sealed class SetupHoldsTests
         Assert.Equal(
             $"On devbox, run `parley enroll .` in billing’s folder, which puts the file {RunnerFile} right or says what to change in it.",
             SetupHolds.InOneLine(name, problem));
+
+        // The file reads well. A list and a notice have only the kind to go by, so their words must be true of it too.
+        Assert.Equal("billing was not started: its setup file can’t be used.", SetupHolds.NotStarted(name, problem));
     }
 
     [Fact]

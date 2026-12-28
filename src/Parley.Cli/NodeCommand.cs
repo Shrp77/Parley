@@ -3468,14 +3468,6 @@ public static class NodeCommand
         var said = new StringBuilder(
             string.Create(CultureInfo.InvariantCulture, $"  {agent.Value}: its process ended by itself, with exit code {ending.ExitCode}."));
 
-        // Said as what may be so: signed out, it ends as early.
-        if (ending.MayNotKnowSettings)
-        {
-            _ = said.Append(
-                " It ended before its session began. Parley starts Antigravity with --settings, which an older version does not know: "
-                + "if that is what it says, update Antigravity on this machine, then start the agent again.");
-        }
-
         if (ending.LastErrors.Count == 0)
         {
             return said.Append(" It wrote nothing to standard error.").ToString();

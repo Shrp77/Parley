@@ -550,7 +550,8 @@ public static class SetupHolds
     {
         SetupProblemKind.OldFormat => "is out of date",
         SetupProblemKind.FileMissing => "is missing",
-        SetupProblemKind.FileUnreadable => "can’t be read",
+        // An Antigravity file that reads well and starts no adapter is this kind too, so only this is true of every one.
+        SetupProblemKind.FileUnreadable => "can’t be used",
         SetupProblemKind.RefusedSetting => "holds a setting Parley refuses",
         SetupProblemKind.SettingTwice => "sets one thing twice",
         SetupProblemKind.NoIdentity => "doesn’t say which agent it is",

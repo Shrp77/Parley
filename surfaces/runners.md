@@ -23,11 +23,9 @@ runner readers in `ResidentAgent`, `--command`, or a file enrolment writes for o
   session) and `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` (what enrolment writes, again, described,
   through a link), and the terminal's add in `AddingTests` (the pointer in the runner's file). A new runner gets the same
   set.
-- **Antigravity's own settings are the person's.** Parley never writes or reads `~/.gemini`. A session it starts is given one
-  rule through `--settings` (`AgentRunner.ParleyToolsRule`, `InvocationCommand.SessionSettings`): never a wider one, never a
-  flag that skips permissions, and none when the command has its own. The text must arrive whole through an `.exe` and
-  through a `.cmd` (`AntigravitySettingsArriveWholeTests`). A remedy on a surface that does not know the runner is worded
-  for both.
+- **What an agent may use is the person's to say, for every runner.** Parley never writes or reads `~/.gemini`, and never
+  adds a permission to a command: Antigravity's `--settings` replaces the person's own allow list. Enrolment only says which
+  rule to add (`EnrollmentPlan.AllowInAntigravity`). A remedy on a surface that does not know the runner is worded for both.
 - **Antigravity's `result` totals are the session's.** `AntigravityTurns` turns them into each turn's own, one instance per
   process. A new number read from that line goes through it (`EachAntigravityTurnIsToldItsOwnTests`).
 - **No test starts the real `agy`.** One that needs an Antigravity process gives the full path of a stand-in (`AgyStub`),

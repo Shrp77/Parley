@@ -31,12 +31,7 @@ public sealed record OwnWork(
 /// <param name="ExitCode">Its exit code.</param>
 /// <param name="LastErrors">The end of what it wrote to standard error, oldest line first, with what may be a credential
 /// left out (<see cref="ResidentAgent.Diagnostics"/>). Still another program's text: whoever prints it neutralises it.</param>
-public sealed record ProcessEnding(int ExitCode, IReadOnlyList<string> LastErrors)
-{
-    /// <summary>Gets whether it failed before its session began, having been given settings that an older runner does not
-    /// know (<see cref="InvocationCommand.GivesSettings"/>).</summary>
-    public bool MayNotKnowSettings { get; init; }
-}
+public sealed record ProcessEnding(int ExitCode, IReadOnlyList<string> LastErrors);
 
 /// <summary>What an agent has running in the background, as its runner last listed it.</summary>
 /// <param name="Count">How many tasks the runner listed.</param>

@@ -84,21 +84,14 @@ public sealed class WhichRunnerACommandStartsTests
 [Unit]
 public sealed class AnAntigravityCommandTests
 {
-    private const string OurTools = """{"permissions":{"allow":["mcp(parley/*)"]}}""";
-
     [Fact]
-    public void Agy_is_given_leave_to_use_Parleys_tools_and_both_stream_formats_and_nothing_else()
+    public void Agy_is_given_both_stream_formats_and_nothing_else()
     {
         var command = InvocationCommand.Parse("agy", "orders");
 
         Assert.Equal(RunnerKind.Antigravity, command.Kind);
         Assert.Equal("agy", command.FileName);
-
-        // The whole of it: this rule and no wider one.
-        Assert.Equal(
-            ["--settings", OurTools, "--input-format", "stream-json", "--output-format", "stream-json"],
-            command.Arguments);
-        Assert.True(command.GivesSettings);
+        Assert.Equal(["--input-format", "stream-json", "--output-format", "stream-json"], command.Arguments);
 
         // Streaming mode takes its prompts only from standard input, and Antigravity has no flag naming a session.
         Assert.DoesNotContain("-p", command.Arguments);
@@ -116,34 +109,34 @@ public sealed class AnAntigravityCommandTests
     }
 
     [Theory]
-    [InlineData("agy --settings mine.json", "--settings", "mine.json")]
-    [InlineData("agy --settings=mine.json", "--settings=mine.json")]
-    public void Settings_the_operator_gave_are_left_as_they_are(string template, params string[] given)
-    {
-        var command = InvocationCommand.Parse(template);
-
-        Assert.Equal([.. given, .. InvocationCommand.AntigravityProtocolArguments], command.Arguments);
-        Assert.False(command.GivesSettings);
-    }
-
-    [Theory]
+    [InlineData("agy")]
     [InlineData("agy.cmd")]
-    [InlineData("C:/tools/AGY.CMD")]
-    public void A_wrapper_cmd_reads_is_given_the_same_settings_with_nothing_cmd_acts_on(string program)
+    [InlineData("agy --model fast")]
+    [InlineData("agy --output-format=stream-json")]
+    [InlineData("agy --input-format stream-json --output-format stream-json")]
+    [InlineData("claude")]
+    public void No_runner_is_given_a_permission(string template)
     {
-        var settings = InvocationCommand.Parse(program).Arguments[1];
-
-        Assert.DoesNotContain(settings, letter => "()&|<>^%! ,;=".Contains(letter, StringComparison.Ordinal));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(OurTools), JsonNode.Parse(settings)), settings);
+        // What an agent may use is the person's to say. In Antigravity --settings also replaces their own allow list.
+        Assert.DoesNotContain(
+            InvocationCommand.Parse(template, "orders").Arguments,
+            argument => argument.StartsWith("--settings", StringComparison.Ordinal)
+                || argument.StartsWith("--dangerously-skip-permissions", StringComparison.Ordinal)
+                || argument.Contains("mcp(", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Settings_the_operator_gave_are_left_as_they_are() =>
+        Assert.Equal(
+            ["--settings", "mine.json", .. InvocationCommand.AntigravityProtocolArguments],
+            InvocationCommand.Parse("agy --settings mine.json").Arguments);
 
     [Fact]
     public void An_output_format_of_stream_json_gets_only_the_input_format()
     {
         var command = InvocationCommand.Parse("agy --output-format stream-json");
 
-        Assert.Equal(
-            ["--output-format", "stream-json", "--settings", OurTools, "--input-format", "stream-json"], command.Arguments);
+        Assert.Equal(["--output-format", "stream-json", "--input-format", "stream-json"], command.Arguments);
     }
 
     [Theory]
@@ -186,7 +179,7 @@ public sealed class AnAntigravityCommandTests
     public void A_flag_and_its_value_joined_by_an_equals_sign_are_read_as_the_same_flag()
     {
         Assert.Equal(
-            ["--output-format=stream-json", "--settings", OurTools, "--input-format", "stream-json"],
+            ["--output-format=stream-json", "--input-format", "stream-json"],
             InvocationCommand.Parse("agy --output-format=stream-json").Arguments);
         Assert.Equal(["--input-format=stream-json"], InvocationCommand.Parse("agy --input-format=stream-json").Arguments);
     }
@@ -196,15 +189,13 @@ public sealed class AnAntigravityCommandTests
     {
         var command = InvocationCommand.Parse("agy --input-format stream-json --output-format stream-json");
 
-        Assert.False(command.GivesSettings);
         Assert.Equal(RunnerKind.Antigravity, command.Kind);
         Assert.Equal(["--input-format", "stream-json", "--output-format", "stream-json"], command.Arguments);
     }
 
     [Fact]
-    public void Claude_Code_is_given_no_settings()
+    public void Claude_Code_is_given_its_own_arguments()
     {
-        // The person allows Parley's tools in Claude Code's own settings.
         var command = InvocationCommand.Parse("claude", "orders");
 
         Assert.Equal(RunnerKind.Claude, command.Kind);

@@ -171,36 +171,17 @@ public sealed class EnrollingAnAntigravityAgentTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Enrolling_agy_says_what_Parley_allows_and_the_rule_for_sessions_a_person_starts(bool describe)
+    public async Task Enrolling_agy_says_which_rule_a_person_has_to_add_and_where(bool describe)
     {
+        // Without a rule every Parley tool is refused, and nothing else tells the person so.
         var (code, said, _) = await RunAsync([Checkout("orders"), "--command", "agy"], describe);
 
         Assert.Equal(0, code);
-        Assert.Contains("a session Parley starts may use Parley's own tools (mcp(parley/*))", said, StringComparison.Ordinal);
         Assert.Contains(
-            "For sessions you start yourself, add that rule to permissions.allow in ~/.gemini/antigravity-cli/settings.json", said,
+            "in ~/.gemini/antigravity-cli/settings.json, add mcp(parley/*) to permissions.allow", said, StringComparison.Ordinal);
+        Assert.Contains(
+            "A command with its own --settings does not use that list, so add the rule to those settings too", said,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("for you to do", said, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("agy --settings mine.json")]
-    [InlineData("agy --settings=mine.json")]
-    [InlineData("agy --input-format stream-json --output-format stream-json")]
-    public async Task Enrolling_a_command_with_settings_of_its_own_says_what_a_person_has_to_add_to_them(string command)
-    {
-        // Parley adds no rule to it, so without one every Parley tool is refused, and nothing else tells the person so.
-        var orders = Checkout("orders");
-
-        // Again without --command too: the registry's own is the one asked about.
-        foreach (var arguments in new string[][] { [orders, "--command", command], [orders] })
-        {
-            var (code, said, _) = await EnrollAsync(arguments);
-
-            Assert.Equal(0, code);
-            Assert.Contains("Add mcp(parley/*) to permissions.allow in the settings it uses", said, StringComparison.Ordinal);
-            Assert.DoesNotContain("a session Parley starts may use", said, StringComparison.Ordinal);
-        }
     }
 
     [Fact]
