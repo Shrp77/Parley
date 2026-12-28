@@ -456,34 +456,32 @@ public sealed class ParleyTools
         """
         Report what a request came to, and close its exchange. One outcome, answering the request whole.
 
-        - "done": the work you were asked for is finished in your repository.
+        - "done": the work is finished in your repository.
         - "answered": the question is answered.
-        - "acknowledged": received and understood; nothing further to do or say.
+        - "acknowledged": received and understood; nothing further to do.
         - "blocked": a concrete blocker remains after you tried to resolve it. Set blocker to
           "missing_information", "conflict" or "permission", and say in text exactly what is needed and
           what you tried.
 
-        Send it when the work is over, not when you hand it on: while a sub-agent or a command you started for
-        it still runs, leave the exchange open, and answer once you have its result. If the person waits, say
-        how it stands with parley_describe_background.
+        Send it when the work is over: while a sub-agent or command you started for it runs, leave the
+        exchange open.
 
         Before reporting blocked, pursue it. If another agent owns part of the work or holds what you
         need, send it a parley_request in this conversation and use its Result. If no agent can, ask the
-        person - the participant whose role is human-user - and wait. They may be away;
-        waiting for their decision is correct, not a reason to report blocked. A conflict: resolve it,
-        including by asking other agents to do work that unblocks you. A missing permission: name the
-        exact command or tool that was refused, and who could grant it. "Too big", "someone else should
+        person (role human-user). They may be away: waiting for their decision is correct, not a blocker. A
+        conflict: resolve it, also by asking other agents for work that unblocks you. A missing permission:
+        name the exact command or tool refused, and who could grant it. "Too big", "someone else should
         decide" and "I was not told I could" are not blockers.
 
         Name every agent whose Result you relied on in sources. Write decisions into the repository they
         govern and say where.
 
-        A request from the person may answer questions you asked them earlier, which your inbox lists beside
-        it. Name the ones their words answered or made moot in settles, and say so in your text; leave the
+        A request from the person may answer your earlier questions, which your inbox lists beside it. Name
+        the ones their words answered or made moot in settles, and say so in text; leave the
         rest open. A person asking you to explain a question has not answered it.
 
         Each act that only the person can give, and that they can give now, goes in todos. It waits on them
-        until they end it, and you are told. Never leave it only in text, which reads as finished. To ask
+        until they end it; you are told. Never leave it only in text, which reads as finished. To ask
         something, send a parley_request.
 
         Not todos: news, thanks, an offer, a step you can take yourself, one already waiting on them, or a step
@@ -1320,8 +1318,8 @@ public sealed class ParleyTools
           description: optional. One or two short sentences on what it is for, at most 300 characters. No
                 background, no narrative.
           link: optional. Where the person can read more: exchange #N for the work it is for, which also
-                shows its conversation as worked on, conversation:<id>, file:<name> for a file placed in Parley, or an https address of a ticket or
-                document.
+                shows its conversation as worked on, conversation:<id>, file:<name> for a file placed in
+                Parley, or an https address of a ticket or document.
 
         Only the person sees what you write here; no other agent does. It is kept until that task ends.
         It is a label, not a message: nobody answers it, and it holds no secrets, credentials or other agents' words.
