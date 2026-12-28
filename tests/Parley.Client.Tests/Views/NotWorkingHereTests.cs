@@ -108,7 +108,7 @@ public sealed class NotWorkingHereTests
         Assert.Equal(RestReason.Memory, said.Reason);
         Assert.Equal(new ActIn("alpha", "billing@server-b"), said.Start);
         Assert.Equal("billing is waiting for memory since 09:20.", said.Head(Now, "billing", now: Now, clock: PersonClock.Utc));
-        Assert.Equal("2.0 GB is free and it needs 8.0 GB. Parley starts it by itself when there is room.", said.Why(Now, Now, clock: PersonClock.Utc));
+        Assert.Equal("2.0 GB is left for new work and it needs 8.0 GB. Parley starts it by itself when there is room.", said.Why(Now, Now, clock: PersonClock.Utc));
         Assert.True(NotWorkingHere.Possible(unread, [Owed], Me, [row]));
 
         // Nothing calls it stopped, idle or not working.

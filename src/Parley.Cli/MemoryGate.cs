@@ -93,15 +93,17 @@ internal sealed class MemoryGate
     /// <param name="cancellationToken">Ends with the node.</param>
     /// <param name="wanted">Whether the process that asks still runs, or null when it is not this node's.</param>
     /// <param name="opened">Whether a session a person opened asks: it waits beside the agent's own process, never in its place.</param>
+    /// <param name="helper">Whether a sub-agent asks. It waits as its agent does, and never takes the place kept for its agent, which was
+    /// told to run its own command and would find the place gone.</param>
     /// <returns>Null when it may start now, or how much there is and how much it needs.</returns>
     internal async Task<MemoryWait?> AskRoomAsync(
         string agent, string? project, Func<Task> wake, Func<MemoryWait?, long, Task> tell, TextWriter output,
-        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false)
+        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false, bool helper = false)
     {
         var key = Key(agent, project) + (opened ? OpenedSuffix : CommandSuffix);
 
         // It waited its turn already, so it does not wait a second time for the same command.
-        if (_rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept)
+        if (!helper && _rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept)
         {
             return null;
         }
@@ -372,7 +374,7 @@ internal sealed class MemoryGate
             return string.Empty;
         }
 
-        return $"{Gigabytes(memory.FreeBytes)} GB is free, and it goes on at {Gigabytes(_limits(memory.TotalBytes).ReleaseAt)} GB.";
+        return $"{Gigabytes(memory.FreeBytes)} GB is left for new work, and it goes on at {Gigabytes(_limits(memory.TotalBytes).ReleaseAt)} GB.";
     }
 
     /// <summary>Lets work go, one at a time, until nothing waits.</summary>

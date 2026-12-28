@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.37
+**Version:** 0.39
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -4957,7 +4957,7 @@ its node counts before it adds.
   least 4 GB and at most a quarter of it, and the first in the queue goes once a quarter more than that is free. A person may set
   the amount for a machine, or turn this off. On Windows what counts is what the system can still promise, not what is unused.
   Where the memory cannot be read, nothing waits.
-- **Waiting is said, and is not a problem.** The node reports it with since when, how much is free and how much it needs, and
+- **Waiting is said, and is not a problem.** The node reports it with since when, how much is left and how much it needs, and
   says when it ends. Every surface that shows the agent shows this in place of any words for stopped, unless only a command of
   a session opened beside the agent's own process waits, and offers the person
   *Start anyway*, which lets that agent's work through whatever is free. It never passes a stop.
@@ -4967,10 +4967,13 @@ its node counts before it adds.
   When the last session somebody opened closes, its own command goes with it, and the work of a process the node runs stays.
   When a session somebody opened closes and the agent still owes work or has work to collect, the start is asked for again. A restart takes back
   what waits only once it goes ahead: one refused because the checkout is not set up leaves it waiting.
-- **The amount said is the one the decision went by**: what is free, less what work just let through is expected to take.
+- **The amount said is the one the decision went by**: what is left, less what work just let through is expected to take. A
+  surface does not call it free, because on Windows it can be far less than the memory that no program uses.
 - **A heavy command asks before it starts.** The runner's hook decides by name whether a command is heavy (a build, a test run,
   a container, a sub-agent), and only then asks its broker (`AskRoom`), which asks the node of that machine. The command is
   refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
+  **Only the agent takes that place, never a sub-agent of it**: the hook says when a sub-agent asks (`sub_agent`), or one would use
+  the place up before the agent it was promised to had its turn. What a sub-agent is refused waits as the agent's own does.
   A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
   the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn. While only
   the opened session's command waits, the agent is shown as it would be without it, and *Start anyway* is still offered.
@@ -6266,7 +6269,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.37** and the storage schema version is **19**.
+The protocol version is **0.39** and the storage schema version is **19**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

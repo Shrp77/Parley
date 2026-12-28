@@ -283,7 +283,7 @@ public static class NodeCommand
                         TellWait(asked.Agent), output, cancellationToken,
 
                         // This process alone was told to wait: one started after it never asked.
-                        ours ? () => asker!.IsAlive : null, opened: !ours).ConfigureAwait(false);
+                        ours ? () => asker!.IsAlive : null, opened: !ours, helper: asked.SubAgent).ConfigureAwait(false);
 
                     await reporter.AnswerRoomAsync(asked.Token, wait, ours).ConfigureAwait(false);
                 }
@@ -1341,7 +1341,7 @@ public static class NodeCommand
     /// <summary>What an agent is told when there is memory for the command it was held on.</summary>
     internal const string RoomPrompt =
         "Parley: there is memory now for the command you were held on. Run it now, before anything else; the place is kept for ten "
-        + "minutes. If you have already run it or no longer need it, carry on with what you owe, or finish.";
+        + "minutes. If a sub-agent of yours was held, run its command yourself: the place is not kept for a sub-agent. If you have already run it or no longer need it, carry on with what you owe, or finish.";
 
     // The one this node runs, and never one whose process has gone: the table keeps that until the next start or turn clears it,
     // and taken for a running one it would have a start kept beside a session somebody has opened since.

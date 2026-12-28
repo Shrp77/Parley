@@ -70,7 +70,7 @@ public sealed class WorkWaitsForMemoryTests
 
         Assert.Empty(_done);
         Assert.Equal(
-            "  orders@test: waiting for memory. 2.0 GB is free, and it goes on at 8.0 GB.",
+            "  orders@test: waiting for memory. 2.0 GB is left for new work, and it goes on at 8.0 GB.",
             Assert.Single(Written().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)));
 
         _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
@@ -152,7 +152,7 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Equal(["billing@test"], _done);
         Assert.Equal("alpha/orders@test", Assert.Single(_gate.Waiting).Key);
         Assert.Null(_told.Where(told => told.Agent == "billing@test").MaxBy(told => told.Sequence).Wait);
-        Assert.Contains("billing@test: the person asked for it anyway, so it goes on. 2.0 GB is free", Written(), StringComparison.Ordinal);
+        Assert.Contains("billing@test: the person asked for it anyway, so it goes on. 2.0 GB is left for new work", Written(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Empty(_done);
     }
 
-    private Task<MemoryWait?> Room(string agent) => _gate.AskRoomAsync(agent, "alpha", () =>
+    private Task<MemoryWait?> Room(string agent, bool helper = false) => _gate.AskRoomAsync(agent, "alpha", () =>
     {
         _done.Enqueue(agent + " told");
 
@@ -175,7 +175,34 @@ public sealed class WorkWaitsForMemoryTests
         _told.Enqueue((agent, wait, sequence));
 
         return Task.CompletedTask;
-    }, _said, Ct);
+    }, _said, Ct, helper: helper);
+
+    [Fact]
+    public async Task A_sub_agent_never_takes_the_place_kept_for_its_agent()
+    {
+        Assert.NotNull(await Room("orders@test"));
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty);
+
+        // Memory fell again, and a sub-agent asks first.
+        _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+        Assert.NotNull(await Room("orders@test", helper: true));
+        Assert.Null(await Room("orders@test"));
+
+        // What the sub-agent was refused still waits, so its agent is told of room for it.
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+        await UntilAsync(() => _done.Count == 2);
+        Assert.Equal(["orders@test told", "orders@test told"], _done);
+    }
+
+    [Fact]
+    public async Task A_sub_agent_starts_at_once_when_there_is_room()
+    {
+        _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+
+        Assert.Null(await Room("orders@test", helper: true));
+        Assert.Empty(_gate.Waiting);
+    }
 
     [Fact]
     public async Task A_held_command_is_told_of_room_once_and_then_runs_without_waiting_again()

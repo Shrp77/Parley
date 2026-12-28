@@ -26,7 +26,7 @@ public sealed class HeavyHookRunTests : IDisposable
     }
 
     /// <summary>Runs the hook with a <c>parley</c> that notes it was asked and says <paramref name="answer"/>.</summary>
-    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null)
+    private (string Said, bool Asked) Run(object payload, string answer = Held, int exit = 0, string? from = null, string asks = "room")
     {
         if (Python.Value is null)
         {
@@ -61,7 +61,7 @@ public sealed class HeavyHookRunTests : IDisposable
         Assert.True(hook.WaitForExit(30_000));
         Assert.Equal(0, hook.ExitCode);
 
-        return (said.Result.Trim(), File.Exists(asked) && File.ReadAllText(asked).Trim() == "room");
+        return (said.Result.Trim(), File.Exists(asked) && File.ReadAllText(asked).Trim() == asks);
     }
 
     private object Bash(string command) => new { hook_event_name = "PreToolUse", tool_name = "Bash", tool_input = new { command }, cwd = _root };
@@ -83,7 +83,7 @@ public sealed class HeavyHookRunTests : IDisposable
 
         Assert.True(asked);
         var why = Refusal(said);
-        Assert.Contains("2.0 GB is free and it needs 8.0 GB.", why, StringComparison.Ordinal);
+        Assert.Contains("2.0 GB is left for new work and it needs 8.0 GB.", why, StringComparison.Ordinal);
         Assert.Contains("Parley gives you a turn when there is room.", why, StringComparison.Ordinal);
 
         // One a person opened is promised no turn, and a sub-agent cannot be woken at all.
@@ -93,6 +93,17 @@ public sealed class HeavyHookRunTests : IDisposable
             hook_event_name = "PreToolUse", tool_name = "Bash", tool_input = new { command = "npm test" }, cwd = _root, agent_id = "a1",
         }).Said), StringComparison.Ordinal);
         Assert.NotEmpty(Refusal(Run(new { hook_event_name = "PreToolUse", tool_name = "Agent", tool_input = new { prompt = "look" }, cwd = _root }).Said));
+    }
+
+    [Fact]
+    public void A_sub_agent_is_said_to_be_one_and_asks_an_older_tool_as_before()
+    {
+        var helper = new { hook_event_name = "PreToolUse", tool_name = "Bash", tool_input = new { command = "npm test" }, cwd = _root, agent_id = "a1" };
+
+        Assert.True(Run(helper, asks: "room --sub-agent").Asked);
+
+        // A tool that does not know the flag refuses it. The last question it was asked is the one without.
+        Assert.True(Run(helper, exit: 64).Asked);
     }
 
     [Theory]

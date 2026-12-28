@@ -45,6 +45,7 @@ namespace Parley.Core;
 /// A collection names every exchange its caller has collected and still owes the next word on, even when it carries no message.
 /// A Result may say its to-dos come in order: the broker opens the first, holds the rest under it, and opens each when the one
 /// before it is done; an agent whose step ended another way is told which were not handed over.
+/// A question whether a heavy command may start says when a sub-agent asks, which never takes the place kept for its agent.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -54,5 +55,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.37";
+    public const string Current = "0.39";
 }

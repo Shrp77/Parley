@@ -112,11 +112,12 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
 
             // A heavy command: it may start with room, is held without, and its agent is given a turn once there is.
             var agents = new Wire.Agents.AgentsClient(channel);
-            async Task<Wire.AskRoomReply> Room(string role, bool opened = false) => await agents.AskRoomAsync(
+            async Task<Wire.AskRoomReply> Room(string role, bool opened = false, bool helper = false) => await agents.AskRoomAsync(
                 new Wire.AskRoomRequest
                 {
                     Agent = Name(role).Value,
                     LaunchToken = opened ? string.Empty : _residents.Values.FirstOrDefault(r => r.Name.Role == role)?.IssuedToken ?? string.Empty,
+                    SubAgent = helper,
                 },
                 cancellationToken: Ct);
 
@@ -147,6 +148,9 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
             _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+
+            // A sub-agent that asks first leaves the place to its agent.
+            Assert.NotNull((await Room("orders", helper: true)).Wait);
             Assert.Null((await Room("orders")).Wait);
             Assert.NotNull((await Room("orders")).Wait);
 

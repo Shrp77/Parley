@@ -61,7 +61,7 @@ public sealed class AConversationSaysAnAgentIsNotSetUpTests
         var drawn = string.Join(' ', seated.Shell.Transcript.Drawn.Select(row => row.Trim()));
 
         Assert.Contains($"{Activities.RunningMark} billing@test is waiting for memory since", drawn, StringComparison.Ordinal);
-        Assert.Contains("2.0 GB is free and it needs 8.0 GB.", drawn, StringComparison.Ordinal);
+        Assert.Contains("2.0 GB is left for new work and it needs 8.0 GB.", drawn, StringComparison.Ordinal);
         Assert.Contains(TranscriptRegion.WaitAct, drawn, StringComparison.Ordinal);
         Assert.Empty(End(seated));
     }
