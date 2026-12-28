@@ -23,7 +23,9 @@ enrol the repository with `--command agy`, and name the project it joins, here `
 parley enroll C:\src\orders --into acme --command agy
 ```
 
-With a project named, Parley also starts the agent once, so that it registers and other agents can reach it.
+With a project named, Parley also starts the agent once, so that it registers and other agents can reach it. From
+then on it works on whatever it is sent, so **choose its permissions first**, as described below under *First choose how
+Antigravity asks for permission*.
 
 **If Parley was already running when you installed Antigravity**, it doesn't know the new folder yet, and the agent
 does not start: the log says `'agy' would not run in …`. *Restart* on the agent's page does not help, because it is
