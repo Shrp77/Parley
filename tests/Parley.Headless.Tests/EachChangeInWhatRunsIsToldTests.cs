@@ -55,8 +55,37 @@ public sealed class EachChangeInWhatRunsIsToldTests : IDisposable
                 new BackgroundSnapshot(1, [new BackgroundTask("a1", TaskKind.Agent, "Count to three")]),
                 new BackgroundSnapshot(1, [new BackgroundTask("b2", TaskKind.Command, "Wait a while")]),
                 BackgroundSnapshot.None,
+                BackgroundSnapshot.None with { TurnOver = true },
             ],
             told);
+    }
+
+    [Fact]
+    public async Task A_turn_in_which_no_task_ended_tells_nothing_as_it_ends()
+    {
+        // The second turn ends one, and only its end is told: a turn over is news only for a result somebody may have read.
+        var template = StubRunner.Scripted(_workspace, [FirstTask, Started]);
+        var told = new ConcurrentQueue<BackgroundSnapshot>();
+
+        await using (var agent = ResidentAgent.Start(
+            AgentName.Create("billing@test"), InvocationCommand.Parse(template), _workspace, TimeProvider.System))
+        {
+            agent.Watch(new OwnWork(
+                _ => Task.CompletedTask,
+                (_, _) => Task.CompletedTask,
+                work =>
+                {
+                    told.Enqueue(work);
+
+                    return Task.CompletedTask;
+                }));
+
+            Assert.True((await agent.TakeTurnAsync("1", Patience, Ct)).Succeeded);
+        }
+
+        // Everything queued was told before the agent was gone.
+        Assert.DoesNotContain(told, work => work.TurnOver);
+        Assert.NotEmpty(told);
     }
 
     [Fact]
@@ -65,17 +94,21 @@ public sealed class EachChangeInWhatRunsIsToldTests : IDisposable
         var told = await TellAsync([FirstTask, FirstTask, NoTasks, Started]);
 
         Assert.Equal(
-            [new BackgroundSnapshot(1, [new BackgroundTask("a1", TaskKind.Agent, "Count to three")]), BackgroundSnapshot.None],
+            [
+                new BackgroundSnapshot(1, [new BackgroundTask("a1", TaskKind.Agent, "Count to three")]),
+                BackgroundSnapshot.None,
+                BackgroundSnapshot.None with { TurnOver = true },
+            ],
             told);
     }
 
-    /// <summary>Runs one turn whose lines are <paramref name="lines"/> and gives back every snapshot told, once the one
-    /// with nothing running has been.</summary>
+    /// <summary>Runs one turn whose lines are <paramref name="lines"/>, in which a task ends, and gives back every snapshot
+    /// told, up to the one that says the turn is over.</summary>
     private async Task<BackgroundSnapshot[]> TellAsync(string[] lines)
     {
         var template = StubRunner.Scripted(_workspace, lines);
         var told = new ConcurrentQueue<BackgroundSnapshot>();
-        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         await using var agent = ResidentAgent.Start(
             AgentName.Create("billing@test"), InvocationCommand.Parse(template), _workspace, TimeProvider.System);
@@ -87,9 +120,9 @@ public sealed class EachChangeInWhatRunsIsToldTests : IDisposable
             {
                 told.Enqueue(work);
 
-                if (work.Count == 0)
+                if (work.TurnOver)
                 {
-                    idle.TrySetResult();
+                    over.TrySetResult();
                 }
 
                 return Task.CompletedTask;
@@ -99,7 +132,7 @@ public sealed class EachChangeInWhatRunsIsToldTests : IDisposable
 
         Assert.True(turn.Succeeded, turn.Describe());
 
-        await idle.Task.WaitAsync(Patience, Ct);
+        await over.Task.WaitAsync(Patience, Ct);
 
         var snapshots = told.ToArray();
 

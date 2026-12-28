@@ -336,12 +336,38 @@ public sealed class DetailModel(
     public IReadOnlyDictionary<AgentName, Activity> ParticipantActivity { get; private set; } =
         new Dictionary<AgentName, Activity>();
 
-    /// <summary>Who is at work on the open Requests here, and who owes a word on one and is not working, each drawn at the foot of
-    /// its Request (feature 076).</summary>
+    /// <summary>Who is at work here, and who owes a word on a Request and is not working, each drawn at the foot of its Request
+    /// (features 076 and 080).</summary>
+    /// <remarks>An entry whose <see cref="WorkHere.On"/> is null is work for the conversation alone: only the bar says it.</remarks>
     public IReadOnlyList<WorkHere> Work { get; private set; } = [];
 
-    /// <summary>Those of <see cref="Work"/> who are at work, which the bar above the message box names.</summary>
-    public IReadOnlyList<WorkHere> AtWork => [.. Work.Where(entry => entry.Busy is not null)];
+    /// <summary>One of <see cref="Work"/> for each agent at work, which the bar above the message box names.</summary>
+    public IReadOnlyList<WorkHere> AtWork => [.. Work.Where(entry => entry.Busy is not null).DistinctBy(entry => entry.Agent)];
+
+    /// <summary>Whether any Request has a strip, so the bar has something to show.</summary>
+    public bool HasStrips => Work.Any(entry => entry.On is not null);
+
+    /// <summary>The state this conversation is in, as the list's tags say it (SPEC.md §11.6).</summary>
+    public IReadOnlyList<StateTag> Tags { get; private set; } = [];
+
+    /// <summary>Who stopped working for a Request here and has sent nothing since, each said on its Request.</summary>
+    public IReadOnlyList<StoppedWork> Stopped { get; private set; } = [];
+
+    /// <summary>What is said at the end once nothing is open and nobody is at work here, or null while that is not known to be so.</summary>
+    public string? Finished { get; private set; }
+
+    /// <summary>The lines an entry says of agents that stopped working for it with nothing sent since.</summary>
+    /// <param name="turn">The entry: one message, or a Request sent to several.</param>
+    /// <returns>A sentence for each agent; empty for most entries.</returns>
+    public IReadOnlyList<string> StoppedOn(IReadOnlyList<Message> turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+
+        return Stopped.Count == 0 ? [] :
+        [
+            .. turn.SelectMany(message => Stopped.Where(line => line.On.Entry == message.Id)).Select(line => line.Says(ShortName(line.Agent))),
+        ];
+    }
 
     /// <summary>Those of <see cref="Work"/> who owe a word and are not working, which the bar names on a line of their own.</summary>
     /// <remarks>Not one the person stopped, which <see cref="StoppedHere"/> says.</remarks>
@@ -376,7 +402,7 @@ public sealed class DetailModel(
     {
         ArgumentNullException.ThrowIfNull(turn);
 
-        return Work.Count == 0 ? [] : [.. turn.SelectMany(message => Work.Where(entry => entry.On.Entry == message.Id))];
+        return Work.Count == 0 ? [] : [.. turn.SelectMany(message => Work.Where(entry => entry.On?.Entry == message.Id))];
     }
 
     /// <summary>Whether an entry is a Request with a strip, worked on or stopped, or the latest message about one.</summary>
@@ -386,7 +412,7 @@ public sealed class DetailModel(
     {
         ArgumentNullException.ThrowIfNull(turn);
 
-        _workedOn ??= [.. Work.SelectMany(entry => new[] { entry.On.Entry, Threads[entry.On.Exchange][^1].Id })];
+        _workedOn ??= [.. Work.Select(entry => entry.On).OfType<RequestHere>().SelectMany(on => new[] { on.Entry, Threads[on.Exchange][^1].Id })];
 
         return turn.Any(message => _workedOn.Contains(message.Id));
     }
@@ -396,7 +422,7 @@ public sealed class DetailModel(
     /// <summary>The anchor of the entry a Request is drawn in, which for a send to several agents is its first message's.</summary>
     /// <param name="request">The Request.</param>
     /// <returns>For example <c>#m12</c>.</returns>
-    public string EntryOf(OpenRequest request)
+    public string EntryOf(RequestHere request)
     {
         _entries ??= Turns().SelectMany(turn => turn.Select(message => (message.Id, Entry: turn[0].Id))).ToDictionary(pair => pair.Id, pair => pair.Entry);
 
@@ -1771,7 +1797,16 @@ public sealed class DetailModel(
 
                     return new RestingHere(who, ShortName(who.Agent), starting, failed, ended);
                 })];
-            Work = WorkHere.Of(read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)]);
+            Work = WorkHere.Of(id, read.Value, edges, ParticipantActivity, [.. NotWorkingNow.Select(rest => rest.Who)], rows);
+            Stopped = StoppedWork.Of(read.Value, Work, rows);
+            Finished = StoppedWork.IsFinished(read.Value, Work, rows) ? StoppedWork.Finished : null;
+            Tags = StateTags.Of(
+                [.. AtWork.Select(entry => entry.Agent)],
+                edges.Any(edge => edge.WaitedOn == me && IsOpen(edge.ExchangeId)),
+                read.Value.Exchanges.Any(exchange => exchange.State == ExchangeState.Open),
+                Participants);
+
+            bool IsOpen(long exchange) => Exchanges.TryGetValue(exchange, out var held) && held.State == ExchangeState.Open;
             WaitingOnYou = Parley.Client.Seating.WaitingOnYou.From(
                 read.Value, waiting.Value ?? [], PersonSeat.On(project.Name));
             Waiting = WaitingHere.Of(read.Value, WaitingOnYou, project.Name.Value, id, PersonSeat.On(project.Name));

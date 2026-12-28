@@ -197,16 +197,66 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     }
 
     /// <inheritdoc/>
-    public override async Task<Wire.DidItReply> Archive(Wire.ConversationRequest request, ServerCallContext context)
+    /// <remarks>Who is at work is read and the conversations are archived in one use of the store, so nothing is decided from an earlier read.</remarks>
+    public override async Task<Wire.ArchiveReply> Archive(Wire.ArchiveRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
 
-        var changed = await Console(
-            (console, now, ct) => console.SetConversationArchivedAsync(Identified(request.ConversationId), archived: true, now, ct),
+        var named = request.ConversationIds.Select(Identified).ToList();
+
+        if (request.AllClosed ? named.Count > 0 : named.Count is 0 or > ArchiveChoice.MostNamed)
+        {
+            throw new RpcException(new Status(
+                StatusCode.InvalidArgument,
+                $"Name 1 to {ArchiveChoice.MostNamed} conversations to archive, or ask for every closed one and name none."));
+        }
+
+        var elsewhere = request.WorkingElsewhere.Select(Name).ToHashSet();
+
+        var outcome = await Console(
+            async (console, now, ct) => await console.ArchiveConversationsAsync(
+                request.AllClosed ? null : named,
+                await AgentsNowAsync(console, elsewhere, ct).ConfigureAwait(false),
+                now,
+                ct).ConfigureAwait(false),
             context).ConfigureAwait(false);
 
-        return new Wire.DidItReply { Changed = changed };
+        var reply = new Wire.ArchiveReply
+        {
+            Archived = outcome.Archived,
+            AgentOnly = outcome.AgentOnly,
+            Unchanged = outcome.Unchanged,
+        };
+
+        reply.Left.AddRange(outcome.Left.Select(left => new Wire.ConversationLeft
+        {
+            ConversationId = left.Id,
+            Agents = { left.Agents.Select(agent => agent.Value) },
+            Unknown = left.Unknown,
+        }));
+
+        return reply;
+    }
+
+    /// <summary>Whether each agent of the project is at work, and on what, as the broker knows it now (SPEC.md §11.6).</summary>
+    /// <param name="console">The console, whose store is held while this runs.</param>
+    /// <param name="elsewhere">The agents another project says are in a turn.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Every registered agent.</returns>
+    private async Task<IReadOnlyList<AgentAtWork>> AgentsNowAsync(
+        OperatorConsole console, HashSet<AgentName> elsewhere, CancellationToken cancellationToken)
+    {
+        var rows = await console.DescribeRegistryAsync(cancellationToken).ConfigureAwait(false);
+
+        // As a listing of agents that is read while the broker stops: a running agent would be taken for one at rest.
+        RefuseWhileClosing();
+
+        return
+        [
+            .. rows.Select(row => Live(row, null)).Select(row => AgentAtWork.Of(
+                elsewhere.Contains(row.Name) ? AgentAtWork.WithTurnElsewhere(row, _runtime.Clock.GetUtcNow()) : row)),
+        ];
     }
 
     /// <inheritdoc/>
@@ -883,6 +933,7 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
             _runtime.ForgetProblem(agent);
             _runtime.ForgetSetup(agent);
             _runtime.ForgetWaiting(agent);
+            _runtime.ForgetLinkedWork(agent);
             _ = _runtime.ForgetMove(agent);
         }
 
@@ -920,48 +971,44 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         var reply = new Wire.RegistryReply { BrokerRun = _runtime.RunId };
         var words = new TaskWordBudget(MostTaskWordBytes);
 
-        reply.Rows.AddRange(rows.Select(row => Conversions.Out(row with
-        {
-            // **Attached by the sessions open now, not the stored count.** A detach is not counted for a retired agent, nor for
-            // one renamed as it left, so the count can stay raised with nothing attached until the broker's next start, and a
-            // safe stop waited for that agent for ever (review, round 17 lens 1).
-            Connected = _runtime.SessionsFor(row.Name) > 0,
-            Presence = AgentLiveness.Read(
-                row.Name, _runtime.Nodes.Contains(row.Name.Machine), _runtime.SessionsFor(row.Name) > 0),
-            Turns = new TurnStanding(
-                _runtime.TurnsReported(row.Name),
-                _runtime.TurnRunningSince(row.Name),
-                latest.TryGetValue(row.Name, out var last) ? last.EndedUtc : null,
-                last?.Clean ?? false,
-                last?.PermissionDenials ?? 0,
-                _runtime.BackgroundTasks(row.Name),
-                words.Spend(_runtime.RunningTasks(row.Name)),
-                _runtime.Problem(row.Name),
-                _runtime.Setup(row.Name),
-                _runtime.SetupRight(row.Name),
-                _runtime.MemoryWait(row.Name)),
-            OpenOutside = _runtime.OpenOutside(row.Name),
-            Unsupervised = _runtime.Unsupervised(row.Name),
-
-            // **Held as the broker honours it** (SPEC.md §14): a hold that lapsed at this start stays stored until the
-            // start it owes has been asked for, and it is not a hold meanwhile, so it is not shown as one.
-            HeldUtc = _runtime.IsHeld(row.Name) ? row.HeldUtc : null,
-            HeldFor = _runtime.HeldFor(row.Name),
-            Move = _runtime.Move(row.Name),
-            NotStartedHere = _runtime.NotStartedHere(row.Name),
-
-            // Where its machine has it now, which is ahead of the store once it was moved and has not attached since. A session
-            // that is attached works where it said.
-            Workspace = _runtime.SessionsFor(row.Name) > 0
-                ? row.Workspace ?? _runtime.PlaceOf(row.Name)
-                : _runtime.PlaceOf(row.Name) ?? row.Workspace,
-        })));
+        reply.Rows.AddRange(rows.Select(row => Live(row, latest.GetValueOrDefault(row.Name))).Select(row => Conversions.Out(
+            row with { Turns = row.Turns! with { Tasks = words.Spend(row.Turns.Named) } })));
 
         // After the rows, whose sessions are dropped as the broker stops: a running agent would be told as at rest.
         RefuseWhileClosing();
 
         return reply;
     }
+
+    /// <summary>An agent's stored row with what the broker knows of it now.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="last">How its last turn ended, or null when that is not asked.</param>
+    /// <returns>The row.</returns>
+    private AgentRecord Live(AgentRecord row, Parley.Store.LatestTurn? last) => row with
+    {
+        // **Attached by the sessions open now, not the stored count.** A detach is not counted for a retired agent, nor for
+        // one renamed as it left, so the count can stay raised with nothing attached until the broker's next start, and a
+        // safe stop waited for that agent for ever (review, round 17 lens 1).
+        Connected = _runtime.SessionsFor(row.Name) > 0,
+        Presence = AgentLiveness.Read(
+            row.Name, _runtime.Nodes.Contains(row.Name.Machine), _runtime.SessionsFor(row.Name) > 0),
+        Turns = _runtime.Standing(row.Name, last),
+        OpenOutside = _runtime.OpenOutside(row.Name),
+        Unsupervised = _runtime.Unsupervised(row.Name),
+
+        // **Held as the broker honours it** (SPEC.md §14): a hold that lapsed at this start stays stored until the
+        // start it owes has been asked for, and it is not a hold meanwhile, so it is not shown as one.
+        HeldUtc = _runtime.IsHeld(row.Name) ? row.HeldUtc : null,
+        HeldFor = _runtime.HeldFor(row.Name),
+        Move = _runtime.Move(row.Name),
+        NotStartedHere = _runtime.NotStartedHere(row.Name),
+
+        // Where its machine has it now, which is ahead of the store once it was moved and has not attached since. A session
+        // that is attached works where it said.
+        Workspace = _runtime.SessionsFor(row.Name) > 0
+            ? row.Workspace ?? _runtime.PlaceOf(row.Name)
+            : _runtime.PlaceOf(row.Name) ?? row.Workspace,
+    };
 
     /// <inheritdoc/>
     public override async Task<Wire.RefusalsReply> DescribeRefusals(Wire.Empty request, ServerCallContext context)
@@ -1639,17 +1686,27 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
         // on the instant alone would skip conversations sharing one.
         var resumeAt = request.PageToken.Split(' ', 2);
 
+        var elsewhere = request.WorkingElsewhere.Select(Name).ToHashSet();
+
+        // Read once for the whole listing, and never once a row (SPEC.md §11.6).
+        var work = await Console(
+            async (console, _, ct) => await console.DescribeWorkAsync(
+                await AgentsNowAsync(console, elsewhere, ct).ConfigureAwait(false), ct).ConfigureAwait(false),
+            context).ConfigureAwait(false);
+
+        var among = request.OnlyWorkedOn ? work.Working.Keys.ToList() : null;
+
         var summaries = await Console(
             (console, _, ct) => console.ListConversationsAsync(
                 participant, Parse(request.SinceUtc), Parse(request.UntilUtc), limit, Parse(resumeAt[0]),
-                resumeAt.Length > 1 ? resumeAt[1] : null, request.IncludeArchived, request.OmitAgentOnly, ct),
+                resumeAt.Length > 1 ? resumeAt[1] : null, request.IncludeArchived, request.OmitAgentOnly, among, ct),
             context).ConfigureAwait(false);
 
         var omitted = request.IncludeArchived && !request.OmitAgentOnly
             ? ConversationsOmitted.None
             : await Console(
                 (console, _, ct) => console.CountOmittedConversationsAsync(
-                    participant, Parse(request.SinceUtc), Parse(request.UntilUtc), request.IncludeArchived, request.OmitAgentOnly, ct),
+                    participant, Parse(request.SinceUtc), Parse(request.UntilUtc), request.IncludeArchived, request.OmitAgentOnly, among, ct),
                 context).ConfigureAwait(false);
 
         var reply = new Wire.ListConversationsReply
@@ -1671,7 +1728,9 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
                 Archived = summary.Archived,
                 Parent = summary.Parent ?? string.Empty,
                 Closed = summary.Closed,
-                LastClosedUtc = summary.LastClosedUtc?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty
+                LastClosedUtc = summary.LastClosedUtc?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty,
+                Working = { (work.Working.GetValueOrDefault(summary.Id) ?? []).Select(agent => agent.Value) },
+                WaitsOnPerson = work.WaitingOnPerson.Contains(summary.Id)
             };
 
             if (summary.Item is { } item)

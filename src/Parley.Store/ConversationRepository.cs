@@ -942,6 +942,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
     /// <param name="beforeId">The identifier at that resume point, breaking ties the instant alone cannot.</param>
     /// <param name="includeArchived">Whether to list archived conversations as well.</param>
     /// <param name="omitAgentOnly">Whether to leave out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
+    /// <param name="among">Restrict to these conversations, or null for all.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>One page of summaries.</returns>
     /// <remarks>
@@ -964,6 +965,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         string? beforeId = null,
         bool includeArchived = false,
         bool omitAgentOnly = false,
+        IReadOnlyCollection<string>? among = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
@@ -1032,6 +1034,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
                                       AND p.agent = @Participant))
                    AND (@Since IS NULL OR a.last_utc >= @Since)
                    AND (@Until IS NULL OR a.last_utc <= @Until)
+                   AND (@Among IS NULL OR c.id IN (SELECT value FROM json_each(@Among)))
                    AND (@Before IS NULL
                         OR a.last_utc < @Before
                         OR (a.last_utc = @Before AND c.id < @BeforeId))
@@ -1046,6 +1049,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
                     Before = Format(beforeLastActivityUtc),
                     BeforeId = beforeId ?? string.Empty,
                     Limit = limit,
+                    Among = among is null ? null : JsonSerializer.Serialize(among),
                     IncludeArchived = includeArchived,
                     OmitAgentOnly = omitAgentOnly,
                     Person = PersonPrefix
@@ -1114,8 +1118,9 @@ public sealed class ConversationRepository(SqliteConnection connection)
     /// <param name="untilUtc">Only those last active at or before this instant, if given.</param>
     /// <param name="includeArchived">Whether to list archived conversations as well.</param>
     /// <param name="omitAgentOnly">Whether to leave out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
+    /// <param name="among">Restrict to these conversations, or null for all.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>How many were left out, of which kind, and how many of them hold work still open.</returns>
+    /// <returns>How many were left out, of which kind, and how many of them hold an open exchange.</returns>
     /// <remarks>
     /// Across the whole filtered set rather than per page, and part of the listing contract: a conversation that is
     /// left out goes on receiving messages, so a surface that could not tell it existed would be hiding traffic. One
@@ -1127,6 +1132,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
         DateTimeOffset? untilUtc = null,
         bool includeArchived = false,
         bool omitAgentOnly = false,
+        IReadOnlyCollection<string>? among = null,
         CancellationToken cancellationToken = default)
     {
         var row = await _connection.QuerySingleAsync<OmittedRow>(
@@ -1164,6 +1170,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
                                           AND p.agent = @Participant))
                        AND (@Since IS NULL OR a.last_utc >= @Since)
                        AND (@Until IS NULL OR a.last_utc <= @Until)
+                       AND (@Among IS NULL OR c.id IN (SELECT value FROM json_each(@Among)))
                 )
                 SELECT coalesce(sum(archived), 0)                                 AS Archived,
                        coalesce(sum(agent_only AND NOT archived), 0)              AS AgentOnly,
@@ -1175,6 +1182,7 @@ public sealed class ConversationRepository(SqliteConnection connection)
                     Participant = participant?.Value,
                     Since = Format(sinceUtc),
                     Until = Format(untilUtc),
+                    Among = among is null ? null : JsonSerializer.Serialize(among),
                     IncludeArchived = includeArchived,
                     OmitAgentOnly = omitAgentOnly,
                     Person = PersonPrefix
@@ -1223,6 +1231,84 @@ public sealed class ConversationRepository(SqliteConnection connection)
 
         return changed > 0;
     }
+
+    /// <summary>The conversations an act may archive, and whether each is between agents only.</summary>
+    /// <param name="named">The conversations asked for, or null for every listed one that holds no open exchange.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Those that exist and are not archived, by identifier.</returns>
+    /// <remarks>One nobody ever used is in no listing (<see cref="ListAsync"/>), so an act on every closed one leaves it.</remarks>
+    public async Task<IReadOnlyList<(string Id, bool AgentOnly)>> GetToArchiveAsync(
+        IReadOnlyCollection<string>? named, CancellationToken cancellationToken = default)
+    {
+        var rows = await _connection.QueryAsync<(string Id, bool AgentOnly)>(
+            new CommandDefinition(
+                """
+                SELECT c.id,
+                       EXISTS (SELECT 1 FROM conversation_participants p WHERE p.conversation_id = c.id)
+                       AND NOT EXISTS (SELECT 1 FROM conversation_participants p
+                                        WHERE p.conversation_id = c.id
+                                          AND substr(p.agent, 1, length(@Person)) = @Person)
+                  FROM conversations c
+                 WHERE c.archived_utc IS NULL
+                   AND CASE
+                         WHEN @Named IS NOT NULL THEN c.id IN (SELECT value FROM json_each(@Named))
+                         ELSE NOT EXISTS (SELECT 1 FROM exchanges e WHERE e.conversation_id = c.id AND e.state = 'OPEN')
+                              AND (EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id)
+                                   OR EXISTS (SELECT 1 FROM conversation_participants p WHERE p.conversation_id = c.id)
+                                   OR EXISTS (SELECT 1 FROM shared_files f WHERE f.conversation_id = c.id)
+                                   OR EXISTS (SELECT 1 FROM conversation_moves mv WHERE mv.source = c.id))
+                       END
+                 ORDER BY c.id;
+                """,
+                new { Named = named is null ? null : JsonSerializer.Serialize(named), Person = PersonPrefix },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return [.. rows];
+    }
+
+    /// <summary>Which conversations each of some participants is party to.</summary>
+    /// <param name="agents">The participants.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>One pair for each conversation and participant.</returns>
+    public async Task<IReadOnlyList<(string Id, AgentName Agent)>> GetPartiesAsync(
+        IEnumerable<AgentName> agents, CancellationToken cancellationToken = default)
+    {
+        var names = agents.Select(agent => agent.Value).ToList();
+
+        if (names.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await _connection.QueryAsync<(string Id, string Agent)>(
+            new CommandDefinition(
+                """
+                SELECT conversation_id, agent
+                  FROM conversation_participants
+                 WHERE agent IN (SELECT value FROM json_each(@Agents));
+                """,
+                new { Agents = JsonSerializer.Serialize(names) },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        return [.. rows.Select(row => (row.Id, AgentName.Create(row.Agent)))];
+    }
+
+    /// <summary>Puts several conversations out of the ordinary listing, all or none.</summary>
+    /// <param name="ids">The conversations.</param>
+    /// <param name="nowUtc">The current instant, recorded on each.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>How many changed: one archived already does not.</returns>
+    public async Task<int> ArchiveAsync(
+        IReadOnlyCollection<string> ids, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+        await _connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE conversations
+                   SET archived_utc = @When
+                 WHERE archived_utc IS NULL AND id IN (SELECT value FROM json_each(@Ids));
+                """,
+                new { Ids = JsonSerializer.Serialize(ids), When = ExchangeRow.FormatTimestamp(nowUtc) },
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
 
     /// <summary>Reads what is left of a conversation that was destroyed.</summary>
     /// <param name="conversationId">The conversation.</param>

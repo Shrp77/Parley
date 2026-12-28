@@ -182,6 +182,10 @@ public sealed class SurfaceBoundaryTests
             // observe: delivery, exchanges and the closure poll are all untouched.
             nameof(OperatorConsole.SetConversationArchivedAsync),
             nameof(OperatorConsole.CountOmittedConversationsAsync),
+            nameof(OperatorConsole.ArchiveConversationsAsync),
+
+            // Which conversations agents are at work on (§11.6). It reads across every pair, as describing who waits does.
+            nameof(OperatorConsole.DescribeWorkAsync),
 
             // A person's stop of an agent, a safe restart's hold (§14), and ending either. Operator operations because an agent
             // able to stop a peer would be deciding that nothing starts it, and one able to end a stop would undo a person's

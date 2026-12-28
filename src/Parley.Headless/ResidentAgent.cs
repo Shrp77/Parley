@@ -71,6 +71,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     private readonly Lock _ownLock = new();
     // The count and the list together, replaced whole, so a reader never sees one without the other.
     private volatile BackgroundSnapshot _background = BackgroundSnapshot.None;
+    // Whether a task left the list since the last result: the turn that ends next is the one that read it.
+    private bool _taskEndedSinceResult;
     // When the count last fell to none, by the clock's timestamp; 0 when it never did.
     private long _backgroundEnded;
     private volatile bool _answeredOnce;
@@ -1020,6 +1022,7 @@ public sealed class ResidentAgent : IAsyncDisposable
                     Volatile.Write(ref _backgroundEnded, _clock.GetTimestamp());
                 }
 
+                _taskEndedSinceResult |= _background.Listed.Select(task => task.Id).Except(now.Listed.Select(task => task.Id)).Any();
                 _background = now;
                 Notify(w => w.BackgroundChanged(now));
             }
@@ -1085,6 +1088,15 @@ public sealed class ResidentAgent : IAsyncDisposable
 
             Pair(evt);
             _answeredOnce = true;
+
+            if (_taskEndedSinceResult)
+            {
+                _taskEndedSinceResult = false;
+
+                var over = _background with { Sequence = BackgroundSnapshot.NextSequence(), TurnOver = true };
+
+                Notify(w => w.BackgroundChanged(over));
+            }
         }
     }
 

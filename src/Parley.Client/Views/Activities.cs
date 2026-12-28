@@ -376,7 +376,10 @@ public static class Activities
             return new Activity(presence);
         }
 
-        if (turns.RunningSince is { } running)
+        // Whether it is busy is the broker's rule and the list's too, so no surface says otherwise (SPEC.md §11.6).
+        var busy = AgentAtWork.BusyOf(agent);
+
+        if (busy == Busy.Turn && turns.RunningSince is { } running)
         {
             return agent.Presence == AgentPresence.Running
                 ? new Activity(Doing.Working, running, BackgroundTasks: turns.BackgroundTasks, Tasks: turns.Named)
@@ -400,7 +403,7 @@ public static class Activities
         }
 
         // Its turn ended but work it started runs on, and it takes that up on its own: neither stopped nor idle.
-        if (turns.BackgroundTasks > 0 && agent.Presence == AgentPresence.Running)
+        if (busy == Busy.Background)
         {
             return new Activity(Doing.Background, BackgroundTasks: turns.BackgroundTasks, Tasks: turns.Named);
         }

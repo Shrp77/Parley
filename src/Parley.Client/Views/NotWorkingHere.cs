@@ -448,7 +448,11 @@ public sealed record NotWorkingHere(
     }
 
     /// <summary>When, as short as it can be: the time of day today, with the day before it on any other.</summary>
-    private static string When(DateTimeOffset at, DateTimeOffset now, PersonClock? clock)
+    /// <param name="at">The instant.</param>
+    /// <param name="now">Now.</param>
+    /// <param name="clock">The zone, or null for this machine's.</param>
+    /// <returns>For example <c>at 2:43 PM</c>.</returns>
+    internal static string When(DateTimeOffset at, DateTimeOffset now, PersonClock? clock)
     {
         clock ??= PersonClock.Here;
 

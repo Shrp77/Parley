@@ -91,12 +91,7 @@ public static class RunnerHolds
     /// reports after the stop cleared the reason. Such an agent is not running, so it is said to be stopped and offered
     /// <i>Start it</i>, never promised a restart that will not come.
     /// </remarks>
-    public static RunnerProblem? HeldBy(AgentRecord agent)
-    {
-        ArgumentNullException.ThrowIfNull(agent);
-
-        return agent.Presence == AgentPresence.Running && !agent.Held ? agent.Turns?.Problem : null;
-    }
+    public static RunnerProblem? HeldBy(AgentRecord agent) => AgentAtWork.RunnerHeld(agent);
 
     /// <summary>Whether an agent is working again by its runner: running, not held or retired, its turns reported by a node
     /// that is here, and nothing holding it. Only such an agent may be said to have been restarted once its banner goes.</summary>

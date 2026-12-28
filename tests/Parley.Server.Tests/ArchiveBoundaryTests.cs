@@ -55,7 +55,7 @@ public sealed class ArchiveBoundaryTests
 
         Assert.True((await SendAsync(orders, billing, "who owns the totals", token)).Ok, "the first request was refused");
 
-        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ConversationRequest { ConversationId = "a-discussion" }, cancellationToken: token);
+        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { "a-discussion" } }, cancellationToken: token);
 
         Assert.True((await SendAsync(orders, billing, "and who owns the reconciliation", token)).Ok, "a request into an archived conversation was refused");
     }
@@ -73,7 +73,7 @@ public sealed class ArchiveBoundaryTests
         await using var __ = billing;
 
         await SendAsync(orders, billing, "who owns the totals", token);
-        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ConversationRequest { ConversationId = "a-discussion" }, cancellationToken: token);
+        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { "a-discussion" } }, cancellationToken: token);
         await SendAsync(orders, billing, "and the reconciliation", token);
 
         var listed = await broker.ConnectAsOperator().ListConversationsAsync(new Wire.ListConversationsRequest { IncludeArchived = true }, cancellationToken: token);
@@ -94,7 +94,7 @@ public sealed class ArchiveBoundaryTests
         await using var __ = billing;
 
         await SendAsync(orders, billing, "who owns the totals", token);
-        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ConversationRequest { ConversationId = "a-discussion" }, cancellationToken: token);
+        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { "a-discussion" } }, cancellationToken: token);
 
         var export = await broker.ConnectAsOperator().ExportAsync(new Wire.ExportRequest { ConversationId = "a-discussion" }, cancellationToken: token);
 
@@ -143,7 +143,7 @@ public sealed class ArchiveBoundaryTests
         await using var __ = billing;
 
         await SendAsync(orders, billing, "who owns the totals", token);
-        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ConversationRequest { ConversationId = "a-discussion" }, cancellationToken: token);
+        await broker.ConnectAsOperator().ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { "a-discussion" } }, cancellationToken: token);
 
         var hiding = await broker.ConnectAsOperator().ListConversationsAsync(new Wire.ListConversationsRequest(), cancellationToken: token);
 
@@ -175,7 +175,9 @@ public sealed class ArchiveBoundaryTests
 
         await using var broker = await LoopbackBroker.StartAsync(token);
 
-        Assert.False((await broker.ConnectAsOperator().ArchiveAsync(new Wire.ConversationRequest { ConversationId = "nothing-here" }, cancellationToken: token)).Changed);
+        var reply = await broker.ConnectAsOperator().ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { "nothing-here" } }, cancellationToken: token);
+
+        Assert.Equal((0, 1), (reply.Archived, reply.Unchanged));
     }
 
     [Fact]
@@ -189,7 +191,7 @@ public sealed class ArchiveBoundaryTests
 
         foreach (var id in new[] { "../../etc/passwd", "a/b", "a:b" })
         {
-            Assert.False((await broker.ConnectAsOperator().ArchiveAsync(new Wire.ConversationRequest { ConversationId = id }, cancellationToken: token)).Changed);
+            Assert.Equal(0, (await broker.ConnectAsOperator().ArchiveAsync(new Wire.ArchiveRequest { ConversationIds = { id } }, cancellationToken: token)).Archived);
         }
     }
 }
