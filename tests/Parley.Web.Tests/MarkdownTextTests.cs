@@ -21,6 +21,22 @@ public sealed class MarkdownTextTests
     }
 
     [Theory]
+    [InlineData("exchange #3 {0}abc exchange #5")]
+    [InlineData("exchange #3 {0}abc exchange #5 {0}def")]
+    [InlineData("exchange #3 &#x202E;abc exchange #5 `{0}` *x{0}* &#x202E;")]
+    [InlineData("{0}[words{0}](javascript:1) {0}then exchange #5{0}")]
+    [InlineData("a{0} ![words{0}](https://example.test/a.png) b{0} exchange #7 c{0}")]
+    public void A_character_that_reorders_a_line_never_reaches_the_page_beside_a_button_or_a_link_made_words(string text)
+    {
+        var html = Html(text.Replace("{0}", ((char)0x202E).ToString(), StringComparison.Ordinal));
+
+        Assert.DoesNotContain((char)0x202E, html);
+        Assert.DoesNotContain("202E", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("8238", html, StringComparison.Ordinal);
+        Assert.Contains("exchange-ref", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("**strong**", "<strong>strong</strong>")]
     [InlineData("*leaning*", "<em>leaning</em>")]
     [InlineData("`code`", "<code>code</code>")]
