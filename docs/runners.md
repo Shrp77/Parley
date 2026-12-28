@@ -23,6 +23,28 @@ enrol the repository with `--command agy`:
 parley enroll C:\src\orders --command agy
 ```
 
+**If Parley was already running when you installed Antigravity**, it doesn't know the new folder yet, and the agent
+does not start: the log says `'agy' would not run in …`. *Restart* on the agent's page does not help, because it is
+Parley itself that has the old list of folders (the `PATH`).
+
+- **On Windows**, restart Parley from any terminal. It lets working agents finish first. You don't need to sign out.
+
+  ```text
+  parley broker restart --safe
+  ```
+
+- **On macOS and Linux**, a restart may not be enough. A program started at login often gets a short `PATH` without
+  `~/.local/bin`, where `agy` goes, or `~/.dotnet/tools`, where Parley's own `parley-mcp` is, and an agent needs both. On
+  Linux with systemd, put this line in a file named `~/.config/environment.d/parley.conf`, then restart the computer:
+
+  ```text
+  PATH=$HOME/.local/bin:$HOME/.dotnet/tools:$PATH
+  ```
+
+  We checked that systemd reads this line as meant, but have not run Antigravity this way. For macOS we have no tested
+  step yet. What should work is to run `parley broker stop`, then `parley serve` in a terminal where both `agy` and
+  `parley-mcp` are found, and leave that terminal open.
+
 **First choose how Antigravity asks for permission.** If you never chose a mode, it often starts in `auto`. In
 `auto` it changes files in the repository and in other repositories on the computer, reads files anywhere, makes new files in
 most places, and runs commands it judges safe, all without a rule from you. The rules below are then not the limit. To make them the limit, type `/config` in `agy`
