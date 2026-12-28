@@ -80,7 +80,10 @@ write to, such as *Write to orders*. Tap it to write. The *To* line comes up abo
 pages and the timeline make room until you leave it. Words you have not sent stay in the box.
 
 **The top bar** of a conversation says, in small letters, the project, the console's version and when the page was read. Under that is
-the conversation's name.
+the conversation's name, and beside it, or under it on a tablet and a phone, how the conversation stands, in the same words as
+[the list of conversations](#conversations): *Working: orders*, *Waiting on you* or *Open*. It changes while you read. On a phone *Waiting on you*
+is said by its button there. Tap the name on a phone to see only the requests being worked on or stopped, as **Show** does on
+a wider screen.
 
 The timeline beside a conversation follows you: it rings the tick of the message you are reading and scrolls itself to keep that tick in view. It has no scrollbar. Scroll it with the wheel or the touch screen, and while the pointer is on it, it is yours and is not moved.
 
@@ -524,9 +527,11 @@ each helper is doing.
 **To find the work in a long conversation,** look just above the message box. A bar says who is working here, such as
 *2 agents are working: orders, billing*, and on its own line who stopped and still owes you a word here, such as *1 agent is not
 working: inventory*. It takes two lines at most, so on a small screen the names may be cut short, never the count. A phone held
-sideways is too low for the bar, and one held upright keeps the room for the messages: look at the requests themselves, which say the same. Press
+sideways is too low for the bar, and one held upright keeps the room for the messages: tap the conversation's name at the top instead. An agent can also work for the conversation
+and for no request in it. Then the bar says what it is doing after its name, such as *catalogue (Making small copies of the
+pictures)*, and has no **Show**.
 
-**Show** to see only the requests being worked on or stopped, each with its latest message.
+Press **Show** to see only the requests being worked on or stopped, each with its latest message.
 **Show everything** brings the rest back, and so does sending a message or a reply, so you always see what you sent. *Being worked
 on*, beside *Only between me and an agent*, is the same choice, and it works together with the other filters. When you send while
 only other filters are on, they stay unless they would hide what you sent, and then everything is shown. *Being worked on* lasts
@@ -535,7 +540,8 @@ browser's Back takes you back to only the requests being worked on. On a phone, 
 when a link showed everything while *Find* was open, everything stays shown. Unlike the other filters it is
 not remembered for your next visit, so a new question to you is never hidden when you come back. While you read one thread, the
 bar names who is working again, because the thread is shown whole. When Parley knows of no work here while you look at only those
-requests, the page says *Nothing here is known to be worked on or stopped*. An agent you opened yourself may still be working.
+requests, the page says *No request here is known to be worked on or stopped*. An agent you opened yourself may still be working.
+If Parley can't read what the agents are doing, the last line of the conversation says that, and nothing says who is working.
 In the terminal, the list beside the conversation says who is working and who stopped.
 
 **When an agent read your message and stopped,** the web console says so at the foot of the request it owes a word on:
@@ -952,6 +958,8 @@ timezone, sortable either way.
   already closed. *Waiting on you* means you have the next word on something in it, a to-do included. *Open* means a question or a
   request there has no answer yet, and neither of the others is so. With no tag, nothing is open and nobody is known to be
   working on it. In the web console, *Only those being worked on* under *Filter* shows just the first kind.
+  These are in a column of their own, *State*, or under the name where the list is narrow. The list of a phone leaves out how many
+  messages there are and who is in a conversation between agents: open the row to see them.
 - **Archive** files a conversation out of the list. One that an agent is working on stays where it is, and you are told who is
   working. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
@@ -976,7 +984,8 @@ timezone, sortable either way.
     participant holding open work is told your reason.
 
   Archiving changes at most 500 conversations at a time, and ending at most 100. Each row also has
-  its own Archive button.
+  its own Archive button, an icon on a phone. A row that an agent is working on has none until the work is over.
+
 - **Destroy** deletes a conversation and every participant's half of it. It is described first,
   and keeping is offered first. If a move had split a question from what settled it, and what settled it goes, the
   question stays in its conversation and reads as closed.

@@ -95,8 +95,10 @@ Read this before adding or changing a page, a box or a handler in the web consol
   desktop draw only the side menu's five, so a part has two buttons and one of them is in view: the script gives the focus back to that
   one. A short word is drawn under each icon, and the button's name says it in full, with the count.
 - **A conversation's top bar has two lines** (`header.in-conversation`): small, the project, the build and when the page was read;
-  then the name. The state goes in `#conversation-state`, beside the name on a desktop and under it on a tablet and a phone, and takes
-  no room while it is empty. A phone leaves out when the page was read, which is at the foot of *Details*, and the bell, which is
+  then the name. The state is in `#conversation-state` (`_ConversationState`, `@section State`), beside the name on a desktop and under
+  it on a tablet and a phone, and takes no room while it is empty. It is `DetailModel.Tags`, drawn by the list's own `_StateTag`; the
+  follow replaces it, and the digest is over it. A phone leaves out *Waiting on you*, which its button says, and there the name and the
+  state are one link (`.where-show`) that does what the bar's *Show* does, drawn when the bar would offer it. A phone also leaves out when the page was read, which is at the foot of *Details*, and the bell, which is
   *Notifications* in *More*, with its count on *More*. Every other page keeps the bell in its top bar.
 - **Being connected has no sign.** When no project's seat is held, the frame says *Not connected* with an icon, `role="status"`, in the
   place of the state. It is true as of the page's own reading and is not asked again while the page is open. A page that defers its
@@ -129,6 +131,11 @@ Read this before adding or changing a page, a box or a handler in the web consol
   meet it, and it is shown only where the script runs.
 - **What an act on the list did is said once, from TempData** (`AgentsModel.Did`), never from the address, which anybody can write a
   link to. Its words are `ArchiveWords`', and a row's tags `StateTags`', as in the terminal.
+- **Each part of a row in the Conversations list has a fixed place** (`specs/080-working-state/`), so the first tags of all rows start
+  at one pixel and all rows are equally high. The list asks its own width, not the window's, because a pinned graph takes half of it
+  (`@container grid`): *State* is a column down to 56rem, then a line under the name, and at 40rem the time is short, *Archive* is an
+  icon of 48px, and the opened row says what was left out. A row with an agent at work has an empty `.row-act`, never one cell
+  less. A new part needs a place at each width.
 - **The Conversations list's place (the agent picked, the switches, the order) is one type, `ConversationsPlace`.** Every
   link and form that changes the list or acts on its rows takes the place from it and hands it on, and so does the way
   back from *End selected* and *Destroy* (FR-011 of `specs/068-hide-agent-only/`). A conversation's own page does not
@@ -136,7 +143,11 @@ Read this before adding or changing a page, a box or a handler in the web consol
 - **Who is at work is said on the Request it holds, and nowhere else on the page** (`WorkHere`,
   `specs/076-work-in-the-request/`). `WorkHere` decides where, for this page and the terminal's room; whether an agent is
   busy is `Activities`', and whether it has stopped is `NotWorkingHere`'s. The strip (`_WorkStrip.cshtml`) is in the
-  Request's bubble and in the followed region; the bar (`_WorkBar.cshtml`) is the first row of the message box and is swapped
+  Request's bubble and in the followed region, on a closed Request too. An agent can have a row on several Requests, so a row's `id` is the
+  agent and the exchange, and the script finds an agent by `data-work`. Under a Request `.stopped-line` says who stopped and sent
+  nothing, and `.end-line` is last: that the conversation is finished, or that the agents could not be read (`AgentsProblem`), and then
+  nothing says who is working. Both are plain text, no live region. The bar
+ (`_WorkBar.cshtml`) is the first row of the message box and is swapped
   beside it by the follow, which puts back the lists that were open and the focus (on the row, when what had it is gone; then
   on the entry; then on the bar, or the message box's form with no bar, never its text box, which opens a phone's keyboard).
   In a window under 600 px high (a phone held sideways) and on a phone the bar is not drawn, because it left the messages no room. While
@@ -167,8 +178,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   with it every filter when any would hide the message (`data-just-sent` for a send with files); Mark as done, Close,
   *Start it* and *Ask which are still open* leave it. With no script a link to a hidden message, such as one in *Waiting on
   you*, still shows that message (`:target`). It keeps the Requests with a strip, worked on or stopped, and each one's latest
-  message, and hides notes and placed files. With no strip the bar says that nothing is *known* to be worked on, never that
-  nothing is. The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
+  message, and hides notes and placed files. With no strip the bar says that no Request is *known* to be worked on, never
+  that none is.
+ The bar names both kinds of agent, on a line each, from the same list as the strips (`DetailModel.Work`), never
   a second reading. Its words take two lines at most at every width and text size: they are written whole, for a screen
   reader and the title, and the style cuts the names, never the count.
 - **On a phone the message box is one row that is always there**: the words, the paper clip, *Send*. Tapped, it says who the words go to
