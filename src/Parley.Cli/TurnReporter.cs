@@ -238,6 +238,72 @@ internal sealed class TurnReporter(Wire.Nodes.NodesClient nodes, string machine,
         }
     }
 
+    /// <summary>Answers how this machine's memory stands.</summary>
+    /// <param name="token">The question's.</param>
+    /// <param name="report">The answer.</param>
+    /// <returns>A task that completes when it has been answered, or could not be: then the person is told that it did not answer.</returns>
+    internal async Task AnswerMemoryAsync(string token, Parley.Core.MemoryReport report)
+    {
+        try
+        {
+            _ = await nodes.AnswerMemoryAsync(
+                new Wire.MemoryAnswer { Token = token, Report = Said(report) }, deadline: DateTime.UtcNow.AddSeconds(5)).ConfigureAwait(false);
+        }
+        catch (RpcException)
+        {
+            // The one who asked has gone on by now.
+        }
+    }
+
+    private static Wire.MemoryReport Said(Parley.Core.MemoryReport report) => new()
+    {
+        AtUtc = Stamp(report.At),
+        Count = report.Count switch
+        {
+            Parley.Core.MemoryCount.Promised => Wire.MemoryCount.Promised,
+            Parley.Core.MemoryCount.AvailableAndSwap => Wire.MemoryCount.AvailableAndSwap,
+            _ => Wire.MemoryCount.NotRead,
+        },
+        LimitBytes = report.LimitBytes,
+        LeftBytes = report.LeftBytes,
+        SetAsideBytes = report.SetAsideBytes,
+        RamBytes = report.RamBytes,
+        AvailableBytes = report.AvailableBytes,
+        HoldBelowBytes = report.HoldBelowBytes,
+        ReleaseAtBytes = report.ReleaseAtBytes,
+        GuessBytes = report.GuessBytes,
+        RunsNeeded = report.RunsNeeded,
+        Waiting =
+        {
+            report.Waiting.Select(one => new Wire.MemoryWaiter
+            {
+                Agent = one.Agent, Project = one.Project, SinceUtc = Stamp(one.Since), NeedsBytes = one.NeedsBytes, Kind = one.Kind,
+                ExpectsBytes = one.ExpectsBytes, Learnt = one.Learnt, Command = one.Command,
+            }),
+        },
+        Holders =
+        {
+            report.Holders.Select(one => new Wire.MemoryHolder
+            {
+                Program = one.Program, Processes = one.Processes, Bytes = one.Bytes, OfAnAgent = one.OfAnAgent,
+            }),
+        },
+        Points =
+        {
+            report.Points.Select(one => new Wire.MemoryPoint
+            {
+                AtUtc = Stamp(one.At), LeftBytes = one.LeftBytes, AvailableBytes = one.AvailableBytes, Held = one.Held,
+            }),
+        },
+        Kinds =
+        {
+            report.Kinds.Select(one => new Wire.MemoryKind
+            {
+                Kind = one.Kind, Repository = one.Repository, SetsAsideBytes = one.SetsAsideBytes, Runs = one.Runs, Known = one.Known,
+            }),
+        },
+    };
+
     private static Wire.MemoryWait? Said(Parley.Core.MemoryWait? wait) => wait is { } waits
         ? new Wire.MemoryWait { SinceUtc = Stamp(waits.Since), FreeBytes = waits.FreeBytes, NeedsBytes = waits.NeedsBytes, Opened = waits.Opened }
         : null;

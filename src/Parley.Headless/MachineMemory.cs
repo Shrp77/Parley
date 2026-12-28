@@ -13,6 +13,12 @@ namespace Parley.Headless;
 /// </remarks>
 public readonly record struct MachineMemory(long FreeBytes, long TotalBytes)
 {
+    /// <summary>The RAM this machine has. For a person to see: no decision goes by it.</summary>
+    public long RamBytes { get; init; }
+
+    /// <summary>The RAM no program is using, which is what the system's own tools show as available. No decision goes by it either.</summary>
+    public long AvailableRamBytes { get; init; }
+
     /// <summary>Reads this machine's memory now.</summary>
     /// <returns>The reading, or null where it cannot be read: then nothing may be held for it.</returns>
     public static MachineMemory? Read()
@@ -64,7 +70,9 @@ public readonly record struct MachineMemory(long FreeBytes, long TotalBytes)
             }
         }
 
-        return available is { } free && total is { } all ? new MachineMemory(free + swapFree, all + swapTotal) : null;
+        return available is { } free && total is { } all
+            ? new MachineMemory(free + swapFree, all + swapTotal) { RamBytes = all, AvailableRamBytes = free }
+            : null;
     }
 
     [SupportedOSPlatform("windows")]
@@ -74,6 +82,10 @@ public readonly record struct MachineMemory(long FreeBytes, long TotalBytes)
 
         return GlobalMemoryStatusEx(ref status)
             ? new MachineMemory((long)status.AvailableToPromise, (long)status.PromiseLimit)
+            {
+                RamBytes = (long)status.TotalRam,
+                AvailableRamBytes = (long)status.AvailableRam,
+            }
             : null;
     }
 

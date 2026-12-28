@@ -28,7 +28,7 @@ public sealed class LearntMemory
     internal const int RunsKept = 10;
 
     /// <summary>How many runs it takes before what was measured is used.</summary>
-    internal const int RunsNeeded = 3;
+    public const int RunsNeeded = 3;
 
     /// <summary>How many kinds are kept. The one measured longest ago goes first.</summary>
     internal const int KindsKept = 500;

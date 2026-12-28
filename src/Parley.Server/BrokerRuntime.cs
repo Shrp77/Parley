@@ -119,6 +119,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     // Agents that a session somebody opened asked for room for: its command may wait, though no node has said so yet.
     private readonly ConcurrentDictionary<AgentName, bool> _openedAsked = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<RoomReply>> _roomAsked = new(StringComparer.Ordinal);
+
+    // The same for how a machine's memory stands.
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<Wire.MemoryReport?>> _memoryAsked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
     // Agents whose setup was wrong when their node left: asked to start at its next join, since it may have been put right, or the
@@ -3273,6 +3276,48 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
     /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
     private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
+
+    /// <summary>How long a node has to say how its memory stands. A person waits for the page.</summary>
+    internal static readonly TimeSpan MemoryPatience = TimeSpan.FromSeconds(5);
+
+    /// <summary>Asks a machine's node how its memory stands, for the person (SPEC.md §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="over">How far back its readings go.</param>
+    /// <param name="cancellationToken">Ends with the call.</param>
+    /// <returns>What it said, or null when no node is joined from there or it did not answer in time.</returns>
+    /// <remarks>Handed on and kept nowhere: it names the programs a person runs, and it is old as soon as it is read.</remarks>
+    public async Task<Wire.MemoryReport?> DescribeMemoryAsync(string machine, TimeSpan over, CancellationToken cancellationToken)
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<Wire.MemoryReport?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _memoryAsked[token] = answer;
+
+        try
+        {
+            return _nodes.TryGetValue(machine, out var node) && node.TellMemory(token, over)
+                ? await answer.Task.WaitAsync(MemoryPatience, cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+        finally
+        {
+            _ = _memoryAsked.TryRemove(token, out _);
+        }
+    }
+
+    /// <summary>Takes a node's answer to <see cref="DescribeMemoryAsync"/>.</summary>
+    /// <param name="token">The question's. One nobody waits for any more is ignored.</param>
+    /// <param name="report">The answer.</param>
+    public void MemoryAnswered(string token, Wire.MemoryReport? report)
+    {
+        if (_memoryAsked.TryRemove(token, out var asked))
+        {
+            _ = asked.TrySetResult(report);
+        }
+    }
 
     /// <summary>A node's answer to whether an agent may start a heavy command.</summary>
     /// <param name="Wait">What it waits for, or null when it may start now.</param>

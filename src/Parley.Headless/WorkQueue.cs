@@ -13,6 +13,9 @@ public sealed record WaitingWork(string Key, DateTimeOffset SinceUtc, bool FromP
 /// <param name="Taken">What the work is seen to have taken already, which every reading shows, or null when nobody watches it.</param>
 public readonly record struct ExpectedMemory(long Bytes, TimeSpan For, bool Learnt = false, Func<long>? Taken = null)
 {
+    /// <summary>The kind of command, or null for an agent's start or turn, and when it is not known.</summary>
+    public string? Kind { get; init; }
+
     /// <summary>An agent's start or turn.</summary>
     public static ExpectedMemory Turn { get; } = new(1L << 30, TimeSpan.FromSeconds(20));
 
@@ -47,6 +50,19 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
             {
                 return [.. InOrder().Select(entry => entry.Work)];
             }
+        }
+    }
+
+    /// <summary>What a piece of waiting work is expected to take.</summary>
+    /// <param name="key">What it is for.</param>
+    /// <returns>That, or null when nothing waits under the key.</returns>
+    public ExpectedMemory? ExpectedFor(string key)
+    {
+        lock (_gate)
+        {
+            var at = _waiting.FindIndex(entry => string.Equals(entry.Work.Key, key, StringComparison.Ordinal));
+
+            return at < 0 ? null : _waiting[at].Expects;
         }
     }
 

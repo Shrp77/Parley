@@ -1,6 +1,7 @@
 # Plan 081: Parley learns what commands really take, and shows where the memory went
 
-Spec: [spec.md](spec.md). The look: two drawings owed to the person in exchange #465. Phase B waits for their choice, phase A does not.
+Spec: [spec.md](spec.md). The look: layout A, chosen by the person in exchange #465, in a section of its own. The
+section waits for the second round of drawings; T008, T009 and T011 do not.
 
 ## Decisions
 

@@ -122,6 +122,16 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
+    public override Task<Wire.Empty> AnswerMemory(Wire.MemoryAnswer request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        _runtime.MemoryAnswered(request.Token, request.Report);
+
+        return Task.FromResult(new Wire.Empty());
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// <b>Ignored rather than refused when it does not check out</b> (SPEC.md §11.6): an agent on another machine, a node
     /// not joined, an agent this broker does not know, a time that does not parse. A node never fails a turn over a
@@ -583,6 +593,13 @@ public sealed class JoinedNode : IAsyncDisposable
         {
             AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken, SubAgent = subAgent, Kind = kind },
         });
+
+    /// <summary>Asks the node how its machine's memory stands.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <param name="over">How far back its readings go.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool TellMemory(string token, TimeSpan over) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { TellMemory = new Wire.TellMemory { Token = token, Minutes = (int)over.TotalMinutes } });
 
     /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>

@@ -51,6 +51,63 @@ public sealed class WorkWaitsForMemoryTests
             return Task.CompletedTask;
         }, _said, Ct);
 
+    [Fact]
+    public async Task A_person_is_told_what_waits_what_it_takes_and_what_was_learnt()
+    {
+        foreach (var run in new[] { 1, 1, 1 })
+        {
+            _gate.Learnt.Ran("go test", "billing", run * Gibibyte / 2);
+        }
+
+        _gate.Learnt.Ran("npm test", "orders", Gibibyte);
+
+        await Pass("orders@devbox");
+        Assert.NotNull(await _gate.AskRoomAsync(
+            "billing@devbox", "beta", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: "go test"));
+
+        var report = _gate.Report(TimeSpan.FromHours(1), []);
+
+        Assert.Equal((64 * Gibibyte, 2 * Gibibyte, 0L), (report.LimitBytes, report.LeftBytes, report.SetAsideBytes));
+        Assert.Equal(MemoryLimits.For(64 * Gibibyte).HoldBelow, report.HoldBelowBytes);
+
+        Assert.Equal(
+            [("orders@devbox", "alpha", "", false, false), ("billing@devbox", "beta", "go test", true, true)],
+            report.Waiting.Select(one => (one.Agent, one.Project, one.Kind, one.Learnt, one.Command)));
+
+        // A known small command waits for less than what nobody measured, and says what it takes.
+        Assert.True(report.Waiting[1].NeedsBytes < report.Waiting[0].NeedsBytes);
+        Assert.InRange(report.Waiting[1].ExpectsBytes, Gibibyte / 2, Gibibyte * 6 / 10);
+
+        Assert.Equal([("go test", "billing", 3, true), ("npm test", "orders", 1, false)], report.Kinds.Select(one => (one.Kind, one.Repository, one.Runs, one.Known)));
+        Assert.Equal(report.GuessBytes, report.Kinds[1].SetsAsideBytes);
+    }
+
+    [Fact]
+    public async Task A_wait_that_ended_before_the_next_reading_still_shows_in_the_hour()
+    {
+        await Pass("orders@devbox");
+        Assert.True(_gate.Remove("orders@devbox", "alpha"));
+        Assert.Empty(_gate.Waiting);
+
+        _gate.Remember();
+        _gate.Remember();
+
+        Assert.Equal([true, false], _gate.Report(TimeSpan.FromHours(1), []).Points.Select(point => point.Held));
+    }
+
+    [Fact]
+    public void A_machine_whose_memory_cannot_be_read_says_so_and_has_a_gap_in_its_hour()
+    {
+        _gate.Read = () => null;
+        _gate.Remember();
+
+        var report = _gate.Report(TimeSpan.FromHours(1), []);
+
+        Assert.Equal(MemoryCount.NotRead, report.Count);
+        Assert.Empty(report.Points);
+        Assert.Empty(report.Holders);
+    }
+
     private async Task UntilAsync(Func<bool> true_)
     {
         for (var look = 0; look < 500 && !true_(); look++)

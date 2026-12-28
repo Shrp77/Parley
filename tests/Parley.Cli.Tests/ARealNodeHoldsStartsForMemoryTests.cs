@@ -91,6 +91,19 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             await Task.Delay(300, Ct);
             Assert.Empty(_residents);
 
+            // The person asks how the machine stands, and its node says who waits, in order, with the largest programs.
+            var stands = await person.DescribeMemoryAsync(Name("orders").Machine, TimeSpan.FromHours(1), Ct);
+            Assert.NotNull(stands);
+            Assert.Equal((64 * Gibibyte, 2 * Gibibyte), (stands.LimitBytes, stands.LeftBytes));
+            Assert.Equal(gate.Waiting.Select(work => work.Key), stands.Waiting.Select(one => $"{one.Project}/{one.Agent}"));
+            Assert.All(stands.Waiting, one => Assert.False(one.Command));
+            Assert.Null(await person.DescribeMemoryAsync("nowhere", TimeSpan.FromHours(1), Ct));
+
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+            {
+                Assert.InRange(stands.Holders.Count, 1, MemoryHolders.Most);
+            }
+
             // Stopped while it waits: it is not started when there is room.
             _ = await _broker.Operators.StopAsync(new Wire.StopRequest { Agent = Name("billing").Value }, cancellationToken: Ct);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 2), said);

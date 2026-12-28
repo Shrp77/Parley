@@ -250,6 +250,54 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return reply.Changed;
     }
 
+    /// <summary>How a machine's memory stands, asked of its node now (SPEC.md §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="over">How far back its readings go, up to a day.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What its node said, or null when none is joined from there, it did not answer in time, or what it said has no time.</returns>
+    public async Task<MemoryReport?> DescribeMemoryAsync(string machine, TimeSpan over, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.DescribeMemoryAsync(
+            new Wire.DescribeMemoryRequest { Machine = machine, Minutes = (int)over.TotalMinutes }, cancellationToken: cancellationToken);
+
+        if (reply.Report is not { } said || Read(said.AtUtc) is not { } at)
+        {
+            return null;
+        }
+
+        return new MemoryReport(
+            at,
+            said.Count switch
+            {
+                Wire.MemoryCount.Promised => MemoryCount.Promised,
+                Wire.MemoryCount.AvailableAndSwap => MemoryCount.AvailableAndSwap,
+                _ => MemoryCount.NotRead,
+            },
+            said.LimitBytes,
+            said.LeftBytes,
+            said.SetAsideBytes,
+            said.RamBytes,
+            said.AvailableBytes,
+            said.HoldBelowBytes,
+            said.ReleaseAtBytes,
+            said.GuessBytes,
+            said.RunsNeeded)
+        {
+            Waiting =
+            [
+                .. said.Waiting.Where(one => Read(one.SinceUtc) is not null).Select(one => new MemoryWaiter(
+                    one.Agent, one.Project, Read(one.SinceUtc)!.Value, one.NeedsBytes, one.Kind, one.ExpectsBytes, one.Learnt, one.Command)),
+            ],
+            Holders = [.. said.Holders.Select(one => new MemoryHolder(one.Program, one.Processes, one.Bytes, one.OfAnAgent))],
+            Points =
+            [
+                .. said.Points.Where(one => Read(one.AtUtc) is not null)
+                    .Select(one => new MemoryPoint(Read(one.AtUtc)!.Value, one.LeftBytes, one.AvailableBytes, one.Held)),
+            ],
+            Kinds = [.. said.Kinds.Select(one => new MemoryKind(one.Kind, one.Repository, one.SetsAsideBytes, one.Runs, one.Known))],
+        };
+    }
+
     /// <summary>Reads a wait for memory.</summary>
     /// <param name="wait">The wire value.</param>
     /// <returns>The wait, or null when there is none, or none with a time.</returns>

@@ -279,7 +279,7 @@ public sealed class WorkQueueTests
         var read = MachineMemory.ParseLinux(
             ["MemTotal:       1000 kB", "MemFree: 5 kB", "MemAvailable:    400 kB", "SwapTotal: 200 kB", "SwapFree: 50 kB"]);
 
-        Assert.Equal(new MachineMemory(450 * 1024, 1200 * 1024), read);
+        Assert.Equal(new MachineMemory(450 * 1024, 1200 * 1024) { RamBytes = 1000 * 1024, AvailableRamBytes = 400 * 1024 }, read);
         Assert.Null(MachineMemory.ParseLinux(["MemTotal: 1000 kB"]));
     }
 

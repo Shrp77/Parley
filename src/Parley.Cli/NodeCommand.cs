@@ -398,6 +398,18 @@ public static class NodeCommand
                                 await AskRoomAsync(command.AskRoom).ConfigureAwait(false);
                                 break;
 
+                            // Beside the commands and not in their way: it lists every process, and a start must not wait for that.
+                            case Wire.NodeCommand.CommandOneofCase.TellMemory:
+                                var asks = command.TellMemory;
+                                _ = Task.Run(
+                                    () => new TurnReporter(nodes, request.Machine, output).AnswerMemoryAsync(
+                                        asks.Token,
+                                        MemoryGate.For(residents).Report(
+                                            TimeSpan.FromMinutes(asks.Minutes),
+                                            [.. residents.Values.Where(agent => agent.IsAlive).Select(agent => agent.ProcessId)])),
+                                    cancellationToken);
+                                break;
+
                             case Wire.NodeCommand.CommandOneofCase.LetThrough:
                                 await MemoryGate.For(residents).GoAnywayAsync(command.LetThrough.Agent, project, output)
                                     .ConfigureAwait(false);

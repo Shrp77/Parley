@@ -2,7 +2,7 @@
 
 **Feature Branch**: `081-memory-use`
 **Created**: 2026-12-28
-**Status**: Draft. The measuring is agreed; the screens wait for the person's choice between two drawings
+**Status**: Draft. The measuring is agreed. For the screens the person chose layout A on 2026-12-28, in a section of its own
 **Input**: The person, 2026-12-28: "Your memory allocation / reservation rules may be too strict." Then: "start tracking the actual
 usage by command type (remember to differentiate between technologies too - a dotnet test or build might take a bunch more
 space than a go equivalent). Another thing we can do is actually add a server memory graph to Parley that shows the 'reserved'
@@ -120,4 +120,6 @@ A list of kinds, with the usual amount, how often it was measured, and the first
 
 - Recovering a command that failed for want of memory, and asking between the steps of Parley's own test script, were offered in
   exchange #462. The person chose neither, so they are out of this feature.
-- The screens follow the drawing that the person approves; FR-009 and Story 4 are adjusted to it.
+- The person's answers of 2026-12-28 (exchange #465): layout A, one bar first and the hour below it; the largest programs' names
+  and sizes may be sent to the broker for the list; and the page is a section of its own in the main navigation, because under
+  All Agents it is hidden. The section's name and place wait for the second round of drawings.

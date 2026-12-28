@@ -29,6 +29,9 @@ internal sealed class MemoryGate
     private bool _runs;
     private int _kept;
 
+    // Not 0 once work has begun to wait since the last reading: a wait shorter than the time between two still shows.
+    private int _heldSince;
+
     // From the clock, so a node that starts again is never behind what the one before it said.
     private long _sequence = DateTimeOffset.UtcNow.Ticks;
 
@@ -69,7 +72,110 @@ internal sealed class MemoryGate
         if (Interlocked.Exchange(ref _kept, 1) == 0)
         {
             Learnt = new LearntMemory(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configuration))!, "memory-use.json"));
+            _ = RememberAsync(new WeakReference<MemoryGate>(this));
         }
+    }
+
+    /// <summary>What this machine's memory was, for a person to see.</summary>
+    internal MemoryHistory History { get; } = new();
+
+    // It ends with the gate, which ends with the agents it is for: no one project may end it, because the machine's node goes on.
+    private static async Task RememberAsync(WeakReference<MemoryGate> of)
+    {
+        while (Note(of))
+        {
+            await Task.Delay(MemoryHistory.Every).ConfigureAwait(false);
+        }
+
+        // Its own method, so that nothing here holds the gate while it waits.
+        static bool Note(WeakReference<MemoryGate> of)
+        {
+            if (!of.TryGetTarget(out var gate))
+            {
+                return false;
+            }
+
+            gate.Remember();
+
+            return true;
+        }
+    }
+
+    /// <summary>Takes one reading into <see cref="History"/>. Where memory cannot be read there is none, and so a gap.</summary>
+    internal void Remember()
+    {
+        if (_queue.Left() is { } memory)
+        {
+            History.Add(new MemoryPoint(
+                DateTimeOffset.UtcNow, memory.FreeBytes, memory.AvailableRamBytes, Volatile.Read(ref _heldSince) > 0 || _queue.Waiting.Count > 0));
+            Volatile.Write(ref _heldSince, 0);
+        }
+    }
+
+    /// <summary>The most points a report carries.</summary>
+    internal const int MostPoints = 180;
+
+    /// <summary>This machine's memory as it is now, for the person who asked (feature 081).</summary>
+    /// <param name="over">How far back its readings go.</param>
+    /// <param name="agents">The processes of the agents this node runs.</param>
+    /// <returns>The report. Where memory cannot be read it says so, and what waits is empty because nothing is held there.</returns>
+    internal MemoryReport Report(TimeSpan over, IReadOnlyCollection<int> agents)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        if (Read() is not { } memory || _queue.Left() is not { } left)
+        {
+            return new MemoryReport(now, MemoryCount.NotRead, 0, 0, 0, 0, 0, 0, 0, ExpectedMemory.Command.Bytes, LearntMemory.RunsNeeded);
+        }
+
+        var limits = _limits(memory.TotalBytes);
+
+        return new MemoryReport(
+            now,
+            OperatingSystem.IsWindows() ? MemoryCount.Promised : MemoryCount.AvailableAndSwap,
+            memory.TotalBytes,
+            left.FreeBytes,
+            Math.Max(0, memory.FreeBytes - left.FreeBytes),
+            memory.RamBytes,
+            memory.AvailableRamBytes,
+            limits.HoldBelow,
+            limits.ReleaseAt,
+            ExpectedMemory.Command.Bytes,
+            LearntMemory.RunsNeeded)
+        {
+            Waiting = [.. _queue.Waiting.Select(work => WaiterOf(work, memory.TotalBytes)).OfType<MemoryWaiter>()],
+            Holders = MemoryHolders.Largest(ProcessTree.List(), ProcessTree.Reserved, agents),
+            Points = History.Over(now, over, MostPoints),
+            Kinds =
+            [
+                .. Learnt.Kinds
+                    .Select(kind => new MemoryKind(
+                        kind.Kind, kind.Repository, Learnt.Expected(kind.Kind, kind.Repository, memory.TotalBytes).Bytes, kind.Runs.Count, kind.Known))
+                    .OrderByDescending(kind => kind.Known)
+                    .ThenByDescending(kind => kind.SetsAsideBytes)
+                    .ThenBy(kind => kind.Kind, StringComparer.Ordinal)
+                    .Take(MostKinds),
+            ],
+        };
+    }
+
+    // Far more than a person reads, and far under what one message of the wire carries.
+    private const int MostKinds = 100;
+
+    // Null when it went while the list was read.
+    private MemoryWaiter? WaiterOf(WaitingWork work, long totalBytes)
+    {
+        if (_queue.ExpectedFor(work.Key) is not { } expects)
+        {
+            return null;
+        }
+
+        var of = OfAgent(work.Key);
+        var at = of.IndexOf('/', StringComparison.Ordinal);
+
+        return new MemoryWaiter(
+            of[(at + 1)..], of[..at], work.SinceUtc, _queue.NeededFor(work.Key, totalBytes), expects.Kind ?? string.Empty, expects.Bytes, expects.Learnt,
+            Command: of != work.Key);
     }
 
     /// <summary>How a command is watched. Tests replace it.</summary>
@@ -138,7 +244,7 @@ internal sealed class MemoryGate
         }
 
         var watch = Watching();
-        var expected = Learnt.Expected(kind, RoleOf(agent), Read()?.TotalBytes ?? 0) with { Taken = () => watch.Taken };
+        var expected = Learnt.Expected(kind, RoleOf(agent), Read()?.TotalBytes ?? 0) with { Taken = () => watch.Taken, Kind = kind };
 
         var may = await AskAsync(
             key,
@@ -218,6 +324,8 @@ internal sealed class MemoryGate
         {
             return true;
         }
+
+        Volatile.Write(ref _heldSince, 1);
 
         lock (_told)
         {

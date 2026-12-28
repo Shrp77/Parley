@@ -841,6 +841,9 @@ service Nodes {
   // This node's answer to NodeCommand.ask_room. One the broker no longer waits for is ignored.
   rpc AnswerRoom(RoomAnswer) returns (Empty);
 
+  // This node's answer to NodeCommand.tell_memory. One the broker no longer waits for is ignored.
+  rpc AnswerMemory(MemoryAnswer) returns (Empty);
+
   // Announces a machine and holds the connection open for as long as it is up. The broker sends a
   // Start down this stream when something is waiting on an agent registered here and not running,
   // and a turn when it is running.
@@ -1108,6 +1111,9 @@ message NodeCommand {
 
     // Let an agent go on that was to be stopped once its turn is over: the person took the stop back. Nothing when it has gone.
     CarryOn carry_on = 12;
+
+    // Say how this machine's memory stands, because a person is looking. Answered with Nodes.AnswerMemory.
+    TellMemory tell_memory = 13;
   }
 }
 
@@ -1133,6 +1139,85 @@ message AskRoom {
   string launch_token = 4;         // as AskRoomRequest.launch_token
   bool sub_agent = 5;              // as AskRoomRequest.sub_agent
   string kind = 6;                 // as AskRoomRequest.kind
+}
+
+message TellMemory {
+  string token = 1;                // given back in the answer
+  int32 minutes = 2;               // how far back the readings go
+}
+
+message MemoryAnswer {
+  string token = 1;
+  MemoryReport report = 2;
+}
+
+// A machine's memory as its node reads it when a person asks (section 11.6). For the person only: no agent operation carries any
+// of it. The broker hands it on and keeps nothing.
+message MemoryReport {
+  string at_utc = 1;
+  MemoryCount count = 2;
+  int64 limit_bytes = 3;           // the most the machine can give out
+  int64 left_bytes = 4;            // what is left for new work, less set_aside_bytes
+  int64 set_aside_bytes = 5;       // what work just let through is still expected to take
+  int64 ram_bytes = 6;
+  int64 available_bytes = 7;       // RAM no program is using, as the system's own tools show it
+  int64 hold_below_bytes = 8;      // 0 where nothing is held
+  int64 release_at_bytes = 9;
+  int64 guess_bytes = 10;          // set aside for a command whose kind is not known
+  int32 runs_needed = 11;          // before a kind is known
+  repeated MemoryWaiter waiting = 12;  // in the order they will go
+  repeated MemoryHolder holders = 13;  // the largest first, at most 10
+  repeated MemoryPoint points = 14;    // the oldest first, at most 180; a time nobody read has none
+  repeated MemoryKind kinds = 15;      // at most 100
+}
+
+enum MemoryCount {
+  MEMORY_COUNT_NOT_READ = 0;             // it cannot be read there, so nothing waits for it
+  MEMORY_COUNT_PROMISED = 1;             // what the system can still promise, as on Windows
+  MEMORY_COUNT_AVAILABLE_AND_SWAP = 2;   // what is available and what of the swap is free, as on Linux
+}
+
+message MemoryWaiter {
+  string agent = 1;
+  string project = 2;
+  string since_utc = 3;
+  int64 needs_bytes = 4;
+  string kind = 5;                 // the kind of command; empty for a start or a turn, and when it is not known
+  int64 expects_bytes = 6;
+  bool learnt = 7;                 // measured, and not the first guess
+  bool command = 8;                // a command waits, and not the agent's start or turn
+}
+
+message MemoryHolder {
+  string program = 1;              // its file name; never a command line or a window's title
+  int32 processes = 2;
+  int64 bytes = 3;
+  bool of_an_agent = 4;            // an agent that Parley started runs them
+}
+
+message MemoryPoint {
+  string at_utc = 1;
+  int64 left_bytes = 2;
+  int64 available_bytes = 3;
+  bool held = 4;
+}
+
+message MemoryKind {
+  string kind = 1;
+  string repository = 2;
+  int64 sets_aside_bytes = 3;
+  int32 runs = 4;
+  bool known = 5;
+}
+
+message DescribeMemoryRequest {
+  string machine = 1;
+  int32 minutes = 2;               // how far back the readings go; 60 when not set, and never over a day
+}
+
+message DescribeMemoryReply {
+  bool answered = 1;               // false when the machine has no node here, or it did not answer in time
+  MemoryReport report = 2;         // absent when not answered
 }
 
 message RoomAnswer {
@@ -1350,6 +1435,10 @@ service Operators {
   // End a process left running by a node that is gone (section 11.1). Only for an agent whose process presented a launch
   // token no node now holds; never for one open in somebody's editor, which has no token, and never for a supervised one.
   rpc Kill(StopRequest) returns (DidItReply);
+
+  // How a machine's memory stands, asked of its node now, with what waits there, the programs that have reserved the most and what
+  // was learnt of each kind of command (section 11.6). Waits a few seconds for the node, and nothing of it is kept here.
+  rpc DescribeMemory(DescribeMemoryRequest) returns (DescribeMemoryReply);
 
   // The safe restart's hold on an agent (section 14): as Stop, but it ends by itself when the broker next starts, and it is not the
   // person's stop, which it leaves as it is. Release ends it, and lets the agent start for what arrived meanwhile.
