@@ -754,7 +754,7 @@ public static class MarkdownText
 
             if (link.FirstChild is null)
             {
-                link.AppendChild(new LiteralInline(url ?? string.Empty));
+                link.AppendChild(new LiteralInline(Shown(url ?? string.Empty)));
             }
 
             link.IsImage = false;

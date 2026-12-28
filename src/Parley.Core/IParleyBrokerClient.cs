@@ -276,7 +276,7 @@ public interface IParleyBrokerClient
     /// <remarks>
     /// <para>
     /// <b>A conversation an agent is at work on is left</b> (SPEC.md §11.6), and the broker decides that as it archives, not from what the
-    /// caller last read. With <see cref="ArchiveChoice.AllClosed"/> one is left as well where nobody can say.
+    /// caller last read. An agent of which nobody can say whether it is at work keeps nothing back.
     /// </para>
     /// <para>
     /// <b>Nothing but the listing changes.</b> Messages are still delivered, exchanges still open
