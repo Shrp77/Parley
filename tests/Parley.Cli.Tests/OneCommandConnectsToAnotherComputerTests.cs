@@ -336,6 +336,25 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Empty(Read());
     }
 
+    [Theory]
+    [InlineData(300, false)]
+    [InlineData(4000, true)]
+    public async Task A_removal_is_said_as_it_was_while_another_program_reads_the_key(int milliseconds, bool stays)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to delete a file that is read.");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var key = Connections.KeyOf(Kept, "devbox");
+        var reads = new FileStream(key, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var ends = Task.Run(async () => { await Task.Delay(milliseconds, Ct); await reads.DisposeAsync(); }, Ct);
+
+        Assert.Equal(0, await Command().RemoveAsync("devbox", Ct));
+        Assert.Empty(Read());
+        Assert.Contains("no longer connects to devbox", _output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(stays, _error.ToString().Contains($"Delete it yourself: {key}", StringComparison.Ordinal));
+        Assert.Equal(stays, File.Exists(key));
+        await ends;
+    }
+
     [Fact]
     public async Task One_that_is_refused_leaves_the_key_of_one_that_was_let_in()
     {
