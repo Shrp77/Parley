@@ -200,12 +200,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
             || me.Claims.Any(claim => claim.Type == System.Security.Claims.ClaimTypes.DenyOnlySid && claim.Value == administrators.Value);
     }
 
-    /// <summary>Holds a lock until what it returns is let go. Another of Parley's programs waits up to five seconds for it.</summary>
-    /// <param name="lockFile">The file that stands for it.</param>
-    /// <param name="cancellationToken">Ends the wait.</param>
-    /// <returns>The lock.</returns>
-    /// <exception cref="IOException">Somebody else held it all that time.</exception>
-    public static async Task<FileStream> HoldAsync(string lockFile, CancellationToken cancellationToken)
+    internal static async Task<FileStream> HoldAsync(string lockFile, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {

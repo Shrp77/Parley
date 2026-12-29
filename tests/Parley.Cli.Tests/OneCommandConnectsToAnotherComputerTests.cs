@@ -321,6 +321,51 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal(2, _ssh.Sent.Count);
     }
 
+    [Fact]
+    public async Task A_key_that_was_deleted_while_it_connected_is_said_and_nothing_is_kept()
+    {
+        _ssh.Meanwhile = () =>
+        {
+            File.Delete(Connections.KeyOf(Kept, "devbox"));
+
+            return Task.CompletedTask;
+        };
+
+        Assert.NotEqual(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.Contains("Connect again", _error.ToString(), StringComparison.Ordinal);
+        Assert.Empty(Read());
+    }
+
+    [Fact]
+    public async Task One_that_is_refused_leaves_the_key_of_one_that_was_let_in()
+    {
+        var good = _ssh.Said;
+        var first = true;
+        _ssh.Meanwhile = async () =>
+        {
+            if (first)
+            {
+                first = false;
+                Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+                _ssh.Said = new SshSaid(255, string.Empty, "you@devbox: Permission denied (password).");
+            }
+        };
+
+        Assert.NotEqual(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.True(File.Exists(Connections.KeyOf(Kept, Assert.Single(Read()).Address)));
+        Assert.Equal(0, good.Code);
+    }
+
+    [Fact]
+    public void A_half_that_was_cut_short_is_no_pair()
+    {
+        var body = PretendSsh.ClosedHalf.Split('\n')[1];
+        var whole = Convert.FromBase64String(body);
+
+        Assert.True(GivenAccess.IsPair(PretendSsh.ClosedHalf, PretendSsh.OpenHalf));
+        Assert.All(Enumerable.Range(0, whole.Length), length => Assert.False(GivenAccess.IsPair(Convert.ToBase64String(whole[..length]), PretendSsh.OpenHalf)));
+    }
+
     [Theory]
     [InlineData(".pub", "")]
     [InlineData(".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB connection")]

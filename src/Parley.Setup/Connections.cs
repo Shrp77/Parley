@@ -125,15 +125,16 @@ public static partial class Connections
     /// <param name="file">Where it is.</param>
     /// <param name="change">Gives what it should hold for what it holds.</param>
     /// <param name="cancellationToken">Ends the wait for the lock.</param>
+    /// <param name="then">What goes with it, done once the file holds it and before anybody else may change it: the deletion of a key.</param>
     /// <returns>A task that completes once the file holds it.</returns>
     /// <exception cref="IOException">It cannot be written, or what is there cannot be read and so is not written over.</exception>
     public static async Task ChangeAsync(
-        string file, Func<IReadOnlyList<Connection>, IReadOnlyList<Connection>> change, CancellationToken cancellationToken)
+        string file, Func<IReadOnlyList<Connection>, IReadOnlyList<Connection>> change, CancellationToken cancellationToken,
+        Action<IReadOnlyList<Connection>>? then = null)
     {
         ArgumentNullException.ThrowIfNull(change);
 
-        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
-        using var held = await KeysFile.HoldAsync(file + ".lock", cancellationToken).ConfigureAwait(false);
+        using var held = await HoldAsync(file, cancellationToken).ConfigureAwait(false);
 
         if (!TryRead(file, out var before, out var problem))
         {
@@ -173,6 +174,20 @@ public static partial class Connections
         {
             File.Delete(pending);
         }
+
+        then?.Invoke(after);
+    }
+
+    /// <summary>Holds the file and the keys beside it, which only one of Parley's programs may change at a time.</summary>
+    /// <param name="file">The file of connections.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>The lock, until it is let go.</returns>
+    /// <exception cref="IOException">Somebody else held it all the time it was waited for.</exception>
+    public static Task<FileStream> HoldAsync(string file, CancellationToken cancellationToken)
+    {
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+
+        return KeysFile.HoldAsync(file + ".lock", cancellationToken);
     }
 
     /// <summary>Whether a port of this computer can be opened now.</summary>

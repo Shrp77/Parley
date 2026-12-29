@@ -257,9 +257,28 @@ public sealed class WorkWaitsForMemoryTests
     [Fact]
     public async Task What_a_kind_took_three_times_decides_when_the_next_one_goes()
     {
-        var runs = new List<ListedProcess> { new(10, 1, "agent") };
+        // Each command appears at the look after the first, so a machine that stalls cannot miss it, and stays until it was measured ten times.
+        int command = 100, looks = 0, measured = 0;
         _gate.LooksEvery = TimeSpan.FromMilliseconds(20);
-        _gate.Watching = () => new CommandWatch(() => { lock (runs) { return [.. runs]; } }, _ => Gibibyte / 2);
+        _gate.Watching = () =>
+        {
+            var (id, runs) = (Interlocked.Increment(ref command), true);
+            (looks, measured) = (0, 0);
+
+            return new CommandWatch(
+                () =>
+                {
+                    runs = runs && Volatile.Read(ref measured) < 10;
+
+                    return Interlocked.Increment(ref looks) > 1 && runs ? [new(10, 1, "agent"), new(id, 10, "go")] : [new(10, 1, "agent")];
+                },
+                _ =>
+                {
+                    _ = Interlocked.Increment(ref measured);
+
+                    return Gibibyte / 2;
+                });
+        };
 
         Task<MemoryWait?> Asks(string kind) => _gate.AskRoomAsync(
             "orders@test", "alpha", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: kind, process: 10);
@@ -268,20 +287,7 @@ public sealed class WorkWaitsForMemoryTests
         {
             _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
             Assert.Null(await Asks("go test"));
-
-            lock (runs)
-            {
-                runs.Add(new ListedProcess(100 + run, 10, "go"));
-            }
-
-            await UntilAsync(() => _gate.Report(TimeSpan.FromHours(1), [], "alpha").LeftBytes < 40 * Gibibyte);
-            await Task.Delay(200, Ct);
-
-            lock (runs)
-            {
-                runs.RemoveAt(1);
-            }
-
+            Assert.True(_gate.Report(TimeSpan.FromHours(1), [], "alpha").LeftBytes < 40 * Gibibyte);
             await UntilAsync(() => _gate.Learnt.Kinds is [var kind] && kind.Runs.Count == run);
         }
 

@@ -85,7 +85,13 @@ internal sealed partial class ConnectCommand(
             {
                 try
                 {
-                    DeleteKey(key);
+                    using var held = await Connections.HoldAsync(_file, cancellationToken).ConfigureAwait(false);
+
+                    // Another connect may have been let in with it meanwhile.
+                    if (Connections.TryRead(_file, out var now, out _) && !now.Any(one => Same(one, address)) && IsStill(key, open))
+                    {
+                        DeleteKey(key);
+                    }
                 }
                 catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
                 {
@@ -145,6 +151,7 @@ internal sealed partial class ConnectCommand(
 
         var lost = await LostAsync(Before(known), silent, cancellationToken).ConfigureAwait(false);
         Connection? connection = null, before = null, namesake = null;
+        var taken = false;
         List<Connection> others = [];
 
         try
@@ -158,7 +165,10 @@ internal sealed partial class ConnectCommand(
                     others = [.. now.Where(one => one != before)];
                     namesake = others.FirstOrDefault(one => IsCalled(one, answer.Computer)) ?? (before is null || IsAs(before, account) ? null : before);
 
-                    if (namesake is not null)
+                    // A removal, or a connect that was refused, may have deleted it since it was tried.
+                    taken = !IsStill(key, open);
+
+                    if (namesake is not null || taken)
                     {
                         return now;
                     }
@@ -167,11 +177,27 @@ internal sealed partial class ConnectCommand(
 
                     return [.. others, connection];
                 },
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                all =>
+                {
+                    try
+                    {
+                        DeleteUnused(before, all);
+                    }
+                    catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+                    {
+                        // A key that no connection names is not used.
+                    }
+                }).ConfigureAwait(false);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
             return await FailAsync(CannotCreate, $"The connection could not be kept: {Inert.Line(refused.Message)}").ConfigureAwait(false);
+        }
+
+        if (namesake is null && taken)
+        {
+            return await FailAsync(Unavailable, $"The key for {address} was deleted while this connected, by another `parley connect`. Connect again.").ConfigureAwait(false);
         }
 
         if (connection is null)
@@ -181,7 +207,7 @@ internal sealed partial class ConnectCommand(
 
         if (before is not null && !Same(before, address))
         {
-            Discard(before);
+            ConnectionKeeper.LetGo(Connections.KeyOf(_file, before.Address));
         }
 
         await SayAsync(connection, before, others, answer.Projects, key, cancellationToken).ConfigureAwait(false);
@@ -237,9 +263,11 @@ internal sealed partial class ConnectCommand(
 
                     return [.. now.Where(one => !Named(one))];
                 },
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                all => gone.ForEach(one => DeleteUnused(one, all))).ConfigureAwait(false);
 
-            gone.ForEach(Discard);
+            // What a node left running with it. A node that runs lets go of it by itself.
+            gone.ForEach(one => ConnectionKeeper.LetGo(Connections.KeyOf(_file, one.Address)));
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
@@ -261,8 +289,7 @@ internal sealed partial class ConnectCommand(
     {
         try
         {
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
-            using var held = await KeysFile.HoldAsync(_file + ".keys.lock", cancellationToken).ConfigureAwait(false);
+            using var held = await Connections.HoldAsync(_file, cancellationToken).ConfigureAwait(false);
 
             if (File.Exists(key) && File.Exists(key + ".pub"))
             {
@@ -415,14 +442,17 @@ internal sealed partial class ConnectCommand(
         $"This computer connects to one called {one.Computer} already, as {one.Account}@{one.Address}, and this one shows another fingerprint. If it is another computer, give "
         + $"one of them another name. If it is the same one, installed again, run `parley connect --remove {one.Address}`, connect again, and add its agents here again.";
 
-    // Its key and what a node left running with it. A node that runs lets go of it by itself.
-    private void Discard(Connection one)
+    // Only with the lock held, or a connect could record a connection whose key goes the next moment.
+    private void DeleteUnused(Connection? one, IReadOnlyList<Connection> all)
     {
-        var key = Connections.KeyOf(_file, one.Address);
-
-        ConnectionKeeper.LetGo(key);
-        DeleteKey(key);
+        if (one is not null && !all.Any(other => Same(other, one.Address)))
+        {
+            DeleteKey(Connections.KeyOf(_file, one.Address));
+        }
     }
+
+    private static bool IsStill(string key, string open) =>
+        File.Exists(key) && File.Exists(key + ".pub") && File.ReadAllText(key + ".pub").Trim() == open;
 
     // Why it does not work, or the projects that do not answer now. The ports are for this alone, because the node may hold the recorded ones already.
     private async Task<(string? Problem, IReadOnlyList<string> Silent)> CheckAsync(Connection connection, string key, CancellationToken cancellationToken)
@@ -509,6 +539,10 @@ internal sealed partial class ConnectCommand(
             }
 
             await output.WriteLineAsync(ConnectWords.Kept).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && ConnectionKeeper.IsKept(key))
+        {
+            await output.WriteLineAsync("Parley on this computer is opening it now. That can take half a minute.").ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
