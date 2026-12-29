@@ -144,6 +144,11 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         // One of the same name may be another computer's, so a person says that it is that one.
         Assert.NotEqual(_one, Read()[0].Projects[0].Here);
         Assert.Equal(known == "storefront", _output.ToString().Contains("parley enroll <folder> --into storefront", StringComparison.Ordinal));
+
+        // Said until they are.
+        _ = _output.GetStringBuilder().Clear();
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.Equal(known == "storefront", _output.ToString().Contains("parley enroll <folder> --into storefront", StringComparison.Ordinal));
     }
 
     [Fact]

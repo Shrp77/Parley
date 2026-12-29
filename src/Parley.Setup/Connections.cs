@@ -60,6 +60,21 @@ public static partial class Connections
         return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(registry))!, FileName);
     }
 
+    /// <summary>The ports of this machine at which its agents are told to find a project, with that project.</summary>
+    /// <param name="registry">The registry.</param>
+    /// <returns>Each, or none when the registry cannot be read. Whatever answers at one gets those agents, so another project must not be given it.</returns>
+    public static IReadOnlyList<(string Project, int Port)> PortsToldOf(string registry) =>
+        NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
+            ?
+            [
+                .. from project in catalogue.Included
+                   from address in project.Value.Addresses
+                   let at = Uri.TryCreate(address, UriKind.Absolute, out var read) ? read : null
+                   where at is { IsLoopback: true }
+                   select (project.Key, at.Port),
+            ]
+            : [];
+
     /// <summary>The file of the key that signs in to one computer, and to no other.</summary>
     /// <param name="file">The file of connections.</param>
     /// <param name="address">The computer's address.</param>

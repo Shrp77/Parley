@@ -406,10 +406,7 @@ internal static class PortLedger
                 taken.UnionWith(connections.SelectMany(one => one.Projects).Select(project => project.Here));
             }
 
-            if (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _))
-            {
-                taken.UnionWith(catalogue.PortsHere.Select(one => one.Port));
-            }
+            taken.UnionWith(Connections.PortsToldOf(registry).Select(one => one.Port));
         }
 
         if (!ProjectManifest.TryRead(root, out var projects, out _))
