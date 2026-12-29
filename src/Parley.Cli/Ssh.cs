@@ -101,8 +101,12 @@ internal sealed class Ssh : ISsh
     private static readonly string[] ByNameAlone = ["-o", "CheckHostIP=no"];
 
     /// <summary>The arguments that ask the other computer for access.</summary>
-    internal static string[] ToAsk(string account, string address) =>
-        ["-T", "-F", "none", .. ByNameAlone, "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
+    /// <param name="account">The account there.</param>
+    /// <param name="address">The computer.</param>
+    /// <param name="withKeys">Whether SSH offers the person's own keys before it asks for the password.</param>
+    /// <returns>Them.</returns>
+    internal static string[] ToAsk(string account, string address, bool withKeys = true) =>
+        ["-T", "-F", "none", .. ByNameAlone, .. withKeys ? Array.Empty<string>() : ["-o", "PubkeyAuthentication=no"], "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
 
     /// <summary>The arguments that keep a connection open.</summary>
     /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It runs with
@@ -141,7 +145,22 @@ internal sealed class Ssh : ISsh
     /// <inheritdoc/>
     public async Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken)
     {
-        using var asked = Start(_ssh, ToAsk(account, address), alone: false);
+        var said = await AskOnceAsync(ToAsk(account, address), input, error, cancellationToken).ConfigureAwait(false);
+
+        if (!SshWords.HadTooManyKeys(said))
+        {
+            return said;
+        }
+
+        // An agent that holds many keys uses up every try before a password is asked for.
+        var again = await AskOnceAsync(ToAsk(account, address, withKeys: false), input, error, cancellationToken).ConfigureAwait(false);
+
+        return again.Code == 255 && SshWords.TakesOnlyKeys(again.Error) ? said : again;
+    }
+
+    private async Task<SshSaid> AskOnceAsync(string[] arguments, string input, TextWriter error, CancellationToken cancellationToken)
+    {
+        using var asked = Start(_ssh, arguments, alone: false);
 
         try
         {

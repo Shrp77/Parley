@@ -112,8 +112,8 @@ internal sealed partial class ConnectCommand(
                 said.Code == 255 ? NoHost : Unavailable,
                 said.Code == 255
                     ? SshWords.Why(said, account, address)
-                    : $"{address} let {account} in, but Parley there did not answer. Install Parley {BuildIdentity.Version} there, or bring it up to that version, "
-                        + "and connect again.").ConfigureAwait(false);
+                    : $"{address} let {account} in, but Parley there did not answer. Install Parley {BuildIdentity.Version} there for {account}, or bring it up to that version, "
+                        + "and connect again. If Parley runs there in another account, connect as that one.").ConfigureAwait(false);
         }
 
         if (answer.Problem is { } problem)
@@ -131,7 +131,8 @@ internal sealed partial class ConnectCommand(
 
         if (answer.Projects.Count == 0)
         {
-            return await FailAsync(Unavailable, $"{answer.Computer} has no project yet. Make one there, and connect again.").ConfigureAwait(false);
+            return await FailAsync(Unavailable, $"Parley has no project on {answer.Computer} in the account {account}. Projects belong to the account that Parley runs in there. "
+                + $"If that is another one, connect as that one: parley connect <account>@{address}. If there is no project yet, make one there, and connect again.").ConfigureAwait(false);
         }
 
         // The same computer at a new address: its ports here come along, because the agents here know it by them.
@@ -544,7 +545,8 @@ internal sealed partial class ConnectCommand(
         if (silent.Count == answered.Length)
         {
             return ($"{connection.Computer} gave access, but none of its projects answers. If Parley is not running on {connection.Computer}, start it there with `parley broker start`. "
-                + $"If it is, the SSH server of {connection.Computer} may refuse to pass connections on: its settings (sshd_config) must not say AllowTcpForwarding no. Then connect again.", []);
+                + $"If it is, the SSH server of {connection.Computer} may refuse to pass connections on: its settings (sshd_config) must not say AllowTcpForwarding no. "
+                + $"After a change to them, restart that server. Then connect again.", []);
         }
 
         if (silent.Count > 0)

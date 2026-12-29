@@ -483,13 +483,24 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     [InlineData("you@devbox: Permission denied (publickey,gssapi-with-mic).", true)]
     [InlineData("Permission denied, please try again.\r\nyou@devbox: Permission denied (publickey,password).", false)]
     [InlineData("you@devbox: Permission denied (publickey,keyboard-interactive).", false)]
-    [InlineData("Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures", false)]
+    [InlineData("Permission denied, please try again.\r\nReceived disconnect from 192.0.2.1 port 22:2: Too many authentication failures", false)]
     public void A_password_is_not_blamed_where_the_computer_takes_only_keys(string error, bool onlyKeys)
     {
         var why = SshWords.Why(new SshSaid(255, string.Empty, error), "you", "devbox");
 
         Assert.Equal(onlyKeys, why.Contains("takes no password, only a key", StringComparison.Ordinal));
         Assert.Equal(!onlyKeys, why.Contains("with that password", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Too_many_keys_are_not_a_wrong_password_and_are_left_out_the_second_time()
+    {
+        var said = new SshSaid(255, string.Empty, "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures");
+
+        Assert.True(SshWords.HadTooManyKeys(said));
+        Assert.Contains("Take those that are not for devbox out of the agent", SshWords.Why(said, "you", "devbox"), StringComparison.Ordinal);
+        Assert.Contains("PubkeyAuthentication=no", Ssh.ToAsk("you", "devbox", withKeys: false));
+        Assert.DoesNotContain("PubkeyAuthentication=no", Ssh.ToAsk("you", "devbox"));
     }
 
     [Fact]
@@ -525,7 +536,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)) with { Protocol = "0.1" });
         await Refused("you@devbox", "do not understand each other");
         _ssh.Said = PretendSsh.Answer(Answer());
-        await Refused("you@devbox", "has no project yet");
+        await Refused("you@devbox", "Parley has no project on devbox in the account you.");
         _ssh.Said = good;
         _ = _silent.Add("storefront");
         await Refused("you@devbox", "none of its projects answers. If Parley is not running on devbox, start it there");

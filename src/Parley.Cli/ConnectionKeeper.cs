@@ -306,6 +306,13 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         using (held)
         {
             EndLeftBehind(key);
+
+            // One that may not be ended here, as when an administrator started it, stays noted for whoever may.
+            if (IsHeld(key))
+            {
+                return false;
+            }
+
             Forget(key);
         }
 
