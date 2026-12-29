@@ -1,0 +1,216 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Parley.Configuration;
+using Parley.Core;
+
+namespace Parley.Setup;
+
+/// <summary>A project on another computer, and where this one reaches it.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="There">Its broker's port on the other computer.</param>
+/// <param name="Here">The port of this computer that leads there.</param>
+public sealed record ConnectedProject(string Name, int There, int Here)
+{
+    /// <summary>The address by which an agent here reaches it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Address => $"http://{IPAddress.Loopback}:{Here}";
+}
+
+/// <summary>A computer whose projects this one reaches over SSH.</summary>
+/// <param name="Computer">What it calls itself.</param>
+/// <param name="Address">The name or number it is found by on the network.</param>
+/// <param name="Account">The account there.</param>
+/// <param name="Projects">Its projects.</param>
+public sealed record Connection(string Computer, string Address, string Account, IReadOnlyList<ConnectedProject> Projects);
+
+/// <summary>The computers this one connects to: <c>connections.json</c>, beside its Agents registry (feature 082).</summary>
+/// <remarks>
+/// <b>Every value is checked again as it is read</b>, though Parley wrote it, because each becomes an argument of a program that runs with
+/// nobody watching. It holds no password and no key, only where the key's file is found by its name.
+/// </remarks>
+public static partial class Connections
+{
+    /// <summary>The file's name.</summary>
+    public const string FileName = "connections.json";
+
+    /// <summary>The most computers it may name.</summary>
+    internal const int Most = 100;
+
+    private static readonly JsonSerializerOptions Shape = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+
+    /// <summary>The file for a machine's Agents registry.</summary>
+    /// <param name="registry">The registry.</param>
+    /// <returns>Its path.</returns>
+    public static string Beside(string registry)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(registry);
+
+        return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(registry))!, FileName);
+    }
+
+    /// <summary>The file of the key that signs in to one computer, and to no other.</summary>
+    /// <param name="file">The file of connections.</param>
+    /// <param name="address">The computer's address.</param>
+    /// <returns>Its path. The open half is beside it, with <c>.pub</c> after its name.</returns>
+    public static string KeyOf(string file, string address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+
+        return IsAddress(address)
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "keys", "parley-" + address.ToLowerInvariant())
+            : throw new ArgumentException("That is not a computer's address.", nameof(address));
+    }
+
+    /// <summary>Reads what a person typed: an account, <c>@</c>, and a computer.</summary>
+    /// <param name="typed">What was typed.</param>
+    /// <param name="account">The account, with the domain before it if there is one.</param>
+    /// <param name="address">The computer.</param>
+    /// <returns>Whether both are plain names. SSH would take one that begins with a hyphen for an option.</returns>
+    public static bool TryReadTarget(string? typed, out string account, out string address)
+    {
+        // The last one: a Microsoft account has an @ of its own.
+        var at = typed?.LastIndexOf('@') ?? -1;
+        (account, address) = at < 0 ? (string.Empty, string.Empty) : (typed![..at], typed[(at + 1)..]);
+
+        return IsAccount(account) && IsAddress(address);
+    }
+
+    /// <summary>Reads the file.</summary>
+    /// <param name="file">Where it is.</param>
+    /// <param name="connections">What it holds, empty when it is not there or cannot be used.</param>
+    /// <param name="problem">Why it cannot be used, or null.</param>
+    /// <returns>Whether it could be read. One that is not there could.</returns>
+    public static bool TryRead(string file, out IReadOnlyList<Connection> connections, out string? problem)
+    {
+        (connections, problem) = ([], null);
+
+        try
+        {
+            if (!File.Exists(file))
+            {
+                return true;
+            }
+
+            var held = StrictJson.Parse(StrictJson.ReadFile(file)).Deserialize<List<Connection>>(Shape);
+
+            if (held is null || held.Count > Most || !held.TrueForAll(Usable)
+                || held.DistinctBy(one => one.Address, StringComparer.OrdinalIgnoreCase).Count() != held.Count
+                || held.SelectMany(one => one.Projects).GroupBy(project => project.Here).Any(port => port.Count() > 1))
+            {
+                problem = $"{file} does not say what Parley writes there. Delete it and connect again.";
+
+                return false;
+            }
+
+            connections = held;
+
+            return true;
+        }
+        catch (Exception unread) when (unread is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            problem = $"{file} cannot be read: {unread.Message}";
+
+            return false;
+        }
+    }
+
+    /// <summary>Changes the file, with nobody else of Parley's changing it meanwhile.</summary>
+    /// <param name="file">Where it is.</param>
+    /// <param name="change">Gives what it should hold for what it holds.</param>
+    /// <param name="cancellationToken">Ends the wait for the lock.</param>
+    /// <returns>A task that completes once the file holds it.</returns>
+    /// <exception cref="IOException">It cannot be written, or what is there cannot be read and so is not written over.</exception>
+    public static async Task ChangeAsync(
+        string file, Func<IReadOnlyList<Connection>, IReadOnlyList<Connection>> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+        using var held = await KeysFile.HoldAsync(file + ".lock", cancellationToken).ConfigureAwait(false);
+
+        if (!TryRead(file, out var before, out var problem))
+        {
+            throw new IOException(problem);
+        }
+
+        var pending = $"{file}.{Guid.NewGuid():N}.parley";
+
+        try
+        {
+            await File.WriteAllTextAsync(pending, JsonSerializer.Serialize(change(before), Shape), cancellationToken).ConfigureAwait(false);
+            File.Move(pending, file, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(pending);
+        }
+    }
+
+    /// <summary>Whether a port of this computer can be opened now.</summary>
+    /// <param name="port">The port.</param>
+    /// <returns>Whether nothing listens on it.</returns>
+    public static bool IsFree(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+            listener.Start();
+
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A port of this computer that nothing uses.</summary>
+    /// <param name="taken">Ports that are spoken for though nothing listens on them now.</param>
+    /// <returns>The port.</returns>
+    public static int FreePort(IReadOnlySet<int> taken)
+    {
+        ArgumentNullException.ThrowIfNull(taken);
+
+        while (true)
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            if (!taken.Contains(port))
+            {
+                return port;
+            }
+        }
+    }
+
+    /// <summary>Whether a project answers at an address.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>Why it does not, or null. A broker that serves another project does not.</returns>
+    public static Task<string?> UnreachableAsync(string address, string project, CancellationToken cancellationToken) =>
+        Registering.UnreachableAsync(address, project, cancellationToken, confirm: true);
+
+    /// <summary>Whether a number is one a broker of Parley may listen on.</summary>
+    /// <param name="port">The number.</param>
+    /// <returns>Whether it is a port no system keeps for itself.</returns>
+    public static bool IsPort(int port) => port is >= 1024 and <= 65535;
+
+    private static bool IsAccount(string? account) => account is not null && AccountName().IsMatch(account);
+
+    private static bool IsAddress(string? address) => address is not null && ComputerAddress().IsMatch(address);
+
+    private static bool Usable(Connection? one) => one is { Projects: { Count: <= GivenAccess.MostPorts } projects }
+        && GivenAccess.IsComputer(one.Computer) && IsAddress(one.Address) && IsAccount(one.Account)
+        && projects.All(project => project is not null && ProjectName.IsValid(project.Name) && IsPort(project.There) && IsPort(project.Here))
+        && projects.DistinctBy(project => project.Name, StringComparer.Ordinal).Count() == projects.Count;
+
+    [GeneratedRegex(@"\A(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\\)?[A-Za-z0-9_][A-Za-z0-9._+@-]{0,103}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex AccountName();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9_][A-Za-z0-9._-]{0,239}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ComputerAddress();
+}

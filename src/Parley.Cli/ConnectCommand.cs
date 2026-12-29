@@ -1,0 +1,370 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Parley.Configuration;
+using Parley.Core;
+using Parley.Setup;
+
+namespace Parley.Cli;
+
+/// <summary><c>parley connect you@devbox</c>: this computer reaches the projects of another one from now on (feature 082).</summary>
+/// <param name="ssh">This computer's SSH, or null when it has none.</param>
+/// <param name="registry">This machine's Agents registry, beside which connections are kept.</param>
+/// <param name="projects">The projects this machine describes.</param>
+/// <param name="output">Where to report.</param>
+/// <param name="error">Where to say what is wrong.</param>
+/// <remarks>
+/// <b>Nothing is recorded before every step has worked</b>: the other computer has given access, and a project of it has answered through a connection
+/// made with Parley's own key. The node keeps the connection open afterwards (<see cref="ConnectionKeeper"/>); this command does not stay.
+/// </remarks>
+internal sealed partial class ConnectCommand(
+    ISsh? ssh, string registry, IReadOnlyList<ProjectSettings> projects, TextWriter output, TextWriter error)
+{
+    internal const string Grammar =
+        "parley connect <account>@<computer>\n"
+        + "       parley connect --list\n"
+        + "       parley connect --remove <computer>";
+
+    private const int Usage = 64, DataError = 65, NoHost = 68, Unavailable = 69, CannotCreate = 73;
+
+    private readonly string _file = Connections.Beside(registry);
+
+    /// <summary>Whether a project answers at an address: why it does not, or null.</summary>
+    internal Func<string, string, CancellationToken, Task<string?>> Answers { get; init; } = Connections.UnreachableAsync;
+
+    /// <summary>How long a new connection has to open.</summary>
+    internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long the node has to open it once it is recorded.</summary>
+    internal TimeSpan KeptWithin { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Connects to a computer, or brings what is known of it up to date.</summary>
+    /// <param name="typed">The account and the computer, as typed.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The exit code.</returns>
+    public async Task<int> ConnectAsync(string typed, CancellationToken cancellationToken)
+    {
+        if (!Connections.TryReadTarget(typed, out var account, out var address))
+        {
+            return await FailAsync(
+                Usage, $"'{Inert.Line(typed)}' does not say an account and a computer. For example: parley connect you@devbox").ConfigureAwait(false);
+        }
+
+        if (ssh is null)
+        {
+            return await FailAsync(Unavailable, SshWords.NotHere).ConfigureAwait(false);
+        }
+
+        if (!Connections.TryRead(_file, out var known, out var unread))
+        {
+            return await FailAsync(CannotCreate, Inert.Line(unread)).ConfigureAwait(false);
+        }
+
+        var key = Connections.KeyOf(_file, address);
+        string? open;
+
+        try
+        {
+            if (!File.Exists(key) || !File.Exists(key + ".pub"))
+            {
+                foreach (var half in new[] { key, key + ".pub" }.Where(File.Exists))
+                {
+                    File.Delete(half);
+                }
+
+                if (await ssh.MakeKeyAsync(key, cancellationToken).ConfigureAwait(false) is { } unmade)
+                {
+                    return await FailAsync(CannotCreate, $"A key for {address} could not be made: {Inert.Line(unmade)}").ConfigureAwait(false);
+                }
+            }
+
+            open = (await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false)).Trim();
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return await FailAsync(CannotCreate, $"The key for {address} cannot be used: {Inert.Line(refused.Message)}").ConfigureAwait(false);
+        }
+
+        await output.WriteLineAsync($"Asking {address} for access. It may ask for {account}'s password there, which Parley does not see.").ConfigureAwait(false);
+
+        var said = await ssh.AskAsync(account, address, $"{MachineName.Current}\n{open}\n", error, cancellationToken).ConfigureAwait(false);
+
+        if (!TryReadAnswer(said.Output, out var answer))
+        {
+            return await FailAsync(
+                said.Code == 255 ? NoHost : Unavailable,
+                said.Code == 255
+                    ? SshWords.Why(said, account, address)
+                    : $"{address} let {account} in, but Parley there did not answer. Install Parley {BuildIdentity.Version} there, or bring it up to that version, "
+                        + "and connect again.").ConfigureAwait(false);
+        }
+
+        if (answer.Problem is { } problem)
+        {
+            return await FailAsync(CannotCreate, $"{address} gave no access. {Inert.Line(problem)}").ConfigureAwait(false);
+        }
+
+        if (answer.Protocol != ProtocolVersion.Current)
+        {
+            return await FailAsync(
+                Unavailable,
+                $"Parley on {answer.Computer} is {answer.Version} and here it is {BuildIdentity.Version}, and those two do not understand each other. Bring the older one "
+                + "up to date, and connect again.").ConfigureAwait(false);
+        }
+
+        if (answer.Projects.Count == 0)
+        {
+            return await FailAsync(Unavailable, $"{answer.Computer} has no project yet. Make one there, and connect again.").ConfigureAwait(false);
+        }
+
+        var before = known.FirstOrDefault(one => Same(one, address));
+        var others = known.Where(one => !Same(one, address)).ToList();
+        var connection = new Connection(answer.Computer, address, account, Ports(answer.Projects, before, others));
+
+        if (await CheckAsync(connection, key, cancellationToken).ConfigureAwait(false) is { } failed)
+        {
+            return await FailAsync(Unavailable, failed).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await Connections.ChangeAsync(
+                _file, now => [.. now.Where(one => !Same(one, address)), connection], cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return await FailAsync(CannotCreate, $"The connection could not be kept: {Inert.Line(refused.Message)}").ConfigureAwait(false);
+        }
+
+        await SayAsync(connection, before, others, cancellationToken).ConfigureAwait(false);
+
+        return 0;
+    }
+
+    /// <summary>Says which computers this one connects to.</summary>
+    /// <returns>Whether there is any.</returns>
+    public async Task<bool> ListAsync()
+    {
+        if (!Connections.TryRead(_file, out var known, out var unread))
+        {
+            await error.WriteLineAsync(Inert.Line(unread)).ConfigureAwait(false);
+        }
+
+        foreach (var one in known)
+        {
+            await output.WriteLineAsync(
+                $"This computer connects to {one.Computer}, as {one.Account}@{one.Address}: {string.Join(", ", one.Projects.Select(project => project.Name))}").ConfigureAwait(false);
+        }
+
+        return known.Count > 0;
+    }
+
+    /// <summary>Ends a connection from here.</summary>
+    /// <param name="computer">The computer's name or address.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The exit code, or null when this computer does not connect to it.</returns>
+    public async Task<int?> RemoveAsync(string computer, CancellationToken cancellationToken)
+    {
+        List<Connection> gone = [];
+
+        try
+        {
+            if (!Connections.TryRead(_file, out var known, out var unread))
+            {
+                return await FailAsync(CannotCreate, Inert.Line(unread)).ConfigureAwait(false);
+            }
+
+            bool Named(Connection one) => Same(one, computer) || string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase);
+
+            if (!known.Any(Named))
+            {
+                return null;
+            }
+
+            await Connections.ChangeAsync(
+                _file,
+                now =>
+                {
+                    gone = [.. now.Where(Named)];
+
+                    return [.. now.Where(one => !Named(one))];
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            foreach (var half in gone.Select(one => Connections.KeyOf(_file, one.Address)).SelectMany(key => new[] { key, key + ".pub" }).Where(File.Exists))
+            {
+                File.Delete(half);
+            }
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return await FailAsync(CannotCreate, $"The connection could not be ended: {Inert.Line(refused.Message)}").ConfigureAwait(false);
+        }
+
+        foreach (var one in gone)
+        {
+            await output.WriteLineAsync(
+                $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects.\n"
+                + $"{one.Computer} still has the key on its list. To take it off, run this on {one.Computer}: parley connect --remove {MachineName.Current}").ConfigureAwait(false);
+        }
+
+        return 0;
+    }
+
+    /// <summary>Reads what the other computer answered.</summary>
+    /// <param name="said">What it printed. A sign-in may print lines of its own first.</param>
+    /// <param name="answer">The answer.</param>
+    /// <returns>Whether there is one, and every value in it can be one.</returns>
+    internal static bool TryReadAnswer(string said, out AccessAnswer answer)
+    {
+        answer = null!;
+
+        if (said.Length >= Ssh.MostRead
+            || said.Split('\n').LastOrDefault(line => line.StartsWith(AccessHere.AnswerMark, StringComparison.Ordinal)) is not { } line)
+        {
+            return false;
+        }
+
+        try
+        {
+            var read = StrictJson.Parse(line[AccessHere.AnswerMark.Length..].Trim()).Deserialize<AccessAnswer>(AccessHere.Shape);
+
+            if (read is not { Version: not null, Protocol: not null, Projects: { Count: <= GivenAccess.MostPorts } all }
+                || !Numbers().IsMatch(read.Version) || !Numbers().IsMatch(read.Protocol) || !GivenAccess.IsComputer(read.Computer)
+                || read.Problem?.Length > 1000
+                || all.Any(project => project is null || !ProjectName.IsValid(project.Name) || !Connections.IsPort(project.Port))
+                || all.DistinctBy(project => project.Name, StringComparer.Ordinal).Count() != all.Count)
+            {
+                return false;
+            }
+
+            answer = read;
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any.
+    private List<ConnectedProject> Ports(IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others)
+    {
+        var had = (before?.Projects ?? []).ToDictionary(project => project.Name, project => project.Here, StringComparer.Ordinal);
+        var taken = others.SelectMany(one => one.Projects).Select(project => project.Here)
+            .Concat(had.Values)
+            .Concat(projects.Select(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) ? at.Port : 0))
+            .ToHashSet();
+        List<ConnectedProject> given = [];
+
+        foreach (var project in there)
+        {
+            var here = had.TryGetValue(project.Name, out var kept) ? kept
+                : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
+                : Connections.FreePort(taken);
+
+            _ = taken.Add(here);
+            given.Add(new ConnectedProject(project.Name, project.Port, here));
+        }
+
+        return given;
+    }
+
+    // Through ports of its own, because the node may hold the recorded ones already.
+    private async Task<string?> CheckAsync(Connection connection, string key, CancellationToken cancellationToken)
+    {
+        var taken = connection.Projects.Select(project => project.Here).ToHashSet();
+        List<ConnectedProject> trial = [];
+
+        foreach (var project in connection.Projects)
+        {
+            trial.Add(project with { Here = Connections.FreePort(taken) });
+            _ = taken.Add(trial[^1].Here);
+        }
+
+        var tunnel = ssh!.Open(connection with { Projects = trial }, key);
+        await using var ends = tunnel.ConfigureAwait(false);
+        using var late = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        late.CancelAfter(OpensWithin);
+
+        try
+        {
+            while (!tunnel.Ended.IsCompleted && Connections.IsFree(trial[0].Here))
+            {
+                await Task.Delay(100, late.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return $"{connection.Computer} gave access, but the connection did not open. Connect again.";
+        }
+
+        if (tunnel.Ended.IsCompleted)
+        {
+            return SshWords.Why(await tunnel.Ended.ConfigureAwait(false), connection.Account, connection.Address, byKey: true);
+        }
+
+        var answered = await Task.WhenAll(trial.Select(async project =>
+            (project.Name, Problem: await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false);
+        var silent = answered.Where(one => one.Problem is not null).Select(one => one.Name).ToList();
+
+        if (silent.Count == answered.Length)
+        {
+            return $"{connection.Computer} gave access, but Parley is not running there. Start it on {connection.Computer} with `parley broker start`, and connect again.";
+        }
+
+        if (silent.Count > 0)
+        {
+            await output.WriteLineAsync($"Not answering now: {string.Join(", ", silent)}. It is connected all the same.").ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private async Task SayAsync(Connection connection, Connection? before, IReadOnlyList<Connection> others, CancellationToken cancellationToken)
+    {
+        await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
+
+        foreach (var project in connection.Projects)
+        {
+            var clash = projects.Any(one => one.Name.Value == project.Name) ? "this computer has a project of that name"
+                : others.FirstOrDefault(one => one.Projects.Any(theirs => theirs.Name == project.Name)) is { } other ? $"{other.Computer} has a project of that name too"
+                : null;
+            var added = before is not null && !before.Projects.Any(one => one.Name == project.Name);
+
+            await output.WriteLineAsync(
+                $"  {project.Name}{(added ? ", new" : string.Empty)}{(clash is null ? string.Empty : $": agents here cannot join it, because {clash}")}").ConfigureAwait(false);
+        }
+
+        using var late = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        late.CancelAfter(KeptWithin);
+
+        try
+        {
+            while (Connections.IsFree(connection.Projects[0].Here))
+            {
+                await Task.Delay(200, late.Token).ConfigureAwait(false);
+            }
+
+            await output.WriteLineAsync("Parley keeps this open, also after a restart.").ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            await output.WriteLineAsync(
+                "Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: parley autostart install --agent-only --hidden")
+                .ConfigureAwait(false);
+        }
+    }
+
+    private async Task<int> FailAsync(int code, string why)
+    {
+        await error.WriteLineAsync(why).ConfigureAwait(false);
+
+        return code;
+    }
+
+    private static bool Same(Connection one, string address) => string.Equals(one.Address, address, StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex(@"\A[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}(?:[-+][A-Za-z0-9.+-]{1,60})?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Numbers();
+}

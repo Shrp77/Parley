@@ -1,0 +1,97 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using Parley.Setup;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>SSH that is played: it answers as it is told, and an open connection listens on the ports it was given.</summary>
+internal sealed class PretendSsh : ISsh
+{
+    /// <summary>What the other computer's part of <c>connect</c> comes to.</summary>
+    public SshSaid Said { get; set; } = new(0, string.Empty, string.Empty);
+
+    /// <summary>What each connection that is opened ends with at once, or null while it stays open.</summary>
+    public SshSaid? Refuses { get; set; }
+
+    /// <summary>What was sent to the other computer.</summary>
+    public List<string> Sent { get; } = [];
+
+    /// <summary>The connections that were opened.</summary>
+    public List<Opened> Tunnels { get; } = [];
+
+    /// <summary>An answer as Parley writes it, after a line that a sign-in prints.</summary>
+    public static SshSaid Answer(AccessAnswer answer) =>
+        new(0, $"Welcome to devbox\r\n{AccessHere.AnswerMark}{JsonSerializer.Serialize(answer, AccessHere.Shape)}\r\n", string.Empty);
+
+    public Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
+    {
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "closed half");
+        File.WriteAllText(file + ".pub", "ssh-ed25519 AAAA parley");
+
+        return Task.FromResult<string?>(null);
+    }
+
+    public Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken)
+    {
+        Sent.Add(input);
+
+        return Task.FromResult(Said);
+    }
+
+    public ITunnel Open(Connection to, string key)
+    {
+        var opened = new Opened(to, Refuses);
+
+        lock (Tunnels)
+        {
+            Tunnels.Add(opened);
+        }
+
+        return opened;
+    }
+
+    internal sealed class Opened : ITunnel
+    {
+        private readonly TaskCompletionSource<SshSaid> _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly List<TcpListener> _listeners = [];
+
+        public Opened(Connection to, SshSaid? refuses)
+        {
+            To = to;
+
+            if (refuses is not null)
+            {
+                _ended.SetResult(refuses);
+
+                return;
+            }
+
+            foreach (var project in to.Projects)
+            {
+                _listeners.Add(new TcpListener(IPAddress.Loopback, project.Here));
+                _listeners[^1].Start();
+            }
+        }
+
+        public Connection To { get; }
+
+        public Task<SshSaid> Ended => _ended.Task;
+
+        public int Process => Environment.ProcessId;
+
+        public void End(string error)
+        {
+            _listeners.ForEach(one => one.Dispose());
+            _ = _ended.TrySetResult(new SshSaid(255, string.Empty, error));
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            End("ended here");
+
+            return ValueTask.CompletedTask;
+        }
+    }
+}

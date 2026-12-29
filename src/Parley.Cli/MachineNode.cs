@@ -3,6 +3,7 @@ using Grpc.Net.Client;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Setup;
 
 namespace Parley.Cli;
 
@@ -183,8 +184,18 @@ public static class MachineNode
         var joinedOnce = new HashSet<string>(StringComparer.Ordinal);
         var code = 0;
 
+        var keeper = new ConnectionKeeper(Ssh.Find(), Connections.Beside(catalogueFile), output);
+        using var letGo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var connections = keeper.RunAsync(letGo.Token);
+
         try
         {
+            if (!keepTrying)
+            {
+                // A loop that does not wait for its broker would end before the connection to it is open.
+                await keeper.OpenAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            }
+
             while (true)
             {
                 var reached = Projects(catalogue, local());
@@ -298,6 +309,9 @@ public static class MachineNode
             {
                 await NodeCommand.StopEveryoneAsync(residents, output).ConfigureAwait(false);
             }
+
+            await letGo.CancelAsync().ConfigureAwait(false);
+            await connections.ConfigureAwait(false);
         }
 
         return code;

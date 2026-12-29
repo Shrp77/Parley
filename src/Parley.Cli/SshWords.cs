@@ -1,0 +1,54 @@
+namespace Parley.Cli;
+
+/// <summary>Why another computer could not be reached over SSH, and what a person can do (feature 082, Story 3).</summary>
+/// <remarks>SSH's own words are matched where it writes them in English on every system. What follows them may be in the person's language.</remarks>
+internal static class SshWords
+{
+    /// <summary>What is said when this computer has no SSH.</summary>
+    internal const string NotHere =
+        "This computer has no SSH, which Parley connects with. Windows: Settings, System, Optional features, add OpenSSH Client. "
+        + "Linux: install the package openssh-client, or openssh on Fedora and Arch. macOS has it.";
+
+    /// <summary>Says why a run of SSH that failed did.</summary>
+    /// <param name="said">What it came to.</param>
+    /// <param name="account">The account there.</param>
+    /// <param name="address">The computer.</param>
+    /// <param name="byKey">Whether it signed in with Parley's key, and nobody was asked for a password.</param>
+    /// <returns>A sentence or two with the next step.</returns>
+    internal static string Why(SshSaid said, string account, string address, bool byKey = false)
+    {
+        bool Says(string words) => said.Error.Contains(words, StringComparison.OrdinalIgnoreCase);
+
+        if (Says("IDENTIFICATION HAS CHANGED"))
+        {
+            return $"{address} shows another fingerprint than the one that was accepted before. If it was installed again since then, forget the old one and connect again: "
+                + $"ssh-keygen -R {address}. If it was not, stop here: another computer may be answering in its place.";
+        }
+
+        if (Says("Host key verification failed"))
+        {
+            return $"The fingerprint of {address} was not accepted, so nothing was sent to it. Connect again when you have compared it with the one {address} shows.";
+        }
+
+        if (Says("Could not resolve hostname"))
+        {
+            return $"No computer called {address} was found on this network. Check the name, or use its IP address: {account}@<address>.";
+        }
+
+        if (Says("Permission denied") || Says("Too many authentication failures"))
+        {
+            return byKey
+                ? $"{address} no longer accepts this computer. To give it access again: parley connect {account}@{address}"
+                : $"{address} did not accept {account} with that password. Use the name and the password you sign in to {address} with. On Windows a PIN does not work.";
+        }
+
+        if (Says("cannot listen to port") || Says("Address already in use") || Says("Could not request local forwarding"))
+        {
+            return $"A port here that leads to {address} is used by another program. Connect again, and Parley takes another one.";
+        }
+
+        return said.Code == 255
+            ? $"Nothing answers for SSH at {address}. Check that it is on, that both computers are on the same network, and that SSH is turned on there."
+            : $"{address} ended the connection.";
+    }
+}

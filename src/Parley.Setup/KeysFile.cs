@@ -197,7 +197,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
             || me.Claims.Any(claim => claim.Type == System.Security.Claims.ClaimTypes.DenyOnlySid && claim.Value == administrators.Value);
     }
 
-    private static async Task<FileStream> HoldAsync(string lockFile, CancellationToken cancellationToken)
+    internal static async Task<FileStream> HoldAsync(string lockFile, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {

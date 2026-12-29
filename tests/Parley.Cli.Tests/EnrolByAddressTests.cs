@@ -77,6 +77,28 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_project_of_a_connection_needs_no_address_and_two_of_one_name_are_not_chosen_between()
+    {
+        var port = new Uri(_broker.Address).Port;
+        await Connections.ChangeAsync(
+            Connections.Beside(Registry), _ => [new("devbox", "devbox", "you", [new ConnectedProject("test", 19100, port)])], Ct);
+        var checkout = Checkout("orders");
+
+        var (code, output, error) = await EnrollAsync(checkout, "--into", "test", null);
+
+        Assert.True(code == 0, output + error);
+        Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
+        Assert.Equal($"http://127.0.0.1:{port}", registry.ProjectsOf(Assert.Single(registry.Identities))["test"].Broker);
+
+        await Connections.ChangeAsync(
+            Connections.Beside(Registry), all => [.. all, new("buildbox", "buildbox", "you", [new ConnectedProject("test", 19100, port == 19200 ? 19201 : 19200)])], Ct);
+        (code, _, error) = await EnrollAsync(Checkout("billing"), "--into", "test", null);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("devbox and buildbox each have a project called 'test'", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_address_for_a_project_this_machine_describes_is_refused()
     {
         var checkout = Checkout("orders");
@@ -109,7 +131,7 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     }
 
     private async Task<(int Code, string Out, string Error)> EnrollAsync(
-        string checkout, string? option, string? project, string broker, IReadOnlyList<ProjectSettings>? described = null)
+        string checkout, string? option, string? project, string? broker, IReadOnlyList<ProjectSettings>? described = null)
     {
         var output = new StringWriter();
         var error = new StringWriter();

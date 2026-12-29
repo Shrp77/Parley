@@ -1,0 +1,247 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using Parley.Setup;
+
+namespace Parley.Cli;
+
+/// <summary>Keeps the connections to other computers open while this machine's node runs (feature 082).</summary>
+/// <param name="ssh">This computer's SSH, or null when it has none.</param>
+/// <param name="file">The file of connections.</param>
+/// <param name="output">Where to report.</param>
+/// <remarks>
+/// <b>The file is watched</b>, as the Agents registry is: a computer connected while this runs is reached at once, and one that was removed is let go. A file
+/// that cannot be read changes nothing until it can. One that is not there costs a look every two seconds and nothing else.
+/// </remarks>
+internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output)
+{
+    /// <summary>How often the file is looked at.</summary>
+    internal TimeSpan LooksEvery { get; init; } = ServeCommand.WatchInterval;
+
+    /// <summary>How long after an end it is opened again at first, which doubles each time.</summary>
+    internal TimeSpan FirstWait { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>The longest wait.</summary>
+    internal static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
+
+    // One that held this long was open, so the next end is a new one.
+    private static readonly TimeSpan Held = TimeSpan.FromMinutes(1);
+
+    /// <summary>Keeps them open until stopped, and leaves no process behind.</summary>
+    /// <param name="cancellationToken">Stops it.</param>
+    /// <returns>A task that completes once every connection has ended.</returns>
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        var kept = new Dictionary<string, (Connection Of, CancellationTokenSource Stop, Task Task)>(StringComparer.OrdinalIgnoreCase);
+        string? said = null;
+
+        try
+        {
+            while (true)
+            {
+                if (Connections.TryRead(file, out var wanted, out var problem))
+                {
+                    if (wanted.Count > 0 && ssh is null)
+                    {
+                        problem = SshWords.NotHere;
+                        wanted = [];
+                    }
+
+                    foreach (var (address, one) in kept.Where(one => !wanted.Any(want => SameAs(want, one.Value.Of))).ToList())
+                    {
+                        await EndAsync(one).ConfigureAwait(false);
+                        _ = kept.Remove(address);
+                    }
+
+                    foreach (var want in wanted.Where(want => !kept.ContainsKey(want.Address)))
+                    {
+                        var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        kept[want.Address] = (want, stop, KeepAsync(want, stop.Token));
+                    }
+                }
+
+                if (problem is not null && problem != said)
+                {
+                    await output.WriteLineAsync(Inert.Line(problem)).ConfigureAwait(false);
+                }
+
+                said = problem;
+                await Task.Delay(LooksEvery, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The node ends.
+        }
+        finally
+        {
+            foreach (var one in kept.Values)
+            {
+                await EndAsync(one).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Waits until each connection is open, or was given time enough.</summary>
+    /// <param name="most">How long.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>A task that completes then, and at once when there is none.</returns>
+    public async Task OpenAsync(TimeSpan most, CancellationToken cancellationToken)
+    {
+        var began = Stopwatch.StartNew();
+
+        while (ssh is not null && began.Elapsed < most && Connections.TryRead(file, out var wanted, out _)
+            && wanted.Any(one => one.Projects.Count > 0 && Connections.IsFree(one.Projects[0].Here)))
+        {
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static bool SameAs(Connection one, Connection other) =>
+        string.Equals(one.Address, other.Address, StringComparison.OrdinalIgnoreCase) && one.Account == other.Account && one.Projects.SequenceEqual(other.Projects);
+
+    private static async Task EndAsync((Connection Of, CancellationTokenSource Stop, Task Task) one)
+    {
+        await one.Stop.CancelAsync().ConfigureAwait(false);
+        await one.Task.ConfigureAwait(false);
+        one.Stop.Dispose();
+    }
+
+    private async Task KeepAsync(Connection to, CancellationToken cancellationToken)
+    {
+        var key = Connections.KeyOf(file, to.Address);
+        var wait = FirstWait;
+        string? said = null;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var began = Stopwatch.StartNew();
+            string why;
+
+            try
+            {
+                EndLeftBehind(key);
+
+                var tunnel = ssh!.Open(to, key);
+                await using var ends = tunnel.ConfigureAwait(false);
+                Note(key, tunnel.Process);
+                var opened = OpenedAsync(to, tunnel, said is not null, cancellationToken);
+                var ended = await tunnel.Ended.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+                if (await opened.ConfigureAwait(false))
+                {
+                    said = null;
+                }
+
+                why = SshWords.Why(ended, to.Account, to.Address, byKey: true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+#pragma warning disable CA1031 // One computer that cannot be reached must not end the node, whatever the reason.
+            catch (Exception failed)
+#pragma warning restore CA1031
+            {
+                why = $"SSH could not be started: {Inert.Line(failed.Message)}";
+            }
+
+            // Once for each reason, or a computer that is off would fill the log.
+            if (why != said)
+            {
+                said = why;
+                await output.WriteLineAsync($"{to.Computer}: {why} Parley goes on trying.").ConfigureAwait(false);
+            }
+
+            wait = began.Elapsed > Held ? FirstWait : wait;
+
+            try
+            {
+                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            wait = wait * 2 < LongestWait ? wait * 2 : LongestWait;
+        }
+
+        Forget(key);
+    }
+
+    private async Task<bool> OpenedAsync(Connection to, ITunnel tunnel, bool again, CancellationToken cancellationToken)
+    {
+        while (to.Projects.Count > 0 && !tunnel.Ended.IsCompleted && !cancellationToken.IsCancellationRequested)
+        {
+            if (!Connections.IsFree(to.Projects[0].Here))
+            {
+                await output.WriteLineAsync($"{to.Computer}: connected{(again ? " again" : string.Empty)}.").ConfigureAwait(false);
+
+                return true;
+            }
+
+            _ = await Task.WhenAny(tunnel.Ended, Task.Delay(200, CancellationToken.None)).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    // A node that was ended by force leaves its SSH running, which holds the ports. Its number alone may be another program's by now.
+    private static void EndLeftBehind(string key)
+    {
+        try
+        {
+            if (!File.Exists(key + ".running"))
+            {
+                return;
+            }
+
+            var noted = File.ReadAllText(key + ".running").Split(' ');
+
+            if (noted.Length == 2 && int.TryParse(noted[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            {
+                using var left = Process.GetProcessById(id);
+
+                if (Started(left) == noted[1] && string.Equals(left.ProcessName, "ssh", StringComparison.OrdinalIgnoreCase))
+                {
+                    left.Kill();
+                    _ = left.WaitForExit(5000);
+                }
+            }
+        }
+        catch (Exception gone) when (gone is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            // It has ended, or is not this account's.
+        }
+    }
+
+    private static void Note(string key, int id)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(id);
+            File.WriteAllText(key + ".running", string.Create(CultureInfo.InvariantCulture, $"{id} {Started(process)}"));
+        }
+        catch (Exception gone) when (gone is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            // It ended at once, and there is nothing to note.
+        }
+    }
+
+    private static void Forget(string key)
+    {
+        try
+        {
+            File.Delete(key + ".running");
+        }
+        catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+        {
+            // It names a process that has ended.
+        }
+    }
+
+    // To the second: Linux works the moment out from the clock, which may be set in between.
+    private static string Started(Process process) =>
+        (process.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond).ToString(CultureInfo.InvariantCulture);
+}

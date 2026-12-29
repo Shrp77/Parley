@@ -232,6 +232,30 @@ public static class EnrollCommand
 
         ProjectSettings? project = null;
 
+        // A project of another computer that this one connects to needs no address: the connection holds it.
+        if (into is not null && broker is null && !(projects ?? []).Any(one => string.Equals(one.Name.Value, into, StringComparison.Ordinal)))
+        {
+            if (!Connections.TryRead(Connections.Beside(ResolveNodeConfig(nodeConfig.Value)), out var connections, out var unread))
+            {
+                await error.WriteLineAsync(unread).ConfigureAwait(false);
+
+                return Config;
+            }
+
+            var at = connections.SelectMany(one => one.Projects.Where(there => there.Name == into).Select(there => (one.Computer, there.Address))).ToList();
+
+            if (at.Count > 1)
+            {
+                await error.WriteLineAsync(
+                    $"{string.Join(" and ", at.Select(one => one.Computer))} each have a project called '{into}'. Say which one with --broker: "
+                    + $"{string.Join(", ", at.Select(one => $"{one.Address} is on {one.Computer}"))}.").ConfigureAwait(false);
+
+                return Config;
+            }
+
+            broker = at.Count == 1 ? at[0].Address : null;
+        }
+
         if (broker is not null)
         {
             if (ByAddress(into, broker, projects ?? []) is not { } reached)

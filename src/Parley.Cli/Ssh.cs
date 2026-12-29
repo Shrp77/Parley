@@ -1,0 +1,260 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Parley.Setup;
+
+namespace Parley.Cli;
+
+/// <summary>What a run of SSH came to.</summary>
+/// <param name="Code">Its exit code: 255 when SSH itself failed, otherwise the other computer's.</param>
+/// <param name="Output">What the other computer printed.</param>
+/// <param name="Error">The last of what was printed as an error.</param>
+internal sealed record SshSaid(int Code, string Output, string Error);
+
+/// <summary>A connection that is open, or is being opened.</summary>
+internal interface ITunnel : IAsyncDisposable
+{
+    /// <summary>What it came to, once it has ended.</summary>
+    Task<SshSaid> Ended { get; }
+
+    /// <summary>The process that holds it.</summary>
+    int Process { get; }
+}
+
+/// <summary>What Parley asks of this computer's SSH.</summary>
+internal interface ISsh
+{
+    /// <summary>Makes a key with no password, which only this account can read.</summary>
+    /// <param name="file">Where.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>Why it could not be made, or null.</returns>
+    Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken);
+
+    /// <summary>Has the other computer's Parley give this one access. SSH itself asks the person what it must.</summary>
+    /// <param name="account">The account there.</param>
+    /// <param name="address">The computer.</param>
+    /// <param name="input">What Parley there reads.</param>
+    /// <param name="error">Where to show what SSH says as it says it.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>What came of it.</returns>
+    Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken);
+
+    /// <summary>Opens a connection that leads ports here to ports there, and asks nobody anything.</summary>
+    /// <param name="to">The computer, and the ports.</param>
+    /// <param name="key">The file of the key.</param>
+    /// <returns>The connection. It may not be open yet.</returns>
+    ITunnel Open(Connection to, string key);
+}
+
+/// <summary>This computer's own <c>ssh</c> and <c>ssh-keygen</c> (feature 082).</summary>
+/// <remarks>
+/// <para>
+/// <b>Started with a list of arguments and never through a shell</b>, and found only in the folders PATH names in full. The person's own settings of
+/// SSH are left out of it (<c>-F none</c>), so nothing there can open another port or send Parley elsewhere.
+/// </para>
+/// <para>
+/// <b>Parley never sees a password.</b> SSH asks for it at the terminal itself, not through the streams that are read here.
+/// </para>
+/// </remarks>
+internal sealed class Ssh : ISsh
+{
+    /// <summary>What the other computer runs.</summary>
+    /// <remarks>
+    /// The second is for a sign-in on Linux or macOS that does not know the folder of .NET's tools: SSH starts in the account's own folder, and
+    /// Windows' <c>cmd</c> reads the same words. It runs only when the first was not found, because <c>--accept</c> says what is wrong in its answer.
+    /// </remarks>
+    internal const string Accepts = "parley connect --accept || \".dotnet/tools/parley\" connect --accept";
+
+    /// <summary>The most of an answer that is read.</summary>
+    internal const int MostRead = 64 * 1024;
+
+    private const int MostSaid = 16 * 1024;
+
+    private readonly string _ssh, _keygen;
+
+    private Ssh(string ssh, string keygen) => (_ssh, _keygen) = (ssh, keygen);
+
+    /// <summary>Finds it.</summary>
+    /// <returns>This computer's SSH, or null when it has none.</returns>
+    public static Ssh? Find()
+    {
+        var path = Environment.GetEnvironmentVariable("PATH");
+        var end = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+
+        return AutostartCommand.OnPath("ssh" + end, path) is { } ssh && AutostartCommand.OnPath("ssh-keygen" + end, path) is { } keygen
+            ? new Ssh(ssh, keygen)
+            : null;
+    }
+
+    /// <summary>The arguments that ask the other computer for access.</summary>
+    internal static string[] ToAsk(string account, string address) =>
+        ["-T", "-F", "none", "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
+
+    /// <summary>The arguments that keep a connection open.</summary>
+    /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It ends when a port cannot be opened, and
+    /// within 45 seconds of the other computer going silent.</remarks>
+    internal static string[] ToOpen(Connection to, string key) =>
+    [
+        "-N", "-T", "-F", "none", "-i", key,
+        "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15",
+        .. to.Projects.SelectMany(project => new[]
+        {
+            "-L", string.Create(CultureInfo.InvariantCulture, $"127.0.0.1:{project.Here}:127.0.0.1:{project.There}"),
+        }),
+        "-l", to.Account, "--", to.Address,
+    ];
+
+    /// <inheritdoc/>
+    public async Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
+    {
+        var folder = Path.GetDirectoryName(Path.GetFullPath(file))!;
+
+        _ = OperatingSystem.IsWindows()
+            ? Directory.CreateDirectory(folder)
+            : Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        using var made = Start(_keygen, ["-q", "-t", "ed25519", "-N", string.Empty, "-C", "parley", "-f", file]);
+        made.StandardInput.Close();
+
+        var said = await SaidAsync(made, null, cancellationToken).ConfigureAwait(false);
+
+        return said.Code == 0 ? null : said.Error.Length > 0 ? said.Error : said.Output;
+    }
+
+    /// <inheritdoc/>
+    public async Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken)
+    {
+        using var asked = Start(_ssh, ToAsk(account, address), alone: false);
+
+        try
+        {
+            await asked.StandardInput.WriteAsync(input.AsMemory(), cancellationToken).ConfigureAwait(false);
+            asked.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            // It ended before it read this. Why is in what it said.
+        }
+
+        return await SaidAsync(asked, error, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public ITunnel Open(Connection to, string key) => new Tunnel(Start(_ssh, ToOpen(to, key)));
+
+    private static Process Start(string program, IReadOnlyList<string> arguments, bool alone = true)
+    {
+        var start = new ProcessStartInfo(program)
+        {
+            UseShellExecute = false,
+
+            // Its own console that nobody sees, or a node with no window would open one for each connection. Not where SSH asks the person.
+            CreateNoWindow = alone,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        return Process.Start(start) ?? throw new InvalidOperationException($"{program} did not start.");
+    }
+
+    private static async Task<SshSaid> SaidAsync(Process process, TextWriter? error, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var output = ReadAsync(process.StandardOutput, null, MostRead, keepsStart: true, cancellationToken);
+            var wrong = ReadAsync(process.StandardError, error, MostSaid, keepsStart: false, cancellationToken);
+
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+
+            return new SshSaid(process.ExitCode, await output.ConfigureAwait(false), (await wrong.ConfigureAwait(false)).Trim());
+        }
+        catch
+        {
+            End(process);
+
+            throw;
+        }
+    }
+
+    // Read to the end whatever its length, or a process that prints more than is kept would never end.
+    private static async Task<string> ReadAsync(TextReader from, TextWriter? also, int most, bool keepsStart, CancellationToken cancellationToken)
+    {
+        var kept = new StringBuilder();
+        var read = new char[1024];
+
+        while (await from.ReadAsync(read, cancellationToken).ConfigureAwait(false) is > 0 and var length)
+        {
+            if (also is not null)
+            {
+                // By the piece and not by the line: a question has no line end.
+                await also.WriteAsync(Shown(read.AsSpan(0, length)).AsMemory(), cancellationToken).ConfigureAwait(false);
+                await also.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            _ = kept.Append(read, 0, length);
+
+            if (kept.Length > most)
+            {
+                _ = keepsStart ? kept.Remove(most, kept.Length - most) : kept.Remove(0, kept.Length - most);
+            }
+        }
+
+        return kept.ToString();
+    }
+
+    // What another computer prints before anybody has signed in must not drive this terminal.
+    private static string Shown(ReadOnlySpan<char> said)
+    {
+        var plain = new StringBuilder(said.Length);
+
+        foreach (var one in said)
+        {
+            _ = plain.Append(one is '\n' or '\r' or '\t' || !char.IsControl(one) ? one : ' ');
+        }
+
+        return plain.ToString();
+    }
+
+    private static void End(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception over) when (over is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            // It has ended.
+        }
+    }
+
+    private sealed class Tunnel : ITunnel
+    {
+        private readonly Process _process;
+
+        public Tunnel(Process process)
+        {
+            _process = process;
+            Process = process.Id;
+            process.StandardInput.Close();
+            Ended = SaidAsync(process, null, CancellationToken.None);
+        }
+
+        public Task<SshSaid> Ended { get; }
+
+        public int Process { get; }
+
+        public async ValueTask DisposeAsync()
+        {
+            End(_process);
+            _ = await Ended.ConfigureAwait(false);
+            _process.Dispose();
+        }
+    }
+}

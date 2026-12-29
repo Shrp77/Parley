@@ -15,7 +15,8 @@ internal sealed record ProjectHere(string Name, int Port);
 /// <param name="Protocol">The protocol it speaks.</param>
 /// <param name="Computer">This computer's name.</param>
 /// <param name="Projects">The projects that may be reached now.</param>
-internal sealed record AccessAnswer(string Version, string Protocol, string Computer, IReadOnlyList<ProjectHere> Projects);
+/// <param name="Problem">Why no access was given, or null.</param>
+internal sealed record AccessAnswer(string Version, string Protocol, string Computer, IReadOnlyList<ProjectHere> Projects, string? Problem = null);
 
 /// <summary>
 /// <c>parley connect --accept</c>, <c>--list</c> and <c>--remove</c>, on the computer the projects are on: who may reach them from
@@ -59,7 +60,8 @@ internal static class AccessHere
     /// <param name="output">Where the answer goes.</param>
     /// <param name="error">Where to say what is wrong.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The exit code.</returns>
+    /// <returns>The exit code. 0 also when access could not be given: why is in the answer, and any other code has the other computer look for
+    /// Parley in another folder and ask again.</returns>
     internal static async Task<int> AcceptAsync(
         TextReader input, KeysFile keys, string lockFile, IReadOnlyList<ProjectSettings> projects, TextWriter output, TextWriter error,
         CancellationToken cancellationToken)
@@ -75,17 +77,22 @@ internal static class AccessHere
             return DataError;
         }
 
-        var here = Reachable(projects);
+        var (here, from) = (Reachable(projects), lines[0].TrimEnd('\r'));
+        string? problem = null;
 
-        if (here.Count > 0
-            && !await ChangedAsync(
-                keys, held => GivenAccess.Give(held, key, lines[0].TrimEnd('\r'), [.. here.Select(project => project.Port)], DateOnly.FromDateTime(DateTime.Now)),
-                lockFile, error, cancellationToken).ConfigureAwait(false))
+        if (string.Equals(from, MachineName.Current, StringComparison.OrdinalIgnoreCase))
         {
-            return CannotCreate;
+            // Agents are told apart by their computer's name.
+            problem = $"Both computers are called {MachineName.Current}, or they are the same one. Give one of them another name, and connect again.";
+        }
+        else if (here.Count > 0)
+        {
+            problem = await ChangedAsync(
+                keys, held => GivenAccess.Give(held, key, from, [.. here.Select(project => project.Port)], DateOnly.FromDateTime(DateTime.Now)),
+                lockFile, cancellationToken).ConfigureAwait(false);
         }
 
-        var answer = new AccessAnswer(BuildIdentity.Version, ProtocolVersion.Current, MachineName.Current, here);
+        var answer = new AccessAnswer(BuildIdentity.Version, ProtocolVersion.Current, MachineName.Current, problem is null ? here : [], problem);
         await output.WriteLineAsync(AnswerMark + JsonSerializer.Serialize(answer, Shape)).ConfigureAwait(false);
 
         return 0;
@@ -134,6 +141,22 @@ internal static class AccessHere
         return 0;
     }
 
+    /// <summary>Whether a computer has access here.</summary>
+    /// <param name="keys">Where keys are kept.</param>
+    /// <param name="computer">Its name.</param>
+    /// <returns>Whether it has. False too when that cannot be read.</returns>
+    internal static bool Has(KeysFile keys, string computer)
+    {
+        try
+        {
+            return GivenAccess.List(keys.Read()).Any(one => string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Takes a computer's access back.</summary>
     /// <param name="computer">Its name.</param>
     /// <param name="keys">Where keys are kept.</param>
@@ -148,8 +171,10 @@ internal static class AccessHere
     {
         var taken = 0;
 
-        if (!await ChangedAsync(keys, held => GivenAccess.Take(held, computer, out taken), lockFile, error, cancellationToken).ConfigureAwait(false))
+        if (await ChangedAsync(keys, held => GivenAccess.Take(held, computer, out taken), lockFile, cancellationToken).ConfigureAwait(false) is { } problem)
         {
+            await error.WriteLineAsync(problem).ConfigureAwait(false);
+
             return CannotCreate;
         }
 
@@ -178,20 +203,19 @@ internal static class AccessHere
             .Take(GivenAccess.MostPorts),
     ];
 
-    private static async Task<bool> ChangedAsync(
-        KeysFile keys, Func<byte[], byte[]> change, string lockFile, TextWriter error, CancellationToken cancellationToken)
+    // Why it could not be changed, or null.
+    private static async Task<string?> ChangedAsync(
+        KeysFile keys, Func<byte[], byte[]> change, string lockFile, CancellationToken cancellationToken)
     {
         try
         {
             await keys.ChangeAsync(change, lockFile, cancellationToken).ConfigureAwait(false);
 
-            return true;
+            return null;
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
-            await error.WriteLineAsync(Refused(keys, refused)).ConfigureAwait(false);
-
-            return false;
+            return Refused(keys, refused);
         }
     }
 
