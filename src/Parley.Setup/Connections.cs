@@ -137,7 +137,7 @@ public static partial class Connections
         }
         catch (Exception unread) when (unread is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
-            problem = $"{file} cannot be read: {unread.Message}";
+            problem = $"{file} cannot be read: {unread.Message.TrimEnd('.')}.{(unread is JsonException ? " Delete it and connect again." : string.Empty)}";
 
             return false;
         }

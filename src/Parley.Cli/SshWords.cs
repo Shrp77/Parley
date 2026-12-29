@@ -20,8 +20,9 @@ internal static class SshWords
     /// <param name="account">The account there.</param>
     /// <param name="address">The computer.</param>
     /// <param name="byKey">Whether it signed in with Parley's key, and nobody was asked for a password.</param>
+    /// <param name="justGiven">Whether that computer had put the key on its list a moment before.</param>
     /// <returns>A sentence or two with the next step.</returns>
-    internal static string Why(SshSaid said, string account, string address, bool byKey = false)
+    internal static string Why(SshSaid said, string account, string address, bool byKey = false, bool justGiven = false)
     {
         bool Says(string words) => said.Error.Contains(words, StringComparison.OrdinalIgnoreCase);
 
@@ -34,7 +35,7 @@ internal static class SshWords
         if (Says("IDENTIFICATION HAS CHANGED"))
         {
             return $"{address} shows another fingerprint than the one that was accepted before. If it was installed again since then, forget the old one and connect again: "
-                + $"ssh-keygen -R {address}. If it was not, stop here: another computer may be answering in its place.";
+                + $"ssh-keygen -R {address.ToLowerInvariant()}. If it was not, stop here: another computer may be answering in its place.";
         }
 
         if (Says("Host key verification failed"))
@@ -49,8 +50,18 @@ internal static class SshWords
 
         if (Says("Permission denied") || Says("Too many authentication failures"))
         {
+            if (justGiven)
+            {
+                return $"{address} gave access, but its SSH server did not let this computer in with the key. On {address}, check that nobody but {account} can change that "
+                    + "account's home folder and the folder .ssh in it, and that the settings of the SSH server (sshd_config) neither turn keys off (PubkeyAuthentication no) "
+                    + "nor keep them in another file (AuthorizedKeysFile). Then connect again.";
+            }
+
             return byKey
                 ? $"{address} no longer accepts this computer. To give it access again: parley connect {Typed(account, address)}"
+                : TakesOnlyKeys(said.Error)
+                ? $"{address} takes no password, only a key, and it knows none of those that SSH tried here. Give SSH the key you sign in to {address} with, and connect again: "
+                    + "ssh-add <the file of the key>"
                 : $"{address} did not accept {account} with that password. Use the name and the password you sign in to {address} with. On Windows a PIN does not work.";
         }
 
@@ -61,5 +72,21 @@ internal static class SshWords
         return said.Code == 255
             ? $"Nothing answers for SSH at {address}. Check that it is on, that both computers are on the same network, and that SSH is turned on there."
             : $"{address} ended the connection.";
+    }
+
+    // The last refusal names the ways in that the server takes, as "Permission denied (publickey,password)."
+    private static bool TakesOnlyKeys(string error)
+    {
+        const string Refusal = "Permission denied (";
+        var from = error.LastIndexOf(Refusal, StringComparison.OrdinalIgnoreCase);
+
+        if (from < 0)
+        {
+            return false;
+        }
+
+        var ways = error[(from + Refusal.Length)..].Split(')')[0].Split(',');
+
+        return ways.Contains("publickey") && !ways.Contains("password") && !ways.Contains("keyboard-interactive");
     }
 }

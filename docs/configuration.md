@@ -397,7 +397,8 @@ parley enroll ~/src/orders --into acme
 - **You want `laptop` to stop connecting?** On `laptop`, run `parley connect --remove devbox`.
 
 Give `devbox` by its name on the network or its number. A short name of your own from `~/.ssh/config` is not
-found, because Parley leaves your SSH settings out.
+found, because Parley leaves your SSH settings out. If `devbox` takes no password but only a key, SSH uses the keys
+with the usual names in `~/.ssh` and those you gave it with `ssh-add <the file of the key>`.
 
 The key that `connect` makes opens Parley's own ports on `devbox` and nothing else there: it cannot run a
 command, copy a file or reach another program. It is kept beside this machine's Agents registry, in `keys`, and the

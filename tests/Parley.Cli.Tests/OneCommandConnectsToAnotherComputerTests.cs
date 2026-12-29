@@ -478,6 +478,20 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Contains("is used by another program", SshWords.Why(said, "you", "devbox", byKey: true), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("you@devbox: Permission denied (publickey).", true)]
+    [InlineData("you@devbox: Permission denied (publickey,gssapi-with-mic).", true)]
+    [InlineData("Permission denied, please try again.\r\nyou@devbox: Permission denied (publickey,password).", false)]
+    [InlineData("you@devbox: Permission denied (publickey,keyboard-interactive).", false)]
+    [InlineData("Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures", false)]
+    public void A_password_is_not_blamed_where_the_computer_takes_only_keys(string error, bool onlyKeys)
+    {
+        var why = SshWords.Why(new SshSaid(255, string.Empty, error), "you", "devbox");
+
+        Assert.Equal(onlyKeys, why.Contains("takes no password, only a key", StringComparison.Ordinal));
+        Assert.Equal(!onlyKeys, why.Contains("with that password", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_fingerprints_of_a_computer_are_read_without_those_that_were_revoked() =>
         Assert.Equal(
@@ -514,9 +528,9 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         await Refused("you@devbox", "has no project yet");
         _ssh.Said = good;
         _ = _silent.Add("storefront");
-        await Refused("you@devbox", "Parley is not running there");
+        await Refused("you@devbox", "none of its projects answers. If Parley is not running on devbox, start it there");
         _ssh.Refuses = new SshSaid(255, string.Empty, "Permission denied (publickey).");
-        await Refused("you@devbox", "no longer accepts this computer");
+        await Refused("you@devbox", "its SSH server did not let this computer in with the key");
         Assert.NotEqual(0, await new ConnectCommand(null, Registry, () => [], _output, _error).ConnectAsync("you@devbox", Ct));
         Assert.Contains("This computer has no SSH", _error.ToString(), StringComparison.Ordinal);
     }

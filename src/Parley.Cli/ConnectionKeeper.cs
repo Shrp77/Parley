@@ -30,6 +30,9 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     // One that held this long was open, so the next end is a new one.
     private static readonly TimeSpan Held = TimeSpan.FromMinutes(1);
 
+    // In place of a number, from before SSH is started until its number is known.
+    private const string Starting = "starting";
+
     /// <summary>Keeps them open until stopped, and leaves no process behind.</summary>
     /// <param name="cancellationToken">Stops it.</param>
     /// <returns>A task that completes once every connection has ended.</returns>
@@ -136,6 +139,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
                     throw new PortTakenException();
                 }
 
+                // Noted first, or one that is ended by force in between leaves an SSH that nobody finds.
+                Write(key, Starting, DateTime.UtcNow);
                 var tunnel = ssh!.Open(to, key);
                 await using var ends = tunnel.ConfigureAwait(false);
                 Note(key, tunnel.Process);
@@ -360,7 +365,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         _ = left.WaitForExit(5000);
     });
 
-    // Its number alone may be another program's by now.
+    // Its number alone may be another program's by now. One whose number was never noted is the SSH that was started then with this key.
     private static bool WithNoted(string key, Action<Process> does)
     {
         try
@@ -372,6 +377,11 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
             var noted = File.ReadAllText(key + ".running").Split(' ');
 
+            if (noted.Length == 2 && noted[0] == Starting && long.TryParse(noted[1], NumberStyles.None, CultureInfo.InvariantCulture, out var from))
+            {
+                return WithStarted(key, from, does);
+            }
+
             if (noted.Length != 2 || !int.TryParse(noted[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             {
                 return false;
@@ -379,7 +389,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
             using var process = Process.GetProcessById(id);
 
-            if (Started(process) != noted[1] || !string.Equals(process.ProcessName, "ssh", StringComparison.OrdinalIgnoreCase))
+            if (Seconds(process.StartTime) != noted[1] || !string.Equals(process.ProcessName, "ssh", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -395,16 +405,55 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         }
     }
 
+    // Within a minute of the note, so that one which `parley connect` tries with the same key later is left alone.
+    private static bool WithStarted(string key, long from, Action<Process> does)
+    {
+        var any = false;
+
+        foreach (var process in Process.GetProcessesByName("ssh"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (long.Parse(Seconds(process.StartTime), CultureInfo.InvariantCulture) - from is >= -1 and <= 60 && CommandLineOf.Names(process, key))
+                    {
+                        does(process);
+                        any = true;
+                    }
+                }
+                catch (Exception gone) when (gone is InvalidOperationException or Win32Exception)
+                {
+                    // It has ended, or is not this account's.
+                }
+            }
+        }
+
+        return any;
+    }
+
     private static void Note(string key, int id)
     {
         try
         {
             using var process = Process.GetProcessById(id);
-            File.WriteAllText(key + ".running", string.Create(CultureInfo.InvariantCulture, $"{id} {Started(process)}"));
+            Write(key, id.ToString(CultureInfo.InvariantCulture), process.StartTime);
         }
         catch (Exception gone) when (gone is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
         {
             // It ended at once, and there is nothing to note.
+        }
+    }
+
+    private static void Write(string key, string what, DateTime started)
+    {
+        try
+        {
+            File.WriteAllText(key + ".running", $"{what} {Seconds(started)}");
+        }
+        catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+        {
+            // Without it the connection works all the same.
         }
     }
 
@@ -423,6 +472,6 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     private sealed class PortTakenException : Exception;
 
     // To the second: Linux works the moment out from the clock, which may be set in between.
-    private static string Started(Process process) =>
-        (process.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond).ToString(CultureInfo.InvariantCulture);
+    private static string Seconds(DateTime started) =>
+        (started.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond).ToString(CultureInfo.InvariantCulture);
 }

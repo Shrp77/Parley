@@ -19,6 +19,9 @@ internal sealed class PretendSsh : ISsh
     /// <summary>What happens while the other computer is asked, as when the password is waited for.</summary>
     public Func<Task> Meanwhile { get; set; } = () => Task.CompletedTask;
 
+    /// <summary>What happens as a connection is about to be opened.</summary>
+    public Action Opening { get; set; } = () => { };
+
     /// <summary>Whether every address shows the same fingerprint.</summary>
     public bool OneComputer { get; set; }
 
@@ -66,6 +69,7 @@ internal sealed class PretendSsh : ISsh
 
     public ITunnel Open(Connection to, string key)
     {
+        Opening();
         var opened = new Opened(to, Refuses);
 
         lock (Tunnels)

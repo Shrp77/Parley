@@ -13,14 +13,14 @@ internal sealed class LeftSsh : IDisposable
     private readonly TcpListener _silent = new(IPAddress.Loopback, 0);
     private readonly Process _ssh;
 
-    private LeftSsh(string ssh, string key)
+    private LeftSsh(string ssh, string key, bool numbered)
     {
         _silent.Start();
         var start = new ProcessStartInfo(ssh) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
 
         foreach (var argument in new[]
         {
-            "-N", "-T", "-F", "none", "-o", "BatchMode=yes", "-o", "UserKnownHostsFile=none", "-o", "GlobalKnownHostsFile=none",
+            "-N", "-T", "-F", "none", "-i", key, "-o", "BatchMode=yes", "-o", "UserKnownHostsFile=none", "-o", "GlobalKnownHostsFile=none",
             "-p", ((IPEndPoint)_silent.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture), "-l", "you", "127.0.0.1",
         })
         {
@@ -31,7 +31,7 @@ internal sealed class LeftSsh : IDisposable
         Note = key + ".running";
         _ = Directory.CreateDirectory(Path.GetDirectoryName(key)!);
         File.WriteAllText(
-            Note, string.Create(CultureInfo.InvariantCulture, $"{_ssh.Id} {_ssh.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond}"));
+            Note, string.Create(CultureInfo.InvariantCulture, $"{(numbered ? _ssh.Id : "starting")} {_ssh.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond}"));
     }
 
     /// <summary>Where it is noted.</summary>
@@ -41,12 +41,15 @@ internal sealed class LeftSsh : IDisposable
     public bool Ended => _ssh.HasExited;
 
     /// <summary>Starts one, or skips the test where there is no SSH.</summary>
-    public static LeftSsh Start(string key)
+    /// <param name="key">The file of the key.</param>
+    /// <param name="numbered">Whether the node lived long enough to note its number.</param>
+    /// <returns>It, running.</returns>
+    public static LeftSsh Start(string key, bool numbered = true)
     {
         var ssh = AutostartCommand.OnPath(OperatingSystem.IsWindows() ? "ssh.exe" : "ssh", Environment.GetEnvironmentVariable("PATH"));
         Assert.SkipWhen(ssh is null, "This computer has no SSH.");
 
-        return new LeftSsh(ssh!, key);
+        return new LeftSsh(ssh!, key, numbered);
     }
 
     public void Dispose()

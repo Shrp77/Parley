@@ -534,7 +534,7 @@ internal sealed partial class ConnectCommand(
 
         if (tunnel.Ended.IsCompleted)
         {
-            return (SshWords.Why(await tunnel.Ended.ConfigureAwait(false), connection.Account, connection.Address, byKey: true), []);
+            return (SshWords.Why(await tunnel.Ended.ConfigureAwait(false), connection.Account, connection.Address, byKey: true, justGiven: true), []);
         }
 
         var answered = await Task.WhenAll(connection.Projects.Select(async project =>
@@ -543,7 +543,8 @@ internal sealed partial class ConnectCommand(
 
         if (silent.Count == answered.Length)
         {
-            return ($"{connection.Computer} gave access, but Parley is not running there. Start it on {connection.Computer} with `parley broker start`, and connect again.", []);
+            return ($"{connection.Computer} gave access, but none of its projects answers. If Parley is not running on {connection.Computer}, start it there with `parley broker start`. "
+                + $"If it is, the SSH server of {connection.Computer} may refuse to pass connections on: its settings (sshd_config) must not say AllowTcpForwarding no. Then connect again.", []);
         }
 
         if (silent.Count > 0)
