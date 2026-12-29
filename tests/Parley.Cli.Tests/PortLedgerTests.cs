@@ -75,6 +75,21 @@ public sealed class PortLedgerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_port_that_agents_here_know_as_a_project_elsewhere_is_not_handed_out()
+    {
+        await File.WriteAllTextAsync(
+            Path.Combine(_root, NodeCatalogue.DefaultFileName),
+            """{"agents": {"9f2c1a77-3b41-4e0e-8a6f-7c4b2d9e5011": {"name": "billing", "command": "claude", "projects": {"acme": {"broker": "http://127.0.0.1:19100"}, "alpha": {"broker": "http://192.0.2.7:19101"}}}}}""",
+            TestContext.Current.CancellationToken);
+
+        Assert.True(
+            PortLedger.TryClaim(_root, ProjectName.Create("orders"), Anything, out var endpoint, out var problem),
+            problem);
+
+        Assert.Equal(PortLedger.BandFirst + 1, PortOf(endpoint!));
+    }
+
+    [Fact]
     public void Where_the_record_and_the_project_disagree_the_project_wins()
     {
         // The record's number must not be handed back

@@ -388,16 +388,22 @@ internal sealed partial class ConnectCommand(
         var had = (before?.Projects ?? []).ToDictionary(project => project.Name, project => project.Here, StringComparer.Ordinal);
         var own = projects().Select(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) ? at.Port : 0).ToHashSet();
         var taken = others.SelectMany(one => one.Projects).Select(project => project.Here).Concat(had.Values).Concat(own).ToHashSet();
+        var known = NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) ? catalogue.PortsHere.ToList() : [];
         List<ConnectedProject> given = [];
 
         // A project of this computer has it, whose agents would be told of the other one's.
         bool IsLost(int port) => lost.Contains(port) || own.Contains(port);
 
+        // Agents here find another project at it, also after its connection was removed.
+        bool IsKnown(string project, int port) => known.Any(one => one.Port == port && one.Project != project);
+
+        int FreePort() => Connections.FreePort(taken.Concat(known.Select(one => one.Port)).ToHashSet());
+
         foreach (var project in there)
         {
             var here = had.TryGetValue(project.Name, out var kept) && !IsLost(kept) ? kept
-                : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
-                : Connections.FreePort(taken);
+                : !taken.Contains(project.Port) && !IsKnown(project.Name, project.Port) && Connections.IsFree(project.Port) ? project.Port
+                : FreePort();
 
             _ = taken.Add(here);
             given.Add(new ConnectedProject(project.Name, project.Port, here));
@@ -405,7 +411,7 @@ internal sealed partial class ConnectCommand(
 
         foreach (var project in Away(before, there).Take(GivenAccess.MostPorts - given.Count))
         {
-            var here = IsLost(project.Here) ? Connections.FreePort(taken) : project.Here;
+            var here = IsLost(project.Here) ? FreePort() : project.Here;
 
             _ = taken.Add(here);
             given.Add(project with { Here = here });

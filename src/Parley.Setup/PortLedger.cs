@@ -391,17 +391,25 @@ internal static class PortLedger
     /// <remarks>
     /// <b>The projects first, the record second.</b> An endpoint found on a project is spoken for
     /// whether or not this record lists it, which is what makes a lost or deleted record cost a rebuild
-    /// and nothing more. A file of connections that cannot be read is passed over in the same way.
+    /// and nothing more. A file of connections or a registry that cannot be read is passed over in the same way.
     /// </remarks>
     private static HashSet<int> SpokenFor(string root, JsonObject document)
     {
         var taken = new HashSet<int>(Recorded(document).Values);
 
         // A connection to another computer holds its ports while it is closed too: the agents here know that computer's projects by them.
-        if (ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, root).Value is { } registry
-            && Connections.TryRead(Connections.Beside(registry), out var connections, out _))
+        // Those that were told of a port keep it when the connection is removed too.
+        if (ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, root).Value is { } registry)
         {
-            taken.UnionWith(connections.SelectMany(one => one.Projects).Select(project => project.Here));
+            if (Connections.TryRead(Connections.Beside(registry), out var connections, out _))
+            {
+                taken.UnionWith(connections.SelectMany(one => one.Projects).Select(project => project.Here));
+            }
+
+            if (NodeCatalogue.TryReadFrom(registry, out var catalogue, out _))
+            {
+                taken.UnionWith(catalogue.PortsHere.Select(one => one.Port));
+            }
         }
 
         if (!ProjectManifest.TryRead(root, out var projects, out _))
