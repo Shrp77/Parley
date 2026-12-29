@@ -11,11 +11,13 @@ that is not a sign-in one, so the known place of .NET's tools is tried next, by 
 
 **D2. The key can only reach Parley.** Its line on devbox is
 
-    restrict,port-forwarding,permitopen="127.0.0.1:19100",permitopen="127.0.0.1:19101",command="exit" ssh-ed25519 ... parley:laptop
+    restrict,port-forwarding,permitopen="127.0.0.1:19100",permitopen="127.0.0.1:19101",permitlisten="127.0.0.1:1",command="exit" ssh-ed25519 ... parley:laptop
 
 `restrict` alone still lets a command run, so a fixed one takes its place. A project made later has a port that is not on the line: `connect`
 run again adds it, and asks for the password again. Said by the node's log and by `enroll` when it finds a project missing.
-**To prove with a real server first**: that no command, terminal, file transfer, other port or way back works, on each system.
+`port-forwarding` alone also lets the key open a port on devbox that leads back to laptop, so `permitlisten` allows only port 1, which nothing uses.
+Tried on 2026-12-29 with OpenSSH 10.0 on Debian: Parley's port answered; a command, a terminal, a file transfer, another port, `localhost` in place of the
+number, a socket file, a SOCKS proxy and both forms of a way back did not. Windows' own server is still to be tried.
 
 **D3. The node keeps it open, not another entry.** `connections.json` beside the node's registry holds, for each connection: computer, account, the key's
 file, and for each project its port there and here. The machine's node, which starts at sign-in already, runs one `ssh -N` for each and starts it again when it ends. A tunnel
