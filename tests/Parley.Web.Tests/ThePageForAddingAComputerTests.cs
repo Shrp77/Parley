@@ -131,7 +131,8 @@ public sealed class ThePageForAddingAComputerTests
 
         var stopped = await PageAsync(console, address);
         Assert.Contains("laptop is connected, but inventory stopped", stopped, StringComparison.Ordinal);
-        Assert.Contains("action=start&amp;subject=inventory%40laptop", stopped, StringComparison.Ordinal);
+        Assert.Matches("<form method=\"post\" action=\"/Projects/ActMany\\?handler=Start\"><input type=\"hidden\" name=\"agent\" value=\"inventory@laptop\"", stopped);
+        Assert.Contains("name=\"back\" value=\"/Computers/Add?step=7", stopped, StringComparison.Ordinal);
 
         console.Rows["inventory@laptop"] = row => (row.Presence, row.TurnsReported, row.SetupProblem) = (
             Wire.AgentPresence.Startable, true, new Wire.SetupProblem { Kind = Wire.SetupProblemKind.RunnerSettingsUnreadable, Path = "settings.json" });

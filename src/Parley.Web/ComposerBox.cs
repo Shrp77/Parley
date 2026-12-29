@@ -28,6 +28,9 @@ namespace Parley.Web;
 /// Whether what it holds must be one line, as an ownership line must. Enter in it always sends, whatever the person chose
 /// on Settings, and no key makes a line break in it.
 /// </param>
+/// <param name="Form">The form it belongs to, by its identifier, when it stands outside that form.</param>
+/// <param name="DescribedBy">The identifiers of what the page says about it, such as an example or why it was refused.</param>
+/// <param name="Refused">Whether what it holds was refused. It is marked so and has the focus when the page is drawn.</param>
 /// <remarks>
 /// <para>
 /// <b>One box and one set of keys everywhere a person types more than a line</b> (owner, 2026-11-06: "Anywhere where you
@@ -79,7 +82,10 @@ public sealed record ComposerBox(
     IReadOnlyList<string>? Attached = null,
     string? Draft = null,
     IReadOnlyList<string>? Mentions = null,
-    bool OneLine = false)
+    bool OneLine = false,
+    string? Form = null,
+    string? DescribedBy = null,
+    bool Refused = false)
 {
     /// <summary>What every composer says about its keys while Enter sends, the choice a browser has until the person makes one.</summary>
     public const string Keys = "Enter sends. Shift+Enter or Ctrl+Enter makes a new line.";

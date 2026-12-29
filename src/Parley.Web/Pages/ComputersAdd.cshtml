@@ -15,9 +15,9 @@
     var newer = chosen.Again ?? "the new computer";
     ViewData["Title"] = $"Add a computer, step {at} of {all.Count}: {named}";
 
-    void Hidden(int step, params string[] without)
+    void Hidden(int step, string[]? without = null)
     {
-        @foreach (var (name, value) in chosen.Fields(step, without))
+        @foreach (var (name, value) in chosen.Fields(step, without ?? []))
         {
             <input type="hidden" name="@name" value="@value" />
         }
@@ -34,7 +34,7 @@
         </figure>
     }
 
-    void Many(IReadOnlyList<Block> blocks)
+    async Task Many(IReadOnlyList<Block> blocks)
     {
         // What a person may see is a list of its own; everything else is drawn one after the other.
         if (blocks.OfType<Trouble>().Any())
@@ -53,19 +53,19 @@
                 @foreach (var (heading, first) in blocks.Select((block, place) => (block, place)).Where(one => one.block is Heading))
                 {
                     <div>
-                        @{ Draw(heading); }
-                        @foreach (var block in blocks.Skip(first + 1).TakeWhile(block => block is not Heading)) { Draw(block); }
+                        @{ await Draw(heading); }
+                        @foreach (var block in blocks.Skip(first + 1).TakeWhile(block => block is not Heading)) { await Draw(block); }
                     </div>
                 }
             </div>
         }
         else
         {
-            foreach (var block in blocks) { Draw(block); }
+            foreach (var block in blocks) { await Draw(block); }
         }
     }
 
-    void Draw(Block block)
+    async Task Draw(Block block)
     {
         switch (block)
         {
@@ -94,7 +94,7 @@
                 <div class="ap-sum"><b>These lines allow:</b><ul>@foreach (var thing in allows.Things) {<li>@Marked.Html(thing)</li>}</ul></div>
                 break;
             case Folded folded:
-                <details class="ap-help"><summary>@AddIcons.Question@folded.Title</summary>@{ Many(folded.Inside); }</details>
+                <details class="ap-help"><summary>@AddIcons.Question@folded.Title</summary>@{ await Many(folded.Inside); }</details>
                 break;
             case SshIs { State: SshState.On }:
                 <div class="ap-state ap-ok">@AddIcons.Right<span><b>SSH is on already. Nothing to do here.</b>SSH is a way to sign in to one computer from another. The new computer will use it to reach @here.</span></div>
@@ -113,7 +113,7 @@
                 </div>
                 if (!chosen.CommandRules)
                 {
-                    <button class="button tonal" form="rules">Update the lines below</button>
+                    <button class="button tonal" form="rules" data-update>Update the lines below</button>
                 }
                 break;
             case AskCommands:
@@ -125,14 +125,16 @@
                 </div>
                 <div class="ap-fld @(chosen.OtherProblem is null ? null : "ap-bad")">
                     <label for="other">Something else</label>
-                    <textarea id="other" name="other" form="rules" rows="2" maxlength="1000" spellcheck="false" aria-describedby="other-help@(chosen.OtherProblem is null ? null : " other-problem")" aria-invalid="@(chosen.OtherProblem is null ? null : "true")" autofocus="@(chosen.OtherProblem is not null && chosen.FolderProblem is null)">@chosen.OtherTyped</textarea>
+                    <partial name="_Composer" model="@(new Parley.Web.ComposerBox(
+                        "other", chosen.OtherTyped, Id: "other", Rows: 2, Required: false, MaxLength: 1000, Form: "rules",
+                        DescribedBy: chosen.OtherProblem is null ? "other-help" : "other-help other-problem", Refused: chosen.OtherProblem is not null))" />
                     @if (chosen.OtherProblem is { } cannot)
                     {
                         <div class="ap-err" id="other-problem" role="alert">@AddIcons.Warning<span>@cannot</span></div>
                     }
                     <small id="other-help">The first words of a command, one command on each line. For example <b>make test</b> or <b>.\gradlew test</b>.</small>
                 </div>
-                <button class="button tonal" form="rules">Update the lines below</button>
+                <button class="button tonal" form="rules" data-update>Update the lines below</button>
                 break;
             case AskUse:
                 <h4 id="use">Which agent type does this repository use?</h4>
@@ -147,17 +149,17 @@
         }
     }
 
-    void Parts(StepText text)
+    async Task Parts(StepText text)
     {
         for (var place = 0; place < text.Parts.Count; place++)
         {
             var part = text.Parts[place];
-            <div class="ap-todo"><span class="ap-num2" aria-hidden="true">@(place + 1)</span><div><h3>@part.Title</h3>@foreach (var said in part.Words) {<p>@Marked.Html(said)</p>}</div><div class="ap-do">@{ foreach (var block in part.Do) { Draw(block); } }</div></div>
+            <div class="ap-todo"><span class="ap-num2" aria-hidden="true">@(place + 1)</span><div><h3>@part.Title</h3>@foreach (var said in part.Words) {<p>@Marked.Html(said)</p>}</div><div class="ap-do">@{ foreach (var block in part.Do) { await Draw(block); } }</div></div>
         }
 
         foreach (var block in text.After)
         {
-            if (block is Says says) {<div class="ap-note">@Marked.Html(says.Text)</div>} else { Draw(block); }
+            if (block is Says says) {<div class="ap-note">@Marked.Html(says.Text)</div>} else { await Draw(block); }
         }
     }
 
@@ -187,17 +189,17 @@
         <a class="button quiet" href="@chosen.Address(words.Before(chosen.Step).Step)">Back</a>
     }
 
-    void Cause(int number, string title, string text, IReadOnlyList<Block> does, int? show = null)
+    async Task Cause(int number, string title, string text, IReadOnlyList<Block> does, int? show = null)
     {
-        <li><i aria-hidden="true">@number</i><div><b>@title</b>@Marked.Html(text)</div><div class="ap-do">@{ foreach (var block in does) { Draw(block); } }@if (show is { } step) {<a class="button quiet" href="@chosen.Address(step)">@(step == AddChoices.AddAgent ? "Add a repository again" : $"Show step {words.Shown(step)}")</a>}</div></li>
+        <li><i aria-hidden="true">@number</i><div><b>@title</b>@Marked.Html(text)</div><div class="ap-do">@{ foreach (var block in does) { await Draw(block); } }@if (show is { } step) {<a class="button quiet" href="@chosen.Address(step)">@(step == AddChoices.AddAgent ? "Add a repository again" : $"Show step {words.Shown(step)}")</a>}</div></li>
     }
 
-    void NotHere()
+    async Task NotHere()
     {
         <ul class="ap-causes">
             @foreach (var ((cause, show), place) in words.NotHere().Select((one, place) => (one, place)))
             {
-                Cause(place + 1, cause.Title, cause.Words[0], cause.Do, show);
+                await Cause(place + 1, cause.Title, cause.Words[0], cause.Do, show);
             }
         </ul>
     }
@@ -227,7 +229,7 @@
     {
         case AddChoices.Choose:
             <form method="get" action="@AddChoices.Path">
-                @{ Hidden(AddChoices.Types, "os", AddChoices.ProjectField); }
+                @{ Hidden(AddChoices.Types, ["os", AddChoices.ProjectField]); }
                 <div class="mem-card">
                     <p class="mem-soft ap-lead">Parley runs on the computer @here. Agents on another computer can work in your projects too. Have both computers at hand, on the same network. You paste some commands on each.</p>
                     <fieldset>
@@ -262,7 +264,7 @@
 
         case AddChoices.Types:
             <form method="get" action="@AddChoices.Path">
-                @{ Hidden(AddChoices.Prepare, "agent"); }
+                @{ Hidden(AddChoices.Prepare, ["agent"]); }
                 <div class="mem-card">
                     <fieldset>
                         <legend>Which agent types will work on the new computer?</legend>
@@ -283,7 +285,7 @@
             <div data-live="ssh" data-standing="@Model.Standing" data-says="@(Model.Ssh == SshState.On ? $"SSH is on on {here}." : null)">
                 @{ Where(onHere: true, nothing: Model.Ssh == SshState.On); }
                 @if (Model.Ssh != SshState.On) { Carry(); }
-                <div class="mem-card">@{ Parts(Model.Text!); }</div>
+                <div class="mem-card">@{ await Parts(Model.Text!); }</div>
                 <div class="ap-foot">@{ Back(); }<span class="ap-aside">@(Model.Ssh == SshState.Off ? "SSH is still off." : null)</span><a class="button" href="@chosen.Address(AddChoices.Install)">Next: Install Parley</a></div>
             </div>
             break;
@@ -291,7 +293,7 @@
         case AddChoices.AddAgent when chosen.Again is { } again:
             Where(onHere: false);
             Carry();
-            <div class="mem-card">@{ Parts(Model.Text!); }</div>
+            <div class="mem-card">@{ await Parts(Model.Text!); }</div>
             <div class="ap-foot"><a class="button quiet" href="@((chosen with { Again = null }).Address(AddChoices.AddAgent))">Back</a><span class="ap-aside"></span><a class="button" href="@ComputersModel.Address(again)">See @again</a></div>
             break;
 
@@ -303,18 +305,18 @@
                     Carry();
                     @if (chosen.Late)
                     {
-                        <div class="mem-card ap-again"><details class="ap-help"><summary>@AddIcons.Question Show how to add a repository again</summary>@{ Parts(Model.Text!); }</details></div>
+                        <div class="mem-card ap-again"><details class="ap-help"><summary>@AddIcons.Question Show how to add a repository again</summary>@{ await Parts(Model.Text!); }</details></div>
                         <div class="mem-card">
                             <div class="ap-wait">@AddIcons.Warning<div><h2>The new computer is not here yet</h2><p class="mem-soft">Two minutes have passed. This page still looks every 5 seconds. Check these on the new computer, in this order.</p></div><a class="button quiet" href="@chosen.Address(AddChoices.AddAgent)">Look again</a></div>
-                            @{ NotHere(); }
+                            @{ await NotHere(); }
                         </div>
                     }
                     else
                     {
-                        <div class="mem-card">@{ Parts(Model.Text!); }</div>
+                        <div class="mem-card">@{ await Parts(Model.Text!); }</div>
                         <div class="mem-card">
                             <div class="ap-wait">@AddIcons.Turning<div><h2>Waiting for the new computer</h2><p class="mem-soft">It shows up here by itself when the repository is added. This page looks every 5 seconds. You can close it and come back.</p></div><a class="button quiet" href="@chosen.Address(AddChoices.AddAgent)">Look again</a></div>
-                            <noscript><details class="ap-help"><summary>@AddIcons.Question It is not here after two minutes</summary>@{ NotHere(); }</details></noscript>
+                            <noscript><details class="ap-help"><summary>@AddIcons.Question It is not here after two minutes</summary>@{ await NotHere(); }</details></noscript>
                         </div>
                     }
                     @if (Model.Unread.Count > 0)
@@ -336,13 +338,13 @@
                             }
                             else if (one.Stopped is { } stopped)
                             {
-                                <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div><a class="button" href="@($"/Projects/Act?project={Uri.EscapeDataString(stopped.Project)}&action=start&subject={Uri.EscapeDataString(stopped.Agent.Name.Value)}")">Start @stopped.Agent.Name.Role again</a></div>
+                                <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div><form method="post" asp-page="/Projects/ActMany" asp-page-handler="Start"><input type="hidden" name="agent" value="@stopped.Agent.Name.Value" /><input type="hidden" name="within" value="@stopped.Project" /><input type="hidden" name="back" value="@chosen.Address(chosen.Step)" /><button class="button">Start @stopped.Agent.Name.Role again</button></form></div>
                                 @if (chosen.Seven)
                                 {
                                     <p class="mem-soft">If it runs on Antigravity, look at its settings file first. What the agent was asked to do is kept.</p>
                                     <ul class="ap-causes">
-                                        @{ Cause(1, "Antigravity does not allow Parley’s tools", $"This is the most common one at a first start. Look for `mcp(parley/*)` in the settings file. If it is not there, do step {words.Shown(AddChoices.SetUp)}, part 4 again.", [], AddChoices.SetUp); }
-                                        @{ Cause(2, "It tried a command you have not allowed", $"Often it is the one that builds or tests. Choose it in step {words.Shown(AddChoices.SetUp)}, part 3. Then add the new lines to the file.", [], AddChoices.SetUp); }
+                                        @{ await Cause(1, "Antigravity does not allow Parley’s tools", $"This is the most common one at a first start. Look for `mcp(parley/*)` in the settings file. If it is not there, do step {words.Shown(AddChoices.SetUp)}, part 4 again.", [], AddChoices.SetUp); }
+                                        @{ await Cause(2, "It tried a command you have not allowed", $"Often it is the one that builds or tests. Choose it in step {words.Shown(AddChoices.SetUp)}, part 3. Then add the new lines to the file.", [], AddChoices.SetUp); }
                                     </ul>
                                 }
                             }
@@ -369,7 +371,7 @@
             <div class="mem-card">
                 @if (chosen.Step == AddChoices.SetUp)
                 {
-                    <form id="rules" hidden method="get" action="@AddChoices.Path">@{ Hidden(AddChoices.SetUp, "folder", "tool", "other"); }</form>
+                    <form id="rules" hidden method="get" action="@AddChoices.Path">@{ Hidden(AddChoices.SetUp, ["folder", "tool", "other"]); }</form>
                 }
                 @if (chosen.Step == AddChoices.Connect)
                 {
@@ -378,7 +380,7 @@
                         {
                             <div><h2 id="settled">The new computer will now sign in to @here</h2><p>Change these only if the command below can’t find @here, or you use another account there.</p></div>
                             <form method="get" action="@AddChoices.Path">
-                                @{ Hidden(AddChoices.Connect, "account", "host"); }
+                                @{ Hidden(AddChoices.Connect, ["account", "host"]); }
                                 <div class="ap-two">
                                     <div class="ap-fld"><label for="account">Account on @here</label><input id="account" name="account" value="@chosen.Typed.Account" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="account-help" /><small id="account-help">The name you sign in to @here with.</small></div>
                                     <div class="ap-fld"><label for="host">Name on the network</label><input id="host" name="host" value="@chosen.Typed.Host" maxlength="240" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="host-help" /><small id="host-help">Its name, or its number, such as 192.168.1.20.</small></div>
@@ -394,7 +396,7 @@
                         }
                     </section>
                 }
-                @if (chosen.Account.Length > 0) { Parts(Model.Text!); }
+                @if (chosen.Account.Length > 0) { await Parts(Model.Text!); }
             </div>
             var next = words.After(chosen.Step);
             <div class="ap-foot">@{ Back(); }<span class="ap-aside"></span><a class="button" href="@chosen.Address(next.Step)" data-next>Next: @next.Name</a></div>
@@ -422,7 +424,7 @@
         if (rules && next) {
             var sent = new URLSearchParams(new FormData(rules)).toString();
             next.addEventListener("click", function (e) {
-                if (new URLSearchParams(new FormData(rules)).toString() !== sent) { e.preventDefault(); rules.requestSubmit(); }
+                if (new URLSearchParams(new FormData(rules)).toString() !== sent) { e.preventDefault(); page.querySelector("[data-update]").click(); }
             });
         }
 
