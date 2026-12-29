@@ -328,6 +328,17 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Contains("UpdateHostKeys=no", Ssh.ToOpen(Read()[0], "key"));
     }
 
+    [Fact]
+    public async Task A_computer_that_gets_the_number_another_one_had_is_still_known_by_its_name()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        // SSH before 8.5 checks the number too, and refuses it for good after a router has given it to another computer.
+        Assert.Contains("CheckHostIP=no", Ssh.ToAsk("you", "devbox"));
+        Assert.Contains("CheckHostIP=no", Ssh.ToOpen(Read()[0], "key"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

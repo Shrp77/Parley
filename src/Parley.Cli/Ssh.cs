@@ -95,9 +95,14 @@ internal sealed class Ssh : ISsh
             : null;
     }
 
+    /// <summary>A computer's fingerprint is looked up by the name it was given, and not by its number on the network as well.</summary>
+    /// <remarks>SSH does so by itself since 8.5. An older one also records the number, and then refuses a computer that got the number another one
+    /// had, although its own fingerprint is right: connecting again would not mend that.</remarks>
+    private static readonly string[] ByNameAlone = ["-o", "CheckHostIP=no"];
+
     /// <summary>The arguments that ask the other computer for access.</summary>
     internal static string[] ToAsk(string account, string address) =>
-        ["-T", "-F", "none", "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
+        ["-T", "-F", "none", .. ByNameAlone, "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
 
     /// <summary>The arguments that keep a connection open.</summary>
     /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It runs with
@@ -107,7 +112,7 @@ internal sealed class Ssh : ISsh
     [
         "-N", "-T", "-F", "none", "-i", key,
         "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-        "-o", "UpdateHostKeys=no",
+        "-o", "UpdateHostKeys=no", .. ByNameAlone,
         "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15",
         .. to.Opened.SelectMany(project => new[]
         {
