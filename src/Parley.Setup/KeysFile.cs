@@ -145,6 +145,13 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
         }
 
         var target = Target();
+
+        // Some turn keys off with a link to /dev/null, and an administrator could replace that for the whole system.
+        if (!OperatingSystem.IsWindows() && (target.StartsWith("/dev/", StringComparison.Ordinal) || target.StartsWith("/proc/", StringComparison.Ordinal)))
+        {
+            throw new IOException($"{Path} leads to {target}, which is no file of keys. Until it is one, nobody is let in here with a key.");
+        }
+
         var folder = System.IO.Path.GetDirectoryName(target)!;
 
         if (!Directory.Exists(folder))

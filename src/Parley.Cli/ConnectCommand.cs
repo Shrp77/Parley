@@ -382,8 +382,8 @@ internal sealed partial class ConnectCommand(
         }
     }
 
-    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any. A project that is
-    // not there now keeps its place after the others: it may be back, and its agents here know it by that port.
+    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow,
+    // when it is one of Parley's: the other computer does not choose what answers here at any other address. Then any. A project that is not there now keeps its place after the others: it may be back, and its agents here know it by that port.
     private List<ConnectedProject> Ports(
         IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others, IReadOnlySet<int> lost)
     {
@@ -401,7 +401,7 @@ internal sealed partial class ConnectCommand(
         foreach (var project in there)
         {
             var here = had.TryGetValue(project.Name, out var kept) && !IsLost(kept) ? kept
-                : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
+                : Connections.IsOfParley(project.Port) && !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
                 : Connections.FreePort(taken);
 
             _ = taken.Add(here);

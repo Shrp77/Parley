@@ -13,16 +13,30 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
     private readonly HashSet<string> _silent = [];
-    private readonly int _one = Connections.FreePort(new HashSet<int>());
+    private readonly int _one = FreeForABroker(0);
     private readonly int _two;
 
     public OneCommandConnectsToAnotherComputerTests()
     {
-        _two = Connections.FreePort(new HashSet<int> { _one });
+        _two = FreeForABroker(_one);
         Answers("storefront");
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // One that Parley gives a project, because no other port of the other computer is opened here under its own number.
+    private static int FreeForABroker(int not)
+    {
+        while (true)
+        {
+            var port = Random.Shared.Next(PortLedger.BandFirst + 100, PortLedger.BandLast + 1);
+
+            if (port != not && Connections.IsFree(port))
+            {
+                return port;
+            }
+        }
+    }
 
     private string Registry => Path.Combine(_folder, "node.json");
 
@@ -125,6 +139,23 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.NotEqual(_one, Read()[0].Projects[0].Here);
         Assert.DoesNotContain("--into storefront", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    // Whoever has the other computer would choose what answers here at an address that a person or a program knows, such as the console's.
+    [Theory]
+    [InlineData(5280)]
+    [InlineData(5432)]
+    [InlineData(PortLedger.BandFirst - 1)]
+    [InlineData(PortLedger.BandLast + 1)]
+    public async Task The_other_computer_chooses_no_port_here(int port)
+    {
+        _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", port)));
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        var kept = Assert.Single(Read()[0].Projects);
+        Assert.Equal(port, kept.There);
+        Assert.NotEqual(port, kept.Here);
     }
 
     // Its agents are told of the port still, so whatever answers there would get them.

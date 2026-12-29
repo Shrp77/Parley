@@ -677,7 +677,8 @@ connection made with that key alone.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
   and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
-  for each project its port there and the port that leads to it here. The second stays the same when it is connected again, because inclusions hold it. Only one that
+  for each project its port there and the port that leads to it here. The two are the same number only where it is free and one of those Parley gives its own projects:
+  the other machine never chooses what answers on this one at an address that is known as something else. The second stays the same when it is connected again, because inclusions hold it. Only one that
   another program or the system has taken since is given up, and then the person is told to add the agents of that project again. A port that an inclusion here still holds, whose connection may be gone, is not chosen for a new one, not even for a project of the same name: that may be another machine's. The person is then told whom to add again. A project that the other
   machine no longer names keeps its port too, and the person is told. A machine is connected to one account of another at a time.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
