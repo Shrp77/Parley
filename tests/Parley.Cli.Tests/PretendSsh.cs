@@ -11,6 +11,8 @@ internal sealed class PretendSsh : ISsh
     /// <summary>What the other computer's part of <c>connect</c> comes to.</summary>
     public SshSaid Said { get; set; } = new(0, string.Empty, string.Empty);
 
+    private int _made;
+
     /// <summary>What each connection that is opened ends with at once, or null while it stays open.</summary>
     public SshSaid? Refuses { get; set; }
 
@@ -30,17 +32,26 @@ internal sealed class PretendSsh : ISsh
     public static SshSaid Answer(AccessAnswer answer) =>
         new(0, $"Welcome to devbox\r\n{AccessHere.AnswerMark}{JsonSerializer.Serialize(answer, AccessHere.Shape)}\r\n", string.Empty);
 
+    /// <summary>The closed half of every key it makes, as <c>ssh-keygen</c> writes one as far as Parley reads it.</summary>
+    public static string ClosedHalf { get; } =
+        $"-----BEGIN OPENSSH PRIVATE KEY-----\n{Convert.ToBase64String([.. "openssh-key-v1\0"u8, 0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. new byte[32]])}\n-----END OPENSSH PRIVATE KEY-----\n";
+
     /// <summary>The open half of every key it makes.</summary>
     public static string OpenHalf { get; } =
         $"ssh-ed25519 {Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. new byte[32]])} parley";
 
-    public Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
+    /// <summary>How many keys were made.</summary>
+    public int Made => _made;
+
+    public async Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
     {
+        _ = Interlocked.Increment(ref _made);
+        await Task.Delay(50, cancellationToken);
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, "closed half");
+        File.WriteAllText(file, ClosedHalf);
         File.WriteAllText(file + ".pub", OpenHalf);
 
-        return Task.FromResult<string?>(null);
+        return null;
     }
 
     public async Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken)

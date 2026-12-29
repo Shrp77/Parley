@@ -66,30 +66,11 @@ internal sealed partial class ConnectCommand(
         }
 
         var key = Connections.KeyOf(_file, address);
-        string open;
-        bool made;
+        var (open, made, unmade) = await KeyAsync(key, cancellationToken).ConfigureAwait(false);
 
-        try
+        if (unmade is not null)
         {
-            // A half that a full disk left empty would be sent, and refused there, each time.
-            made = !File.Exists(key) || !File.Exists(key + ".pub")
-                || !GivenAccess.TryReadKey(await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false), out _);
-
-            if (made)
-            {
-                DeleteKey(key);
-
-                if (await ssh.MakeKeyAsync(key, cancellationToken).ConfigureAwait(false) is { } unmade)
-                {
-                    return await FailAsync(CannotCreate, $"A key for {address} could not be made: {Inert.Line(unmade)}").ConfigureAwait(false);
-                }
-            }
-
-            open = (await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false)).Trim();
-        }
-        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
-        {
-            return await FailAsync(CannotCreate, $"The key for {address} cannot be used: {Inert.Line(refused.Message)}").ConfigureAwait(false);
+            return await FailAsync(CannotCreate, $"The key for {address} cannot be used: {Inert.Line(unmade)}").ConfigureAwait(false);
         }
 
         await output.WriteLineAsync($"Asking {address} for access. It may ask for {account}'s password there, which Parley does not see.").ConfigureAwait(false);
@@ -275,6 +256,37 @@ internal sealed partial class ConnectCommand(
         return 0;
     }
 
+    // One connect at a time makes or judges a key. Two that made one at the same moment could leave halves that do not fit.
+    private async Task<(string Open, bool Made, string? Problem)> KeyAsync(string key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_file))!);
+            using var held = await KeysFile.HoldAsync(_file + ".keys.lock", cancellationToken).ConfigureAwait(false);
+
+            if (File.Exists(key) && File.Exists(key + ".pub"))
+            {
+                var open = await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false);
+
+                // A full disk or a crash can leave half of one, which would be refused there each time.
+                if (GivenAccess.IsPair(await File.ReadAllTextAsync(key, cancellationToken).ConfigureAwait(false), open))
+                {
+                    return (open.Trim(), false, null);
+                }
+            }
+
+            DeleteKey(key);
+
+            return await ssh!.MakeKeyAsync(key, cancellationToken).ConfigureAwait(false) is { } unmade
+                ? (string.Empty, false, unmade)
+                : ((await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false)).Trim(), true, null);
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return (string.Empty, false, refused.Message);
+        }
+    }
+
     /// <summary>Reads what the other computer answered.</summary>
     /// <param name="said">What it printed. A sign-in may print lines of its own first, and one without an end stands before the answer.</param>
     /// <param name="answer">The answer.</param>
@@ -283,15 +295,37 @@ internal sealed partial class ConnectCommand(
     {
         answer = null!;
 
-        if (said.Length >= Ssh.MostRead
-            || said.Split('\n').LastOrDefault(line => line.Contains(AccessHere.AnswerMark, StringComparison.Ordinal)) is not { } line)
+        if (said.Length >= Ssh.MostRead)
         {
             return false;
         }
 
+        // From the end, because a sign-in prints first. A line may hold words of its own around the answer.
+        foreach (var line in said.Split('\n').Reverse())
+        {
+            var end = line.LastIndexOf('}') + 1;
+
+            for (var at = line.LastIndexOf(Begins, StringComparison.Ordinal); at >= 0; at = at == 0 ? -1 : line.LastIndexOf(Begins, at - 1, StringComparison.Ordinal))
+            {
+                if (at + AccessHere.AnswerMark.Length < end && TryParse(line[(at + AccessHere.AnswerMark.Length)..end], out answer))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private const string Begins = AccessHere.AnswerMark + "{";
+
+    private static bool TryParse(string json, out AccessAnswer answer)
+    {
+        answer = null!;
+
         try
         {
-            var read = StrictJson.Parse(line[(line.IndexOf(AccessHere.AnswerMark, StringComparison.Ordinal) + AccessHere.AnswerMark.Length)..].Trim()).Deserialize<AccessAnswer>(AccessHere.Shape);
+            var read = StrictJson.Parse(json).Deserialize<AccessAnswer>(AccessHere.Shape);
 
             if (read is not { Version: not null, Protocol: not null, Projects: { Count: <= GivenAccess.MostPorts } all }
                 || !Numbers().IsMatch(read.Version) || !Numbers().IsMatch(read.Protocol) || !GivenAccess.IsComputer(read.Computer)
