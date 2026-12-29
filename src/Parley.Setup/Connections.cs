@@ -59,7 +59,7 @@ public static partial class Connections
         ArgumentNullException.ThrowIfNull(address);
 
         return IsAddress(address)
-            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "keys", "parley-" + address.ToLowerInvariant())
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "keys", "to-" + address.ToLowerInvariant())
             : throw new ArgumentException("That is not a computer's address.", nameof(address));
     }
 

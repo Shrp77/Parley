@@ -230,8 +230,9 @@ the plan, and `parley enroll --move --apply` to do it. Then restart each Claude 
 approve the `parley` server if it asks, and allow its tools again as `mcp__parley__*`.
 [Launch configuration](docs/launch-configuration.md) walks through it.
 
-A machine that only runs agents, and reaches its brokers through a tunnel, installs with
-`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own.
+A machine that only runs agents, with its projects on another one, installs with
+`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own. Then `parley connect you@devbox` connects it to
+the computer called `devbox`, over SSH, and Parley keeps that open.
 
 ## Read more
 

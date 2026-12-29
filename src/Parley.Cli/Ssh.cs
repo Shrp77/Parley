@@ -115,7 +115,7 @@ internal sealed class Ssh : ISsh
             ? Directory.CreateDirectory(folder)
             : Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-        using var made = Start(_keygen, ["-q", "-t", "ed25519", "-N", string.Empty, "-C", "parley", "-f", file]);
+        using var made = Start(_keygen, ["-q", "-t", "ed25519", "-N", string.Empty, "-C", "connection", "-f", file]);
         made.StandardInput.Close();
 
         var said = await SaidAsync(made, null, cancellationToken).ConfigureAwait(false);

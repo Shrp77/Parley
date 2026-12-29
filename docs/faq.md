@@ -117,7 +117,8 @@ port can export conversations and start agents. A tunnel adds the missing authen
 
 ## Can I run it on a server and use it from my laptop?
 
-Yes. Run the broker on the server and open an SSH tunnel to it. On the server itself, the terminal
+Yes. Run the broker on the server, and on your laptop run `parley connect you@server`. Agents on the laptop can then join the
+server's projects ([how](configuration.md#reaching-a-broker-from-another-machine)). On the server itself, the terminal
 works over SSH, and the web console can be reached through a tunnel too. You can also open the
 web console from another of your devices by a name a tool such as Tailscale forwards to it, once
 you list that name in `settings.json`. See

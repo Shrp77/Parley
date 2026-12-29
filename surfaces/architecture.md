@@ -80,7 +80,7 @@ does to a deployment is the terminal's, and the web console also creates a proje
 reinstates and purges agents; a project is removed or renamed only in the terminal. Renaming is two steps, removing it and naming the new one, which
 leave the conversations in the old store and every machine's Agents registry naming the old project until each withdraws it.
 The command line keeps `serve`, `up`, `autostart`, `broker`, `agents`, `room` (which the plugin's hook asks),
-`use`, `project list`, `enroll`, `repair`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
+`use`, `project list`, `enroll`, `connect`, `repair`, `registry`, `open`, `waiting`, `files`, `web-ui` and `terminal`
 (the last two start their own tools); every other operator verb exits 64 and names the terminal.
 
 `parley broker start|stop|restart [--safe]` (all-agents exchange #56) acts on the autostart entry's broker alone; `--safe`
@@ -96,6 +96,11 @@ every project again when the act arrives, decides again by the same rule, acts i
 what was done, what was not and which project could not be asked. A surface chooses the agents and draws; it writes no such rule or sentence of its own.
 `AgentProjects` finds the projects that serve one agent, by its identity and never by its name. No screen stops or restarts the
 broker (the owner, exchange #411).
+
+`parley connect <account>@<computer>` (`specs/082-connect/`, SPEC §4.1.3) is typed on the computer that is added. It has the other one run
+`connect --accept` over SSH, whose whole answer is one line after `parley-connect `; a new way to fail there goes into that answer, never into an exit
+code. `ConnectionKeeper` in the machine's node keeps one `ssh -N` for each entry of `connections.json`. `scripts/try-connect.ps1` tries all of it with a
+real SSH server and runs only on GitHub's machines: never turn SSH on on a person's computer for a test.
 
 `parley repair [<agent>...]` (the owner, 2026-12-18) puts an enrolled agent's `.mcp.json` right by the agent's name, then starts
 it unless the person stopped it; with no name it lists this machine's agents to choose from. The registry is the truth and is never written; a project only

@@ -55,6 +55,8 @@ public sealed class SetupSurfaceTests
 
         Assert.Equal(
             [
+                // Another computer is given access, and this one connects to another (feature 082).
+                "AccessGiven",
                 // Public because the terminal and the web console both call it: one implementation of withdrawing an agent.
                 "AgentWithdrawal",
                 "AutostartPlan",
@@ -62,6 +64,9 @@ public sealed class SetupSurfaceTests
                 // Which project a broker reached by address is, from its person's seat: a window onto that broker writes
                 // an accepted line under the project's real name (feature 034, T038). Public because both surfaces ask.
                 "BrokerProject",
+                "ConnectedProject",
+                "Connection",
+                "Connections",
                 "ConsolePicker",
                 "EnrollCommand",
                 "EnrollmentEntry",
@@ -92,12 +97,14 @@ public sealed class SetupSurfaceTests
                 // message line, nor say nothing while each agent is started and waited for. Public because `Parley.Terminal` builds its one-line
                 // summary and its progress line from these rather than parsing the command's prose.
                 "EnrolmentOutcome",
+                "GivenAccess",
 
                 // Which ticked agents of this machine a project can take, and why not the others: the web console and the terminal ask it alike.
                 "IncludePick",
 
                 "InstalledEntry",
                 "InterruptedEnrolment",
+                "KeysFile",
 
                 // Handing a web address to the platform's browser, which `parley web-ui --open` and the terminal's
                 // "Open the web console" both do. Here so there is one guard on what the shell is asked to open.

@@ -1634,6 +1634,10 @@ public static class EnrollCommand
         var start = named is null
             ? $"  1. Include {(already.Count > 0 ? "each of the others" : "each")} in a project, by picking it in the terminal or the web console, or with:\n" +
               "       parley enroll <folder> --into <project>\n"
+            : byAddress is not null
+                ? $"  1. This machine's node, which starts the agent when work for it arrives in {named}.\n"
+                  + "     Runs at every logon by `parley autostart install --agent-only --hidden`. One that runs already picks this up\n"
+                  + "     within seconds.\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
         // Including starts each agent, so the only step for the person is chasing whichever did not come up.

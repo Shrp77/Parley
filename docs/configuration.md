@@ -362,30 +362,57 @@ where you see the cost; `parley up` prints a turn that failed.
 
 ## Reaching a broker from another machine
 
-For an agent on another machine, **tunnel to the broker. Do not expose it.** Key-based SSH is the
-supported path. One command on the machine that runs the agent:
+Say Parley and your projects are on `devbox`, and you want agents on `laptop` as well. You need Parley
+on both, in the same version, and SSH turned on on `devbox`. Then, on `laptop`:
 
 ```bash
-ssh -N -L 19100:127.0.0.1:19100 you@the-broker-machine
+parley connect you@devbox
 ```
 
-After that the broker is at `127.0.0.1:19100` on that machine, as a local one would be. Add the
-agent to the project by that address:
+`you` is your account on `devbox`. SSH shows the fingerprint of `devbox` the first time and asks for the
+password of that account once; Parley does not see it. After that `laptop` reaches every project of
+`devbox`, and the command names them.
+
+Parley on `laptop` keeps the connection open, so it must run there. On a computer with no projects of
+its own, start it now and at every sign-in with:
+
+```bash
+parley autostart install --agent-only --hidden
+```
+
+Then add a repository on `laptop` to a project of `devbox`, by the project's name:
+
+```bash
+parley enroll ~/src/orders --into acme
+```
+
+- **You made another project on `devbox`?** Run `parley connect you@devbox` again. It adds what is new.
+- **You want to see who is connected?** `parley connect --list`, on either computer.
+- **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`. Its key no
+  longer signs in. A connection that is open at that moment ends when `devbox` or its SSH server restarts.
+- **You want `laptop` to stop connecting?** On `laptop`, run `parley connect --remove devbox`.
+
+The key that `connect` makes opens Parley's own ports on `devbox` and nothing else there: it cannot run a
+command, copy a file or reach another program. It is kept beside this machine's Agents registry, in `keys`, and the
+connections are in `connections.json` there.
+
+### With a tunnel of your own
+
+Any other tunnel you trust works too, for example when SSH on the other machine uses another port:
+
+```bash
+ssh -N -L 19100:127.0.0.1:19100 -p 2222 you@devbox
+```
+
+Give the address of your end of it when you add an agent:
 
 ```bash
 parley enroll ~/src/orders --into acme --broker http://127.0.0.1:19100
 ```
 
 Parley asks that broker which project it serves before it records anything, so a tunnel pointed at
-the wrong broker is refused. Then run the machine's node, which joins every project its agents are
-in:
-
-```bash
-parley up --keep-trying                      # in a terminal; waits for a tunnel, or a registry, that is not ready yet
-parley autostart install --agent-only        # or at every logon, on a machine with no broker of its own
-```
-
-`autossh`, a systemd unit or a scheduled task keeps the tunnel up across a reboot.
+the wrong broker is refused. Keeping such a tunnel open is up to you: `autossh`, a systemd unit or a
+scheduled task does it.
 
 The agent's address lives in this machine's Agents registry, so the node needs nothing else. To run
 the agents for that one project alone, give both: `parley up --project acme --broker
@@ -405,7 +432,7 @@ broker running elsewhere has none, so they would open empty. Give them the broke
 they show it as one project called `this-machine`. It is a window onto that broker. Nothing is
 created on your laptop.
 
-With the tunnel from above up:
+With a connection or a tunnel up, and the port it has on your laptop (`connections.json` says it as `here`):
 
 ```bash
 parley --broker 127.0.0.1:19100          # the terminal

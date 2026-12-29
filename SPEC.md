@@ -538,7 +538,7 @@ separate act that asks for nothing the registry holds. An inclusion holds the ag
 project, absent until one is accepted, and a broker address only when the project is reached by address.
 Without one, this machine's own `project.json` says where the project is. An address is recorded only after
 that broker's registry confirms it serves the named project, and §16 still applies: the supported remote path
-is a tunnel. Two projects can hold different lines for one agent, and two machines hold their own. The registry
+is a tunnel, and a project that a connection of §4.1.3 reaches is found without its address being given. Two projects can hold different lines for one agent, and two machines hold their own. The registry
 holds at most 1 MiB, as every file Parley reads does: a change that would make it larger is refused and nothing is
 written, whichever program is writing. An ownership line long enough to do it is not applied, and one Auto Accept
 would have made waits for a person with that reason. A move that would do it leaves that repository's `.mcp.json`
@@ -656,6 +656,29 @@ no address is reached at the address this machine's own `project.json` gives for
 that is the address given. One pointed at an address with no project named is
 the exception: no project is named for it to offer the agents of, so it offers every agent the registry includes
 in any project, and the broker it reaches decides which it asks for.
+
+### 4.1.3 A machine connects to another one
+
+**One command on the machine that is added gives it the projects of another**: `parley connect <account>@<computer>`. It makes a key of its
+own for that computer, and has Parley there write the open half of it, over SSH and signed in as that account. Parley there answers with its
+version, its protocol, its machine's name and its projects with their ports. Nothing is recorded before a project has answered through a
+connection made with that key alone.
+
+- **SSH asks the person, and Parley never answers for them**: the password goes from the terminal to SSH and is never read by Parley, and a
+  fingerprint that was not accepted before is the person's to accept.
+- **The key reaches the ports of the projects on that machine's loopback address and nothing else**: no command, terminal, file transfer or other port,
+  and no port there that leads back. Whoever holds it can still do on those ports whatever §16 says a port allows.
+- **The machine that was connected to keeps the say.** It lists the machines it gave access to and takes access back, without the other one.
+  Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
+- **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
+- **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
+  and ends it with itself. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
+  for each project its port there and the port that leads to it here. The second stays the same when it is connected again, because inclusions hold it.
+- **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
+  refused until an address says which.
+- Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ.
+
+Every broker goes on binding loopback alone (§16).
 
 ### 4.2 Nothing waits
 

@@ -131,7 +131,7 @@ internal static class AccessHere
         foreach (var one in given)
         {
             var since = one.Since is { } day ? $", since {day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" : string.Empty;
-            var may = one.Ports.Where(names.ContainsKey).Select(port => names[port]).ToList();
+            var may = one.Ports.Where(names.ContainsKey).Select(port => names[port]).Order(StringComparer.Ordinal).ToList();
 
             await output.WriteLineAsync($"{one.Computer}{since}: {(may.Count > 0 ? string.Join(", ", may) : "no project that is still here")}").ConfigureAwait(false);
         }

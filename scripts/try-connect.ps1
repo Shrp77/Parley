@@ -107,7 +107,7 @@ $said = & $parley connect $account 2>&1
 Check 'connecting again beside the node changes nothing' ($LASTEXITCODE -eq 0 -and "$said" -match 'keeps this open' -and @(Get-Content $keys | Where-Object { $_ -match 'parley:laptop' }).Count -eq 1) $said
 
 '== The key does nothing else'
-$key = Join-Path $laptop 'keys/parley-localhost'
+$key = Join-Path $laptop 'keys/to-localhost'
 $only = '-F', 'none', '-i', $key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5'
 $said = '' | ssh @only $account 'echo RAN' 2>&1 | Out-String
 Check 'no command' ($said -notmatch 'RAN') $said
