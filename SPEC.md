@@ -319,7 +319,8 @@ supply and none for them to get wrong.
 
 **A machine's deployment is the set of folders under its root.** Nothing outside a project
 names its store; the root's `ports.json` records the port each project holds, as the allocator's
-ledger, and each project's own file is what its broker binds.
+ledger, and each project's own file is what its broker binds. A new project is never given a port that
+a connection to another computer has (§4.1.3), open or not.
 
 **Only this machine's own disks.** The root, and every repository enrolled from it, is refused on a
 synced cloud folder (OneDrive, Google Drive, Dropbox, iCloud Drive, Box), a network drive or a virtual

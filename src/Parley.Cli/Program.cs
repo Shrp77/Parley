@@ -1699,7 +1699,8 @@ if (verb == "connect")
     {
         var keys = KeysFile.OfThisAccount();
         var changing = Path.GetFullPath(beside) + ".access.lock";
-        var connect = new ConnectCommand(Ssh.Find(), beside, configuredProjects, Console.Out, Console.Error);
+        var connect = new ConnectCommand(
+            Ssh.Find(), beside, () => ProjectManifest.TryRead(manifestPath, out var now, out _) ? now : configuredProjects, Console.Out, Console.Error);
 
         switch (rest)
         {
