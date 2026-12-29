@@ -5065,7 +5065,7 @@ its node counts before it adds.
   A person can have a kind forgotten (§10.2 `forget_memory`).
 - **Only the person can ask a machine how its memory stands** (§10.2 `describe_memory`). The broker asks the node, which reads it
   then: the most the machine can give out, what is left, the RAM in use, the amounts at which work waits and goes on, what waits
-  and for what, what was learnt of each kind in every repository on the machine, of whichever project, and the ten programs that have
+  and for what, what was learnt of each kind in every repository on the machine, of whichever project (at most a hundred, the largest first), and the ten programs that have
   reserved the most. A program is given by its file name, and never by a command line or a window's title. What waits for another broker's deployment on the same machine is counted in its
   place and not named: only its own broker is told whose it is. The node also keeps its readings of the last day, one every 30 seconds, only
   while it runs. Where one point stands for several readings it is the lowest, and says work was held if it was in any. Nobody is told of
