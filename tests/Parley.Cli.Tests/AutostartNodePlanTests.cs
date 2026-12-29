@@ -20,6 +20,15 @@ public sealed class AutostartNodePlanTests
         AutostartPlan.DescribeNode(Root, Path.Combine(Root, "node.json"), executable: "parley", hidden: hidden);
 
     [Fact]
+    public void It_is_not_added_where_the_brokers_entry_is_because_that_runs_a_node_too()
+    {
+        // The rule and not the command: the command would read this machine's own entries, and install one.
+        Assert.Contains("parley broker start", AutostartCommand.BesideTheBrokers(LogonEntry.Broker), StringComparison.Ordinal);
+        Assert.Null(AutostartCommand.BesideTheBrokers(LogonEntry.Node));
+        Assert.Null(AutostartCommand.BesideTheBrokers(LogonEntry.None));
+    }
+
+    [Fact]
     public void It_is_one_entry_named_for_the_node_beside_the_brokers()
     {
         Assert.Equal(AutostartPlan.NodeName, Plan().Label);

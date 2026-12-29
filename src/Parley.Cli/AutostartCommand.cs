@@ -99,6 +99,8 @@ public static class AutostartCommand
 
         return action switch
         {
+            "install" when agentOnly && BesideTheBrokers(EntryHere()) is { } refused => await RefuseAsync(refused, error).ConfigureAwait(false),
+
             "install" when agentOnly => await InstallNodeAsync(
                 root, MachineCatalogue(nodeConfig, root), output, error, cancellationToken, hidden)
                 .ConfigureAwait(false),
@@ -251,6 +253,22 @@ public static class AutostartCommand
             Supervisor.LaunchAgent => await RemoveLaunchAgentAsync(plan, cancellationToken).ConfigureAwait(false),
             _ => false
         };
+
+    /// <summary>Why the node's entry is not installed where the broker's is.</summary>
+    /// <param name="entry">What starts Parley at logon here now.</param>
+    /// <returns>Why, or null when it can be.</returns>
+    /// <remarks>The broker runs a node, and a computer has one (SPEC.md 4.1.2): two would each be told to start the same agents.</remarks>
+    internal static string? BesideTheBrokers(LogonEntry entry) => entry is LogonEntry.Broker
+        ? "Parley's broker starts when you log in to this computer, and it runs this machine's node too, so there is nothing to add. "
+            + "If it is not running now, start it: parley broker start\nTo have this computer run only agents instead, first: parley autostart remove"
+        : null;
+
+    private static async Task<int> RefuseAsync(string why, TextWriter error)
+    {
+        await error.WriteLineAsync(why).ConfigureAwait(false);
+
+        return Config;
+    }
 
     private static async Task<int> UnknownAsync(string action, TextWriter error)
     {

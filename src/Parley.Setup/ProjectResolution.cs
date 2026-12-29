@@ -64,11 +64,15 @@ public static class ProjectResolution
 {
     /// <summary>What a command that can join a project by address adds when the project named is not this machine's.</summary>
     /// <remarks>
-    /// Said only by a command that takes <c>--broker</c> for it, <c>parley enroll --into</c> and <c>parley up</c>: a
-    /// machine reaching its projects through a tunnel describes none of them, so the address is the way on there.
+    /// Said by <c>parley enroll --into</c>, which finds a connection's projects by name and takes <c>--broker</c> for a tunnel's.
+    /// <c>parley up</c> says <see cref="UpByAddress"/>: it takes the address, and does not look at the connections.
     /// </remarks>
     public const string ByAddress =
         "To join a project of another computer, connect to it first: parley connect <account>@<computer>. With a tunnel of your own, add --broker <address>.";
+
+    /// <summary>What <c>parley up</c> adds when the project named is not this machine's.</summary>
+    public const string UpByAddress =
+        "For the agents of every project, those of another computer too, run parley up with no project named. For this one alone, add --broker <address>.";
 
     /// <summary>
     /// Chooses the project a command should act on.

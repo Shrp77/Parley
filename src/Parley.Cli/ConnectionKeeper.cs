@@ -163,7 +163,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             if (why != said)
             {
                 said = why;
-                await output.WriteLineAsync($"{to.Computer}: {why} Parley goes on trying.").ConfigureAwait(false);
+                await output.WriteLineAsync($"{to.Computer} is not connected. Parley goes on trying. {why}").ConfigureAwait(false);
             }
 
             wait = began.Elapsed > Held ? FirstWait : wait;

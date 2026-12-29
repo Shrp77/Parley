@@ -319,7 +319,7 @@ public static class EnrollCommand
         Connections.TryRead(Connections.Beside(registry), out var connections, out _)
         && connections.FirstOrDefault(one => one.Projects.Any(project => project.Address == address)) is { } there
             ? $"It is on {there.Computer}: the connection to it is not open, or Parley there is not running. Parley on this computer keeps the "
-                + "connection open. If it is not running, start it with `parley broker start`, or on a computer with no projects of its own with "
+                + "connection open. If it is not running, start it with `parley broker start`, or on a computer that has no broker with "
                 + "`parley autostart install --agent-only --hidden`."
             : null;
 
@@ -1649,8 +1649,8 @@ public static class EnrollCommand
               "       parley enroll <folder> --into <project>\n"
             : byAddress is not null
                 ? $"  1. This machine's node, which starts the agent when work for it arrives in {named}.\n"
-                  + "     One that runs already picks this up within seconds. To run it at every logon: `parley autostart install --hidden`,\n"
-                  + "     with `--agent-only` too on a machine with no projects of its own.\n"
+                  + "     One that runs already picks this up within seconds. `parley autostart status` says whether Parley starts at every logon.\n"
+                  + "     If not: `parley autostart install --hidden`, with `--agent-only` too on a machine with no projects of its own.\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
         // Including starts each agent, so the only step for the person is chasing whichever did not come up.

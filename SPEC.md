@@ -299,6 +299,7 @@ transport endpoint:
 ├── node.json                     this machine's Agents registry (§4.1.2)
 ├── node.json.lock                what every writer of the registry holds, never renamed or removed
 ├── ports.json                    which port each project was handed
+├── connections.json              the machines this one connects to, and keys/ with the key for each (§4.1.3)
 └── projects/
     ├── alpha/   project.json → endpoint A   parley.db   (22 agents)
     ├── beta/    project.json → endpoint B   parley.db   (4 agents)
@@ -682,8 +683,8 @@ connection made with that key alone.
   the other machine never chooses what answers on this one at an address that is known as something else. The second stays the same when it is connected again, because inclusions hold it. Only one that
   another program, the system or a project of this machine has taken since is given up, and then the person is told to add the agents of that project again. A port that an inclusion here still holds, whose connection may be gone, is not chosen for a new one, not even for a project of the same name: that may be another machine's. The person is then told whom to add again. A project that the other
   machine no longer names keeps its port too, and the person is told. A machine is connected to one account of another at a time.
-- **A machine has one node (§4.1.2), so the person is told to start the one it has**: the broker's where the machine has projects of its own, the
-  node's alone where it has none.
+- **A machine has one node (§4.1.2), so the person is told to start the one it has**: the broker's where the broker starts at logon or the
+  machine has projects of its own, the node's alone otherwise. The entry that starts the node alone is not installed where the broker's is.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason

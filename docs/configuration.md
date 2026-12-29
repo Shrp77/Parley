@@ -373,8 +373,9 @@ parley connect you@devbox
 password of that account; Parley does not see it. After that `laptop` reaches every project of
 `devbox`, and the command names them.
 
-Parley on `laptop` keeps the connection open, so it must run there. On a computer with no projects of
-its own, start it now and at every sign-in with:
+Parley on `laptop` keeps the connection open, so it must run there. The last line that `connect` prints says
+whether it does. If it does not, that line has the command to start it, now and at every sign-in. On a
+computer that only runs agents, with no broker of its own, it is:
 
 ```bash
 parley autostart install --agent-only --hidden

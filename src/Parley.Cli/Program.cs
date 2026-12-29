@@ -1896,7 +1896,7 @@ if (upProjectByAddress is null
         // Each command is told the way on it can take (review, lens 3, round 2, PR #122). `up` can join by address; a
         // client given an address already has where to connect, and --project only names what this machine lacks.
         var wayOn = verb == "up"
-            ? " " + ProjectResolution.ByAddress
+            ? " " + ProjectResolution.UpByAddress
             : explicitBroker && !string.IsNullOrWhiteSpace(projectName)
                 ? " --broker already says where to connect: leave out --project, which names a project this machine does not describe."
                 : string.Empty;
