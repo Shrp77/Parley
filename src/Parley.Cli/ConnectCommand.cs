@@ -560,7 +560,8 @@ internal sealed partial class ConnectCommand(
         }
 
         foreach (var project in connection.Projects
-            .Where(project => before?.Projects.FirstOrDefault(one => one.Name == project.Name) is { } had && had.Here != project.Here).Select(project => project.Name))
+            .Where(project => before?.Projects.FirstOrDefault(one => one.Name == project.Name) is { } had && had.Here != project.Here).Select(project => project.Name)
+            .Where(project => !projects().Any(one => one.Name.Value == project)))
         {
             await output.WriteLineAsync(
                 $"The port that led to {project} is no longer free, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")
