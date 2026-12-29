@@ -78,6 +78,39 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
     }
 
     [Fact]
+    public async Task What_a_program_that_emptied_it_writes_a_moment_later_is_kept()
+    {
+        await File.WriteAllTextAsync(_keys.Path, string.Empty, Ct);
+        var ends = Task.Run(async () => { await Task.Delay(100, Ct); await File.WriteAllTextAsync(_keys.Path, "theirs\n", Ct); }, Ct);
+
+        await _keys.ChangeAsync(before => [.. before, .. "ours\n"u8], Path.Combine(_folder, "lock"), Ct);
+        await ends;
+
+        Assert.Equal("theirs\nours\n", await File.ReadAllTextAsync(_keys.Path, Ct));
+    }
+
+    [Fact]
+    public async Task A_link_in_a_folder_that_is_one_is_followed_as_the_server_does()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows may refuse to make a link, and follows this one in another way.");
+
+        string In(params string[] parts) => Path.Combine([_folder, .. parts]);
+        _ = Directory.CreateDirectory(In("dot", "pkg", "ssh"));
+        _ = Directory.CreateDirectory(In("dot", "pkg", "keys"));
+        _ = Directory.CreateDirectory(In("keys"));
+        await File.WriteAllTextAsync(In("dot", "pkg", "keys", "ak"), "theirs\n", Ct);
+        await File.WriteAllTextAsync(In("keys", "ak"), "unrelated\n", Ct);
+        _ = Directory.CreateSymbolicLink(In(".ssh"), "dot/pkg/ssh");
+        _ = File.CreateSymbolicLink(In("dot", "pkg", "ssh", "authorized_keys"), "../keys/ak");
+
+        await new KeysFile(In(".ssh", "authorized_keys"), OfAdministrators: false).ChangeAsync(before => [.. before, .. "ours\n"u8], In("lock"), Ct);
+
+        Assert.Equal("theirs\nours\n", await File.ReadAllTextAsync(In("dot", "pkg", "keys", "ak"), Ct));
+        Assert.Equal("unrelated\n", await File.ReadAllTextAsync(In("keys", "ak"), Ct));
+        Assert.NotNull(new FileInfo(In(".ssh", "authorized_keys")).LinkTarget);
+    }
+
+    [Fact]
     public async Task What_another_program_wrote_after_it_was_read_is_kept()
     {
         await File.WriteAllTextAsync(_keys.Path, "old\n", Ct);

@@ -57,18 +57,20 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
     /// <returns>What it holds, empty when it is not there.</returns>
     /// <exception cref="IOException">It cannot be read, or is far larger than a file of keys.</exception>
     /// <exception cref="UnauthorizedAccessException">This account may not read it.</exception>
-    public byte[] Read() => Read(FileShare.ReadWrite | FileShare.Delete);
+    public byte[] Read() => Read(Path, FileShare.ReadWrite | FileShare.Delete);
 
     // With no writing shared, it is refused while another program writes it, which may have emptied it first.
-    private byte[] Read(FileShare shared)
+    private const FileShare Alone = FileShare.Read | FileShare.Delete;
+
+    private static byte[] Read(string from, FileShare shared)
     {
         try
         {
-            using var file = new FileStream(Path, FileMode.Open, FileAccess.Read, shared);
+            using var file = new FileStream(from, FileMode.Open, FileAccess.Read, shared);
 
             if (file.Length > Largest)
             {
-                throw new IOException($"{Path} is too large to be a file of keys.");
+                throw new IOException($"{from} is too large to be a file of keys.");
             }
 
             var held = new byte[file.Length];
@@ -105,7 +107,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
         {
             try
             {
-                if (TryChange(change))
+                if (TryChange(change, mayBeEmpty: attempt >= 10))
                 {
                     return;
                 }
@@ -117,7 +119,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
 
             if (attempt >= 20)
             {
-                throw new IOException($"Another program keeps changing {Path}.");
+                throw new IOException($"Another program keeps changing {Path}, or it leads to a file that cannot be found.");
             }
 
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
@@ -125,9 +127,16 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
     }
 
     // Whether it holds the change. False when another program wrote it meanwhile: that is read then, because what was read before would undo it.
-    private bool TryChange(Func<byte[], byte[]> change)
+    private bool TryChange(Func<byte[], byte[]> change, bool mayBeEmpty)
     {
-        var before = Read(FileShare.Read | FileShare.Delete);
+        var before = Read(Path, Alone);
+
+        // Another program that writes it may have emptied it a moment ago, which not every system lets this see.
+        if (before.Length == 0 && !mayBeEmpty && File.Exists(Path))
+        {
+            return false;
+        }
+
         var after = change(before);
 
         if (after.AsSpan().SequenceEqual(before))
@@ -135,7 +144,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
             return true;
         }
 
-        var target = new FileInfo(Path).LinkTarget is null ? Path : File.ResolveLinkTarget(Path, returnFinalTarget: true)!.FullName;
+        var target = Target();
         var folder = System.IO.Path.GetDirectoryName(target)!;
 
         if (!Directory.Exists(folder))
@@ -155,7 +164,8 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
                 file.Flush(flushToDisk: true);
             }
 
-            if (!Read(FileShare.Read | FileShare.Delete).AsSpan().SequenceEqual(before))
+            // What the server reads, and what is about to be replaced.
+            if (!Read(Path, Alone).AsSpan().SequenceEqual(before) || !Read(target, Alone).AsSpan().SequenceEqual(before))
             {
                 return false;
             }
@@ -175,6 +185,51 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
                 // Why it could not be changed is what a person needs to hear.
             }
         }
+    }
+
+    // The file that is read through Path. .NET takes ".." out of a link's words, where Unix goes up from the folder that the link before it led to.
+    private string Target()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return new FileInfo(Path).LinkTarget is null ? Path : File.ResolveLinkTarget(Path, returnFinalTarget: true)!.FullName;
+        }
+
+        var left = new Stack<string>(System.IO.Path.GetFullPath(Path).Split('/').Reverse());
+        var at = "/";
+
+        for (var links = 0; left.TryPop(out var part);)
+        {
+            if (part == "..")
+            {
+                at = System.IO.Path.GetDirectoryName(at) ?? "/";
+            }
+            else if (part is not ("" or "."))
+            {
+                var next = System.IO.Path.Combine(at, part);
+
+                if (new FileInfo(next).LinkTarget is not { } leads)
+                {
+                    at = next;
+
+                    continue;
+                }
+
+                if (++links > 40)
+                {
+                    throw new IOException($"{Path} is a link that leads back to itself.");
+                }
+
+                at = leads.StartsWith('/') ? "/" : at;
+
+                foreach (var one in leads.Split('/').Reverse())
+                {
+                    left.Push(one);
+                }
+            }
+        }
+
+        return at;
     }
 
     // Who may use it is what it was, or for a new one only this account; for the administrators' file always only they and the system.
