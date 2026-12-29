@@ -260,7 +260,7 @@ public static class AutostartCommand
     /// <remarks>The broker runs a node, and a computer has one (SPEC.md 4.1.2): two would each be told to start the same agents.</remarks>
     internal static string? BesideTheBrokers(LogonEntry entry) => entry is LogonEntry.Broker
         ? "Parley's broker starts when you log in to this computer, and it runs this machine's node too, so there is nothing to add. "
-            + "If it is not running now, start it: parley broker start\nTo have this computer run only agents instead, first: parley autostart remove"
+            + "If it is not running now, start it: parley broker start\nTo have this computer run only agents instead, first: parley broker stop, then: parley autostart remove"
         : null;
 
     private static async Task<int> RefuseAsync(string why, TextWriter error)

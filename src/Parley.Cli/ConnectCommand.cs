@@ -283,15 +283,17 @@ internal sealed partial class ConnectCommand(
 
         foreach (var one in gone)
         {
-            if (!await ConnectionKeeper.LetGoAsync(Connections.KeyOf(_file, one.Address), LetsGoWithin, cancellationToken).ConfigureAwait(false))
-            {
-                await output.WriteLineAsync($"Parley on this computer has not closed the connection to {one.Computer} yet. It does so as soon as it can.")
-                    .ConfigureAwait(false);
-            }
+            var closed = await ConnectionKeeper.LetGoAsync(Connections.KeyOf(_file, one.Address), LetsGoWithin, cancellationToken).ConfigureAwait(false);
 
             await output.WriteLineAsync(
                 $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects. If you connect again, add each of them again.\n"
                 + $"{one.Computer} still has the key on its list. To take it off, run this on {one.Computer}: parley connect --remove {MachineName.Current}").ConfigureAwait(false);
+
+            if (!closed)
+            {
+                await output.WriteLineAsync($"Parley on this computer has not closed the connection to {one.Computer} yet. It does so as soon as it can.")
+                    .ConfigureAwait(false);
+            }
         }
 
         foreach (var key in stayed)
@@ -626,8 +628,7 @@ internal sealed partial class ConnectCommand(
     /// <summary>The command that has Parley run here, now and at every sign-in.</summary>
     /// <param name="entry">What starts it at sign-in now.</param>
     /// <returns>The command.</returns>
-    /// <remarks><b>Never the node's entry beside the broker's, or for a computer with projects of its own</b>: the broker runs a node, and a
-    /// computer has one (SPEC.md 4.1.2). Two would each be told to start the same agents.</remarks>
+    /// <remarks><b>Never one entry beside the other</b>: the broker runs a node, and a computer has one (SPEC.md 4.1.2). Two would each be told to start the same agents.</remarks>
     private string ToStart(LogonEntry entry) => entry switch
     {
         LogonEntry.Broker => "parley broker start",

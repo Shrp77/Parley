@@ -23,6 +23,7 @@ public sealed class AutostartNodePlanTests
     public void It_is_not_added_where_the_brokers_entry_is_because_that_runs_a_node_too()
     {
         // The rule and not the command: the command would read this machine's own entries, and install one.
+        Assert.Contains("first: parley broker stop, then: parley autostart remove", AutostartCommand.BesideTheBrokers(LogonEntry.Broker), StringComparison.Ordinal);
         Assert.Contains("parley broker start", AutostartCommand.BesideTheBrokers(LogonEntry.Broker), StringComparison.Ordinal);
         Assert.Null(AutostartCommand.BesideTheBrokers(LogonEntry.Node));
         Assert.Null(AutostartCommand.BesideTheBrokers(LogonEntry.None));

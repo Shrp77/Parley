@@ -340,6 +340,20 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_computer_that_is_reached_at_a_new_address_lets_go_of_the_old_connection()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        using var left = LeftSsh.Start(Connections.KeyOf(Kept, "devbox"));
+        _ssh.OneComputer = true;
+
+        Assert.Equal(0, await Command().ConnectAsync("you@192.0.2.20", Ct));
+
+        Assert.Equal("192.0.2.20", Assert.Single(Read()).Address);
+        Assert.True(left.Ended);
+    }
+
+    [Fact]
     public async Task A_removal_that_a_node_does_not_follow_says_so()
     {
         Answers("storefront");

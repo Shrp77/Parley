@@ -72,7 +72,7 @@ public static class ProjectResolution
 
     /// <summary>What <c>parley up</c> adds when the project named is not this machine's.</summary>
     public const string UpByAddress =
-        "For the agents of every project, those of another computer too, run parley up with no project named. For this one alone, add --broker <address>.";
+        "For the agents of every project, those of a computer you connected to as well, run parley up with no project named. With a tunnel of your own, --broker <address> runs this one alone.";
 
     /// <summary>
     /// Chooses the project a command should act on.

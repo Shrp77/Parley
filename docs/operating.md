@@ -1444,8 +1444,8 @@ open ([Configuration](configuration.md#reaching-a-broker-from-another-machine) h
 A machine with no broker of its own runs its agents with `parley up`. With no project named, it
 is this machine's one node: it joins every project its agents are in, each at its own broker, as
 one process, so a checkout in two projects is still one running agent. `--project` joins one
-project this machine describes, alone. For a project another machine's broker serves, name it and
-give the address: `parley up --project <name> --broker <address>`. That offers only the agents
+project this machine describes, alone. With an SSH tunnel of your own to another machine's broker, one
+of its projects can run alone too, by name and address: `parley up --project <name> --broker <address>`. That offers only the agents
 whose inclusion in that project records the same address, and names the ones it leaves out.
 `--keep-trying` waits for a broker it cannot reach yet, such as one behind a tunnel that comes up
 later, and for an Agents registry it cannot read, offering nothing until the file reads. Without it,

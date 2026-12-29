@@ -194,7 +194,7 @@ parley enroll --move [--apply]                   bring repositories set up by an
 parley repair [<agent>...]                       put an agent's setup right when Parley refuses it; no name lists them
 parley up [--keep-trying]                        run this machine's agents for every project they are in
                                                  (--keep-trying waits for a broker or a readable registry)
-parley up --project <name> --broker <address>    run them for one project another machine's broker serves
+parley up --project <name> --broker <address>    run them for one project, over an SSH tunnel of your own
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
 parley connect <account>@<computer>              reach the projects of another computer from this one, over SSH
 parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
