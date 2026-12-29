@@ -100,12 +100,14 @@ internal sealed class Ssh : ISsh
         ["-T", "-F", "none", "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
 
     /// <summary>The arguments that keep a connection open.</summary>
-    /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It ends when a port cannot be opened, and
+    /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It runs with
+    /// nobody there, so it leaves the person's list of fingerprints as it is, which SSH would otherwise rewrite. It ends when a port cannot be opened, and
     /// within 45 seconds of the other computer going silent.</remarks>
     internal static string[] ToOpen(Connection to, string key) =>
     [
         "-N", "-T", "-F", "none", "-i", key,
         "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+        "-o", "UpdateHostKeys=no",
         "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15",
         .. to.Opened.SelectMany(project => new[]
         {

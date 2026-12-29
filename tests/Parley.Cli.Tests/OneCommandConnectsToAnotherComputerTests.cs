@@ -293,6 +293,16 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal([$"127.0.0.1:{_one}:127.0.0.1:{_one}", $"127.0.0.1:{acme.Here}:127.0.0.1:{away.There}"], opened);
     }
 
+    [Fact]
+    public async Task A_connection_that_is_kept_open_leaves_the_persons_list_of_fingerprints_as_it_is()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        // Without it SSH adds and removes the other computer's keys in known_hosts by itself, with nobody there.
+        Assert.Contains("UpdateHostKeys=no", Ssh.ToOpen(Read()[0], "key"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
