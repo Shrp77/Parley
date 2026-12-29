@@ -35,7 +35,7 @@ could stop the machine for one that never gets its room. The place kept for a co
 and the same memory is no longer counted twice. Today it is counted twice for up to a minute, which is part of what felt too strict.
 
 **D6. Kept** in `memory-use.json` beside the node's own configuration, written whole to a new file and moved into place, bounded to
-500 kinds. A file that cannot be read is said in the log and started again. It holds the kind, the repository's folder name and
+500 kinds. A file that cannot be read is said in the log and started again. It holds the kind, the role of the agent and
 the last ten amounts, and no command.
 
 **D7. The page's data goes the way `AskRoom` goes, and is only ever asked for**: the person's page asks the broker, which asks the
@@ -61,6 +61,7 @@ computer, takes the newest answer, and names what waits from the answer of the p
 ## Risks
 
 - The first new child may be another program that the agent started at that moment. The kind then learns a wrong amount, bounded
-  by D4, and ten runs wash it out. A guard: the child must be a shell or the named program.
+  by D4, and ten runs wash it out. A guard: only a process that the agent itself
+  starts is taken, and neither of two that are let through together.
 - `dotnet` build servers outlive the command (D4).
 - Watching a tree of 100 processes every second must stay under SC-004: measured before it is built on.

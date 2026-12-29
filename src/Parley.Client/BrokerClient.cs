@@ -250,11 +250,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return reply.Changed;
     }
 
-    /// <summary>Has a machine forget what it learnt of a kind of command, as a person asked (SPEC.md §11.6).</summary>
-    /// <param name="machine">The machine.</param>
-    /// <param name="kind">The kind, and the repository it was learnt in.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Whether it was known, or null when no node is joined from there or it did not answer in time.</returns>
+    /// <inheritdoc/>
     public async Task<bool?> ForgetMemoryAsync(string machine, MemoryKind kind, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(kind);
@@ -265,52 +261,13 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return reply.Answered ? reply.Forgot : null;
     }
 
-    /// <summary>How a machine's memory stands, asked of its node now (SPEC.md §11.6).</summary>
-    /// <param name="machine">The machine.</param>
-    /// <param name="over">How far back its readings go, up to a day.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>What its node said, or null when none is joined from there, it did not answer in time, or what it said has no time.</returns>
+    /// <inheritdoc/>
     public async Task<MemoryReport?> DescribeMemoryAsync(string machine, TimeSpan over, CancellationToken cancellationToken = default)
     {
         var reply = await _operators.DescribeMemoryAsync(
             new Wire.DescribeMemoryRequest { Machine = machine, Minutes = (int)over.TotalMinutes }, cancellationToken: cancellationToken);
 
-        if (reply.Report is not { } said || Read(said.AtUtc) is not { } at)
-        {
-            return null;
-        }
-
-        return new MemoryReport(
-            at,
-            said.Count switch
-            {
-                Wire.MemoryCount.Promised => MemoryCount.Promised,
-                Wire.MemoryCount.AvailableAndSwap => MemoryCount.AvailableAndSwap,
-                _ => MemoryCount.NotRead,
-            },
-            said.LimitBytes,
-            said.LeftBytes,
-            said.SetAsideBytes,
-            said.RamBytes,
-            said.AvailableBytes,
-            said.HoldBelowBytes,
-            said.ReleaseAtBytes,
-            said.GuessBytes,
-            said.RunsNeeded)
-        {
-            Waiting =
-            [
-                .. said.Waiting.Where(one => Read(one.SinceUtc) is not null).Select(one => new MemoryWaiter(
-                    one.Agent, Read(one.SinceUtc)!.Value, one.NeedsBytes, one.Kind, one.ExpectsBytes, one.Learnt, one.Command)),
-            ],
-            Holders = [.. said.Holders.Select(one => new MemoryHolder(one.Program, one.Processes, one.Bytes, one.OfAnAgent))],
-            Points =
-            [
-                .. said.Points.Where(one => Read(one.AtUtc) is not null)
-                    .Select(one => new MemoryPoint(Read(one.AtUtc)!.Value, one.LeftBytes, one.AvailableBytes, one.Held)),
-            ],
-            Kinds = [.. said.Kinds.Select(one => new MemoryKind(one.Kind, one.Repository, one.SetsAsideBytes, one.Runs, one.Known))],
-        };
+        return MemoryAnswer.Read(reply.Report);
     }
 
     /// <summary>Reads a wait for memory.</summary>

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Xunit;
+using Wire = Parley.Transport;
 
 namespace Parley.Web.Tests;
 
@@ -67,6 +68,31 @@ public sealed partial class TheComputersPageTests
         console.Agents[MemoryConsole.Catalogue] = ["billing@devbox"];
 
         Assert.DoesNotContain("class=\"mem-pick\"", await PageAsync(console, "/Computers"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(long.MaxValue, int.MaxValue, "9999-12-31T23:59:59.9999999Z")]
+    [InlineData(long.MinValue, int.MinValue, "0001-01-01T00:00:00.0000000Z")]
+    [InlineData(long.MaxValue, int.MaxValue, null)]
+    [InlineData(long.MinValue, int.MinValue, null)]
+    public async Task Whatever_a_node_says_the_page_is_drawn(long bytes, int count, string? when)
+    {
+        using var console = new MemoryConsole();
+        var said = console.Reports[(MemoryConsole.Catalogue, "buildbox")];
+        said.LimitBytes = said.LeftBytes = said.SetAsideBytes = said.RamBytes = said.AvailableBytes = bytes;
+        said.HoldBelowBytes = said.ReleaseAtBytes = said.GuessBytes = bytes;
+        said.RunsNeeded = count;
+        said.Points.Add(new Wire.MemoryPoint { AtUtc = when ?? said.AtUtc, LeftBytes = bytes, AvailableBytes = bytes });
+        said.Kinds.Add(new Wire.MemoryKind { Kind = "go\u202Etest", Repository = new string('o', 5000), SetsAsideBytes = bytes, Runs = count });
+        said.Holders.Add(new Wire.MemoryHolder { Program = "one", Processes = count, Bytes = bytes });
+        said.Holders.Add(new Wire.MemoryHolder { Program = "two", Processes = count, Bytes = bytes });
+        said.AtUtc = when ?? said.AtUtc;
+
+        var page = await PageAsync(console, "/Computers?name=buildbox");
+
+        Assert.Contains("Memory on buildbox", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", page, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('o', 201), page, StringComparison.Ordinal);
     }
 
     [Fact]

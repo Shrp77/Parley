@@ -32,6 +32,9 @@ internal sealed class MemoryGate
     // Not 0 once work has begun to wait since the last reading: a wait shorter than the time between two still shows.
     private int _heldSince;
 
+    // Why what was learnt could not be kept, as it was last said, or null.
+    private string? _unkept;
+
     // From the clock, so a node that starts again is never behind what the one before it said.
     private long _sequence = DateTimeOffset.UtcNow.Ticks;
 
@@ -190,10 +193,6 @@ internal sealed class MemoryGate
     /// <summary>What waits, in the order it is looked at: a small one may go before a large one that has no room.</summary>
     internal IReadOnlyList<WaitingWork> Waiting => _queue.Waiting;
 
-    /// <summary>What every decision goes by now.</summary>
-    /// <returns>As <see cref="WorkQueue.Left()"/>.</returns>
-    internal MachineMemory? Left() => _queue.Left();
-
     /// <summary>The gate for a table of running agents.</summary>
     /// <param name="residents">The table.</param>
     /// <returns>Its gate.</returns>
@@ -246,7 +245,7 @@ internal sealed class MemoryGate
         if (!helper && _rooms.TryGetValue(key, out var kept) && (kept.For.Kind == kind || expected.Bytes <= kept.For.Bytes)
             && _rooms.TryRemove(KeyValuePair.Create(key, kept)) && Environment.TickCount64 < kept.Until)
         {
-            Measure(kept.Watch, agent, kind, process);
+            Measure(kept.Watch, agent, kind, process, output);
 
             return null;
         }
@@ -269,7 +268,7 @@ internal sealed class MemoryGate
 
         if (may)
         {
-            Measure(watch, agent, kind, process);
+            Measure(watch, agent, kind, process, output);
 
             return null;
         }
@@ -284,7 +283,7 @@ internal sealed class MemoryGate
     private static string RoleOf(string agent) => agent.Split('@')[0];
 
     // Never waited for: the command runs while it is watched, and a watch that fails must stop nothing.
-    private void Measure(CommandWatch watch, string agent, string? kind, int process)
+    private void Measure(CommandWatch watch, string agent, string? kind, int process, TextWriter output)
     {
         if (kind is null || !watch.Begin(process))
         {
@@ -305,6 +304,12 @@ internal sealed class MemoryGate
                 while (watch.Look([.. _watched.Where(one => one.Value == process && one.Key != watch).Select(one => one.Key.Command)]));
 
                 Learnt.Ran(kind, RoleOf(agent), watch.Most);
+
+                // Once, and again only when it was put right in between.
+                if (Learnt.Problem is var unkept && Interlocked.Exchange(ref _unkept, unkept) != unkept && unkept is not null)
+                {
+                    await output.WriteLineAsync($"  {unkept}").ConfigureAwait(false);
+                }
             }
 #pragma warning disable CA1031 // What cannot be measured is not learnt, and the command goes on.
             catch (Exception)
@@ -352,7 +357,7 @@ internal sealed class MemoryGate
 
         if (!waited)
         {
-            await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said()}").ConfigureAwait(false);
+            await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said(key)}").ConfigureAwait(false);
         }
 
         return false;
@@ -556,15 +561,11 @@ internal sealed class MemoryGate
     private sealed record Told(
         Func<MemoryWait?, long, Task> Tell, TextWriter Output, CancellationToken Ends, MemoryWait? Wait = null, long At = 0);
 
-    private string Said()
-    {
-        if (_queue.Left() is not { } memory)
-        {
-            return string.Empty;
-        }
-
-        return $"{Gigabytes(memory.FreeBytes)} GB is left for new work, and it goes on at {Gigabytes(_limits(memory.TotalBytes).ReleaseAt)} GB.";
-    }
+    /// <summary>What is left, for the log.</summary>
+    /// <param name="waits">What waits, so that the amount it goes on at is said too, or null for work that goes on.</param>
+    private string Said(string? waits = null) => _queue.Left() is not { } memory ? string.Empty
+        : $"{Gigabytes(memory.FreeBytes)} GB is left for new work"
+            + (waits is null ? "." : $", and it goes on at {Gigabytes(_queue.NeededFor(waits, memory.TotalBytes))} GB.");
 
     /// <summary>Lets work go, one at a time, until nothing waits.</summary>
     /// <remarks><b>It ends with the queue and with no project</b>: the queue is the machine's, and one project ending must not leave

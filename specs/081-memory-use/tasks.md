@@ -8,11 +8,11 @@
 - [x] T004 The kind through the hook, `parley room`, the wire and the node (D1, FR-002)
 - [x] T005 The queue sets aside what was learnt, less what is already used (D5)
 - [x] T006 The watch: from let through to ended, and what is not learnt (D2, D3)
-- [x] T007 SPEC.md, `docs/operating.md`, the plugin's README, version
+- [x] T007 SPEC.md, `docs/operating.md`, version
 
 ## Phase B: the page, after the drawing is approved
 
-- [x] T008 The node's report and the broker's hour of readings (D7)
+- [x] T008 The node's report and its day of readings (D7)
 - [x] T009 The programs that hold the most (D8)
 - [x] T010 The web page, its link from each wait, and the terminal's words (FR-009, FR-012)
 - [x] T011 A guard that no agent operation carries any of it (FR-010)

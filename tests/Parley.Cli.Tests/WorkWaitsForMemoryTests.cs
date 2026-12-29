@@ -274,7 +274,7 @@ public sealed class WorkWaitsForMemoryTests
                 runs.Add(new ListedProcess(100 + run, 10, "go"));
             }
 
-            await UntilAsync(() => _gate.Left()?.FreeBytes < 40 * Gibibyte);
+            await UntilAsync(() => _gate.Report(TimeSpan.FromHours(1), [], "alpha").LeftBytes < 40 * Gibibyte);
             await Task.Delay(200, Ct);
 
             lock (runs)
@@ -292,9 +292,29 @@ public sealed class WorkWaitsForMemoryTests
     }
 
     [Theory]
+    [InlineData(9216, 9)]
+    [InlineData(512, 2)]
+    public async Task The_log_says_the_amount_that_a_measured_kind_waits_for(int mebibytes, int free)
+    {
+        for (var run = 0; run < 3; run++)
+        {
+            _gate.Learnt.Ran("go test", "orders", (long)mebibytes << 20);
+        }
+
+        _ = Interlocked.Exchange(ref _free, free * Gibibyte);
+        var wait = await _gate.AskRoomAsync(
+            "orders@test", "alpha", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: "go test");
+
+        Assert.NotNull(wait);
+        Assert.NotEqual(MemoryLimits.For(64 * Gibibyte).ReleaseAt, wait.NeedsBytes);
+        Assert.Contains(FormattableString.Invariant($"and it goes on at {wait.NeedsBytes / (double)Gibibyte:0.0} GB."), Written(), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(new string[0], true, false, null)]
     [InlineData(new[] { "--sub-agent", "--kind", "dotnet build + dotnet test" }, true, true, "dotnet build + dotnet test")]
     [InlineData(new[] { "--kind", "curl -H 'token: x'" }, true, false, null)]
+    [InlineData(new[] { "--kind", "go test\n" }, true, false, null)]
     [InlineData(new[] { "--kind" }, false, false, null)]
     [InlineData(new[] { "--other" }, false, false, null)]
     public void The_hooks_words_are_read_and_a_kind_that_is_none_is_left_out(string[] words, bool read, bool subAgent, string? kind)
