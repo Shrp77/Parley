@@ -1052,9 +1052,10 @@ if [ "$agent_only" = "1" ]; then
     if has_entry "$node_task"; then
         echo "Its node ($node_task) is running again, and joins every project its agents are in."
     else
-        echo "With a tunnel to the broker up:"
-        echo "  parley enroll <folder> --into <project> --broker <its address>"
-        echo "  parley autostart install --agent-only"
+        echo "Next, with the account and the name of the computer that has the projects:"
+        echo "  parley connect <account>@<computer>"
+        echo "  parley autostart install --agent-only --hidden"
+        echo "  parley enroll <folder> --into <project>"
     fi
 
     exit 0

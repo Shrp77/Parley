@@ -170,7 +170,9 @@ Run `parley connect you@devbox` on the other machine. It is an SSH tunnel that P
   to them. It can't replace a file that exists. If nothing you use on that machine needs SSH for socket files, close it for everybody: put
   `AllowStreamLocalForwarding no` in the settings of its SSH server (`sshd_config`) and restart that server. Parley goes on working.
 - **It is still a key to all of Parley there.** Whoever can reach a broker's port can read every conversation and start agents.
-  Remove a computer that you lost or gave away.
+  Remove a computer that you lost or gave away, and restart this one: a connection that is open stays open until then.
+- **While it is open, every account of the added machine reaches it too**, as with any tunnel: SSH opens the ports for that
+  whole machine. Don't connect from a machine you share with people you don't trust.
 
 With a tunnel of your own, use your end of it as the broker's address. For an agent on this machine, add it to
 the project by that address: `parley enroll <folder> --into <project> --broker

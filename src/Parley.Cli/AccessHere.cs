@@ -193,7 +193,7 @@ internal static class AccessHere
         }
 
         await output.WriteLineAsync(
-            $"{Inert.Line(computer)} can no longer connect. If it is connected now, that ends when this computer or its SSH server restarts.").ConfigureAwait(false);
+            $"{Inert.Line(computer)} can no longer connect. If it is connected now, it stays connected until this computer restarts. To end that now, restart this computer.").ConfigureAwait(false);
 
         return 0;
     }

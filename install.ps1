@@ -1206,9 +1206,10 @@ if ($AgentOnly) {
         Write-Host "Its node ($nodeTask) is running again, and joins every project its agents are in."
     }
     else {
-        Write-Host 'With a tunnel to the broker up:'
-        Write-Host '  parley enroll <folder> --into <project> --broker <its address>'
-        Write-Host '  parley autostart install --agent-only'
+        Write-Host 'Next, with the account and the name of the computer that has the projects:'
+        Write-Host '  parley connect <account>@<computer>'
+        Write-Host '  parley autostart install --agent-only --hidden'
+        Write-Host '  parley enroll <folder> --into <project>'
     }
 
     exit 0

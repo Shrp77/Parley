@@ -15,7 +15,7 @@ namespace Parley.Setup;
 public sealed record KeysFile(string Path, bool OfAdministrators)
 {
     /// <summary>The most a file of keys may hold. More is not one a person keeps.</summary>
-    public const int Largest = 4 * 1024 * 1024;
+    private const int Largest = 4 * 1024 * 1024;
 
     private const string ForAdministrators = "administrators_authorized_keys";
 

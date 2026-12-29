@@ -1239,6 +1239,9 @@ parley agents ...                   list, start, stop or restart agents (below)
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
 parley enroll ...                   enrol repositories and add them to projects (below)
+parley connect <account>@<computer> reach the projects of another computer over SSH (below)
+parley connect --list               the computers this one connects to, and those it gave access to
+parley connect --remove <computer>  end that, on either of the two computers
 parley registry                     every agent, what it owns, and its workspace
 parley open                         every conversation with an exchange still open
 parley waiting [<agent|role>]       how much is waiting for an agent (below)
@@ -1434,6 +1437,9 @@ another project, changes nothing else in it, except that `.parley/peers.md` and
 that is there) if it has no Peers section.
 
 ### A machine that only runs agents
+
+`parley connect you@devbox` gives such a machine the projects of `devbox`, and the node below keeps that connection
+open ([Configuration](configuration.md#reaching-a-broker-from-another-machine) has the steps).
 
 A machine with no broker of its own runs its agents with `parley up`. With no project named, it
 is this machine's one node: it joins every project its agents are in, each at its own broker, as

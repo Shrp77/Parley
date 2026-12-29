@@ -14,17 +14,18 @@ that is not a sign-in one, so the known place of .NET's tools is tried next, by 
     restrict,port-forwarding,permitopen="127.0.0.1:19100",permitopen="127.0.0.1:19101",permitlisten="127.0.0.1:1",command="exit" ssh-ed25519 ... parley:laptop
 
 `restrict` alone still lets a command run, so a fixed one takes its place. A project made later has a port that is not on the line: `connect`
-run again adds it, and asks for the password again. Said by the node's log and by `enroll` when it finds a project missing.
+run again adds it, and asks for the password again. Said by `enroll` when it finds a project missing.
 `port-forwarding` alone also lets the key open a port on devbox that leads back to laptop, so `permitlisten` allows only port 1, which on Linux only an administrator may open. Nothing on a key's line refuses a socket file that leads back (review, OpenSSH 8.0 to 10.0); `AllowStreamLocalForwarding no` on the server does.
 Tried on 2026-12-29 with OpenSSH 10.0 on Debian: Parley's port answered; a command, a terminal, a file transfer, another port, `localhost` in place of the
-number, a socket file, a SOCKS proxy and a port that leads back did not. Windows' own server is still to be tried.
+number, a socket file, a SOCKS proxy and a port that leads back did not. Windows' own server is tried by the `connect over SSH` job of each pull request.
 
-**D3. The node keeps it open, not another entry.** `connections.json` beside the node's registry holds, for each connection: computer, account, the key's
-file, and for each project its port there and here. The machine's node, which starts at sign-in already, runs one `ssh -N` for each and starts it again when it ends. A tunnel
+**D3. The node keeps it open, not another entry.** `connections.json` beside the node's registry holds, for each connection: computer, address, account,
+and for each project its port there and here. The machine's node, which starts at sign-in already, runs one `ssh -N` for each and starts it again when it ends. A tunnel
 of its own per system (a task, a unit, an agent) would be three things to install and to explain, and could be there without the node.
 `serve --with-node` runs the same loop, for a computer with a broker of its own.
 
-**D4. A port here is free, not the same.** The port of devbox is taken when it is free here and otherwise another. It is written down and kept, since
+**D4. A port here is free, not the same.** The port of devbox is taken when it is free here, no agent was told of it for a project, and it is one of the
+256 Parley gives its own projects (19100 to 19355); otherwise another, of laptop's choosing. Else whoever has devbox would choose what answers at an address of laptop. It is written down and kept, since
 an agent's inclusion holds the address.
 
 **D5. `enroll --into`** asks this machine's projects first, then the connections. The address goes into the registry as it does today with `--broker`, which stays.
@@ -51,6 +52,6 @@ runs with `BatchMode=yes`, `ExitOnForwardFailure=yes`, `ServerAliveInterval=15`,
 
 ## Risks
 
-- **Windows as devbox needs a real try** with an administrator's account. A hosted Windows runner of the smoke workflow can turn SSH on; this computer is the person's and is not changed for it.
-- An SSH process that outlives the node would hold the port. On Windows a job object ends it, elsewhere the node's own end does, and a port held by an old one is looked for at the start.
+- **Windows as devbox** is tried with an administrator's account on a hosted Windows runner; the person's own computer is not changed for it.
+- An SSH process that outlives the node would hold the port. The node's own end ends it; one left by a node that was ended by force is noted beside the key and ended at the next start.
 - A laptop that sleeps: the keep-alive ends a dead connection within 45 seconds.

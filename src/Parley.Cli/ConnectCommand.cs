@@ -24,7 +24,7 @@ internal sealed partial class ConnectCommand(
         + "       parley connect --list\n"
         + "       parley connect --remove <computer>";
 
-    private const int Usage = 64, DataError = 65, NoHost = 68, Unavailable = 69, CannotCreate = 73;
+    private const int Usage = 64, NoHost = 68, Unavailable = 69, CannotCreate = 73;
 
     private readonly string _file = Connections.Beside(registry);
 
@@ -33,6 +33,9 @@ internal sealed partial class ConnectCommand(
 
     /// <summary>Whether SSH of this machine's node runs for a key.</summary>
     internal Func<string, bool> Holds { get; init; } = ConnectionKeeper.IsHeld;
+
+    /// <summary>Whether Parley starts by itself when the person signs in to this computer.</summary>
+    internal Func<bool> StartsBySelf { get; init; } = AutostartCommand.StartsBySelf;
 
     /// <summary>How long a new connection has to open.</summary>
     internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
@@ -597,7 +600,10 @@ internal sealed partial class ConnectCommand(
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync("Parley keeps this open, also after a restart.").ConfigureAwait(false);
+            await output.WriteLineAsync(StartsBySelf()
+                ? "Parley keeps this open, also after a restart."
+                : "Parley keeps this open while it runs, but it does not start by itself on this computer. To start it at every sign-in: "
+                    + "parley autostart install --agent-only --hidden").ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && ConnectionKeeper.IsKept(key))
         {

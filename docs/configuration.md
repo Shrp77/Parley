@@ -370,7 +370,7 @@ parley connect you@devbox
 ```
 
 `you` is your account on `devbox`. SSH shows the fingerprint of `devbox` the first time and asks for the
-password of that account once; Parley does not see it. After that `laptop` reaches every project of
+password of that account; Parley does not see it. After that `laptop` reaches every project of
 `devbox`, and the command names them.
 
 Parley on `laptop` keeps the connection open, so it must run there. On a computer with no projects of
@@ -391,8 +391,12 @@ parley enroll ~/src/orders --into acme
   The agents on `laptop` go on working.
 - **You want to see who is connected?** `parley connect --list`, on either computer.
 - **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`. Its key no
-  longer signs in. A connection that is open at that moment ends when `devbox` or its SSH server restarts.
+  longer signs in. A connection that is open at that moment stays open until `devbox` restarts, so if you lost
+  `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough.
 - **You want `laptop` to stop connecting?** On `laptop`, run `parley connect --remove devbox`.
+
+Give `devbox` by its name on the network or its number. A short name of your own from `~/.ssh/config` is not
+found, because Parley leaves your SSH settings out.
 
 The key that `connect` makes opens Parley's own ports on `devbox` and nothing else there: it cannot run a
 command, copy a file or reach another program. It is kept beside this machine's Agents registry, in `keys`, and the

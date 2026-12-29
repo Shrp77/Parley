@@ -168,8 +168,8 @@ const string Help = """
 
       parley connect <account>@<computer>              reach the projects of another computer from
                                                        this one, over SSH, from now on. It asks for
-                                                       that account's password once. Run it again
-                                                       when a project was added there
+                                                       that account's password. Run it again when a
+                                                       project was added there
       parley connect --list                            the computers this one connects to, and
                                                        those that were given access to it
       parley connect --remove <computer>               end that, on whichever of the two you are
@@ -1713,7 +1713,10 @@ if (verb == "connect")
 
                 return await AccessHere.ListAsync(keys, configuredProjects, Console.Out, Console.Error).ConfigureAwait(false);
 
-            case [AccessHere.RemoveFlag, var computer]:
+            case [AccessHere.RemoveFlag, var named]:
+                // The way it was typed to connect is taken too.
+                var computer = named[(named.LastIndexOf('@') + 1)..];
+
                 // Two computers may connect to each other. Then both are ended, and each is said. One that fails does not keep the other from it.
                 var removed = await connect.RemoveAsync(computer, token).ConfigureAwait(false);
 

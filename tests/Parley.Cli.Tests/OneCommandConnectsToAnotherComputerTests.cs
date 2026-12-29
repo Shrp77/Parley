@@ -231,6 +231,30 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.True(File.Exists(Connections.KeyOf(Kept, "192.0.2.7")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task That_it_is_open_after_a_restart_is_said_only_when_Parley_starts_by_itself(bool starts)
+    {
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        using var node = await Connections.HoldAsync(Connections.KeyOf(Kept, "devbox"), Ct);
+        using var open = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, Read()[0].Projects[0].Here);
+        open.Start();
+        var again = new ConnectCommand(_ssh, Registry, () => [], _output, _error)
+        {
+            Answers = (_, _, _) => Task.FromResult<string?>(null),
+            Holds = _ => true,
+            StartsBySelf = () => starts,
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromSeconds(5),
+        };
+
+        Assert.Equal(0, await again.ConnectAsync("you@devbox", Ct));
+
+        Assert.Equal(starts, _output.ToString().Contains("also after a restart", StringComparison.Ordinal));
+        Assert.Equal(!starts, _output.ToString().Contains("Parley keeps this open while it runs", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_project_that_is_away_keeps_its_port_and_that_is_said()
     {
