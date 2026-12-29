@@ -57,11 +57,14 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
     /// <returns>What it holds, empty when it is not there.</returns>
     /// <exception cref="IOException">It cannot be read, or is far larger than a file of keys.</exception>
     /// <exception cref="UnauthorizedAccessException">This account may not read it.</exception>
-    public byte[] Read()
+    public byte[] Read() => Read(FileShare.ReadWrite | FileShare.Delete);
+
+    // With no writing shared, it is refused while another program writes it, which may have emptied it first.
+    private byte[] Read(FileShare shared)
     {
         try
         {
-            using var file = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var file = new FileStream(Path, FileMode.Open, FileAccess.Read, shared);
 
             if (file.Length > Largest)
             {
@@ -98,12 +101,38 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
         _ = Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(locked))!);
         using var held = await HoldAsync(locked, cancellationToken).ConfigureAwait(false);
 
-        var before = Read();
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (TryChange(change))
+                {
+                    return;
+                }
+            }
+            catch (Exception busy) when (attempt < 20 && busy is IOException or UnauthorizedAccessException)
+            {
+                // Another program has it open, which takes a moment.
+            }
+
+            if (attempt >= 20)
+            {
+                throw new IOException($"Another program keeps changing {Path}.");
+            }
+
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // Whether it holds the change. False when another program wrote it meanwhile: that is read then, because what was read before would undo it.
+    private bool TryChange(Func<byte[], byte[]> change)
+    {
+        var before = Read(FileShare.Read | FileShare.Delete);
         var after = change(before);
 
         if (after.AsSpan().SequenceEqual(before))
         {
-            return;
+            return true;
         }
 
         var target = new FileInfo(Path).LinkTarget is null ? Path : File.ResolveLinkTarget(Path, returnFinalTarget: true)!.FullName;
@@ -126,9 +155,16 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
                 file.Flush(flushToDisk: true);
             }
 
-            await ReplaceAsync(pending, target, cancellationToken).ConfigureAwait(false);
+            if (!Read(FileShare.Read | FileShare.Delete).AsSpan().SequenceEqual(before))
+            {
+                return false;
+            }
+
+            File.Move(pending, target, overwrite: true);
+
+            return true;
         }
-        catch
+        finally
         {
             try
             {
@@ -137,26 +173,6 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
             catch (Exception left) when (left is IOException or UnauthorizedAccessException)
             {
                 // Why it could not be changed is what a person needs to hear.
-            }
-
-            throw;
-        }
-    }
-
-    // Windows refuses it while another program reads the file, which takes a moment.
-    internal static async Task ReplaceAsync(string pending, string file, CancellationToken cancellationToken)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                File.Move(pending, file, overwrite: true);
-
-                return;
-            }
-            catch (Exception busy) when (attempt < 20 && busy is IOException or UnauthorizedAccessException)
-            {
-                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             }
         }
     }

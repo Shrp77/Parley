@@ -129,9 +129,9 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
     // Its agents are told of the port still, so whatever answers there would get them.
     [Theory]
-    [InlineData("acme", false)]
-    [InlineData("storefront", true)]
-    public async Task A_port_that_agents_here_know_as_another_project_is_not_used(string known, bool used)
+    [InlineData("acme")]
+    [InlineData("storefront")]
+    public async Task A_port_that_agents_here_were_told_of_is_not_used_and_whom_to_add_again_is_said(string known)
     {
         await File.WriteAllTextAsync(
             Registry,
@@ -141,7 +141,9 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
 
-        Assert.Equal(used, Read()[0].Projects[0].Here == _one);
+        // One of the same name may be another computer's, so a person says that it is that one.
+        Assert.NotEqual(_one, Read()[0].Projects[0].Here);
+        Assert.Equal(known == "storefront", _output.ToString().Contains("parley enroll <folder> --into storefront", StringComparison.Ordinal));
     }
 
     [Fact]

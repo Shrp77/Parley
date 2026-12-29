@@ -56,6 +56,52 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
     }
 
     [Fact]
+    public async Task What_another_program_writes_meanwhile_is_kept()
+    {
+        const string Theirs = "ssh-ed25519 AAAATheirs person@elsewhere\n";
+        await File.WriteAllTextAsync(_keys.Path, "ssh-ed25519 AAAAOld person@old\n", Ct);
+        var writes = new FileStream(_keys.Path, FileMode.Create, FileAccess.Write, FileShare.Read);
+
+        // It has emptied the file and writes it only now, as a shell does whose first command is slow.
+        var ends = new Thread(() =>
+        {
+            Thread.Sleep(300);
+            writes.Write(System.Text.Encoding.ASCII.GetBytes(Theirs));
+            writes.Dispose();
+        });
+        ends.Start();
+
+        await _keys.ChangeAsync(before => [.. before, .. "ours\n"u8], Path.Combine(_folder, "lock"), Ct);
+        ends.Join();
+
+        Assert.Equal(Theirs + "ours\n", await File.ReadAllTextAsync(_keys.Path, Ct));
+    }
+
+    [Fact]
+    public async Task What_another_program_wrote_after_it_was_read_is_kept()
+    {
+        await File.WriteAllTextAsync(_keys.Path, "old\n", Ct);
+        var first = true;
+
+        await _keys.ChangeAsync(
+            before =>
+            {
+                if (first)
+                {
+                    first = false;
+                    File.AppendAllText(_keys.Path, "theirs\n");
+                }
+
+                return [.. before, .. "ours\n"u8];
+            },
+            Path.Combine(_folder, "lock"),
+            Ct);
+
+        Assert.Equal("old\ntheirs\nours\n", await File.ReadAllTextAsync(_keys.Path, Ct));
+        Assert.Empty(Directory.GetFiles(_folder, "*.parley"));
+    }
+
+    [Fact]
     public async Task With_no_project_it_says_so_and_gives_nothing()
     {
         Assert.Equal(0, await Accept($"laptop\n{Key}\n"));

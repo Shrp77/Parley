@@ -137,7 +137,7 @@ internal sealed partial class ConnectCommand(
             return await FailAsync(Unavailable, moves ? OtherAccount(old) : Namesake(old)).ConfigureAwait(false);
         }
 
-        var spoken = known.SelectMany(one => one.Projects).Select(project => project.Here).ToHashSet();
+        var spoken = known.SelectMany(one => one.Projects).Select(project => project.Here).Concat(PortsKnown().Select(one => one.Port)).ToHashSet();
         var trial = new Connection(answer.Computer, address, account, [.. answer.Projects.Select(project =>
         {
             var port = Connections.FreePort(spoken);
@@ -380,6 +380,9 @@ internal sealed partial class ConnectCommand(
         }
     }
 
+    private List<(string Project, int Port)> PortsKnown() =>
+        NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) ? [.. catalogue.PortsHere] : [];
+
     // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any. A project that is
     // not there now keeps its place after the others: it may be back, and its agents here know it by that port.
     private List<ConnectedProject> Ports(
@@ -387,23 +390,20 @@ internal sealed partial class ConnectCommand(
     {
         var had = (before?.Projects ?? []).ToDictionary(project => project.Name, project => project.Here, StringComparer.Ordinal);
         var own = projects().Select(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) ? at.Port : 0).ToHashSet();
-        var taken = others.SelectMany(one => one.Projects).Select(project => project.Here).Concat(had.Values).Concat(own).ToHashSet();
-        var known = NodeCatalogue.TryReadFrom(registry, out var catalogue, out _) ? catalogue.PortsHere.ToList() : [];
+
+        // Agents here look at the last of them for a project of theirs, also after its connection was removed.
+        var taken = others.SelectMany(one => one.Projects).Select(project => project.Here).Concat(had.Values).Concat(own)
+            .Concat(PortsKnown().Select(one => one.Port)).ToHashSet();
         List<ConnectedProject> given = [];
 
         // A project of this computer has it, whose agents would be told of the other one's.
         bool IsLost(int port) => lost.Contains(port) || own.Contains(port);
 
-        // Agents here find another project at it, also after its connection was removed.
-        bool IsKnown(string project, int port) => known.Any(one => one.Port == port && one.Project != project);
-
-        int FreePort() => Connections.FreePort(taken.Concat(known.Select(one => one.Port)).ToHashSet());
-
         foreach (var project in there)
         {
             var here = had.TryGetValue(project.Name, out var kept) && !IsLost(kept) ? kept
-                : !taken.Contains(project.Port) && !IsKnown(project.Name, project.Port) && Connections.IsFree(project.Port) ? project.Port
-                : FreePort();
+                : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
+                : Connections.FreePort(taken);
 
             _ = taken.Add(here);
             given.Add(new ConnectedProject(project.Name, project.Port, here));
@@ -411,7 +411,7 @@ internal sealed partial class ConnectCommand(
 
         foreach (var project in Away(before, there).Take(GivenAccess.MostPorts - given.Count))
         {
-            var here = IsLost(project.Here) ? FreePort() : project.Here;
+            var here = IsLost(project.Here) ? Connections.FreePort(taken) : project.Here;
 
             _ = taken.Add(here);
             given.Add(project with { Here = here });
@@ -575,6 +575,17 @@ internal sealed partial class ConnectCommand(
             await output.WriteLineAsync(
                 $"The port that led to {project} is no longer free, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")
                 .ConfigureAwait(false);
+        }
+
+        // One of the same name may be another computer's, so whose agents they are is the person's to say.
+        foreach (var project in connection.Projects
+            .Where(project => there.Any(one => one.Name == project.Name) && before?.Projects.Any(one => one.Name == project.Name) is not true)
+            .Where(project => !projects().Any(one => one.Name.Value == project.Name) && !others.Any(one => one.Projects.Any(theirs => theirs.Name == project.Name)))
+            .Where(project => PortsKnown().Any(one => one.Project == project.Name && one.Port != project.Here)).Select(project => project.Name))
+        {
+            await output.WriteLineAsync(
+                $"Agents here look for a project called {project} at another port. If this is the one they are in, add each of them again: "
+                + $"parley enroll <folder> --into {project}").ConfigureAwait(false);
         }
 
         using var late = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
