@@ -152,6 +152,7 @@ internal sealed partial class ConnectCommand(
         var lost = await LostAsync(Before(known), silent, cancellationToken).ConfigureAwait(false);
         Connection? connection = null, before = null, namesake = null;
         var taken = false;
+        string? stayed = null;
         List<Connection> others = [];
 
         try
@@ -178,17 +179,7 @@ internal sealed partial class ConnectCommand(
                     return [.. others, connection];
                 },
                 cancellationToken,
-                all =>
-                {
-                    try
-                    {
-                        DeleteUnused(before, all);
-                    }
-                    catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
-                    {
-                        // A key that no connection names is not used.
-                    }
-                }).ConfigureAwait(false);
+                all => stayed = DeleteUnused(before, all)).ConfigureAwait(false);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
@@ -208,6 +199,7 @@ internal sealed partial class ConnectCommand(
         if (before is not null && !Same(before, address))
         {
             ConnectionKeeper.LetGo(Connections.KeyOf(_file, before.Address));
+            await SayStayedAsync(stayed).ConfigureAwait(false);
         }
 
         await SayAsync(connection, before, others, answer.Projects, key, cancellationToken).ConfigureAwait(false);
@@ -240,6 +232,7 @@ internal sealed partial class ConnectCommand(
     public async Task<int?> RemoveAsync(string computer, CancellationToken cancellationToken)
     {
         List<Connection> gone = [];
+        List<string?> stayed = [];
 
         try
         {
@@ -264,21 +257,32 @@ internal sealed partial class ConnectCommand(
                     return [.. now.Where(one => !Named(one))];
                 },
                 cancellationToken,
-                all => gone.ForEach(one => DeleteUnused(one, all))).ConfigureAwait(false);
-
-            // What a node left running with it. A node that runs lets go of it by itself.
-            gone.ForEach(one => ConnectionKeeper.LetGo(Connections.KeyOf(_file, one.Address)));
+                all => stayed = [.. gone.Select(one => DeleteUnused(one, all))]).ConfigureAwait(false);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
             return await FailAsync(CannotCreate, $"The connection could not be ended: {Inert.Line(refused.Message)}").ConfigureAwait(false);
         }
 
+        // Another removal was first.
+        if (gone.Count == 0)
+        {
+            return null;
+        }
+
+        // What a node left running with it. A node that runs lets go of it by itself.
+        gone.ForEach(one => ConnectionKeeper.LetGo(Connections.KeyOf(_file, one.Address)));
+
         foreach (var one in gone)
         {
             await output.WriteLineAsync(
                 $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects. If you connect again, add each of them again.\n"
                 + $"{one.Computer} still has the key on its list. To take it off, run this on {one.Computer}: parley connect --remove {MachineName.Current}").ConfigureAwait(false);
+        }
+
+        foreach (var key in stayed)
+        {
+            await SayStayedAsync(key).ConfigureAwait(false);
         }
 
         return 0;
@@ -443,11 +447,43 @@ internal sealed partial class ConnectCommand(
         + $"one of them another name. If it is the same one, installed again, run `parley connect --remove {one.Address}`, connect again, and add its agents here again.";
 
     // Only with the lock held, or a connect could record a connection whose key goes the next moment.
-    private void DeleteUnused(Connection? one, IReadOnlyList<Connection> all)
+    // Gives the file of a key that could not be deleted. The record is gone by then, so that is said and nothing is undone.
+    private string? DeleteUnused(Connection? one, IReadOnlyList<Connection> all)
     {
-        if (one is not null && !all.Any(other => Same(other, one.Address)))
+        if (one is null || all.Any(other => Same(other, one.Address)))
         {
-            DeleteKey(Connections.KeyOf(_file, one.Address));
+            return null;
+        }
+
+        var key = Connections.KeyOf(_file, one.Address);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                DeleteKey(key);
+
+                return null;
+            }
+            catch (Exception busy) when (busy is IOException or UnauthorizedAccessException)
+            {
+                // Windows refuses it while SSH reads the file to sign in, which takes a moment.
+                if (attempt == 20)
+                {
+                    return key;
+                }
+
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private async Task SayStayedAsync(string? key)
+    {
+        if (key is not null)
+        {
+            await error.WriteLineAsync($"The old key could not be deleted, because another program uses it. Nothing here uses it any more. Delete it yourself: {key}")
+                .ConfigureAwait(false);
         }
     }
 
