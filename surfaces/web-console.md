@@ -204,8 +204,9 @@ Read this before adding or changing a page, a box or a handler in the web consol
   (`RestReason.Runner`) nothing is offered: the notice says why, and the banner says what to do. The button names a form outside
   the followed region, because a token inside it would change the region's digest at every read. `StartsAsked` keeps the start asked, in
   memory, so one press is one start whichever window made it.
-- **Computers (`/Computers`, `specs/081-memory-use/`) says how a computer's memory stands**, and every line that says *waiting for memory* links to it
-  with *See memory*. Its words and its sums are `MemoryWords`', which the terminal's *See memory* shares: the parts are in tenths of a GB, so they add up to
+- **Computers (`/Computers`, `specs/081-memory-use/`) says how a computer's memory stands**. A line that says *waiting for memory* links to it with *See memory* in the Inbox,
+  in a conversation's work and on the agent's page. The graph and its menu, the work bar, the move page and a page embedded in another
+  program only say it: the menu keeps its few acts, and the others have no room or nowhere to go. Its words and its sums are `MemoryWords`', which the terminal's *See memory* shares: the parts are in tenths of a GB, so they add up to
   the whole as it is written. It asks every project that has an agent there, because a node names to a broker only that project's own work. It is
   changed in place every ten seconds, a `data-live` part at a time, so focus, scroll and what is open stay; nothing in such a part may hold a token, so
   *Forget* names a form outside them. The graph is laid out in percentages by `MemoryChart` and its readout reads the table under it. Windows' memory is

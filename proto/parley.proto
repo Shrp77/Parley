@@ -1213,8 +1213,8 @@ message MemoryPoint {
 }
 
 message MemoryKind {
-  string kind = 1;
-  string repository = 2;
+  string kind = 1;                 // a few plain words such as "dotnet test"; never the command
+  string repository = 2;           // the role of the agent whose repository it ran in, without its machine
   int64 sets_aside_bytes = 3;
   int32 runs = 4;
   bool known = 5;

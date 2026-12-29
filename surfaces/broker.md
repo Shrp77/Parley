@@ -40,6 +40,8 @@ The broker provides two participants in every project, neither with a machine:
   holds what the node says. An agent's turn, its heavy command and that of a session opened beside it are up to three entries
   under one agent: `OfAgent` joins them. What an agent is said to be doing goes by `MemoryHolds.HeldBy`, never `AnyFor`.
   `parley_heavy.py` decides what is heavy, and every failure on that path lets the command run.
+  `CommandWatch` measures what a command took and `LearntMemory` keeps it by kind and role, so an amount shown for waiting work is
+  `WorkQueue.NeededFor`'s, never the machine's own.
 - Start a plugin hook's Python only through `hooks/python.sh`. The `python` in a WindowsApps folder makes the Windows service
   AppXSvc keep memory on every start, and the hooks run after every round of tool calls.
 - **Names use one grammar.** `ProjectName` and the role half of `AgentName` are the same

@@ -37,6 +37,9 @@ public sealed class LearntMemory
     /// <summary>The least that is set aside for any command.</summary>
     internal const long Floor = 256L << 20;
 
+    // A PiB, which no command takes: a file changed by hand may say anything.
+    private const long Most = 1L << 50;
+
     private readonly Lock _gate = new();
     private readonly string? _path;
 
@@ -58,7 +61,7 @@ public sealed class LearntMemory
         {
             _kinds.AddRange((StrictJson.Parse(StrictJson.ReadFile(path))?.Deserialize<List<MeasuredKind>>() ?? [])
                 .Where(one => one is { Kind: not null, Repository: not null, Runs: not null })
-                .Select(one => one with { Runs = [.. one.Runs.Where(run => run > 0).TakeLast(RunsKept)] })
+                .Select(one => one with { Runs = [.. one.Runs.Where(run => run is > 0 and <= Most).TakeLast(RunsKept)] })
                 .Where(one => one.Runs.Count > 0)
                 .TakeLast(KindsKept));
         }
@@ -167,7 +170,15 @@ public sealed class LearntMemory
         try
         {
             var writing = _path + ".writing";
-            File.WriteAllText(writing, JsonSerializer.Serialize(_kinds));
+
+            // Deleted and made anew, never opened: a link by that name would have what it leads to written over.
+            File.Delete(writing);
+
+            using (var file = new FileStream(writing, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(file, _kinds);
+            }
+
             File.Move(writing, _path, overwrite: true);
             Problem = null;
         }

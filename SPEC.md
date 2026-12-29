@@ -5055,7 +5055,8 @@ its node counts before it adds.
 - **What a kind of command takes is measured, and stands in place of the first guess.** The hook says the kind (`kind`), such as
   `dotnet test`: a few words of its own, and never the command, which may hold a password. A node that runs the agent's process
   watches the first process that agent itself starts next, with all it starts, and notes the most they had reserved together. After
-  three runs in one repository the highest of the last ten, and a tenth more, is what is set aside for that kind there. It also
+  three runs in one repository the highest of the last ten, and a tenth more, is what is set aside for that kind there: never less than
+  a quarter of a GB, nor more than a quarter of what the machine can give out. It also
   decides when it goes: a small command waits for less and a large one for more, at least half the machine's amount always
   stays, and nothing waits for more than half the machine to be left, unless a person's own amount is higher. What a command is seen to have taken already is not set aside a
   second time. A kind is not learnt where a node cannot see what it takes: a container, a sub-agent, a session somebody opened,
@@ -5064,8 +5065,8 @@ its node counts before it adds.
   A person can have a kind forgotten (§10.2 `forget_memory`).
 - **Only the person can ask a machine how its memory stands** (§10.2 `describe_memory`). The broker asks the node, which reads it
   then: the most the machine can give out, what is left, the RAM in use, the amounts at which work waits and goes on, what waits
-  and for what, what was learnt of each kind, and the ten programs that have reserved the most. A program is given by its file name,
-  and never by a command line or a window's title. What waits for another broker's deployment on the same machine is counted in its
+  and for what, what was learnt of each kind in every repository on the machine, of whichever project, and the ten programs that have
+  reserved the most. A program is given by its file name, and never by a command line or a window's title. What waits for another broker's deployment on the same machine is counted in its
   place and not named: only its own broker is told whose it is. The node also keeps its readings of the last day, one every 30 seconds, only
   while it runs. Where one point stands for several readings it is the lowest, and says work was held if it was in any. Nobody is told of
   this unasked, and the broker keeps none of it. A surface that shows it asks every project that has an agent on the machine, and names what

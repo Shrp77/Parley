@@ -10,6 +10,6 @@ internal static partial class CommandKind
     /// <returns>The same, or null when it is empty or could be anything but a few plain words: it is kept on disk and shown to the person.</returns>
     public static string? Known(string? said) => said is { Length: > 0 and <= 80 } && Shape().IsMatch(said) ? said : null;
 
-    [GeneratedRegex("^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?( \\+ [a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?)*$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?( \\+ [a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?)*\\z", RegexOptions.CultureInvariant)]
     private static partial Regex Shape();
 }

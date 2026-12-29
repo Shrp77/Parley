@@ -365,6 +365,20 @@ public interface IParleyBrokerClient
     Task<StopResult> StopAsync(
         AgentName agent, string because, bool now = false, CancellationToken cancellationToken = default);
 
+    /// <summary>Asks a machine's node how its memory stands now (SPEC.md §10.2 <c>describe_memory</c>, §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="over">How far back its readings go, up to a day.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What its node said, or null when none is joined from there, it did not answer in time, or what it said has no time.</returns>
+    Task<MemoryReport?> DescribeMemoryAsync(string machine, TimeSpan over, CancellationToken cancellationToken = default);
+
+    /// <summary>Has a machine forget what it learnt of a kind of command (SPEC.md §10.2 <c>forget_memory</c>, §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="kind">The kind, and the repository it was learnt in.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether it was known, or null when no node is joined from there or it did not answer in time.</returns>
+    Task<bool?> ForgetMemoryAsync(string machine, MemoryKind kind, CancellationToken cancellationToken = default);
+
     /// <summary>Ask the node that started an agent to stop it once its turn is over and start it again.</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="because">Why, for whoever reads the node's log.</param>

@@ -31,6 +31,35 @@ public sealed class LearntMemoryIsKeptOnDiskTests : IDisposable
         Assert.True(Assert.Single(again.Kinds).Known);
     }
 
+    [Fact]
+    public void An_amount_no_command_takes_is_passed_over()
+    {
+        File.WriteAllText(Kept, $$"""[{ "Kind": "go test", "Repository": "orders", "Runs": [{{long.MaxValue}}, {{Gibibyte}}] }]""");
+
+        Assert.Equal([Gibibyte], Assert.Single(new LearntMemory(Kept).Kinds).Runs);
+    }
+
+    [Fact]
+    public void What_another_program_left_by_the_name_it_writes_to_is_not_written_through()
+    {
+        var elsewhere = Path.Combine(_root, "elsewhere.txt");
+        File.WriteAllText(elsewhere, "kept");
+
+        try
+        {
+            _ = File.CreateSymbolicLink(Kept + ".writing", elsewhere);
+        }
+        catch (IOException)
+        {
+            Assert.Skip("This account may not make links here.");
+        }
+
+        new LearntMemory(Kept).Ran("go test", "orders", Gibibyte);
+
+        Assert.Equal("kept", File.ReadAllText(elsewhere));
+        Assert.Single(new LearntMemory(Kept).Kinds);
+    }
+
     public static TheoryData<string> Damaged => new()
     {
         "", "{ not json", "{}", """[{ "Kind": 5, "Repository": "orders", "Runs": [1] }]""",

@@ -157,7 +157,7 @@ window narrower than 1200 pixels, pressing the handle opens the whole menu over 
 instead, and that is not remembered.
 
 On a phone the menu is a bar along the bottom of the screen, with your main places on it
-(three, or four inside a project) and *More* holding the rest.
+(four) and *More* holding the rest.
 
 **Times are yours.** Every date and time is in the time zone of the device you are using, written the way its browser
 writes them, with a 12-hour or a 24-hour clock. The computer running Parley may be somewhere else; that makes no

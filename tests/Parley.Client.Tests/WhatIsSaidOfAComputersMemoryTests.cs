@@ -119,7 +119,7 @@ public sealed class WhatIsSaidOfAComputersMemoryTests
         var lines = MemoryWords.Lines(computer, At, PersonClock.Utc);
 
         Assert.Equal("7.6 GB is left for new work, of 61.6 GB.", lines[0]);
-        Assert.Contains("New work waits when less than 6.2 GB is left.", lines);
+        Assert.Contains("New work waits when less than 6.2 GB is left. Work that Parley has measured can wait at another amount.", lines);
         Assert.Contains("In use 36.1 GB; reserved, not in use 17.9 GB; left to reserve 7.6 GB.", lines);
         Assert.StartsWith("1. orders in storefront: dotnet test, since ", lines[^2], StringComparison.Ordinal);
         Assert.EndsWith("Usually takes 3.1 GB.", lines[^2], StringComparison.Ordinal);

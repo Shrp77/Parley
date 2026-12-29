@@ -394,7 +394,7 @@ public static class MemoryWords
             lines.Add($"{Amount(report.LeftBytes)} is left for new work, of {Amount(report.LimitBytes)}.");
             lines.Add(Lead(computer));
             lines.AddRange(SetAside(report) is { } aside ? [aside] : []);
-            lines.AddRange(report.HoldBelowBytes > 0 ? [$"New work waits when less than {Amount(report.HoldBelowBytes)} is left."] : ["Work is never held here."]);
+            lines.AddRange(report.HoldBelowBytes > 0 ? [$"New work waits when less than {Amount(report.HoldBelowBytes)} is left. Work that Parley has measured can wait at another amount."] : ["Work is never held here."]);
             lines.Add(string.Join("; ", Parts(report).Select(part => $"{part.Name.ToLowerInvariant()} {part.Amount}")) is { Length: > 0 } parts
                 ? char.ToUpperInvariant(parts[0]) + parts[1..] + "."
                 : string.Empty);
