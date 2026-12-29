@@ -64,6 +64,8 @@ public sealed class SetupSurfaceTests
                 // Which project a broker reached by address is, from its person's seat: a window onto that broker writes
                 // an accepted line under the project's real name (feature 034, T038). Public because both surfaces ask.
                 "BrokerProject",
+                // How a connection is named and when it is open is said by the command and by the page that adds a computer (feature 083).
+                "ConnectWords",
                 "ConnectedProject",
                 "Connection",
                 "Connections",
