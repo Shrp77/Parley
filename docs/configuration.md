@@ -375,7 +375,7 @@ Without the page, on `laptop`:
 parley connect you@devbox
 ```
 
-`you` is your account on `devbox`. SSH shows the fingerprint of `devbox` the first time and asks for the
+`you` is the account on `devbox` that Parley runs in. SSH shows the fingerprint of `devbox` the first time and asks for the
 password of that account; Parley does not see it. After that `laptop` reaches every project of
 `devbox`, and the command names them.
 
@@ -404,7 +404,19 @@ parley enroll ~/src/orders --into acme
 
 Give `devbox` by its name on the network or its number. A short name of your own from `~/.ssh/config` is not
 found, because Parley leaves your SSH settings out. If `devbox` takes no password but only a key, SSH uses the keys
-with the usual names in `~/.ssh` and those you gave it with `ssh-add <the file of the key>`.
+with the usual names in `~/.ssh` and those you gave it with `ssh-add <the file of the key>`. If `ssh-add` finds no
+agent, start one first. On Windows, in *Terminal (Admin)*:
+
+```powershell
+Set-Service ssh-agent -StartupType Automatic
+Start-Service ssh-agent
+```
+
+On Linux and macOS, in the same terminal:
+
+```bash
+eval $(ssh-agent)
+```
 
 The key that `connect` makes opens Parley's own ports on `devbox` and nothing else there: it cannot run a
 command, copy a file or reach another program. It is kept beside this machine's Agents registry, in `keys`, and the

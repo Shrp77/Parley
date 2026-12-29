@@ -62,7 +62,8 @@ public static class ConnectWords
     /// <param name="version">Parley's version here.</param>
     /// <returns>The words.</returns>
     public static string NoAnswer(string address, string account, string version) =>
-        $"{address} let {account} in, but Parley there did not answer. Install Parley {version} there, or bring it up to that version, and connect again.";
+        $"{address} let {account} in, but Parley there did not answer. Install Parley {version} there for {account}, or bring it up to that version, and connect again. "
+        + "If Parley runs there in another account, connect as that one.";
 
     /// <summary>Said when the two speak different protocols.</summary>
     /// <param name="computer">The other computer.</param>

@@ -13,7 +13,7 @@ internal sealed class LeftSsh : IDisposable
     private readonly TcpListener _silent = new(IPAddress.Loopback, 0);
     private readonly Process _ssh;
 
-    private LeftSsh(string ssh, string key, bool numbered)
+    private LeftSsh(string ssh, string key, bool numbered, int later)
     {
         _silent.Start();
         var start = new ProcessStartInfo(ssh) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
@@ -31,7 +31,7 @@ internal sealed class LeftSsh : IDisposable
         Note = key + ".running";
         _ = Directory.CreateDirectory(Path.GetDirectoryName(key)!);
         File.WriteAllText(
-            Note, string.Create(CultureInfo.InvariantCulture, $"{(numbered ? _ssh.Id : "starting")} {_ssh.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond}"));
+            Note, string.Create(CultureInfo.InvariantCulture, $"{(numbered ? _ssh.Id : "starting")} {(_ssh.StartTime.ToUniversalTime().Ticks / TimeSpan.TicksPerSecond) + later}"));
     }
 
     /// <summary>Where it is noted.</summary>
@@ -43,13 +43,14 @@ internal sealed class LeftSsh : IDisposable
     /// <summary>Starts one, or skips the test where there is no SSH.</summary>
     /// <param name="key">The file of the key.</param>
     /// <param name="numbered">Whether the node lived long enough to note its number.</param>
+    /// <param name="later">How many seconds after its start the note says that it started.</param>
     /// <returns>It, running.</returns>
-    public static LeftSsh Start(string key, bool numbered = true)
+    public static LeftSsh Start(string key, bool numbered = true, int later = 0)
     {
         var ssh = AutostartCommand.OnPath(OperatingSystem.IsWindows() ? "ssh.exe" : "ssh", Environment.GetEnvironmentVariable("PATH"));
         Assert.SkipWhen(ssh is null, "This computer has no SSH.");
 
-        return new LeftSsh(ssh!, key, numbered);
+        return new LeftSsh(ssh!, key, numbered, later);
     }
 
     public void Dispose()

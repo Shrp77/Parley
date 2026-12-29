@@ -56,14 +56,18 @@ internal static class SshWords
             {
                 return $"{address} gave access, but its SSH server did not let this computer in with the key. On {address}, check that nobody but {account} can change that "
                     + "account's home folder and the folder .ssh in it, and that the settings of the SSH server (sshd_config) neither turn keys off (PubkeyAuthentication no) "
-                    + "nor keep them in another file (AuthorizedKeysFile). Then connect again.";
+                    + $"nor keep them in another file (AuthorizedKeysFile). After a change to those settings, restart the SSH server of {address}. Then connect again.";
             }
 
             return byKey
                 ? $"{address} no longer accepts this computer. To give it access again: parley connect {ConnectWords.Target(account, address)}"
                 : TakesOnlyKeys(said.Error)
                 ? $"{address} takes no password, only a key, and it knows none of those that SSH tried here. Give SSH the key you sign in to {address} with, and connect again: "
-                    + "ssh-add <the file of the key>"
+                    + "ssh-add <the file of the key>\nIf that finds no agent, start one first. Windows, in Terminal (Admin): Set-Service ssh-agent -StartupType Automatic; "
+                    + "Start-Service ssh-agent. Linux and macOS, in the same terminal: eval $(ssh-agent)"
+                : HadTooManyKeys(said)
+                ? $"{address} stopped after too many tries. SSH offers it every key that its agent holds here, before any password. Take those that are not for {address} "
+                    + "out of the agent, and connect again: ssh-add -d <the file of the key>"
                 : ConnectWords.NotAccepted(address, account);
         }
 
@@ -72,8 +76,17 @@ internal static class SshWords
             : $"{address} ended the connection.";
     }
 
-    // The last refusal names the ways in that the server takes, as "Permission denied (publickey,password)."
-    private static bool TakesOnlyKeys(string error)
+    /// <summary>Whether a computer gave up on the keys that SSH offered it, before the person could type a password.</summary>
+    /// <param name="said">What asking it came to.</param>
+    /// <returns>Whether it did. A wrong password is told by SSH's own "please try again".</returns>
+    internal static bool HadTooManyKeys(SshSaid said) =>
+        said.Code == 255 && said.Error.Contains("Too many authentication failures", StringComparison.OrdinalIgnoreCase)
+        && !said.Error.Contains("please try again", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a computer that refused takes keys and no password.</summary>
+    /// <param name="error">What SSH said. Its last refusal names the ways in, as "Permission denied (publickey,password)."</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool TakesOnlyKeys(string error)
     {
         const string Refusal = "Permission denied (";
         var from = error.LastIndexOf(Refusal, StringComparison.OrdinalIgnoreCase);
