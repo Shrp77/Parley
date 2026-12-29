@@ -40,6 +40,9 @@ internal sealed partial class ConnectCommand(
     /// <summary>How long a new connection has to open.</summary>
     internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
 
+    /// <summary>How long the node has to let go of a connection that is no longer recorded.</summary>
+    internal TimeSpan LetsGoWithin { get; init; } = 3 * ServeCommand.WatchInterval;
+
     /// <summary>How long the node has to open it once it is recorded.</summary>
     internal TimeSpan KeptWithin { get; init; } = TimeSpan.FromSeconds(10);
 
@@ -206,7 +209,7 @@ internal sealed partial class ConnectCommand(
 
         if (before is not null && !Same(before, address))
         {
-            ConnectionKeeper.LetGo(Connections.KeyOf(_file, before.Address));
+            _ = await ConnectionKeeper.LetGoAsync(Connections.KeyOf(_file, before.Address), LetsGoWithin, cancellationToken).ConfigureAwait(false);
             await SayStayedAsync(stayed).ConfigureAwait(false);
         }
 
@@ -278,11 +281,14 @@ internal sealed partial class ConnectCommand(
             return null;
         }
 
-        // What a node left running with it. A node that runs lets go of it by itself.
-        gone.ForEach(one => ConnectionKeeper.LetGo(Connections.KeyOf(_file, one.Address)));
-
         foreach (var one in gone)
         {
+            if (!await ConnectionKeeper.LetGoAsync(Connections.KeyOf(_file, one.Address), LetsGoWithin, cancellationToken).ConfigureAwait(false))
+            {
+                await output.WriteLineAsync($"Parley on this computer has not closed the connection to {one.Computer} yet. It does so as soon as it can.")
+                    .ConfigureAwait(false);
+            }
+
             await output.WriteLineAsync(
                 $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects. If you connect again, add each of them again.\n"
                 + $"{one.Computer} still has the key on its list. To take it off, run this on {one.Computer}: parley connect --remove {MachineName.Current}").ConfigureAwait(false);

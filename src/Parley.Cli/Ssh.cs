@@ -107,7 +107,7 @@ internal sealed class Ssh : ISsh
     /// <summary>The arguments that keep a connection open.</summary>
     /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It runs with
     /// nobody there, so it leaves the person's list of fingerprints as it is, which SSH would otherwise rewrite. It ends when a port cannot be opened, and
-    /// within 45 seconds of the other computer going silent.</remarks>
+    /// about a minute after the other computer went silent.</remarks>
     internal static string[] ToOpen(Connection to, string key) =>
     [
         "-N", "-T", "-F", "none", "-i", key,

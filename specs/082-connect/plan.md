@@ -54,4 +54,4 @@ runs with `BatchMode=yes`, `ExitOnForwardFailure=yes`, `ServerAliveInterval=15`,
 
 - **Windows as devbox** is tried with an administrator's account on a hosted Windows runner; the person's own computer is not changed for it.
 - An SSH process that outlives the node would hold the port. The node's own end ends it; one left by a node that was ended by force is noted beside the key and ended at the next start.
-- A laptop that sleeps: the keep-alive ends a dead connection within 45 seconds.
+- A laptop that sleeps: the keep-alive ends a dead connection after about a minute (58 to 59 seconds measured; with OpenSSH 8.2 and busy agents up to three).

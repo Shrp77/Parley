@@ -319,6 +319,40 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_removal_waits_for_the_node_and_ends_what_it_left_when_it_was_ended_by_force()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var key = Connections.KeyOf(Kept, "devbox");
+        using var left = LeftSsh.Start(key);
+        var node = new FileStream(key + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var removes = Command().RemoveAsync("devbox", Ct);
+        await Task.Delay(300, Ct);
+        Assert.False(removes.IsCompleted);
+        Assert.False(left.Ended);
+
+        // The node is gone before it has looked.
+        await node.DisposeAsync();
+        Assert.Equal(0, await removes);
+        Assert.True(left.Ended);
+        Assert.DoesNotContain("has not closed", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_removal_that_a_node_does_not_follow_says_so()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        await using var node = new FileStream(Connections.KeyOf(Kept, "devbox") + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var removal = new ConnectCommand(_ssh, Registry, () => [], _output, _error) { LetsGoWithin = TimeSpan.FromMilliseconds(100) };
+
+        Assert.Equal(0, await removal.RemoveAsync("devbox", Ct));
+
+        Assert.Contains("has not closed the connection to devbox yet", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_connection_that_is_kept_open_leaves_the_persons_list_of_fingerprints_as_it_is()
     {
         Answers("storefront");
