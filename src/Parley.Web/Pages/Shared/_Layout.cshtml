@@ -273,7 +273,7 @@
         var q = Uri.EscapeDataString(project);
         // Each place says whether it is on a phone's bottom bar (feature 042, the UI contract's compact class), what the
         // bar's More calls it when it is not, and the shorter word the bar draws where the label would not fit. The bar
-        // holds four: Projects, the agents (the project's when in one), the Inbox and the project's conversations, in the
+        // holds four: Projects, the agents (the project's when in one), the Inbox, and the computers or the project's conversations, in the
         // page's order, so focus and a screen reader go along the bar as it is drawn. More holds the rest and is drawn
         // only on a phone.
         var projectOpen = project.Length > 0;
@@ -282,6 +282,7 @@
             new("/", "Projects", "grid_view", path == "/" && !agentsView, Bar: true),
             new("/?tab=agents", "All Agents", "group", onAgentsTab, Bar: !projectOpen),
             new("/Inbox", "Inbox", "inbox", path.StartsWith("/Inbox", StringComparison.Ordinal), Bar: true),
+            new("/Computers", "Computers", RailItem.Computer, path.StartsWith("/Computers", StringComparison.Ordinal), Bar: !projectOpen),
         };
         // In the rail's foot, so a project's own items never sit between it and the rest.
         var parleySettings = new RailItem("/Settings", "Settings", "settings", path == "/Settings", More: "Console settings");
@@ -317,7 +318,7 @@
             @foreach (var item in rail)
             {
                 <a href="@item.Href" title="@item.Label" aria-current="@(item.Current ? "page" : null)" class="@BarClass(item.Bar)">
-                    <span class="icon" aria-hidden="true">@item.Icon</span>
+                    @{ Glyph(item); }
                     <span class="rail-label">@item.Label</span>
                     @if (item.Label == "Inbox" && waiting is { Certain: true, Waiting: > 0 })
                     {
@@ -344,7 +345,7 @@
                         @foreach (var item in inProjectRail)
                         {
                             <a href="@item.Href" aria-current="@(item.Current ? "page" : null)">
-                                <span class="icon" aria-hidden="true">@item.Icon</span>
+                                @{ Glyph(item); }
                                 <span>@item.MoreLabel</span>
                             </a>
                         }
@@ -353,7 +354,7 @@
                 @foreach (var item in inProjectRail)
                 {
                     <a href="@item.Href" title="@item.Label" aria-current="@(item.Current ? "page" : null)" class="@BarClass(item.Bar) in-project">
-                        <span class="icon" aria-hidden="true">@item.Icon</span>
+                        @{ Glyph(item); }
                         <span class="rail-label">@item.Label</span>
                         @if (item.Short is { } shortLabel)
                         {
@@ -363,7 +364,7 @@
                     </a>
                 }
             }
-        @* More, the bar's last place (the fourth outside a project, the fifth inside one): drawn only on a phone. It opens with no script.
+        @* More, the bar's last place (the fifth, in a project and outside one): drawn only on a phone. It opens with no script.
            Inside the sections, so moving by landmark finds the whole bar. *@
         <details class="rail-more">
             <summary title="More" aria-current="@(more.Any(item => item.Current) ? "page" : null)">
@@ -391,7 +392,7 @@
                 @foreach (var item in more)
                 {
                     <a href="@item.Href" aria-current="@(item.Current ? "page" : null)">
-                        <span class="icon" aria-hidden="true">@item.Icon</span>
+                        @{ Glyph(item); }
                         <span>@item.MoreLabel</span>
                     </a>
                 }
@@ -2176,6 +2177,20 @@
 </html>
 
 @functions {
+    /// <summary>A place's icon.</summary>
+    /// <param name="item">The place.</param>
+    private void Glyph(RailItem item)
+    {
+        if (item.Icon == RailItem.Computer)
+        {
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="12" rx="1.5" fill="@(item.Current ? "currentColor" : "none")" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /><path d="M9 20h6M12 16v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        }
+        else
+        {
+            <span class="icon" aria-hidden="true">@item.Icon</span>
+        }
+    }
+
     /// <summary>One place the rail offers.</summary>
     /// <param name="Href">Where it goes.</param>
     /// <param name="Label">Its name in the rail.</param>
@@ -2186,6 +2201,9 @@
     /// <param name="Short">The shorter word a phone's bar draws, where its label would not fit.</param>
     private sealed record RailItem(string Href, string Label, string Icon, bool Current, bool Bar = false, string? More = null, string? Short = null)
     {
+        /// <summary>The one icon that is drawn, because the console's cut-down icon font has none for a computer.</summary>
+        public const string Computer = "computer";
+
         /// <summary>Its name in More and in the folded project list.</summary>
         public string MoreLabel => More ?? Label;
     }

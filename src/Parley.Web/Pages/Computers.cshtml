@@ -1,0 +1,435 @@
+@page
+@model Parley.Web.Pages.ComputersModel
+@using Parley.Core
+@using Parley.Client.Views
+@using Parley.Web.Pages
+@using Parley.Web.Pages.Shared
+@using static Parley.Web.Pages.Shared.MemoryChart
+@{
+    // Not reloaded by the frame: the script at the end changes each part in place, so focus and scroll stay.
+    ViewData["Title"] = "Computers";
+    ViewData["AsOf"] = LocalTime.Clock(Model.AsOf);
+    ViewData["AsOfInTitle"] = true;
+
+    static string Css(MemoryPartKind kind) => kind switch
+    {
+        MemoryPartKind.InUse => "used",
+        MemoryPartKind.Reserved => "reserved",
+        MemoryPartKind.SetAside => "aside",
+        MemoryPartKind.Available => "available",
+        _ => "left",
+    };
+
+    void Waiter(WorkWaiting work, int place)
+    {
+        var (words, command) = MemoryWords.Kind(work.Waiter);
+        <li class="mem-row mem-wait">
+            <span class="mem-place" aria-hidden="true">@place</span>
+            <span>
+                <span class="mem-name">@if (work is { Agent: { } agent, Project: { } project })
+                {<a href="@($"/Projects/Agent?project={Uri.EscapeDataString(project)}&agent={Uri.EscapeDataString(agent.Value)}")">@agent.Role</a> @($"in {project}")}
+                else
+                {@("Work of a project this console does not know")}</span>
+                <span class="mem-soft">@if (command) {<code>@words</code>} else {@words}, since @LocalTime.ShortMoment(work.Waiter.Since)</span>
+                <span class="mem-soft">@MemoryWords.Expects(work.Waiter)</span>
+            </span>
+            @if (work is { Agent: { } whose, Project: { } within })
+            {
+                <a class="button tonal" href="@($"/Projects/Act?project={Uri.EscapeDataString(within)}&action=start-anyway&subject={Uri.EscapeDataString(whose.Value)}")">@MemoryHolds.Act<span class="visually-hidden">: @whose.Role</span></a>
+            }
+        </li>
+    }
+}
+
+<div class="mem" data-computers>
+    <div class="mem-top"><h1>Computers</h1><span class="mem-soft" data-mem-as-of>As of @LocalTime.Clock(Model.AsOf).</span></div>
+    @if (Model.Did is { Length: > 0 } did)
+    {
+        <p role="status">@did</p>
+    }
+    <p class="visually-hidden" role="status" data-mem-says></p>
+    <div data-live="unread">
+        @if (Model.Unread.Count > 0)
+        {
+            <p class="unreachable">@string.Join(", ", Model.Unread) could not be read, so a computer or some waiting work may be missing here.</p>
+        }
+    </div>
+
+    <div data-live="pick">
+        @if (Model.All.Count > 1)
+        {
+            <nav class="mem-pick" aria-label="Choose a computer">
+                @foreach (var one in Model.All)
+                {
+                    <a href="@ComputersModel.Address(one.Name, Model.ByDay)" aria-current="@(one == Model.Shown ? "page" : null)"><b>@one.Name</b><span>@one.Standing</span></a>
+                }
+            </nav>
+        }
+    </div>
+
+    @if (Model.Shown is not { } shown)
+    {
+        <p>No agent is registered yet, so there is no computer to show.</p>
+    }
+    else
+    {
+        <section class="mem-card" data-live="memory" aria-labelledby="mem-head" data-waits="@shown.Waiting.Count">
+            <div class="mem-top"><h2 id="mem-head">Memory on @shown.Name</h2><span class="mem-soft">@(shown.Projects.Count == 1 ? $"Used by {shown.Projects[0]}" : $"Shared by {string.Join(", ", shown.Projects.SkipLast(1))} and {shown.Projects[^1]}")</span></div>
+            <div class="mem-hero">
+                @if (shown.Report is null)
+                {
+                    <span class="mem-words">Not connected</span>
+                }
+                else if (shown.Report.Count == MemoryCount.NotRead)
+                {
+                    <span class="mem-words">Parley can’t read this computer’s memory</span>
+                }
+                else
+                {
+                    <b>@MemoryWords.Amount(shown.Report.LeftBytes)</b><span class="mem-words">left for new work</span>
+                }
+                @if (shown.Report is not null)
+                {
+                    <span class="mem-tag @(shown.Waiting.Count > 0 ? "waits" : null)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" /><path d="@(shown.Waiting.Count > 0 || !Computer.Room(shown.Report) ? "M12 7v5l3 2" : "m8 12 3 3 5-6")" /></svg>@MemoryWords.State(shown)</span>
+                }
+            </div>
+            <p class="mem-lead">@MemoryWords.Lead(shown) @if (shown.Report is { } said) {@MemoryWords.SetAside(said)}</p>
+
+            @if (shown.Report is { Count: not MemoryCount.NotRead } report)
+            {
+                var parts = MemoryWords.Parts(report);
+                var whole = Math.Max(1, parts.Sum(part => part.Tenths));
+                var line = Math.Min(100, MemoryWords.Tenths(report.HoldBelowBytes) * 100.0 / whole);
+                var names = string.Join(". ", parts.Select(part => $"{part.Name} {part.Amount}"));
+                var both = MemoryWords.AddsUpToAvailable(report);
+
+                @* Names under the bar only where each has the room for its own; elsewhere they are the rows. *@
+                <div class="mem-parts" data-wide="@(parts.All(part => part.Tenths * 100 / whole >= 12) ? "true" : "false")">
+                    @if (report.HoldBelowBytes > 0)
+                    {
+                        <p class="mem-line-says">New work waits when less than @MemoryWords.Amount(report.HoldBelowBytes) is left</p>
+                    }
+                    <div class="mem-bar" role="img" aria-label="@names.">
+                        @foreach (var part in parts)
+                        {
+                            <i class="@Css(part.Kind)" style="flex:@part.Tenths 1 0"></i>
+                        }
+                        @if (report.HoldBelowBytes > 0)
+                        {
+                            <i class="mem-line" style="right:@N(line)%"></i>
+                        }
+                    </div>
+                    <ul>
+                        @foreach (var part in parts)
+                        {
+                            <li style="flex:@part.Tenths 1 0"><i class="mem-swatch @Css(part.Kind)"></i><span class="mem-name">@part.Name</span><b>@part.Amount</b><span class="mem-soft">@part.Says</span></li>
+                        }
+                    </ul>
+                    @if (both)
+                    {
+                        <p class="mem-both" style="margin-left:@N(parts.Where(part => part.Kind == MemoryPartKind.InUse).Sum(part => part.Tenths) * 100.0 / whole)%"><span>Together @MemoryWords.Amount(report.AvailableBytes), which Task Manager calls <b>Available</b></span></p>
+                    }
+                </div>
+                @if (MemoryWords.Differs(report) is { } differs)
+                {
+                    <p class="mem-why"><b>@differs.Head</b> @differs.Says</p>
+                }
+            }
+        </section>
+
+        <div class="mem-cols">
+            <section class="mem-card" data-live="waiting" aria-labelledby="mem-waiting">
+                <h2 id="mem-waiting">Waiting now</h2>
+                @if (shown.Waiting.Count == 0)
+                {
+                    <p class="mem-soft">@(shown.Report is null ? "Not known while it is not connected." : "Nothing waits for memory.")</p>
+                }
+                else
+                {
+                    <ol>
+                        @for (var at = 0; at < Math.Min(ComputersModel.WaitingShown, shown.Waiting.Count); at++)
+                        {
+                            Waiter(shown.Waiting[at], at + 1);
+                        }
+                    </ol>
+                    @if (shown.Waiting.Count > ComputersModel.WaitingShown)
+                    {
+                        <details data-keep="waiting">
+                            <summary>Show all @shown.Waiting.Count</summary>
+                            <ol>
+                                @for (var at = ComputersModel.WaitingShown; at < shown.Waiting.Count; at++)
+                                {
+                                    Waiter(shown.Waiting[at], at + 1);
+                                }
+                            </ol>
+                        </details>
+                    }
+                    <p class="mem-soft mem-foot">One goes at a time, in this order. Work that already runs is never stopped.</p>
+                }
+            </section>
+
+            @if (shown.Report is { Holders.Count: > 0 } held)
+            {
+                var programs = MemoryWords.Programs(held.Holders);
+                var largest = Math.Max(1, programs[0].Bytes);
+                <section class="mem-card" data-live="programs" aria-labelledby="mem-programs">
+                    <h2 id="mem-programs">@(held.Count == MemoryCount.Promised ? "Who has reserved the most" : "Who uses the most")</h2>
+                    <ul>
+                        @foreach (var program in programs)
+                        {
+                            <li class="mem-row mem-program"><span class="mem-name">@program.Name<small>@program.Says</small></span><span class="mem-much"><i style="width:@N(program.Bytes * 100.0 / largest)%"></i></span><b>@MemoryWords.Amount(program.Bytes)</b></li>
+                        }
+                    </ul>
+                    @if (MemoryWords.Others(held, programs) is { } others)
+                    {
+                        <p class="mem-soft mem-foot">@others</p>
+                    }
+                </section>
+            }
+        </div>
+
+        @if (Model.Chart is { } chart && shown.Report is { } read)
+        {
+            <section class="mem-card" data-live="chart" aria-labelledby="mem-over">
+                <div class="mem-top">
+                    <h2 id="mem-over">@(Model.ByDay ? "The last day" : "The last hour")</h2>
+                    <nav class="view-toggle" aria-label="How far back">
+                        <a href="@ComputersModel.Address(shown.Name)" aria-current="@(Model.ByDay ? null : "page")">Last hour</a>
+                        <a href="@ComputersModel.Address(shown.Name, day: true)" aria-current="@(Model.ByDay ? "page" : null)">Last day</a>
+                    </nav>
+                </div>
+                @if (chart.Rows.Count == 0)
+                {
+                    <p class="mem-soft">Nothing was read in this time. The graph fills while Parley runs on @shown.Name.</p>
+                }
+                else
+                {
+                    <p class="mem-key">
+                        <span class="mem-key-line"><i class="mem-stroke left"></i>Left for new work</span>
+                        <span class="mem-key-line"><i class="mem-stroke available"></i>@(read.Count == MemoryCount.Promised ? "Available in Task Manager" : "Available")</span>
+                        @if (chart.Between.Count > 0) {<span><i class="mem-swatch reserved"></i>Reserved, not in use</span>}
+                        @if (chart.HoldY is not null) {<span class="mem-key-line"><i class="mem-stroke hold"></i>New work waits below @MemoryWords.Amount(read.HoldBelowBytes)</span>}
+                        @if (chart.Holds.Count > 0) {<span><i class="mem-swatch held"></i>Work was held</span>}
+                        <span class="mem-soft">In GB</span>
+                    </p>
+                    <div class="mem-chart" style="--h:@(MemoryChart.Height)px">
+                        <div class="mem-plot" role="img" tabindex="0" aria-label="@chart.Says(read)" data-plot>
+                            @foreach (var hold in chart.Holds)
+                            {
+                                <div class="mem-held @(hold.X + hold.Width > 90 ? "last" : hold.X < 10 ? "first" : null)" style="left:@N(hold.X)%;width:@N(hold.Width)%"><span>@hold.Says</span></div>
+                            }
+                            @foreach (var line in chart.Lines)
+                            {
+                                <div class="mem-grid" style="top:@N(line.Y)%"><span>@line.Label</span></div>
+                            }
+                            @foreach (var area in chart.Between)
+                            {
+                                <div class="mem-between" style="clip-path:polygon(@(string.Join(',', area.Split(' ').Select(point => point.Replace(",", "% ", StringComparison.Ordinal) + "%"))))"></div>
+                            }
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                                @if (chart.HoldY is { } holdY)
+                                {
+                                    <path class="hold" d="M0 @N(holdY)H100" />
+                                }
+                                @foreach (var line in chart.Available)
+                                {
+                                    <polyline class="available" points="@line" />
+                                }
+                                @foreach (var line in chart.Left)
+                                {
+                                    <polyline class="left" points="@line" />
+                                }
+                            </svg>
+                            @foreach (var time in chart.Times)
+                            {
+                                <span class="mem-time" style="left:@time.X%">@time.Says</span>
+                            }
+                            <i class="mem-at" hidden></i>
+                        </div>
+                        <div class="mem-names" aria-hidden="true">
+                            @foreach (var name in chart.Names)
+                            {
+                                <span style="top:@(name.Y)px">@if (name.Name.Length > 0) {<b>@name.Name</b>}@if (name.Under.Length > 0) {<small>@name.Under</small>}</span>
+                            }
+                        </div>
+                    </div>
+                    <output class="mem-readout" aria-live="off" data-readout></output>
+                    <details data-keep="numbers">
+                        <summary>Show the numbers</summary>
+                        <div class="mem-table">
+                            <table>
+                                <thead><tr><th scope="col">Time</th><th scope="col">Left for new work</th><th scope="col">Available</th><th scope="col">Work was held</th></tr></thead>
+                                <tbody>
+                                    @foreach (var (point, x) in chart.Rows)
+                                    {
+                                        <tr data-x="@N(x)"><td>@LocalTime.ShortMoment(point.At)</td><td>@MemoryWords.Amount(point.LeftBytes)</td><td>@MemoryWords.Amount(point.AvailableBytes)</td><td>@(point.Held ? "Yes" : "No")</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                }
+            </section>
+        }
+
+        @if (shown.Report is { Count: not MemoryCount.NotRead } learnt)
+        {
+            <section class="mem-card" data-live="kinds" aria-labelledby="mem-kinds">
+                <h2 id="mem-kinds">What work usually takes</h2>
+                <p class="mem-soft">Parley measures work while it runs, for each repository. Until it has measured a kind @learnt.RunsNeeded times, it goes by a guess of @MemoryWords.Amount(learnt.GuessBytes).@(learnt.HoldBelowBytes > 0 ? " Work it has measured can wait at another amount than the line above." : null)</p>
+                <ul class="mem-kinds">
+                    @foreach (var kind in learnt.Kinds)
+                    {
+                        <li class="mem-row mem-kind">
+                            <span><code>@kind.Kind</code> in @kind.Repository</span>
+                            <b>@if (!kind.Known) {<span class="mem-guess">guess</span>}@MemoryWords.Amount(kind.SetsAsideBytes)</b>
+                            <span class="mem-soft">@MemoryWords.Measured(kind, learnt.RunsNeeded)</span>
+                            <button type="submit" form="mem-forget" name="learnt" value="@ComputersModel.Learnt(kind)" class="text">Forget<span class="visually-hidden"> what @kind.Kind takes in @kind.Repository</span></button>
+                        </li>
+                    }
+                    <li class="mem-row mem-kind"><span>A helper agent</span><b><span class="mem-guess">guess</span>@MemoryWords.Amount(learnt.GuessBytes)</b><span class="mem-soft">Not measured: it runs inside its agent</span></li>
+                    <li class="mem-row mem-kind"><span><code>podman</code> and <code>docker</code></span><b><span class="mem-guess">guess</span>@MemoryWords.Amount(learnt.GuessBytes)</b><span class="mem-soft">Not measured: they run inside Podman or Docker</span></li>
+                </ul>
+                @if (learnt.Kinds.Count > 0)
+                {
+                    <p class="mem-soft mem-foot">Forget a kind when it has changed a lot, such as a test suite that was split. Parley then measures it again.</p>
+                }
+            </section>
+        }
+        @* Outside the parts that are changed in place, because its token differs at every reading. *@
+        <form id="mem-forget" method="post" action="@ComputersModel.Address(shown.Name, Model.ByDay)&amp;handler=Forget" hidden>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="computer" value="@shown.Name" />
+        </form>
+    }
+</div>
+
+@section Scripts {
+<script>
+    // Every ten seconds the parts that changed are changed in place: the focus, the scroll and what is open stay. The numbers are read
+    // off the table under the graph, so the graph and the table cannot differ.
+    (function () {
+        var page = document.querySelector("[data-computers]");
+
+        if (!page) { return; }
+
+        function rows() { return Array.prototype.slice.call(page.querySelectorAll("tr[data-x]")); }
+
+        var chosen = -1;
+
+        function show(at, aloud) {
+            var all = rows(), plot = page.querySelector("[data-plot]"), out = page.querySelector("[data-readout]");
+
+            if (!plot || !out || !all[at]) { return; }
+
+            chosen = at;
+            var cells = all[at].cells, line = plot.querySelector(".mem-at");
+            line.hidden = false;
+            line.style.left = all[at].getAttribute("data-x") + "%";
+            out.setAttribute("aria-live", aloud ? "polite" : "off");
+            out.textContent = cells[0].textContent + ": " + cells[1].textContent + " left, " + cells[2].textContent + " available"
+                + (cells[3].textContent === "Yes" ? ", work was held" : "");
+        }
+
+        function hide() {
+            var line = page.querySelector(".mem-at"), out = page.querySelector("[data-readout]");
+            chosen = -1;
+            if (line) { line.hidden = true; }
+            if (out) { out.textContent = ""; }
+        }
+
+        page.addEventListener("pointermove", function (e) {
+            var plot = e.target.closest ? e.target.closest("[data-plot]") : null;
+
+            if (!plot) { return; }
+
+            var box = plot.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * 100, best = -1, near = 1e9;
+            rows().forEach(function (row, at) {
+                var off = Math.abs(Number(row.getAttribute("data-x")) - x);
+                if (off < near) { near = off; best = at; }
+            });
+            show(best, false);
+        });
+        page.addEventListener("pointerout", function (e) {
+            var plot = e.target.closest ? e.target.closest("[data-plot]") : null;
+            if (plot && !plot.contains(e.relatedTarget) && document.activeElement !== plot) { hide(); }
+        });
+        page.addEventListener("focusout", function (e) { if (e.target.matches("[data-plot]")) { hide(); } });
+        page.addEventListener("keydown", function (e) {
+            if (!e.target.matches("[data-plot]")) { return; }
+
+            var last = rows().length - 1, from = chosen < 0 ? last + 1 : chosen;
+            var to = e.key === "ArrowLeft" ? from - 1 : e.key === "ArrowRight" ? from + 1 : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+
+            if (to === null) { return; }
+
+            e.preventDefault();
+            show(Math.max(0, Math.min(last, to)), true);
+        });
+
+        if (!window.fetch || !window.DOMParser) { return; }
+
+        // The same element in the new part: by what it is called, since nothing here has a place that is its own.
+        function key(el) { return el.id || el.getAttribute("href") || el.value || (el.matches("[data-plot]") ? "plot" : el.tagName + el.textContent); }
+
+        function swap(old, fresh) {
+            if (old.outerHTML === fresh.outerHTML) { return; }
+
+            var focused = old.contains(document.activeElement) ? key(document.activeElement) : null;
+            var open = Array.prototype.map.call(old.querySelectorAll("details[open][data-keep]"), function (d) { return d.getAttribute("data-keep"); });
+            var table = old.querySelector(".mem-table"), scrolled = table ? table.scrollTop : 0;
+
+            fresh = document.importNode(fresh, true);
+            open.forEach(function (name) { var d = fresh.querySelector('[data-keep="' + name + '"]'); if (d) { d.open = true; } });
+            old.replaceWith(fresh);
+            table = fresh.querySelector(".mem-table");
+            if (table) { table.scrollTop = scrolled; }
+
+            if (focused !== null) {
+                var again = Array.prototype.filter.call(fresh.querySelectorAll("a, button, summary, [tabindex]"), function (el) { return key(el) === focused; })[0];
+                if (again) { again.focus({ preventScroll: true }); }
+                else { fresh.setAttribute("tabindex", "-1"); fresh.focus({ preventScroll: true }); }
+            }
+        }
+
+        function waits(of) { var part = of.querySelector("[data-waits]"); return part ? part.getAttribute("data-waits") : null; }
+
+        var asking = false;
+
+        function read() {
+            if (document.hidden || asking) { return; }
+
+            asking = true;
+            var url = new URL(location.href);
+            url.searchParams.set("@Parley.Web.Seating.PersonSeats.Reloaded", "1");
+            fetch(url, { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (html) {
+                var fresh = html && new DOMParser().parseFromString(html, "text/html");
+                var next = fresh && fresh.querySelector("[data-computers]");
+
+                if (!next) { return; }
+
+                var parts = function (of) { return Array.prototype.map.call(of.querySelectorAll("[data-live]"), function (p) { return p.getAttribute("data-live"); }).join(); };
+                var before = waits(page), now = waits(next);
+
+                // A part came or went, or another computer is now the one that opens: the page is another one.
+                if (parts(page) !== parts(next) || page.querySelector("#mem-head")?.textContent !== next.querySelector("#mem-head")?.textContent) { location.reload(); return; }
+
+                // The person is reading the graph: it is changed when they have finished.
+                Array.prototype.forEach.call(next.querySelectorAll("[data-live]"), function (part) {
+                    var name = part.getAttribute("data-live");
+                    if (name === "chart" && chosen >= 0) { return; }
+                    swap(page.querySelector('[data-live="' + name + '"]'), part);
+                });
+
+                if (before !== now) { page.querySelector("[data-mem-says]").textContent = now === "0" ? "Nothing waits for memory now." : now + " waiting for memory."; }
+
+                var stamp = page.querySelector("[data-mem-as-of]"), later = next.querySelector("[data-mem-as-of]");
+                if (stamp && later) { stamp.textContent = later.textContent; }
+            }).catch(function () { }).then(function () { asking = false; });
+        }
+
+        setInterval(read, 10000);
+        document.addEventListener("visibilitychange", read);
+    })();
+</script>
+}

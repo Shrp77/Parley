@@ -106,6 +106,7 @@
                             {
                                 @* Asking again would only wait beside it. The page it opens says what this comes to before anything goes. *@
                                 <a class="button tonal" href="@($"/Projects/Act?project={Uri.EscapeDataString(project)}&action=start-anyway&subject={Uri.EscapeDataString(row.Agent.Value)}")" title="@row.Standing.Detail">@Parley.Client.Views.MemoryHolds.Act</a>
+                                <a href="@Parley.Web.Pages.ComputersModel.Address(row.Agent.Machine)">@Parley.Client.Views.MemoryHolds.See</a>
                             }
                         </span>
                     }

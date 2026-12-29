@@ -1,7 +1,6 @@
 # Plan 081: Parley learns what commands really take, and shows where the memory went
 
-Spec: [spec.md](spec.md). The look: layout A, chosen by the person in exchange #465, in a section of its own. The
-section waits for the second round of drawings; T008, T009 and T011 do not.
+Spec: [spec.md](spec.md). The look: layout A, in a section of its own, *Computers*, approved by the person in exchange #465.
 
 ## Decisions
 
@@ -42,6 +41,10 @@ operation carries any of it, held by `AgentsRepliesCarryNoTurnTypeTests`.
 
 **D8. Programs are grouped by name, the largest ten**, read on demand while the page is open, by the node, with no command lines and
 no window titles.
+
+**D10. The page is put together by the surface** (`Computers` in `Parley.Client`). It asks every project that has an agent on the
+computer, takes the newest answer, and names what waits from the answer of the project whose work it is. Its words and sums are
+`MemoryWords`', shared with the terminal.
 
 **D9. Version** 0.87.0, protocol 0.41. No schema change: nothing of this is the store's.
 

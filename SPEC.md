@@ -5063,7 +5063,9 @@ its node counts before it adds.
   and never by a command line or a window's title. What waits for another broker's deployment on the same machine is counted in its
   place and not named: only its own broker is told whose it is. The node also keeps its readings of the last day, one every 30 seconds, only
   while it runs. Where one point stands for several readings it is the lowest, and says work was held if it was in any. Nobody is told of
-  this unasked, and the broker keeps none of it.
+  this unasked, and the broker keeps none of it. A surface that shows it asks every project that has an agent on the machine, and names what
+  waits by the broker that was told whose it is; a time nobody read is a gap, never a line. Where the machine cannot be read or has no
+  node, the surface says that and shows no amount.
 - **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends

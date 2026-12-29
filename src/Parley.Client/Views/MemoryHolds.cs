@@ -18,6 +18,9 @@ public static class MemoryHolds
     /// <summary>What a person may do about it.</summary>
     public const string Act = "Start anyway";
 
+    /// <summary>What opens the page that shows how the memory of its computer stands.</summary>
+    public const string See = "See memory";
+
     /// <summary>What happens if the person does nothing, when the agent's own start, turn or command waits.</summary>
     public const string Next = "Parley starts it by itself when there is room.";
 
@@ -88,5 +91,8 @@ public static class MemoryHolds
     /// <returns><c>orders is waiting for memory since 19:20. 2.0 GB is left for new work and it needs 8.0 GB.</c></returns>
     public static string Says(string agent, MemoryWait wait) => $"{agent} is {State(wait)}. {Amounts(wait)}";
 
-    private static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
+    /// <summary>An amount with one decimal and no unit.</summary>
+    /// <param name="bytes">The amount.</param>
+    /// <returns><c>7.6</c></returns>
+    internal static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
 }

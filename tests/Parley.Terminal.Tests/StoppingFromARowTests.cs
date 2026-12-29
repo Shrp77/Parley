@@ -119,6 +119,19 @@ public sealed class StoppingFromARowTests
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.ForgetWaiting, (await node.NextAsync(Patience, Ct)).CommandCase);
     }
 
+    // The words are MemoryWords', held by the client's own tests. This holds that the row opens them, for the agent's own computer.
+    [Fact]
+    public async Task A_row_opens_how_the_memory_of_its_computer_stands()
+    {
+        await using var seated = await Seated.OpenAsync(Ct);
+
+        await OnAgentsAsync(seated);
+        await ChooseAsync(seated, Open(seated, Seated.Orders.Value, running: false), MemoryHolds.See);
+
+        _ = seated.Session.Find($"Memory on {Seated.Orders.Machine}");
+        Assert.Contains($"{Seated.Orders.Machine} is not connected", seated.Session.Text(), StringComparison.Ordinal);
+    }
+
     // Its process works on with no session attached (SPEC.md §10.2).
     [Theory]
     [InlineData(true)]

@@ -80,13 +80,13 @@ else
                 else if (Parley.Client.Views.MemoryHolds.HeldBy(agent) is { } wait && !agent.Unsupervised && agent.Turns is not { Problem: not null })
                 {
                     <td><span class="setup-state"><span class="state-mark" aria-hidden="true">@Parley.Client.Views.Activities.RunningMark</span> <span>@Parley.Client.Views.MemoryHolds.State(wait). @Parley.Client.Views.MemoryHolds.Amounts(wait) @(agent.OpenOutside ? Parley.Client.Views.MemoryHolds.NextOutside : Parley.Client.Views.MemoryHolds.Next)</span>
-                        <a class="button tonal" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value">@Parley.Client.Views.MemoryHolds.Act</a></span></td>
+                        <a class="button tonal" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value">@Parley.Client.Views.MemoryHolds.Act</a> <a href="@Parley.Web.Pages.ComputersModel.Address(agent.Name.Machine)">@Parley.Client.Views.MemoryHolds.See</a></span></td>
                 }
                 else if (Parley.Client.Views.MemoryHolds.AnyFor(agent) is { Opened: true } beside)
                 {
                     @* Said beside what the agent itself is doing, never in place of it. *@
                     <td><span class="setup-state"><span>@Parley.Client.Views.Activities.Now(agent, DateTimeOffset.UtcNow).Words. A command is @Parley.Client.Views.MemoryHolds.State(beside). @Parley.Client.Views.MemoryHolds.Amounts(beside) @Parley.Client.Views.MemoryHolds.NextOutside</span>
-                        <a class="button tonal" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value">@Parley.Client.Views.MemoryHolds.Act</a></span></td>
+                        <a class="button tonal" href="/Projects/Act?project=@Model.Project&amp;action=start-anyway&amp;subject=@agent.Name.Value">@Parley.Client.Views.MemoryHolds.Act</a> <a href="@Parley.Web.Pages.ComputersModel.Address(agent.Name.Machine)">@Parley.Client.Views.MemoryHolds.See</a></span></td>
                 }
                 else
                 {

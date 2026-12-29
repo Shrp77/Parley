@@ -189,6 +189,8 @@ script, the commands stay in the side menu.
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
+- **Computers** shows how the memory of each computer stands and what waits for it. See
+  [When the computer is short of memory](#when-the-computer-is-short-of-memory).
 - **All Agents** lists every agent in every project, one line each. Its *Held-up work* view
   lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
   ago. Some work may no longer matter, so each piece offers its conversation, moving it, or
@@ -828,6 +830,10 @@ Parley starts what waits, one at a time, and what you asked for goes first.
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
+- **Want to see why?** Press **See memory** beside the agent, or open **Computers** in the web console's menu. It shows how much memory is
+  left, what waits and in which order, which programs have reserved the most, and the last hour or day as a graph. It also lists
+  what each kind of work usually takes. If one has changed a lot, such as a test suite you split in two, press **Forget** beside it and
+  Parley measures it again. In the terminal, press Enter on the agent's row and choose *See memory* for the amounts and what waits.
 - **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
@@ -837,7 +843,7 @@ test runs ends, the fourth starts by itself.
 - **Parley learns what each kind of command takes.** At first it sets 3 GB aside for every build or test run. After a kind has run
   three times in a repository, such as `go test` or `dotnet build`, it goes by what those runs really took. So a small test
   soon starts where a large build still waits. It keeps the kind and the amounts, never the command itself, in `memory-use.json`
-  beside the node's settings. Delete that file and start Parley again to have it learn from the beginning.
+  beside the node's settings. To have it learn everything again, delete that file and start Parley again.
 - **If it waits though nothing else runs**, other programs hold the memory. Close some, or lower the amount below.
 - **On Windows, what is left is what Windows can still promise to programs**, which can be far less than the free memory that Task
   Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as

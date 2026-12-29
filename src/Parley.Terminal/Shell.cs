@@ -2664,6 +2664,7 @@ internal sealed partial class Shell : Window
             if (Agents.SelectedStanding is { Retired: false } && !Facilitation.Is(name))
             {
                 entries.Add((CoordinatorTitle, CoordinateSelected));
+                entries.Add((MemoryHolds.See, () => ShowMemory(name.Machine)));
             }
 
             if (Agents.SelectedStanding is { Retired: false } active)
@@ -2755,6 +2756,43 @@ internal sealed partial class Shell : Window
                 Room.Address(draft.Recipients);
             }
         });
+    }
+
+    /// <summary>Says how the memory of a computer stands and what waits for it, as the web console's Computers page does.</summary>
+    /// <param name="machine">The computer.</param>
+    /// <returns>When it is being asked.</returns>
+    private Task ShowMemory(string machine)
+    {
+        if (App is not { } app)
+        {
+            return Task.CompletedTask;
+        }
+
+        Said = $"Asking {machine}...";
+
+        Queue(async token =>
+        {
+            // Every project that shares the computer, because a node names to each broker only that project's own work.
+            var (all, _) = await Computers.ReadAsync(_directory, TimeSpan.FromHours(1), token).ConfigureAwait(false);
+
+            if (all.FirstOrDefault(one => string.Equals(one.Name, machine, StringComparison.OrdinalIgnoreCase)) is not { } computer)
+            {
+                Said = $"{machine} could not be read.";
+
+                return;
+            }
+
+            var says = Prompting.Choose(
+                $"Memory on {computer.Name}", string.Join('\n', MemoryWords.Lines(computer).Select(line => Safe.Text(line))), ["Close"]);
+
+            Said = string.Empty;
+
+            var opened = Prompting.Open(app, says);
+
+            says.Done += (_, _) => Prompting.Close(app, opened);
+        });
+
+        return Task.CompletedTask;
     }
 
     /// <summary>Lets this agent's work go on though its machine is short of memory, once the person has read what that comes to.</summary>

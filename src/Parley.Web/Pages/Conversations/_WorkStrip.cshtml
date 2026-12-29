@@ -97,6 +97,10 @@
                 {
                     <button type="submit" form="start-agent" name="anyway" value="@entry.Agent.Value" data-start
                             class="quiet" aria-label="@MemoryHolds.Act: @entry.Agent.Value">@MemoryHolds.Act</button>
+                    @if (!ConsoleHost.Embedded(Context))
+                    {
+                        <a class="button text" href="@Parley.Web.Pages.ComputersModel.Address(entry.Agent.Machine)">@MemoryHolds.See</a>
+                    }
                 }
                 else if (rest.Starting is not null)
                 {
