@@ -1,0 +1,99 @@
+using System.Text.Json;
+using Parley.Core;
+using Parley.Setup;
+using Xunit;
+
+namespace Parley.Cli.Tests;
+
+/// <summary>The computer the projects are on gives another one access, says who has it, and takes it back (feature 082).</summary>
+[Integration]
+public sealed class AnotherComputerIsGivenAccessTests : IDisposable
+{
+    private static readonly string Key =
+        "ssh-ed25519 " + Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. Enumerable.Repeat((byte)7, 32)]);
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("parley-access-").FullName;
+    private readonly StringWriter _output = new();
+    private readonly StringWriter _error = new();
+    private readonly KeysFile _keys;
+
+    public AnotherComputerIsGivenAccessTests() => _keys = new KeysFile(Path.Combine(_folder, "authorized_keys"), OfAdministrators: false);
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static readonly ProjectSettings[] Projects =
+    [
+        Project("storefront", "http://127.0.0.1:19101"), Project("catalogue", "http://127.0.0.1:19100"), Project("acme", "http://192.0.2.7:19100"),
+    ];
+
+    private static ProjectSettings Project(string name, string endpoint) =>
+        new(ProjectName.Create(name), "parley.db", endpoint, null);
+
+    public void Dispose()
+    {
+        _output.Dispose();
+        _error.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    private Task<int> Accept(string sent, params ProjectSettings[] projects) =>
+        AccessHere.AcceptAsync(new StringReader(sent), _keys, Path.Combine(_folder, "lock"), projects, _output, _error, Ct);
+
+    [Fact]
+    public async Task It_writes_the_key_and_answers_with_what_may_be_reached()
+    {
+        Assert.Equal(0, await Accept($"laptop\r\n{Key} you@laptop\r\n", Projects));
+
+        var line = Assert.Single(_output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.StartsWith(AccessHere.AnswerMark, line, StringComparison.Ordinal);
+        var answer = JsonSerializer.Deserialize<AccessAnswer>(line[AccessHere.AnswerMark.Length..], AccessHere.Shape)!;
+
+        // One whose broker is on another address is not on this computer's own ports.
+        Assert.Equal([new ProjectHere("catalogue", 19100), new ProjectHere("storefront", 19101)], answer.Projects);
+        Assert.Equal((ProtocolVersion.Current, MachineName.Current), (answer.Protocol, answer.Computer));
+        Assert.Equal([19100, 19101], Assert.Single(GivenAccess.List(_keys.Read())).Ports);
+    }
+
+    [Fact]
+    public async Task With_no_project_it_says_so_and_gives_nothing()
+    {
+        Assert.Equal(0, await Accept($"laptop\n{Key}\n"));
+
+        Assert.Contains("\"projects\":[]", _output.ToString(), StringComparison.Ordinal);
+        Assert.False(File.Exists(_keys.Path));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("laptop\n")]
+    [InlineData("-x\nKEY\n")]
+    [InlineData("laptop\ncommand=\"calc\" KEY\n")]
+    [InlineData("laptop\nssh-ed25519 AAAA\n")]
+    public async Task What_is_not_a_name_and_a_key_is_refused_and_nothing_is_written(string sent)
+    {
+        Assert.NotEqual(0, await Accept(sent.Replace("KEY", Key, StringComparison.Ordinal), Projects));
+        Assert.NotEqual(0, await Accept($"laptop\n{Key} {new string('x', 9000)}", Projects));
+
+        Assert.False(File.Exists(_keys.Path));
+        Assert.Empty(_output.ToString());
+    }
+
+    [Fact]
+    public async Task Who_has_access_is_said_and_can_be_taken_back()
+    {
+        await File.WriteAllTextAsync(_keys.Path, "ssh-rsa AAAA you@elsewhere\n", Ct);
+        _ = await Accept($"laptop\n{Key}\n", Projects);
+        _ = _output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await AccessHere.ListAsync(_keys, Projects, _output, _error));
+        Assert.Contains($"laptop, since {DateTime.Now:yyyy-MM-dd}: catalogue, storefront", _output.ToString(), StringComparison.Ordinal);
+
+        Assert.Equal(0, await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
+        Assert.Equal("ssh-rsa AAAA you@elsewhere\n", await File.ReadAllTextAsync(_keys.Path, Ct));
+        Assert.Equal(1, await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
+
+        _ = _output.GetStringBuilder().Clear();
+        Assert.Equal(0, await AccessHere.ListAsync(_keys, Projects, _output, _error));
+        Assert.StartsWith("No other computer", _output.ToString(), StringComparison.Ordinal);
+    }
+}

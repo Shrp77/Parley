@@ -1,0 +1,201 @@
+using System.Globalization;
+using System.Text.Json;
+using Parley.Core;
+using Parley.Setup;
+
+namespace Parley.Cli;
+
+/// <summary>A project another computer may reach, and the port of its broker here.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Port">Its port.</param>
+internal sealed record ProjectHere(string Name, int Port);
+
+/// <summary>What this computer answers one that connects.</summary>
+/// <param name="Version">The version of Parley here.</param>
+/// <param name="Protocol">The protocol it speaks.</param>
+/// <param name="Computer">This computer's name.</param>
+/// <param name="Projects">The projects that may be reached now.</param>
+internal sealed record AccessAnswer(string Version, string Protocol, string Computer, IReadOnlyList<ProjectHere> Projects);
+
+/// <summary>
+/// <c>parley connect --accept</c>, <c>--list</c> and <c>--remove</c>, on the computer the projects are on: who may reach them from
+/// elsewhere (feature 082).
+/// </summary>
+/// <remarks>
+/// <b><c>--accept</c> is run by the other computer over SSH</b>, signed in as this account with its password, so whoever runs it may do anything
+/// the account may. It gives a key far less than that: Parley's own ports. With no project here there is nothing to give, and nothing is written.
+/// </remarks>
+internal static class AccessHere
+{
+    /// <summary>Writes the key of the computer that asks, and answers with what it may reach.</summary>
+    internal const string AcceptFlag = "--accept";
+
+    /// <summary>Says which computers were given access.</summary>
+    internal const string ListFlag = "--list";
+
+    /// <summary>Takes a computer's access back.</summary>
+    internal const string RemoveFlag = "--remove";
+
+    /// <summary>The options only <c>parley connect</c> takes.</summary>
+    internal static readonly string[] OwnOptions = [AcceptFlag, ListFlag, RemoveFlag];
+
+    /// <summary>What the line of the answer begins with, because a sign-in may print lines of its own before it.</summary>
+    internal const string AnswerMark = "parley-connect ";
+
+    /// <summary>The most that is read of what the other computer sends: a name and a key.</summary>
+    private const int MostRead = 4096;
+
+    private const int DataError = 65;
+    private const int CannotCreate = 73;
+
+    /// <summary>How the answer is written.</summary>
+    internal static readonly JsonSerializerOptions Shape = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>Gives the computer that asks access to the projects here.</summary>
+    /// <param name="input">Its name on one line and the open half of its key on the next.</param>
+    /// <param name="keys">Where keys are kept.</param>
+    /// <param name="lockFile">What is held while they change.</param>
+    /// <param name="projects">The projects this computer describes.</param>
+    /// <param name="output">Where the answer goes.</param>
+    /// <param name="error">Where to say what is wrong.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The exit code.</returns>
+    internal static async Task<int> AcceptAsync(
+        TextReader input, KeysFile keys, string lockFile, IReadOnlyList<ProjectSettings> projects, TextWriter output, TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        var read = new char[MostRead];
+        var length = await input.ReadBlockAsync(read, cancellationToken).ConfigureAwait(false);
+        var lines = new string(read, 0, length).Split('\n');
+
+        if (length == MostRead || lines.Length < 2 || !GivenAccess.IsComputer(lines[0].TrimEnd('\r')) || !GivenAccess.TryReadKey(lines[1], out var key))
+        {
+            await error.WriteLineAsync("This is run by `parley connect` on another computer. It was not given a computer's name and a key.").ConfigureAwait(false);
+
+            return DataError;
+        }
+
+        var here = Reachable(projects);
+
+        if (here.Count > 0
+            && !await ChangedAsync(
+                keys, held => GivenAccess.Give(held, key, lines[0].TrimEnd('\r'), [.. here.Select(project => project.Port)], DateOnly.FromDateTime(DateTime.Now)),
+                lockFile, error, cancellationToken).ConfigureAwait(false))
+        {
+            return CannotCreate;
+        }
+
+        var answer = new AccessAnswer(BuildIdentity.Version, ProtocolVersion.Current, MachineName.Current, here);
+        await output.WriteLineAsync(AnswerMark + JsonSerializer.Serialize(answer, Shape)).ConfigureAwait(false);
+
+        return 0;
+    }
+
+    /// <summary>Says which computers were given access, since when, and to which projects.</summary>
+    /// <param name="keys">Where keys are kept.</param>
+    /// <param name="projects">The projects this computer describes.</param>
+    /// <param name="output">Where to say it.</param>
+    /// <param name="error">Where to say what is wrong.</param>
+    /// <returns>The exit code.</returns>
+    internal static async Task<int> ListAsync(KeysFile keys, IReadOnlyList<ProjectSettings> projects, TextWriter output, TextWriter error)
+    {
+        IReadOnlyList<AccessGiven> given;
+
+        try
+        {
+            given = GivenAccess.List(keys.Read());
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(Refused(keys, refused)).ConfigureAwait(false);
+
+            return CannotCreate;
+        }
+
+        if (given.Count == 0)
+        {
+            await output.WriteLineAsync("No other computer was given access to Parley here.").ConfigureAwait(false);
+
+            return 0;
+        }
+
+        var names = Reachable(projects).ToDictionary(project => project.Port, project => project.Name);
+
+        foreach (var one in given)
+        {
+            var since = one.Since is { } day ? $", since {day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" : string.Empty;
+            var may = one.Ports.Where(names.ContainsKey).Select(port => names[port]).ToList();
+
+            await output.WriteLineAsync($"{one.Computer}{since}: {(may.Count > 0 ? string.Join(", ", may) : "no project that is still here")}").ConfigureAwait(false);
+        }
+
+        await output.WriteLineAsync("To take it back: parley connect --remove <computer>").ConfigureAwait(false);
+
+        return 0;
+    }
+
+    /// <summary>Takes a computer's access back.</summary>
+    /// <param name="computer">Its name.</param>
+    /// <param name="keys">Where keys are kept.</param>
+    /// <param name="lockFile">What is held while they change.</param>
+    /// <param name="output">Where to say it.</param>
+    /// <param name="error">Where to say what is wrong.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The exit code: 1 when it had none.</returns>
+    /// <remarks>A connection that is open already stays open, because the server looks at a key only as somebody signs in. So it is said.</remarks>
+    internal static async Task<int> RemoveAsync(
+        string computer, KeysFile keys, string lockFile, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    {
+        var taken = 0;
+
+        if (!await ChangedAsync(keys, held => GivenAccess.Take(held, computer, out taken), lockFile, error, cancellationToken).ConfigureAwait(false))
+        {
+            return CannotCreate;
+        }
+
+        if (taken == 0)
+        {
+            await error.WriteLineAsync($"{Inert.Line(computer)} has no access here. `parley connect --list` says who has.").ConfigureAwait(false);
+
+            return 1;
+        }
+
+        await output.WriteLineAsync(
+            $"{Inert.Line(computer)} can no longer connect. If it is connected now, that ends when this computer or its SSH server restarts.").ConfigureAwait(false);
+
+        return 0;
+    }
+
+    /// <summary>The projects that a tunnel to this computer reaches: those whose broker listens on it alone.</summary>
+    /// <param name="projects">What it describes.</param>
+    /// <returns>Their names and ports, by name.</returns>
+    internal static IReadOnlyList<ProjectHere> Reachable(IReadOnlyList<ProjectSettings> projects) =>
+    [
+        .. projects
+            .Where(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) && at.IsLoopback && at.Port > 0)
+            .Select(project => new ProjectHere(project.Name.Value, new Uri(project.Endpoint).Port))
+            .OrderBy(project => project.Name, StringComparer.Ordinal)
+            .Take(GivenAccess.MostPorts),
+    ];
+
+    private static async Task<bool> ChangedAsync(
+        KeysFile keys, Func<byte[], byte[]> change, string lockFile, TextWriter error, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await keys.ChangeAsync(change, lockFile, cancellationToken).ConfigureAwait(false);
+
+            return true;
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync(Refused(keys, refused)).ConfigureAwait(false);
+
+            return false;
+        }
+    }
+
+    private static string Refused(KeysFile keys, Exception refused) => keys.OfAdministrators && refused is UnauthorizedAccessException
+        ? "Only an administrator can see or change who may connect here. Open Terminal (Admin) and run this again."
+        : $"The file that says who may connect here cannot be used: {Inert.Line(refused.Message)}";
+}
