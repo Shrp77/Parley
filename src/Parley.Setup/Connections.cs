@@ -161,21 +161,7 @@ public static partial class Connections
         try
         {
             await File.WriteAllTextAsync(pending, JsonSerializer.Serialize(after, Shape), cancellationToken).ConfigureAwait(false);
-
-            for (var attempt = 0; ; attempt++)
-            {
-                try
-                {
-                    File.Move(pending, file, overwrite: true);
-
-                    break;
-                }
-                catch (Exception busy) when (attempt < 20 && busy is IOException or UnauthorizedAccessException)
-                {
-                    // Windows refuses it while the node reads the file, which takes a moment.
-                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-                }
-            }
+            await KeysFile.ReplaceAsync(pending, file, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

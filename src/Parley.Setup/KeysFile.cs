@@ -126,7 +126,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
                 file.Flush(flushToDisk: true);
             }
 
-            File.Move(pending, target, overwrite: true);
+            await ReplaceAsync(pending, target, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -140,6 +140,24 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
             }
 
             throw;
+        }
+    }
+
+    // Windows refuses it while another program reads the file, which takes a moment.
+    internal static async Task ReplaceAsync(string pending, string file, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(pending, file, overwrite: true);
+
+                return;
+            }
+            catch (Exception busy) when (attempt < 20 && busy is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

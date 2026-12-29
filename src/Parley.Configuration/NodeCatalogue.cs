@@ -108,6 +108,15 @@ public sealed class NodeCatalogue
             : named;
     }
 
+    /// <summary>The ports of this machine at which its agents are told to find a project, with that project.</summary>
+    /// <remarks>Whatever answers at one of them gets those agents, so another project must not be given it.</remarks>
+    public IEnumerable<(string Project, int Port)> PortsHere =>
+        from entry in _agents.Values
+        from inclusion in entry.Projects
+        let address = Uri.TryCreate(inclusion.Value.Broker, UriKind.Absolute, out var read) ? read : null
+        where address is { IsLoopback: true }
+        select (inclusion.Key, address.Port);
+
     /// <summary>Why one agent's entry cannot be used.</summary>
     /// <param name="identity">Which agent.</param>
     /// <returns>The problem, or null when the entry is usable or is not in this file.</returns>

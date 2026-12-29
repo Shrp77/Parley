@@ -127,6 +127,23 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.DoesNotContain("--into storefront", _output.ToString(), StringComparison.Ordinal);
     }
 
+    // Its agents are told of the port still, so whatever answers there would get them.
+    [Theory]
+    [InlineData("acme", false)]
+    [InlineData("storefront", true)]
+    public async Task A_port_that_agents_here_know_as_another_project_is_not_used(string known, bool used)
+    {
+        await File.WriteAllTextAsync(
+            Registry,
+            """{"agents": {"9f2c1a77-3b41-4e0e-8a6f-7c4b2d9e5011": {"name": "orders", "command": "claude", "projects": {"KNOWN": {"broker": "http://localhost:PORT"}}}}}"""
+                .Replace("KNOWN", known, StringComparison.Ordinal).Replace("PORT", $"{_one}", StringComparison.Ordinal),
+            Ct);
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        Assert.Equal(used, Read()[0].Projects[0].Here == _one);
+    }
+
     [Fact]
     public async Task A_port_that_another_program_took_since_is_given_up_and_it_is_said()
     {

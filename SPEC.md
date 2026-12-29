@@ -320,7 +320,8 @@ supply and none for them to get wrong.
 **A machine's deployment is the set of folders under its root.** Nothing outside a project
 names its store; the root's `ports.json` records the port each project holds, as the allocator's
 ledger, and each project's own file is what its broker binds. A new project is never given a port that
-a connection to another computer has (§4.1.3), open or not.
+a connection to another computer has (§4.1.3), open or not, nor one at which the registry tells an agent
+to find another project.
 
 **Only this machine's own disks.** The root, and every repository enrolled from it, is refused on a
 synced cloud folder (OneDrive, Google Drive, Dropbox, iCloud Drive, Box), a network drive or a virtual
@@ -677,7 +678,7 @@ connection made with that key alone.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
   and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
   for each project its port there and the port that leads to it here. The second stays the same when it is connected again, because inclusions hold it. Only one that
-  another program or the system has taken since is given up, and then the person is told to add the agents of that project again. A project that the other
+  another program or the system has taken since is given up, and then the person is told to add the agents of that project again. A port at which an inclusion here still finds another project, whose connection may be gone, is not chosen. A project that the other
   machine no longer names keeps its port too, and the person is told. A machine is connected to one account of another at a time.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which.
