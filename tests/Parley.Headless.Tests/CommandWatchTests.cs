@@ -106,6 +106,33 @@ public sealed class CommandWatchTests
     }
 
     [Fact]
+    public void What_another_running_command_starts_is_not_taken_for_this_one()
+    {
+        Start(12, Agent);
+        var watch = Begin();
+
+        Start(13, 12, 3000);
+        Assert.True(Look(watch));
+        Assert.Equal(0, watch.Command);
+
+        Start(20, Agent, 500);
+        Assert.True(Look(watch));
+        Assert.Equal(20, watch.Command);
+    }
+
+    [Fact]
+    public void An_agent_that_a_shell_started_is_the_one_whose_commands_are_measured()
+    {
+        _runs.Clear();
+        _runs.AddRange([new(Agent, 1, "cmd.exe"), new(11, Agent, "node.exe"), new(12, 11, "server.exe")]);
+        var watch = Begin();
+
+        Start(20, 11, 500);
+        Assert.True(Look(watch));
+        Assert.Equal(20, watch.Command);
+    }
+
+    [Fact]
     public void What_ran_long_before_is_never_counted_though_its_parents_id_is_the_commands_now()
     {
         // Started by a process 20 that ended long ago.

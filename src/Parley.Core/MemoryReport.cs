@@ -20,7 +20,7 @@ public enum MemoryCount
 /// <param name="Held">Whether work waited for memory then.</param>
 public sealed record MemoryPoint(DateTimeOffset At, long LeftBytes, long AvailableBytes, bool Held);
 
-/// <summary>One piece of work that waits for memory, in the order it will go.</summary>
+/// <summary>One piece of work that waits for memory, in the order it is looked at: a small one may go before a large one that has no room.</summary>
 /// <param name="Agent">The agent it is of, or empty for one of another project on the same computer: only its own broker is told whose it is.</param>
 /// <param name="Since">When it began to wait.</param>
 /// <param name="NeedsBytes">What must be left before it goes on.</param>
@@ -71,7 +71,7 @@ public sealed record MemoryReport(
     long GuessBytes,
     int RunsNeeded)
 {
-    /// <summary>What waits, in the order it will go.</summary>
+    /// <summary>What waits, in the order it is looked at: a small one may go before a large one that has no room.</summary>
     public IReadOnlyList<MemoryWaiter> Waiting { get; init; } = [];
 
     /// <summary>The programs that have reserved the most, the largest first.</summary>

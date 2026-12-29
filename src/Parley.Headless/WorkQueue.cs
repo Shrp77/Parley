@@ -35,13 +35,14 @@ public readonly record struct ExpectedMemory(long Bytes, TimeSpan For, bool Lear
 /// </para>
 /// <para>
 /// <b>What needs less may pass what needs more</b>, or a large build with no room for it would hold a small test that has room.
-/// Every other <see cref="Passed"/> of its wait nothing passes it, so that a row of small ones cannot keep it waiting for ever,
-/// and one that never gets its room cannot stop the machine.
+/// For every other <see cref="Passed"/> nothing passes, so that a row of small ones cannot keep it waiting for ever, and one that
+/// never gets its room cannot stop the machine. The turns are the whole queue's, counted from what has waited longest: were each
+/// to have its own, two that began at other times could leave no moment for anything else.
 /// </para>
 /// </remarks>
 public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Func<long, MemoryLimits>? limits = null)
 {
-    /// <summary>How long a piece of work is passed by what needs less, before it is given as long with nothing passing it.</summary>
+    /// <summary>How long what needs less may pass, before as long in which nothing passes.</summary>
     internal static readonly TimeSpan Passed = TimeSpan.FromMinutes(10);
 
     private readonly Lock _gate = new();
@@ -49,7 +50,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     private readonly List<(DateTimeOffset Until, ExpectedMemory Work)> _counted = [];
     private readonly Func<long, MemoryLimits> _limits = limits ?? MemoryLimits.For;
 
-    /// <summary>What waits, in the order it will go.</summary>
+    /// <summary>What waits, in the order it is looked at: a small one may go before a large one that has no room.</summary>
     public IReadOnlyList<WaitingWork> Waiting
     {
         get
@@ -128,9 +129,9 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         lock (_gate)
         {
             var left = Left();
-            next = InOrder().FirstOrDefault(entry => HasRoom(entry.Expects, left, goingOn: true) || !MayBePassed(entry.Work));
+            next = InOrder().Take(MayPass() ? _waiting.Count : 1).FirstOrDefault(entry => HasRoom(entry.Expects, left, goingOn: true));
 
-            if (next.Work is null || !HasRoom(next.Expects, left, goingOn: true))
+            if (next.Work is null)
             {
                 return null;
             }
@@ -225,14 +226,17 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     /// <summary>How much must be left before a piece of waiting work goes on.</summary>
     /// <param name="key">What it is for.</param>
     /// <param name="totalBytes">The most memory the machine can give out.</param>
-    /// <returns>The bytes, for the first guess when nothing waits under the key.</returns>
+    /// <returns>The bytes, for the first guess when nothing waits under the key. While nothing may pass, no less than the first in the
+    /// queue needs, because that is what it waits for.</returns>
     public long NeededFor(string key, long totalBytes)
     {
         lock (_gate)
         {
             var at = _waiting.FindIndex(entry => string.Equals(entry.Work.Key, key, StringComparison.Ordinal));
 
-            return For(at < 0 ? ExpectedMemory.Turn : _waiting[at].Expects, totalBytes).ReleaseAt;
+            var needs = For(at < 0 ? ExpectedMemory.Turn : _waiting[at].Expects, totalBytes).ReleaseAt;
+
+            return MayPass() ? needs : Math.Max(needs, For(InOrder().First().Expects, totalBytes).ReleaseAt);
         }
     }
 
@@ -253,11 +257,11 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
                 Math.Max(limits.HoldBelow, totalBytes / 5 * 2)));
     }
 
-    private bool MayBePassed(WaitingWork work) => (long)((clock.GetUtcNow() - work.SinceUtc) / Passed) % 2 == 0;
+    private bool MayPass() => _waiting.Count == 0 || (long)((clock.GetUtcNow() - _waiting.Min(entry => entry.Work.SinceUtc)) / Passed) % 2 == 0;
 
     // Only what needs less than each that waits: of two that need the same, the one that asked first goes first.
-    private bool MayPassAll(ExpectedMemory work, MachineMemory? left) => left is not { } memory || _waiting.All(entry =>
-        MayBePassed(entry.Work) && For(work, memory.TotalBytes).ReleaseAt < For(entry.Expects, memory.TotalBytes).ReleaseAt);
+    private bool MayPassAll(ExpectedMemory work, MachineMemory? left) => left is not { } memory || (MayPass() && _waiting.All(entry =>
+        For(work, memory.TotalBytes).ReleaseAt < For(entry.Expects, memory.TotalBytes).ReleaseAt));
 
     private bool HasRoom(ExpectedMemory work, MachineMemory? left, bool goingOn)
     {

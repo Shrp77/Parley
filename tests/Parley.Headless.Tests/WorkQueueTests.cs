@@ -266,6 +266,34 @@ public sealed class WorkQueueTests
         Assert.Equal("orders", Assert.Single(queue.Waiting).Key);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(10)]
+    [InlineData(15)]
+    public async Task Two_large_ones_that_began_at_other_times_leave_small_ones_a_turn(int minutesApart)
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "orders", 20));
+        _clock.Now += TimeSpan.FromMinutes(minutesApart);
+        Assert.False(await AskKnown(queue, "billing", 20));
+        Assert.False(await AskKnown(queue, "inventory", 1));
+        _free = 12 * Gibibyte;
+
+        var waited = 0;
+
+        while (await queue.ReleaseAsync() is null && waited < 60)
+        {
+            // While nothing may pass, it says what it really waits for.
+            Assert.Equal(queue.NeededFor("orders", 64 * Gibibyte), queue.NeededFor("inventory", 64 * Gibibyte));
+            _clock.Now += TimeSpan.FromMinutes(1);
+            waited++;
+        }
+
+        Assert.InRange(waited, 0, 10);
+        Assert.Equal(["inventory"], _done);
+    }
+
     [Fact]
     public async Task One_key_waits_once_and_keeps_its_place_and_its_latest_act()
     {

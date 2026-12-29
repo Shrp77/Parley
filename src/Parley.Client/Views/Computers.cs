@@ -14,7 +14,7 @@ public sealed record WorkWaiting(MemoryWaiter Waiter, string? Project, AgentName
 /// <param name="Name">What agents' names call it.</param>
 /// <param name="Projects">The projects with an agent there, in order.</param>
 /// <param name="Report">What its node said, or null when none answered.</param>
-/// <param name="Waiting">What waits there, in the order it will go.</param>
+/// <param name="Waiting">What waits there, in the order it is looked at: a small one may go before a large one that has no room.</param>
 public sealed record Computer(string Name, IReadOnlyList<string> Projects, MemoryReport? Report, IReadOnlyList<WorkWaiting> Waiting)
 {
     /// <summary>What it is, how much is left and who waits, in a few words: <c>Windows, 2 waiting</c>.</summary>
@@ -119,7 +119,7 @@ public static class Computers
         {
             true => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
             false => $"{computer} had already forgotten that.",
-            null => $"{computer} did not answer, so nothing was forgotten. Try again when Parley runs there.",
+            null => $"{computer} did not answer. If the kind is still listed, try again when Parley runs there.",
         };
     }
 

@@ -5023,8 +5023,8 @@ its node counts before it adds.
   never paused or ended for memory.
 - **One queue for the machine**, however many projects its node is in. What a person asked for goes first, then by when it asked.
   **What needs less may pass what needs more**, when there is room for the one and not for the other: a small test does not wait
-  behind a large build. A piece of work is passed for ten minutes at most, then for ten minutes nothing passes it, and so on by
-  turns: so a row of small ones cannot keep it waiting for ever, and one that never gets its room cannot stop the machine.
+  behind a large build. For ten minutes work may pass, then for ten minutes nothing does, and so on by
+  turns, one turn for the whole queue, counted from what has waited longest: so a row of small ones cannot keep it waiting for ever, and one that never gets its room cannot stop the machine.
   One is let through at a time, and each counts for what it is expected to take until a reading can show it, so that several do
   not pass on one reading.
 - **Held below an amount, and let through only when there is clearly more.** The amount is a tenth of the machine's memory, at
@@ -5054,7 +5054,7 @@ its node counts before it adds.
   the opened session's command waits, the agent is shown as it would be without it, and *Start anyway* is still offered.
 - **What a kind of command takes is measured, and stands in place of the first guess.** The hook says the kind (`kind`), such as
   `dotnet test`: a few words of its own, and never the command, which may hold a password. A node that runs the agent's process
-  watches the first process that agent starts next, with all it starts, and notes the most they had reserved together. After
+  watches the first process that agent itself starts next, with all it starts, and notes the most they had reserved together. After
   three runs in one repository the highest of the last ten, and a tenth more, is what is set aside for that kind there. It also
   decides when it goes: a small command waits for less and a large one for more, at least half the machine's amount always
   stays, and nothing waits for more than half the machine to be left, unless a person's own amount is higher. What a command is seen to have taken already is not set aside a

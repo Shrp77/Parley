@@ -187,7 +187,7 @@ internal sealed class MemoryGate
     /// <summary>How often a command that runs is looked at.</summary>
     internal TimeSpan LooksEvery { get; set; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>What waits, in the order it will go.</summary>
+    /// <summary>What waits, in the order it is looked at: a small one may go before a large one that has no room.</summary>
     internal IReadOnlyList<WaitingWork> Waiting => _queue.Waiting;
 
     /// <summary>What every decision goes by now.</summary>

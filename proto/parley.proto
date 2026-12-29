@@ -1176,7 +1176,7 @@ message MemoryReport {
   int64 release_at_bytes = 9;
   int64 guess_bytes = 10;          // set aside for a command whose kind is not known
   int32 runs_needed = 11;          // before a kind is known
-  repeated MemoryWaiter waiting = 12;  // in the order they will go
+  repeated MemoryWaiter waiting = 12;  // in the order they are looked at: a small one may go before a large one that has no room
   repeated MemoryHolder holders = 13;  // the largest first, at most 10
   repeated MemoryPoint points = 14;    // the oldest first, at most 180; a time nobody read has none
   repeated MemoryKind kinds = 15;      // at most 100

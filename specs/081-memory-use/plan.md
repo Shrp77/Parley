@@ -9,8 +9,8 @@ do. It gives `parley room --kind "dotnet test"`: one of a fixed list built from 
 test`, `pytest`, `sub-agent`), never a word from the command that is not in those tables. A test program by its own name is `tests`.
 A tool older than the flag refuses it and is asked again without, as for `--sub-agent`.
 
-**D2. The node measures, by watching the agent's own processes.** After a command is let through, the first new child of the agent's
-process that starts within ten seconds is the command. Its use is the most that it and all its descendants had reserved together,
+**D2. The node measures, by watching the agent's own processes.** After a command is let through, the first new child of the agent's own
+process (not of another command it runs) that starts within ten seconds is the command. Its use is the most that it and all its descendants had reserved together,
 read every second until it ends. While two are let through and neither is seen yet, a new process may be the command of either, so
 neither takes it. Processes that ran before are noted and never counted, because the system gives an ended process's id to a new one. Reading starts no process: Toolhelp and `PROCESS_MEMORY_COUNTERS_EX.PrivateUsage` on Windows, `/proc` on Linux.
 
@@ -28,7 +28,7 @@ kind takes. On a machine that can promise 61.6 GB a `go test` of 0.5 GB then goe
 build of 9 GB waits for 12.
 
 **D4b. What needs less may pass what needs more**, or D4a would change nothing while a large build is first in the queue. For ten minutes
-at a stretch, then ten in which nothing passes it, by turns: the first half alone could starve the large one, and the second alone
+at a stretch, then ten in which nothing passes, by turns that the whole queue shares, counted from what has waited longest: the first half alone could starve the large one, and the second alone
 could stop the machine for one that never gets its room. The place kept for a command that waited is for its kind, or for one that takes no more.
 
 **D5. For how long it is set aside** stays a minute, less what the command is already seen to use: as it grows, the reading shows it,

@@ -3,8 +3,8 @@ namespace Parley.Headless;
 /// <summary>What one heavy command takes, from when it was let through until it ends (SPEC.md §11.6).</summary>
 /// <remarks>
 /// <para>
-/// <b>The command is the first process that the agent starts after it was let through.</b> The node does not start it, the runner
-/// does, so nothing names it. While two are there nobody can say which it is, and if that lasts nothing is learnt: a wrong
+/// <b>The command is the first process that the agent itself starts after it was let through.</b> The node does not start it, the
+/// runner does, so nothing names it. What another command of the agent starts meanwhile is not it. While two are there nobody can say which it is, and if that lasts nothing is learnt: a wrong
 /// amount would hold work or let it through for ten runs.
 /// </para>
 /// <para>
@@ -25,10 +25,13 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
     /// <summary>How many looks it must be seen in before it is worth learning from. A mistake in a command ends it at once.</summary>
     internal const int LooksToCount = 2;
 
+    private static readonly HashSet<string> Shells = new(StringComparer.OrdinalIgnoreCase) { "cmd", "powershell", "pwsh", "sh", "bash", "dash", "zsh" };
+
     private readonly HashSet<int> _before = [];
     private readonly HashSet<int> _unclear = [];
     private readonly HashSet<int> _its = [];
     private int _agent;
+    private int _runner;
     private int _command;
     private int _looks;
     private int _seen;
@@ -58,6 +61,7 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
         }
 
         _agent = agent;
+        _runner = Runner(listed, agent);
         _before.UnionWith(listed.Select(process => process.Id));
 
         return true;
@@ -119,13 +123,29 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
     /// <summary>The process it took for its command, or 0.</summary>
     public int Command => _command;
 
-    // The new ones nearest the agent: whatever those started is theirs.
+    // An agent installed as a script runs under a shell that started only it. Where some other program stands between, nothing is
+    // found and the first guess stands.
+    private static int Runner(IReadOnlyList<ListedProcess> listed, int agent)
+    {
+        var seen = new HashSet<int>();
+
+        while (seen.Add(agent)
+            && Shells.Contains(Path.GetFileNameWithoutExtension(listed.FirstOrDefault(process => process.Id == agent).Name ?? string.Empty))
+            && listed.Where(process => process.Parent == agent && process.Id != agent).ToList() is [var only])
+        {
+            agent = only.Id;
+        }
+
+        return agent;
+    }
+
+    // The new ones the agent started itself: whatever those started is theirs.
     private bool Find(IReadOnlyList<ListedProcess> listed, IReadOnlyCollection<int> others)
     {
         var under = ProcessTree.Under([.. listed.Where(process => !_unclear.Contains(process.Id))], _agent).ToHashSet();
         var tops = listed
             .Where(process => under.Contains(process.Id) && !_before.Contains(process.Id) && !others.Contains(process.Id)
-                && _before.Contains(process.Parent))
+                && process.Parent == _runner)
             .Select(process => process.Id)
             .Distinct()
             .ToList();
