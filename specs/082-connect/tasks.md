@@ -1,7 +1,7 @@
 # Tasks 082
 
 - [ ] T001 Prove D1, D2 and D8 with real SSH servers: no command, terminal, file transfer, other port or way back with the key alone
-- [ ] T002 The line of a key, its file, and changing only Parley's lines, with tests (FR-003, FR-007, D6, D7)
+- [x] T002 The line of a key, its file, and changing only Parley's lines, with tests (FR-003, FR-007, D6, D7)
 - [ ] T003 `parley connect --accept`, `--list` and `--remove <computer>` on the computer with the broker (FR-004, FR-011)
 - [ ] T004 `connections.json`: read, write, a damaged file (FR-005, D3, D4)
 - [ ] T005 `parley connect <account>@<computer>`: key, answer, record, check (FR-001, FR-002, FR-008)
