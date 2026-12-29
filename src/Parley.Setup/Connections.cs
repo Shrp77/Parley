@@ -26,7 +26,14 @@ public sealed record ConnectedProject(string Name, int There, int Here)
 /// <param name="Address">The name or number it is found by on the network.</param>
 /// <param name="Account">The account there.</param>
 /// <param name="Projects">Its projects.</param>
-public sealed record Connection(string Computer, string Address, string Account, IReadOnlyList<ConnectedProject> Projects);
+public sealed record Connection(string Computer, string Address, string Account, IReadOnlyList<ConnectedProject> Projects)
+{
+    /// <summary>The projects whose ports here are opened.</summary>
+    /// <remarks>A port there leads to one project. Those that computer has now stand first, and one that is away may have had the port of one that was
+    /// made there since: it keeps its port here, which leads nowhere until it is back.</remarks>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IEnumerable<ConnectedProject> Opened => Projects.DistinctBy(project => project.There);
+}
 
 /// <summary>The computers this one connects to: <c>connections.json</c>, beside its Agents registry (feature 082).</summary>
 /// <remarks>

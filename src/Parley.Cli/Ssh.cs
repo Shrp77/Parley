@@ -107,7 +107,7 @@ internal sealed class Ssh : ISsh
         "-N", "-T", "-F", "none", "-i", key,
         "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
         "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15",
-        .. to.Projects.SelectMany(project => new[]
+        .. to.Opened.SelectMany(project => new[]
         {
             "-L", string.Create(CultureInfo.InvariantCulture, $"127.0.0.1:{project.Here}:127.0.0.1:{project.There}"),
         }),

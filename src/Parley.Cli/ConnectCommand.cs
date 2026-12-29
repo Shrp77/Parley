@@ -31,6 +31,9 @@ internal sealed partial class ConnectCommand(
     /// <summary>Whether a project answers at an address: why it does not, or null.</summary>
     internal Func<string, string, CancellationToken, Task<string?>> Answers { get; init; } = Connections.UnreachableAsync;
 
+    /// <summary>Whether SSH of this machine's node runs for a key.</summary>
+    internal Func<string, bool> Holds { get; init; } = ConnectionKeeper.IsHeld;
+
     /// <summary>How long a new connection has to open.</summary>
     internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
 
@@ -417,12 +420,14 @@ internal sealed partial class ConnectCommand(
     {
         HashSet<int> lost = [];
 
-        if (before is null || ConnectionKeeper.IsHeld(Connections.KeyOf(_file, before.Address)))
+        if (before is null)
         {
             return lost;
         }
 
-        foreach (var project in before.Projects.Where(project => !silent.Contains(project.Name)))
+        var held = Holds(Connections.KeyOf(_file, before.Address)) ? before.Opened.ToHashSet() : [];
+
+        foreach (var project in before.Projects.Where(project => !silent.Contains(project.Name) && !held.Contains(project)))
         {
             if (Connections.IsReserved(project.Here)
                 || (Connections.IsListening(project.Here) && await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false) is not null))
@@ -558,7 +563,8 @@ internal sealed partial class ConnectCommand(
         }
 
         foreach (var project in connection.Projects
-            .Where(project => before?.Projects.FirstOrDefault(one => one.Name == project.Name) is { } had && had.Here != project.Here).Select(project => project.Name))
+            .Where(project => before?.Projects.FirstOrDefault(one => one.Name == project.Name) is { } had && had.Here != project.Here).Select(project => project.Name)
+            .Where(project => !projects().Any(one => one.Name.Value == project)))
         {
             await output.WriteLineAsync(
                 $"The port that led to {project} is no longer free, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")

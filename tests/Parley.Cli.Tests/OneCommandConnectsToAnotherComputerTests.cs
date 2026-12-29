@@ -116,6 +116,18 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task Nobody_is_told_to_add_an_agent_again_to_a_project_whose_name_one_here_has()
+    {
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var own = new ProjectSettings(ProjectName.Create("storefront"), "parley.db", $"http://127.0.0.1:{_one}", null);
+
+        Assert.Equal(0, await Command(own).ConnectAsync("you@devbox", Ct));
+
+        Assert.NotEqual(_one, Read()[0].Projects[0].Here);
+        Assert.DoesNotContain("--into storefront", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_port_that_another_program_took_since_is_given_up_and_it_is_said()
     {
         _ = await Command().ConnectAsync("you@devbox", Ct);
@@ -181,6 +193,54 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Answers("storefront");
         Assert.Equal(0, await Command(own).ConnectAsync("you@devbox", Ct));
         Assert.Equal(before, Read()[0].Projects[0]);
+    }
+
+    [Fact]
+    public async Task A_project_that_is_away_does_not_lead_to_the_one_that_has_its_port_there_now()
+    {
+        Answers("storefront", "catalogue");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var away = Read()[0].Projects[1];
+
+        _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one), new ProjectHere("acme", away.There)));
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        var now = Read()[0];
+        var acme = now.Projects.Single(project => project.Name == "acme");
+        var opened = Ssh.ToOpen(now, "key").Where(one => one.StartsWith("127.0.0.1:", StringComparison.Ordinal)).ToList();
+
+        // Its port here is kept for it, and nothing answers there until it is back.
+        Assert.Contains(away, now.Projects);
+        Assert.Equal([$"127.0.0.1:{_one}:127.0.0.1:{_one}", $"127.0.0.1:{acme.Here}:127.0.0.1:{away.There}"], opened);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_port_that_is_opened_is_taken_for_the_nodes_own(bool opened)
+    {
+        Answers("storefront", "catalogue");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var had = Read()[0].Projects[1];
+
+        if (!opened)
+        {
+            _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one), new ProjectHere("acme", had.There)));
+            Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        }
+
+        using var another = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, had.Here);
+        another.Start();
+        var again = new ConnectCommand(_ssh, Registry, () => [], _output, _error)
+        {
+            Answers = (address, _, _) => Task.FromResult(address == had.Address ? "no" : null),
+            Holds = _ => true,
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromMilliseconds(100),
+        };
+
+        Assert.Equal(0, await again.ConnectAsync("you@devbox", Ct));
+        Assert.Equal(opened, Read()[0].Projects.Single(project => project.Name == "catalogue").Here == had.Here);
     }
 
     [Fact]
@@ -359,14 +419,17 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
         var key = Connections.KeyOf(Kept, "devbox");
         var reads = new FileStream(key, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var ends = Task.Run(async () => { await Task.Delay(milliseconds, Ct); await reads.DisposeAsync(); }, Ct);
+        
+        // A thread of its own, because a busy machine gives a task its turn too late.
+        var ends = new Thread(() => { Thread.Sleep(milliseconds); reads.Dispose(); });
+        ends.Start();
 
         Assert.Equal(0, await Command().RemoveAsync("devbox", Ct));
         Assert.Empty(Read());
         Assert.Contains("no longer connects to devbox", _output.ToString(), StringComparison.Ordinal);
         Assert.Equal(stays, _error.ToString().Contains($"Delete it yourself: {key}", StringComparison.Ordinal));
         Assert.Equal(stays, File.Exists(key));
-        await ends;
+        ends.Join();
     }
 
     [Fact]

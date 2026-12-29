@@ -92,7 +92,7 @@ internal sealed class PretendSsh : ISsh
                 return;
             }
 
-            foreach (var project in to.Projects)
+            foreach (var project in to.Opened)
             {
                 _listeners.Add(new TcpListener(IPAddress.Loopback, project.Here));
                 _listeners[^1].Start();
