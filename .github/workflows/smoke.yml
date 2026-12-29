@@ -48,3 +48,25 @@ jobs:
           name: test-metrics-${{ matrix.os }}
           path: artifacts/test-metrics
           retention-days: 90
+
+  # `parley connect` against a real SSH server on each system, which no test may turn on for a person's own computer.
+  connect:
+    name: connect over SSH
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+
+      - name: Try it
+        shell: pwsh
+        run: ./scripts/try-connect.ps1

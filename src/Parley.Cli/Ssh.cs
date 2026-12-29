@@ -62,8 +62,9 @@ internal sealed class Ssh : ISsh
     /// <remarks>
     /// The second is for a sign-in on Linux or macOS that does not know the folder of .NET's tools: SSH starts in the account's own folder, and
     /// Windows' <c>cmd</c> reads the same words. It runs only when the first was not found, because <c>--accept</c> says what is wrong in its answer.
+    /// That the first was not found goes with the answer, where nobody is shown it.
     /// </remarks>
-    internal const string Accepts = "parley connect --accept || \".dotnet/tools/parley\" connect --accept";
+    internal const string Accepts = "parley connect --accept 2>&1 || \".dotnet/tools/parley\" connect --accept";
 
     /// <summary>The most of an answer that is read.</summary>
     internal const int MostRead = 64 * 1024;
