@@ -61,6 +61,20 @@ public sealed class PortLedgerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_port_of_a_connection_that_is_not_open_is_not_handed_out()
+    {
+        var taken = new Connection("devbox", "devbox", "you", [new ConnectedProject("storefront", 19100, PortLedger.BandFirst)]);
+        await Connections.ChangeAsync(
+            Connections.Beside(Path.Combine(_root, NodeCatalogue.DefaultFileName)), _ => [taken], TestContext.Current.CancellationToken);
+
+        Assert.True(
+            PortLedger.TryClaim(_root, ProjectName.Create("orders"), Anything, out var endpoint, out var problem),
+            problem);
+
+        Assert.Equal(PortLedger.BandFirst + 1, PortOf(endpoint!));
+    }
+
+    [Fact]
     public void Where_the_record_and_the_project_disagree_the_project_wins()
     {
         // The record's number must not be handed back

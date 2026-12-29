@@ -40,7 +40,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     private void Answers(params string[] projects) =>
         _ssh.Said = PretendSsh.Answer(Answer([.. projects.Select((name, at) => new ProjectHere(name, at == 0 ? _one : _two))]));
 
-    private ConnectCommand Command(params ProjectSettings[] here) => new(_ssh, Registry, here, _output, _error)
+    private ConnectCommand Command(params ProjectSettings[] here) => new(_ssh, Registry, () => here, _output, _error)
     {
         Answers = (_, project, _) => Task.FromResult(_silent.Contains(project) ? "no" : null),
         OpensWithin = TimeSpan.FromSeconds(5),
@@ -102,6 +102,20 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_port_that_a_project_of_this_computer_has_is_given_up_and_it_is_said()
+    {
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.Equal(_one, Read()[0].Projects[0].Here);
+        var own = new ProjectSettings(ProjectName.Create("orders"), "parley.db", $"http://127.0.0.1:{_one}", null);
+
+        // Neither broker runs, so nothing but the project's own file says whose the port is.
+        Assert.Equal(0, await Command(own).ConnectAsync("you@devbox", Ct));
+
+        Assert.NotEqual(_one, Read()[0].Projects[0].Here);
+        Assert.Contains("parley enroll <folder> --into storefront", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_port_that_another_program_took_since_is_given_up_and_it_is_said()
     {
         _ = await Command().ConnectAsync("you@devbox", Ct);
@@ -109,7 +123,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         another.Start();
         var had = $"http://127.0.0.1:{_one}";
 
-        ConnectCommand Again(bool trialAnswers) => new(_ssh, Registry, [], _output, _error)
+        ConnectCommand Again(bool trialAnswers) => new(_ssh, Registry, () => [], _output, _error)
         {
             Answers = (address, project, _) => Task.FromResult(address == had || (project == "storefront" && !trialAnswers) ? "no" : null),
             OpensWithin = TimeSpan.FromSeconds(5),
@@ -270,7 +284,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         await Refused("you@devbox", "Parley is not running there");
         _ssh.Refuses = new SshSaid(255, string.Empty, "Permission denied (publickey).");
         await Refused("you@devbox", "no longer accepts this computer");
-        Assert.NotEqual(0, await new ConnectCommand(null, Registry, [], _output, _error).ConnectAsync("you@devbox", Ct));
+        Assert.NotEqual(0, await new ConnectCommand(null, Registry, () => [], _output, _error).ConnectAsync("you@devbox", Ct));
         Assert.Contains("This computer has no SSH", _error.ToString(), StringComparison.Ordinal);
     }
 

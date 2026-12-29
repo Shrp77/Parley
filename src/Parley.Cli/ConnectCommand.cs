@@ -9,7 +9,7 @@ namespace Parley.Cli;
 /// <summary><c>parley connect you@devbox</c>: this computer reaches the projects of another one from now on (feature 082).</summary>
 /// <param name="ssh">This computer's SSH, or null when it has none.</param>
 /// <param name="registry">This machine's Agents registry, beside which connections are kept.</param>
-/// <param name="projects">The projects this machine describes.</param>
+/// <param name="projects">Reads the projects this machine describes. One may be made while a password is waited for.</param>
 /// <param name="output">Where to report.</param>
 /// <param name="error">Where to say what is wrong.</param>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace Parley.Cli;
 /// made with Parley's own key. The node keeps the connection open afterwards (<see cref="ConnectionKeeper"/>); this command does not stay.
 /// </remarks>
 internal sealed partial class ConnectCommand(
-    ISsh? ssh, string registry, IReadOnlyList<ProjectSettings> projects, TextWriter output, TextWriter error)
+    ISsh? ssh, string registry, Func<IReadOnlyList<ProjectSettings>> projects, TextWriter output, TextWriter error)
 {
     internal const string Grammar =
         "parley connect <account>@<computer>\n"
@@ -383,15 +383,16 @@ internal sealed partial class ConnectCommand(
         IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others, IReadOnlySet<int> lost)
     {
         var had = (before?.Projects ?? []).ToDictionary(project => project.Name, project => project.Here, StringComparer.Ordinal);
-        var taken = others.SelectMany(one => one.Projects).Select(project => project.Here)
-            .Concat(had.Values)
-            .Concat(projects.Select(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) ? at.Port : 0))
-            .ToHashSet();
+        var own = projects().Select(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) ? at.Port : 0).ToHashSet();
+        var taken = others.SelectMany(one => one.Projects).Select(project => project.Here).Concat(had.Values).Concat(own).ToHashSet();
         List<ConnectedProject> given = [];
+
+        // A project of this computer has it, whose agents would be told of the other one's.
+        bool IsLost(int port) => lost.Contains(port) || own.Contains(port);
 
         foreach (var project in there)
         {
-            var here = had.TryGetValue(project.Name, out var kept) && !lost.Contains(kept) ? kept
+            var here = had.TryGetValue(project.Name, out var kept) && !IsLost(kept) ? kept
                 : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
                 : Connections.FreePort(taken);
 
@@ -401,7 +402,7 @@ internal sealed partial class ConnectCommand(
 
         foreach (var project in Away(before, there).Take(GivenAccess.MostPorts - given.Count))
         {
-            var here = lost.Contains(project.Here) ? Connections.FreePort(taken) : project.Here;
+            var here = IsLost(project.Here) ? Connections.FreePort(taken) : project.Here;
 
             _ = taken.Add(here);
             given.Add(project with { Here = here });
@@ -470,7 +471,7 @@ internal sealed partial class ConnectCommand(
                 // Windows refuses it while SSH reads the file to sign in, which takes a moment.
                 if (attempt == 20)
                 {
-                    return key;
+                    return File.Exists(key) ? key : key + ".pub";
                 }
 
                 Thread.Sleep(50);
@@ -540,7 +541,7 @@ internal sealed partial class ConnectCommand(
 
         foreach (var project in there)
         {
-            var clash = projects.Any(one => one.Name.Value == project.Name) ? "this computer has a project of that name"
+            var clash = projects().Any(one => one.Name.Value == project.Name) ? "this computer has a project of that name"
                 : others.FirstOrDefault(one => one.Projects.Any(theirs => theirs.Name == project.Name)) is { } other ? $"{other.Computer} has a project of that name too"
                 : null;
             var added = before is not null && !before.Projects.Any(one => one.Name == project.Name);

@@ -407,10 +407,10 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Equal(2, _gate.Waiting.Count);
 
         Volatile.Write(ref lives, false);
-        await UntilAsync(() => _gate.Waiting.Count == 1);
+        // It is told a moment after it leaves the queue.
+        await UntilAsync(() => _gate.Waiting.Count == 1 && _told.Where(told => told.Agent == "orders@test").MaxBy(told => told.Sequence).Wait is null);
 
         Assert.Equal("alpha/billing@test", Assert.Single(_gate.Waiting).Key);
-        Assert.Null(_told.Where(told => told.Agent == "orders@test").MaxBy(told => told.Sequence).Wait);
         Assert.Contains("orders@test: no longer waits for memory, because its process has gone.", Written(), StringComparison.Ordinal);
         Assert.Empty(_done);
     }
