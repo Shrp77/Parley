@@ -25,7 +25,7 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
     /// <summary>How many looks it must be seen in before it is worth learning from. A mistake in a command ends it at once.</summary>
     internal const int LooksToCount = 2;
 
-    private static readonly HashSet<string> Shells = new(StringComparer.OrdinalIgnoreCase) { "cmd", "powershell", "pwsh", "sh", "bash", "dash", "zsh" };
+    private static readonly string[] Shells = ["cmd", "powershell", "pwsh", "sh", "bash", "dash", "zsh"];
 
     private readonly HashSet<int> _before = [];
     private readonly HashSet<int> _unclear = [];
@@ -123,21 +123,24 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
     /// <summary>The process it took for its command, or 0.</summary>
     public int Command => _command;
 
-    // An agent installed as a script runs under a shell that started only it. Where some other program stands between, nothing is
-    // found and the first guess stands.
+    // An agent installed as a script runs under a shell that started only it, beside the console's own process
+    // that Windows puts there. Where some other program stands between, nothing is found and the first guess stands.
     private static int Runner(IReadOnlyList<ListedProcess> listed, int agent)
     {
         var seen = new HashSet<int>();
 
         while (seen.Add(agent)
-            && Shells.Contains(Path.GetFileNameWithoutExtension(listed.FirstOrDefault(process => process.Id == agent).Name ?? string.Empty))
-            && listed.Where(process => process.Parent == agent && process.Id != agent).ToList() is [var only])
+            && Shells.Any(shell => Called(listed.FirstOrDefault(process => process.Id == agent), shell))
+            && listed.Where(process => process.Parent == agent && process.Id != agent && !Called(process, "conhost")).ToList() is [var only])
         {
             agent = only.Id;
         }
 
         return agent;
     }
+
+    private static bool Called(ListedProcess process, string name) =>
+        string.Equals(Path.GetFileNameWithoutExtension(process.Name), name, StringComparison.OrdinalIgnoreCase);
 
     // The new ones the agent started itself: whatever those started is theirs.
     private bool Find(IReadOnlyList<ListedProcess> listed, IReadOnlyCollection<int> others)

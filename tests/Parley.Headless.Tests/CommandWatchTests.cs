@@ -124,7 +124,9 @@ public sealed class CommandWatchTests
     public void An_agent_that_a_shell_started_is_the_one_whose_commands_are_measured()
     {
         _runs.Clear();
-        _runs.AddRange([new(Agent, 1, "cmd.exe"), new(11, Agent, "node.exe"), new(12, 11, "server.exe")]);
+
+        // Windows puts a console's own process under a shell that was started with no window, as a node starts one.
+        _runs.AddRange([new(Agent, 1, "cmd.exe"), new(9, Agent, "conhost.exe"), new(11, Agent, "node.exe"), new(12, 11, "server.exe")]);
         var watch = Begin();
 
         Start(20, 11, 500);
