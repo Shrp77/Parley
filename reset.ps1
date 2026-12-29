@@ -18,7 +18,7 @@
          project owns is inside its folder.
       4. With -Repositories, takes the Parley launch entries out of each checkout's `.mcp.json`.
 
-    What it KEEPS without -Everything: `node.json`, `ports.json` and `projects/`. Each is named in
+    What it KEEPS without -Everything: `node.json`, `ports.json`, `projects/`, and `connections.json` with `keys/`. Each is named in
     the output.
 
 .PARAMETER Root
@@ -203,7 +203,7 @@ if ($Everything) {
         }
     }
 } else {
-    foreach ($kept in @('node.json', 'ports.json', 'projects')) {
+    foreach ($kept in @('node.json', 'ports.json', 'connections.json', 'keys', 'projects')) {
         $path = Join-Path $Root $kept
 
         if (Test-Path -LiteralPath $path) {

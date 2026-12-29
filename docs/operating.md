@@ -1241,7 +1241,7 @@ parley project list                 the projects this machine names, and who is 
 parley enroll ...                   enrol repositories and add them to projects (below)
 parley connect <account>@<computer> reach the projects of another computer over SSH (below)
 parley connect --list               the computers this one connects to, and those it gave access to
-parley connect --remove <computer>  end that, on either of the two computers
+parley connect --remove <computer>  end that, on either of the two computers (an open connection may last until a restart)
 parley registry                     every agent, what it owns, and its workspace
 parley open                         every conversation with an exchange still open
 parley waiting [<agent|role>]       how much is waiting for an agent (below)

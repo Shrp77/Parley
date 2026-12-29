@@ -57,6 +57,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     private ConnectCommand Command(params ProjectSettings[] here) => new(_ssh, Registry, () => here, _output, _error)
     {
         Answers = (_, project, _) => Task.FromResult(_silent.Contains(project) ? "no" : null),
+        EntryHere = () => LogonEntry.None,
         OpensWithin = TimeSpan.FromSeconds(5),
         KeptWithin = TimeSpan.FromMilliseconds(100),
     };
@@ -232,9 +233,10 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task That_it_is_open_after_a_restart_is_said_only_when_Parley_starts_by_itself(bool starts)
+    [InlineData(LogonEntry.Broker, true)]
+    [InlineData(LogonEntry.Node, true)]
+    [InlineData(LogonEntry.None, false)]
+    public async Task That_it_is_open_after_a_restart_is_said_only_when_Parley_starts_by_itself(object entry, bool starts)
     {
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
         using var node = await Connections.HoldAsync(Connections.KeyOf(Kept, "devbox"), Ct);
@@ -244,7 +246,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         {
             Answers = (_, _, _) => Task.FromResult<string?>(null),
             Holds = _ => true,
-            StartsBySelf = () => starts,
+            EntryHere = () => (LogonEntry)entry,
             OpensWithin = TimeSpan.FromSeconds(5),
             KeptWithin = TimeSpan.FromSeconds(5),
         };
@@ -253,6 +255,29 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.Equal(starts, _output.ToString().Contains("also after a restart", StringComparison.Ordinal));
         Assert.Equal(!starts, _output.ToString().Contains("Parley keeps this open while it runs", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(LogonEntry.Broker, true, "parley broker start")]
+    [InlineData(LogonEntry.Broker, false, "parley broker start")]
+    [InlineData(LogonEntry.None, true, "parley autostart install --hidden")]
+    [InlineData(LogonEntry.None, false, "parley autostart install --agent-only --hidden")]
+    [InlineData(LogonEntry.Node, false, "parley autostart install --agent-only --hidden")]
+    [InlineData(LogonEntry.Node, true, "parley autostart install --agent-only --hidden")]
+    public async Task The_command_that_starts_Parley_never_gives_a_computer_two_nodes(object entry, bool own, string command)
+    {
+        ProjectSettings[] here = own ? [new(ProjectName.Create("acme"), "parley.db", $"http://127.0.0.1:{_one}", null)] : [];
+        var connect = new ConnectCommand(_ssh, Registry, () => here, _output, _error)
+        {
+            Answers = (_, _, _) => Task.FromResult<string?>(null),
+            EntryHere = () => (LogonEntry)entry,
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromMilliseconds(100),
+        };
+
+        Assert.Equal(0, await connect.ConnectAsync("you@devbox", Ct));
+
+        Assert.EndsWith($"at every sign-in: {command}", _output.ToString().TrimEnd(), StringComparison.Ordinal);
     }
 
     [Fact]

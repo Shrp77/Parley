@@ -51,7 +51,8 @@ so the same repositories can be added to a second project the same way.
 
 A project another machine's broker serves is not in `parley project list`. Ask the user
 to run `parley connect <account>@<that machine>` once in a terminal of their own, because SSH asks
-for their password. `--into` then finds its projects by name. Only for an SSH tunnel the user keeps
+for their password. Its last line says whether Parley on this machine keeps the connection open, and gives the command to run if
+not. Have the user run that before step 2, and give the connection half a minute to open: `--into` finds the projects by name only while the connection is open. Only for an SSH tunnel the user keeps
 themselves does the command below take `--broker <address>` with the tunnel's local end, for example
 `--into acme --broker http://127.0.0.1:19100`. Parley asks that broker which project it serves
 before it records anything.

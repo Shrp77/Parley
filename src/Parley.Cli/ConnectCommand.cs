@@ -34,8 +34,8 @@ internal sealed partial class ConnectCommand(
     /// <summary>Whether SSH of this machine's node runs for a key.</summary>
     internal Func<string, bool> Holds { get; init; } = ConnectionKeeper.IsHeld;
 
-    /// <summary>Whether Parley starts by itself when the person signs in to this computer.</summary>
-    internal Func<bool> StartsBySelf { get; init; } = AutostartCommand.StartsBySelf;
+    /// <summary>What starts Parley when the person signs in to this computer.</summary>
+    internal Func<LogonEntry> EntryHere { get; init; } = AutostartCommand.EntryHere;
 
     /// <summary>How long a new connection has to open.</summary>
     internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
@@ -600,10 +600,10 @@ internal sealed partial class ConnectCommand(
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync(StartsBySelf()
+            await output.WriteLineAsync(EntryHere() is not LogonEntry.None
                 ? "Parley keeps this open, also after a restart."
                 : "Parley keeps this open while it runs, but it does not start by itself on this computer. To start it at every sign-in: "
-                    + "parley autostart install --agent-only --hidden").ConfigureAwait(false);
+                    + ToStart(LogonEntry.None)).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && ConnectionKeeper.IsKept(key))
         {
@@ -612,10 +612,22 @@ internal sealed partial class ConnectCommand(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             await output.WriteLineAsync(
-                "Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: parley autostart install --agent-only --hidden")
+                $"Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: {ToStart(EntryHere())}")
                 .ConfigureAwait(false);
         }
     }
+
+    /// <summary>The command that has Parley run here, now and at every sign-in.</summary>
+    /// <param name="entry">What starts it at sign-in now.</param>
+    /// <returns>The command.</returns>
+    /// <remarks><b>Never the node's entry beside the broker's, or for a computer with projects of its own</b>: the broker runs a node, and a
+    /// computer has one (SPEC.md 4.1.2). Two would each be told to start the same agents.</remarks>
+    private string ToStart(LogonEntry entry) => entry switch
+    {
+        LogonEntry.Broker => "parley broker start",
+        LogonEntry.None when projects().Count > 0 => "parley autostart install --hidden",
+        _ => "parley autostart install --agent-only --hidden",
+    };
 
     private async Task<int> FailAsync(int code, string why)
     {

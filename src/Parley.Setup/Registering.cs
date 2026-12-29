@@ -136,8 +136,9 @@ internal static class Registering
     /// </para>
     /// </remarks>
     /// <param name="confirm">Whether the broker's registry must say it is <paramref name="project"/>'s, for an address given.</param>
+    /// <param name="elsewhere">What to do when it does not answer, for a broker that is not started here, or null.</param>
     internal static async Task<string?> UnreachableAsync(
-        string endpoint, string project, CancellationToken cancellationToken = default, bool confirm = false)
+        string endpoint, string project, CancellationToken cancellationToken = default, bool confirm = false, string? elsewhere = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
 
@@ -182,8 +183,7 @@ internal static class Registering
         catch (RpcException failure)
         {
             return $"the broker for '{project}' at {endpoint} did not answer ({failure.StatusCode}). "
-                + "Start it first: enrolling leaves each agent registered, and that cannot be done "
-                + "without one.";
+                + (elsewhere ?? "Start it first: enrolling leaves each agent registered, and that cannot be done without one.");
         }
         finally
         {

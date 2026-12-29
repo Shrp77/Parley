@@ -172,7 +172,9 @@ const string Help = """
                                                        project was added there
       parley connect --list                            the computers this one connects to, and
                                                        those that were given access to it
-      parley connect --remove <computer>               end that, on whichever of the two you are
+      parley connect --remove <computer>               end that, on whichever of the two you are.
+                                                       One that is open on the computer that gave
+                                                       access stays open until that one restarts
 
       parley registry                                  every registered agent, with its workspace
       parley files list [--conversation <id>]          the files placed: name, size, sha256,

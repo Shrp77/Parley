@@ -766,10 +766,12 @@ public static class AutostartCommand
         return removed.ExitCode == 0 || existed;
     }
 
-    /// <summary>Whether this machine has an entry that starts Parley at logon, a broker's or only the node's.</summary>
-    /// <returns>Whether it is there. Whether it is enabled is what <c>status</c> asks.</returns>
-    internal static bool StartsBySelf() =>
-        IsPresent(AutostartPlan.Describe("placeholder")) || IsPresent(AutostartPlan.DescribeNode("placeholder", "placeholder"));
+    /// <summary>Which entry this machine has that starts Parley at logon.</summary>
+    /// <returns>The broker's before the node's. Whether it is enabled is what <c>status</c> asks.</returns>
+    internal static LogonEntry EntryHere() =>
+        IsPresent(AutostartPlan.Describe("placeholder")) ? LogonEntry.Broker
+        : IsPresent(AutostartPlan.DescribeNode("placeholder", "placeholder")) ? LogonEntry.Node
+        : LogonEntry.None;
 
     private static bool IsPresent(AutostartPlan plan) => plan.Supervisor switch
     {

@@ -673,6 +673,7 @@ connection made with that key alone.
   have that machine make one that leads back to them, wherever the account may write and no file is yet. Its SSH server can refuse that for everybody
   (`AllowStreamLocalForwarding no`).
 - **The machine that was connected to keeps the say.** It lists the machines it gave access to and takes access back, without the other one.
+  Taking it back refuses the next sign-in; a connection that is open then lasts until that machine restarts, and the person is told so.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
@@ -681,6 +682,8 @@ connection made with that key alone.
   the other machine never chooses what answers on this one at an address that is known as something else. The second stays the same when it is connected again, because inclusions hold it. Only one that
   another program, the system or a project of this machine has taken since is given up, and then the person is told to add the agents of that project again. A port that an inclusion here still holds, whose connection may be gone, is not chosen for a new one, not even for a project of the same name: that may be another machine's. The person is then told whom to add again. A project that the other
   machine no longer names keeps its port too, and the person is told. A machine is connected to one account of another at a time.
+- **A machine has one node (§4.1.2), so the person is told to start the one it has**: the broker's where the machine has projects of its own, the
+  node's alone where it has none.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason
