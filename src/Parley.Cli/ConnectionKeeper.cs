@@ -332,7 +332,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
             var known = recorded.Select(one => Connections.KeyOf(file, one.Address)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var key in Directory.EnumerateFiles(keys, "to-*.running").Select(note => note[..^".running".Length]).Where(key => !known.Contains(key)).ToList())
+            foreach (var key in Directory.EnumerateFiles(keys, "to-*.running").Select(note => note[..^".running".Length]).Where(key => IsNamedAsKey(key) && !known.Contains(key)).ToList())
             {
                 _ = LetGo(key);
             }
@@ -342,6 +342,10 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             // Looked at again in a moment.
         }
     }
+
+    // As Connections.KeyOf names one. A key called no more than "to-" is a part of every other's name, and would find every SSH.
+    private static bool IsNamedAsKey(string key) =>
+        Path.GetFileName(key) is ['t', 'o', '-', .. { Length: 64 } hash] && hash.All(char.IsAsciiHexDigit);
 
     private async Task<bool> OpenedAsync(Connection to, ITunnel tunnel, bool again, CancellationToken cancellationToken)
     {
