@@ -71,6 +71,25 @@ public static partial class GivenAccess
         return true;
     }
 
+    /// <summary>Whether two halves are of one key, as <c>ssh-keygen</c> writes them.</summary>
+    /// <param name="closed">The half that is kept. It says its open half too, in the clear.</param>
+    /// <param name="open">The open half.</param>
+    /// <returns>Whether they are. Halves that do not fit would be given access and then be refused, each time.</returns>
+    public static bool IsPair(string? closed, string? open)
+    {
+        if (closed is null || !TryReadKey(open, out var key))
+        {
+            return false;
+        }
+
+        var body = string.Concat(closed.Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith('-')));
+
+        return Base64.IsValid(body)
+            && Convert.FromBase64String(body).AsSpan() is var bytes
+            && bytes.StartsWith("openssh-key-v1\0"u8)
+            && bytes.IndexOf(Convert.FromBase64String(key[(KeyType.Length + 1)..])) >= 0;
+    }
+
     /// <summary>Whether a name can stand for a computer here.</summary>
     /// <param name="name">The name.</param>
     /// <returns>Whether it is letters, digits, dots, hyphens and underscores, and does not begin with a hyphen or a dot.</returns>

@@ -313,13 +313,40 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_half_that_was_left_empty_is_made_again()
+    public async Task Two_that_connect_at_once_make_one_key()
+    {
+        _ = await Task.WhenAll(Command().ConnectAsync("you@devbox", Ct), Command().ConnectAsync("you@devbox", Ct));
+
+        Assert.Equal(1, _ssh.Made);
+        Assert.Equal(2, _ssh.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData(".pub", "")]
+    [InlineData(".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB connection")]
+    [InlineData("", "")]
+    [InlineData("", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1r")]
+    public async Task Halves_that_do_not_fit_are_made_again(string half, string holds)
     {
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
-        await File.WriteAllTextAsync(Connections.KeyOf(Kept, "devbox") + ".pub", string.Empty, Ct);
+        await File.WriteAllTextAsync(Connections.KeyOf(Kept, "devbox") + half, holds, Ct);
 
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
-        Assert.Contains("ssh-ed25519 AAAAC3", _ssh.Sent[^1], StringComparison.Ordinal);
+        Assert.Equal(PretendSsh.ClosedHalf, await File.ReadAllTextAsync(Connections.KeyOf(Kept, "devbox"), Ct));
+        Assert.EndsWith($"\n{PretendSsh.OpenHalf}\n", _ssh.Sent[^1], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\u0001 {0}\nGoodbye from parley-connect host\n")]
+    [InlineData("parley-connect is used here. {0}\n")]
+    [InlineData("{0}\u001b[0m\n")]
+    [InlineData("{0}\r\nparley-connect {{}}\r\n")]
+    public void An_answer_is_found_between_what_a_sign_in_prints(string around)
+    {
+        const string Json = """{"version":"0.88.0","protocol":"0.41","computer":"devbox","projects":[]}""";
+
+        Assert.True(ConnectCommand.TryReadAnswer(around.Replace("{0}", AccessHere.AnswerMark + Json, StringComparison.Ordinal).Replace("{{}}", "{}", StringComparison.Ordinal), out var answer));
+        Assert.Equal("devbox", answer.Computer);
     }
 
     [Fact]
