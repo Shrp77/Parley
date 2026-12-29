@@ -37,8 +37,18 @@ function Answers([int]$port) {
         $client.GetStream().Read([byte[]]::new(9), 0, 9) -eq 9
     } catch { $false } finally { $client.Dispose() }
 }
+# Nothing here may wait for a person: what is not over in time is ended, and says so with the code -1.
+function Run([string]$program, [string[]]$with, [int]$seconds = 60) {
+    $out = Join-Path $temp "run-$([guid]::NewGuid().ToString('N'))"
+    $run = Start-Process $program $with -PassThru -RedirectStandardOutput "$out.out" -RedirectStandardError "$out.err" -RedirectStandardInput $nothing
+    $over = $run.WaitForExit($seconds * 1000)
+    if (-not $over) { $run.Kill($true); $run.WaitForExit(5000) | Out-Null }
+    [pscustomobject]@{ Code = $over ? $run.ExitCode : -1; Said = "$(Get-Content "$out.out" -Raw)$(Get-Content "$out.err" -Raw)" }
+}
 function Tunnels { @(Get-Process ssh -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*ServerAliveInterval*' }) }
 
+$temp = New-Item -ItemType Directory -Force (Join-Path ([IO.Path]::GetTempPath()) "parley-try-$PID")
+$nothing = New-Item -ItemType File -Force "$temp/nothing"
 $ssh = Join-Path $HOME '.ssh'
 $me = if ($IsWindows) { $env:USERNAME } else { (id -un) }
 $account = "$me@localhost"
@@ -61,7 +71,7 @@ if ($IsWindows) {
 }
 $null = Until { (ssh-keyscan localhost 2>$null) }
 ssh-keyscan localhost 2>$null | Add-Content "$ssh/known_hosts"
-Check 'this account signs in' ((ssh -o BatchMode=yes $account 'echo SIGNED-IN' 2>&1 | Out-String) -match 'SIGNED-IN')
+Check 'this account signs in' ((Run ssh @('-o', 'BatchMode=yes', $account, 'echo SIGNED-IN') 20).Said -match 'SIGNED-IN')
 
 '== Parley is installed, with two projects'
 $tools = Join-Path $HOME '.dotnet/tools'
@@ -73,7 +83,6 @@ foreach ($project in @{ storefront = 19100; catalogue = 19101 }.GetEnumerator())
     $folder = New-Item -ItemType Directory -Force (Join-Path $root "projects/$($project.Key)")
     "{`"endpoint`":`"http://127.0.0.1:$($project.Value)`"}" | Set-Content (Join-Path $folder 'project.json')
 }
-$temp = New-Item -ItemType Directory -Force (Join-Path ([IO.Path]::GetTempPath()) "parley-try-$PID")
 $broker = Start-Process $parley 'serve' -PassThru -RedirectStandardOutput "$temp/broker.log" -RedirectStandardError "$temp/broker.err"
 Check 'the broker answers' (Until { (Answers 19100) -and (Answers 19101) }) (Get-Content "$temp/broker.log", "$temp/broker.err")
 
@@ -85,9 +94,9 @@ $env:PARLEY_NODE_CONFIG = Join-Path $laptop 'node.json'
 function Ports { (Get-Content "$laptop/connections.json" -Raw | ConvertFrom-Json)[0].projects.here }
 
 '== It connects'
-$said = & $parley connect $account 2>&1; $code = $LASTEXITCODE
-Check 'it says so' ($code -eq 0 -and "$said" -match 'Connected to ') $said
-if ($code -ne 0) { exit 1 }
+$run = Run $parley @('connect', $account)
+Check 'it says so' ($run.Code -eq 0 -and $run.Said -match 'Connected to ') $run
+if ($run.Code -ne 0) { exit 1 }
 Check 'the ports of the broker here are not taken for it' (-not (Ports | Where-Object { $_ -in 19100, 19101 }))
 Check 'there is one line of Parley among the keys' (@(Get-Content $keys | Where-Object { $_ -match 'parley:laptop' }).Count -eq 1)
 Check 'the line that was there still is' ((Get-Content $keys -Raw).Contains((Get-Content "$ssh/id_ed25519.pub" -Raw).Trim()))
@@ -103,14 +112,14 @@ Check 'it is opened again after SSH ends' (Until { Open }) (Get-Content "$temp/n
 $node | Stop-Process -Force; Start-Sleep 1
 $node = Node
 Check 'it is opened after the node was ended by force' (Until { (Open) -and (Tunnels).Count -eq 1 }) (Get-Content "$temp/node-*.log")
-$said = & $parley connect $account 2>&1
-Check 'connecting again beside the node changes nothing' ($LASTEXITCODE -eq 0 -and "$said" -match 'keeps this open' -and @(Get-Content $keys | Where-Object { $_ -match 'parley:laptop' }).Count -eq 1) $said
+$run = Run $parley @('connect', $account)
+Check 'connecting again beside the node changes nothing' ($run.Code -eq 0 -and $run.Said -match 'keeps this open' -and @(Get-Content $keys | Where-Object { $_ -match 'parley:laptop' }).Count -eq 1) $run
 
 '== The key does nothing else'
 $key = Join-Path $laptop 'keys/to-localhost'
 $only = '-F', 'none', '-i', $key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5'
-$said = '' | ssh @only $account 'echo RAN' 2>&1 | Out-String
-Check 'no command' ($said -notmatch 'RAN') $said
+$run = Run ssh ($only + @($account, 'echo RAN')) 20
+Check 'no command' ($run.Code -ge 0 -and $run.Said -notmatch 'RAN') $run
 $other = [System.Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $other.Start()
 $there = $other.LocalEndpoint.Port
 $tunnel = Start-Process ssh ($only + @('-N', '-L', "127.0.0.1:28111:127.0.0.1:$there", $account)) -PassThru -RedirectStandardError "$temp/other.err"
@@ -123,20 +132,21 @@ Check 'no way back' ($back.WaitForExit(8000) -and $back.ExitCode -ne 0) (Get-Con
 if (-not $back.HasExited) { $back | Stop-Process -Force }
 
 '== It says what is wrong'
-$said = & $parley connect "$me@no-such-computer.invalid" 2>&1
-Check 'a name nobody has' ("$said" -match 'No computer called') $said
-$said = & $parley connect "$me@127.0.0.1" 2>&1
-Check 'a fingerprint nobody accepted' ($LASTEXITCODE -ne 0) $said
+$run = Run $parley @('connect', "$me@no-such-computer.invalid")
+Check 'a name nobody has' ($run.Said -match 'No computer called') $run
+# Where there is a console SSH waits at it for an answer, and elsewhere it gives up. It never goes on.
+$run = Run $parley @('connect', "$me@127.0.0.1") 10
+Check 'a fingerprint nobody accepted' ($run.Code -ne 0 -and $run.Said -notmatch 'Connected') $run
 
 '== It is taken back'
 Remove-Item Env:PARLEY_MACHINE, Env:PARLEY_CONFIG, Env:PARLEY_NODE_CONFIG
-$said = & $parley connect --list 2>&1
-Check 'devbox says who has access' ("$said" -match 'laptop, since .*catalogue, storefront') $said
-$said = & $parley connect --remove laptop 2>&1
-Check 'devbox takes it back' ($LASTEXITCODE -eq 0 -and -not (Get-Content $keys -Raw).Contains('parley:laptop')) $said
-$said = '' | ssh @only -N $account 2>&1 | Out-String
-Check 'the key no longer signs in' ($LASTEXITCODE -eq 255 -and $said -match 'Permission denied') $said
-Check 'this account still does' ((ssh -o BatchMode=yes $account 'echo SIGNED-IN' 2>&1 | Out-String) -match 'SIGNED-IN')
+$run = Run $parley @('connect', '--list')
+Check 'devbox says who has access' ($run.Said -match 'laptop, since .*catalogue, storefront') $run
+$run = Run $parley @('connect', '--remove', 'laptop')
+Check 'devbox takes it back' ($run.Code -eq 0 -and -not (Get-Content $keys -Raw).Contains('parley:laptop')) $run
+$run = Run ssh ($only + @('-N', $account)) 20
+Check 'the key no longer signs in' ($run.Code -eq 255 -and $run.Said -match 'Permission denied') $run
+Check 'this account still does' ((Run ssh @('-o', 'BatchMode=yes', $account, 'echo SIGNED-IN') 20).Said -match 'SIGNED-IN')
 
 $node, $broker | Stop-Process -Force -ErrorAction SilentlyContinue
 Tunnels | Stop-Process -Force

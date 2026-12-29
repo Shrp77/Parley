@@ -53,7 +53,7 @@ jobs:
   connect:
     name: connect over SSH
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
