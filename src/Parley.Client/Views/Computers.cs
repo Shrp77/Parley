@@ -55,7 +55,7 @@ public static class Computers
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>The computers by name, and the projects that could not be read.</returns>
     /// <remarks>Several projects may reach one computer. Its node tells each the same, but whose work waits only of that project's own.</remarks>
-    public static async Task<(IReadOnlyList<Computer> All, IReadOnlyList<string> Unread)> ReadAsync(
+    public static async Task<(IReadOnlyList<Computer> All, IReadOnlyList<string> Unread)> ReadMemoryAsync(
         BrokerDirectory directory, TimeSpan over, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(directory);
@@ -87,6 +87,40 @@ public static class Computers
                     .OrderBy(computer => computer.Name, StringComparer.OrdinalIgnoreCase),
             ],
             [.. asked.Where(project => project.Failed).Select(project => project.Project)]);
+    }
+
+    /// <summary>Has a computer forget what it measured of one kind of work.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="computer">The computer's name.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="cancellationToken">Cancels the calls.</param>
+    /// <returns>What came of it, for the person.</returns>
+    public static async Task<string> ForgetKindAsync(
+        BrokerDirectory directory, string computer, MemoryKind kind, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+        ArgumentNullException.ThrowIfNull(kind);
+
+        bool? forgot = null;
+
+        // Every project that reaches the computer reaches the same node, so the first that answers is enough.
+        foreach (var project in directory.Projects)
+        {
+            var read = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(project))
+                .ForgetMemoryAsync(computer, kind, cancellationToken)).ConfigureAwait(false);
+
+            if ((forgot = read.Value) is not null)
+            {
+                break;
+            }
+        }
+
+        return forgot switch
+        {
+            true => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
+            false => $"{computer} had already forgotten that.",
+            null => $"{computer} did not answer, so nothing was forgotten. Try again when Parley runs there.",
+        };
     }
 
     /// <summary>The computer to show first.</summary>
@@ -338,9 +372,10 @@ public static class MemoryWords
         ArgumentNullException.ThrowIfNull(waiter);
 
         return !waiter.Command ? ("the agent itself, to start or go on", false)
-            : waiter.Kind is "sub-agent" ? ("a helper agent", false)
             : waiter.Kind.Length > 0 ? (waiter.Kind, true)
-            : ("a heavy command", false);
+
+            // Nothing names a container or a helper agent to the node, because it measures neither.
+            : ("a container, a helper agent or a heavy command", false);
     }
 
     /// <summary>How a computer's memory stands, for a surface that has only words.</summary>
@@ -378,6 +413,17 @@ public static class MemoryWords
         }
 
         return lines;
+    }
+
+    /// <summary>What a kind of work usually takes, for a surface that has only words.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="needed">How many times it must be measured.</param>
+    /// <returns>One line.</returns>
+    public static string Takes(MemoryKind kind, int needed)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+
+        return $"{kind.Kind} in {kind.Repository}: {(kind.Known ? string.Empty : "a guess, ")}{Amount(kind.SetsAsideBytes)}. {Measured(kind, needed)}.";
     }
 
     /// <summary>What a piece of waiting work is expected to take.</summary>

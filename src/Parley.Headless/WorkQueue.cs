@@ -33,9 +33,17 @@ public readonly record struct ExpectedMemory(long Bytes, TimeSpan For, bool Lear
 /// <b>What is let through counts as memory taken for a while.</b> A program takes seconds to grow, so without this ten starts
 /// would all pass on the one reading made before any of them had grown.
 /// </para>
+/// <para>
+/// <b>What needs less may pass what needs more</b>, or a large build with no room for it would hold a small test that has room.
+/// Every other <see cref="Passed"/> of its wait nothing passes it, so that a row of small ones cannot keep it waiting for ever,
+/// and one that never gets its room cannot stop the machine.
+/// </para>
 /// </remarks>
 public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Func<long, MemoryLimits>? limits = null)
 {
+    /// <summary>How long a piece of work is passed by what needs less, before it is given as long with nothing passing it.</summary>
+    internal static readonly TimeSpan Passed = TimeSpan.FromMinutes(10);
+
     private readonly Lock _gate = new();
     private readonly List<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects, Func<bool>? Wanted)> _waiting = [];
     private readonly List<(DateTimeOffset Until, ExpectedMemory Work)> _counted = [];
@@ -66,7 +74,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         }
     }
 
-    /// <summary>Does work now when there is room and nothing waits before it, and otherwise queues it.</summary>
+    /// <summary>Does work now when there is room and nothing waits that it may not pass, and otherwise queues it.</summary>
     /// <param name="key">What it is for. Work already waiting under it keeps its place and takes this act.</param>
     /// <param name="fromPerson">Whether the person asked for it.</param>
     /// <param name="go">The work. When it is queued, <see cref="ReleaseAsync"/> does it.</param>
@@ -94,7 +102,9 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
                 return false;
             }
 
-            if (_waiting.Count > 0 || !HasRoom(expected, goingOn: false))
+            var left = Left();
+
+            if (!HasRoom(expected, left, goingOn: _waiting.Count > 0) || !MayPassAll(expected, left))
             {
                 _waiting.Add((new WaitingWork(key, clock.GetUtcNow(), fromPerson), go, expected, wanted));
 
@@ -109,7 +119,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
         return true;
     }
 
-    /// <summary>Does the next waiting work when there is room for it: at most one, so memory is read again before another.</summary>
+    /// <summary>Does the first waiting work that there is room for: at most one, so memory is read again before another.</summary>
     /// <returns>What was let through, or null when nothing was.</returns>
     public async Task<WaitingWork?> ReleaseAsync()
     {
@@ -117,14 +127,10 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
 
         lock (_gate)
         {
-            if (_waiting.Count == 0)
-            {
-                return null;
-            }
+            var left = Left();
+            next = InOrder().FirstOrDefault(entry => HasRoom(entry.Expects, left, goingOn: true) || !MayBePassed(entry.Work));
 
-            next = InOrder().First();
-
-            if (!HasRoom(next.Expects, goingOn: true))
+            if (next.Work is null || !HasRoom(next.Expects, left, goingOn: true))
             {
                 return null;
             }
@@ -196,13 +202,13 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
 
     /// <summary>This machine's memory less what work just let through is still expected to take: what every decision goes by.</summary>
     /// <returns>The reading, or null where it cannot be read.</returns>
-    public MachineMemory? Left()
-    {
-        if (read() is not { } memory)
-        {
-            return null;
-        }
+    public MachineMemory? Left() => read() is { } memory ? Left(memory) : null;
 
+    /// <summary>A reading less what work just let through is still expected to take.</summary>
+    /// <param name="memory">The reading.</param>
+    /// <returns>What is left of it.</returns>
+    public MachineMemory Left(MachineMemory memory)
+    {
         lock (_gate)
         {
             var now = clock.GetUtcNow();
@@ -234,7 +240,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     /// <remarks>
     /// The amount for a machine is what stays free, with the first guess for a command in it. Once a kind was measured, what it takes
     /// stands in place of the guess: a small one waits for less and a large one for more. At least half the amount always stays, and
-    /// nothing waits for more than half the machine, or it might wait for ever.
+    /// nothing goes on only at more than half the machine, or it might wait for ever, unless a person set that.
     /// </remarks>
     private MemoryLimits For(ExpectedMemory work, long totalBytes)
     {
@@ -244,13 +250,19 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
             ? limits
             : new MemoryLimits(Math.Min(
                 Math.Max(limits.HoldBelow / 2, limits.HoldBelow - ExpectedMemory.Command.Bytes) + work.Bytes,
-                Math.Max(limits.HoldBelow, totalBytes / 2)));
+                Math.Max(limits.HoldBelow, totalBytes / 5 * 2)));
     }
 
-    private bool HasRoom(ExpectedMemory work, bool goingOn)
+    private bool MayBePassed(WaitingWork work) => (long)((clock.GetUtcNow() - work.SinceUtc) / Passed) % 2 == 0;
+
+    // Only what needs less than each that waits: of two that need the same, the one that asked first goes first.
+    private bool MayPassAll(ExpectedMemory work, MachineMemory? left) => left is not { } memory || _waiting.All(entry =>
+        MayBePassed(entry.Work) && For(work, memory.TotalBytes).ReleaseAt < For(entry.Expects, memory.TotalBytes).ReleaseAt);
+
+    private bool HasRoom(ExpectedMemory work, MachineMemory? left, bool goingOn)
     {
         // Memory nobody can read holds nothing: a check that is down must not stop work.
-        if (Left() is not { } memory)
+        if (left is not { } memory)
         {
             return true;
         }

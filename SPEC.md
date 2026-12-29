@@ -5022,10 +5022,13 @@ its node counts before it adds.
 - **Only new work waits.** A start, a turn, and a heavy command that an agent is about to run wait. Work that already runs is
   never paused or ended for memory.
 - **One queue for the machine**, however many projects its node is in. What a person asked for goes first, then by when it asked.
+  **What needs less may pass what needs more**, when there is room for the one and not for the other: a small test does not wait
+  behind a large build. A piece of work is passed for ten minutes at most, then for ten minutes nothing passes it, and so on by
+  turns: so a row of small ones cannot keep it waiting for ever, and one that never gets its room cannot stop the machine.
   One is let through at a time, and each counts for what it is expected to take until a reading can show it, so that several do
   not pass on one reading.
 - **Held below an amount, and let through only when there is clearly more.** The amount is a tenth of the machine's memory, at
-  least 4 GB and at most a quarter of it, and the first in the queue goes once a quarter more than that is free. A person may set
+  least 4 GB and at most a quarter of it, and work that waits goes once a quarter more than that is free. A person may set
   the amount for a machine, or turn this off. On Windows what counts is what the system can still promise, not what is unused.
   Where the memory cannot be read, nothing waits.
 - **Waiting is said, and is not a problem.** The node reports it with since when, how much is left and how much it needs, and
@@ -5042,7 +5045,8 @@ its node counts before it adds.
   surface does not call it free, because on Windows it can be far less than the memory that no program uses.
 - **A heavy command asks before it starts.** The runner's hook decides by name whether a command is heavy (a build, a test run,
   a container, a sub-agent), and only then asks its broker (`AskRoom`), which asks the node of that machine. The command is
-  refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
+  refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes,
+  for a command of the same kind or one that is expected to take no more: a larger one was never given that room, and asks as new work.
   **Only the agent takes that place, never a sub-agent of it**: the hook says when a sub-agent asks (`sub_agent`), or one would use
   the place up before the agent it was promised to had its turn. What a sub-agent is refused waits as the agent's own does.
   A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
@@ -5053,9 +5057,10 @@ its node counts before it adds.
   watches the first process that agent starts next, with all it starts, and notes the most they had reserved together. After
   three runs in one repository the highest of the last ten, and a tenth more, is what is set aside for that kind there. It also
   decides when it goes: a small command waits for less and a large one for more, at least half the machine's amount always
-  stays, and nothing waits for more than half the machine. What a command is seen to have taken already is not set aside a
+  stays, and nothing waits for more than half the machine to be left, unless a person's own amount is higher. What a command is seen to have taken already is not set aside a
   second time. A kind is not learnt where a node cannot see what it takes: a container, a sub-agent, a session somebody opened,
-  a command over at once, or two that cannot be told apart. What was learnt is kept on the machine, and no agent is told of it.
+  a command over at once, or two let through so close together that they cannot be told apart. What ran before the command is
+  never counted as its. What was learnt is kept on the machine, and no agent is told of it.
   A person can have a kind forgotten (§10.2 `forget_memory`).
 - **Only the person can ask a machine how its memory stands** (§10.2 `describe_memory`). The broker asks the node, which reads it
   then: the most the machine can give out, what is left, the RAM in use, the amounts at which work waits and goes on, what waits

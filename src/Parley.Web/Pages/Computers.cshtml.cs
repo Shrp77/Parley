@@ -61,7 +61,7 @@ public sealed class ComputersModel(BrokerDirectory directory) : PageModel
     {
         var over = ByDay ? TimeSpan.FromDays(1) : TimeSpan.FromHours(1);
 
-        (All, Unread) = await Computers.ReadAsync(directory, over, HttpContext.RequestAborted).ConfigureAwait(false);
+        (All, Unread) = await Computers.ReadMemoryAsync(directory, over, HttpContext.RequestAborted).ConfigureAwait(false);
         AsOf = DateTimeOffset.UtcNow;
         Shown = Computers.Shown(All, Name, MachineName.Current);
 
@@ -85,26 +85,7 @@ public sealed class ComputersModel(BrokerDirectory directory) : PageModel
         }
 
         var kind = new MemoryKind(learnt![(split + 1)..], learnt[..split], 0, 0, Known: false);
-        bool? forgot = null;
-
-        // Every project that reaches the computer reaches the same node, so the first that answers is enough.
-        foreach (var project in directory.Projects)
-        {
-            var read = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(project))
-                .ForgetMemoryAsync(computer, kind, HttpContext.RequestAborted)).ConfigureAwait(false);
-
-            if ((forgot = read.Value) is not null)
-            {
-                break;
-            }
-        }
-
-        Did = forgot switch
-        {
-            true => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
-            false => $"{computer} had already forgotten that.",
-            null => $"{computer} did not answer, so nothing was forgotten. Try again when Parley runs there.",
-        };
+        Did = await Computers.ForgetKindAsync(directory, computer, kind, HttpContext.RequestAborted).ConfigureAwait(false);
 
         return Redirect(Address(computer, ByDay));
     }

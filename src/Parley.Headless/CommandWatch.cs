@@ -10,6 +10,10 @@ namespace Parley.Headless;
 /// <para>
 /// <b>What it started is remembered</b>, because a shell may end before the program it started, which then has no parent left.
 /// </para>
+/// <para>
+/// <b>Nothing that ran before it is ever counted.</b> The system gives an ended process's id to a new one, and what the ended one
+/// started long ago still names that id as its parent.
+/// </para>
 /// </remarks>
 /// <param name="list">Lists the processes, or null where they cannot be.</param>
 /// <param name="reserved">What one process has reserved.</param>
@@ -22,6 +26,7 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
     internal const int LooksToCount = 2;
 
     private readonly HashSet<int> _before = [];
+    private readonly HashSet<int> _unclear = [];
     private readonly HashSet<int> _its = [];
     private int _agent;
     private int _command;
@@ -53,13 +58,13 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
         }
 
         _agent = agent;
-        _before.UnionWith(ProcessTree.Under(listed, agent));
+        _before.UnionWith(listed.Select(process => process.Id));
 
         return true;
     }
 
     /// <summary>Looks once.</summary>
-    /// <param name="others">Processes that another watch of this agent has taken for its own command.</param>
+    /// <param name="others">What each other watch of this agent has taken for its own command, 0 for one that has none yet.</param>
     /// <returns>Whether to look again.</returns>
     public bool Look(IReadOnlyCollection<int> others)
     {
@@ -69,6 +74,9 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
         {
             return false;
         }
+
+        // An id that is gone may be given to something new.
+        _before.IntersectWith(listed.Select(process => process.Id));
 
         if (_command != 0 && !listed.Any(process => process.Id == _command))
         {
@@ -80,7 +88,6 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
             }
 
             // Too short to be worth learning from, and as likely one of the runner's own hooks: the command may be still to come.
-            _ = _before.Add(_command);
             _its.Clear();
             (_command, _seen) = (0, 0);
             _ = Interlocked.Exchange(ref _most, 0);
@@ -94,9 +101,11 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
 
         _its.IntersectWith(listed.Select(process => process.Id));
 
+        var since = listed.Where(process => !_before.Contains(process.Id)).ToList();
+
         foreach (var root in _its.ToList())
         {
-            _its.UnionWith(ProcessTree.Under(listed, root));
+            _its.UnionWith(ProcessTree.Under(since, root));
         }
 
         var now = _its.Sum(reserved);
@@ -113,13 +122,21 @@ public sealed class CommandWatch(Func<IReadOnlyList<ListedProcess>?> list, Func<
     // The new ones nearest the agent: whatever those started is theirs.
     private bool Find(IReadOnlyList<ListedProcess> listed, IReadOnlyCollection<int> others)
     {
-        var under = ProcessTree.Under(listed, _agent).ToHashSet();
+        var under = ProcessTree.Under([.. listed.Where(process => !_unclear.Contains(process.Id))], _agent).ToHashSet();
         var tops = listed
             .Where(process => under.Contains(process.Id) && !_before.Contains(process.Id) && !others.Contains(process.Id)
                 && _before.Contains(process.Parent))
             .Select(process => process.Id)
             .Distinct()
             .ToList();
+
+        // While another watch has none either, a new one may be the command of either, now and later: neither takes it.
+        if (others.Contains(0))
+        {
+            _unclear.UnionWith(tops);
+
+            return false;
+        }
 
         // With two there, one of them may be gone at the next look.
         if (tops.Count != 1)

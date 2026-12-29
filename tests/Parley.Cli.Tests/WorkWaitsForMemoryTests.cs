@@ -329,6 +329,38 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Contains("orders@test: its command is waiting for memory.", Written(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_place_kept_for_a_small_command_is_not_taken_by_a_larger_one()
+    {
+        foreach (var _ in new[] { 1, 2, 3 })
+        {
+            _gate.Learnt.Ran("go test", "orders", Gibibyte / 2);
+        }
+
+        Task<MemoryWait?> Asks(string kind) => _gate.AskRoomAsync("orders@test", "alpha", () =>
+        {
+            _done.Enqueue(kind + " told");
+
+            return Task.CompletedTask;
+        }, (_, _) => Task.CompletedTask, _said, Ct, kind: kind);
+
+        Assert.NotNull(await Asks("go test"));
+        _ = Interlocked.Exchange(ref _free, 6 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty);
+
+        // 3 GB is the guess for one that nobody knows, and it was never given that room.
+        Assert.NotNull(await Asks("dotnet build"));
+        Assert.Null(await Asks("go test"));
+    }
+
+    [Fact]
+    public void What_programs_take_while_the_report_is_made_is_not_said_to_be_set_aside()
+    {
+        _gate.Read = () => new MachineMemory(Interlocked.Add(ref _free, -Gibibyte / 4), 64 * Gibibyte);
+
+        Assert.Equal(0, _gate.Report(TimeSpan.FromHours(1), [], null).SetAsideBytes);
+    }
+
     // A stop during a turn, a crash and a restart all end the process that was told to wait.
     [Fact]
     public async Task What_waited_for_a_process_that_ended_leaves_the_queue_and_a_start_asked_after_it_does_not()

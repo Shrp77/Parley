@@ -48,7 +48,8 @@ public sealed class MemoryHistory
 
         lock (_gate)
         {
-            within = [.. _points.Where(point => point.At > now - span && point.At <= now)];
+            // By when they were read, which is not the order they came in once a clock was set back.
+            within = [.. _points.Where(point => point.At > now - span && point.At <= now).OrderBy(point => point.At)];
         }
 
         if (within.Count <= most)

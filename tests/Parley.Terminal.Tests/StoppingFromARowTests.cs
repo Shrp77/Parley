@@ -132,6 +132,41 @@ public sealed class StoppingFromARowTests
         Assert.Contains($"{Seated.Orders.Machine} is not connected", seated.Session.Text(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task What_a_computer_measured_of_a_kind_of_work_is_forgotten_from_there()
+    {
+        await using var seated = await Seated.OpenAsync(Ct);
+        await using var node = await JoinedNode.JoinAsync(seated.Address, Ct);
+        var report = new Wire.MemoryReport
+        {
+            AtUtc = DateTimeOffset.UtcNow.ToString("O"), Count = Wire.MemoryCount.Promised, LimitBytes = 64L << 30, LeftBytes = 40L << 30,
+            RamBytes = 64L << 30, AvailableBytes = 40L << 30, HoldBelowBytes = 6L << 30, ReleaseAtBytes = 8L << 30, GuessBytes = 3L << 30, RunsNeeded = 3,
+        };
+        report.Kinds.Add(new Wire.MemoryKind { Kind = "go test", Repository = "billing", SetsAsideBytes = 2L << 30, Runs = 3, Known = true });
+
+        await OnAgentsAsync(seated);
+        var asks = ChooseAsync(seated, Open(seated, Seated.Orders.Value, running: false), MemoryHolds.See);
+        _ = await node.AnswersMemoryAsync(report, Patience, Ct);
+        await asks;
+
+        await TakeAsync($"Memory on {Seated.Orders.Machine}", "What work usually takes");
+        var forgets = TakeAsync($"What work usually takes on {Seated.Orders.Machine}", "go test in billing: 2.0 GB. Measured in its last 3 runs.");
+        var asked = (await node.AnswersMemoryAsync(report: null, Patience, Ct)).ForgetMemory;
+        await forgets;
+
+        Assert.Equal(("go test", "billing"), (asked.Kind, asked.Repository));
+        Assert.Contains("forgot what go test takes in billing", seated.Session.Text(), StringComparison.Ordinal);
+
+        async Task TakeAsync(string title, string entry)
+        {
+            var dialog = (ChoiceDialog)seated.Session.Find(title);
+
+            dialog.Choices.SelectedItem = Choices(dialog.Choices).ToList().IndexOf(entry);
+            Assert.Equal(entry, dialog.Chosen);
+            await seated.Session.PressThenSettleAsync(Key.Enter, () => seated.Shell.Settled);
+        }
+    }
+
     // Its process works on with no session attached (SPEC.md §10.2).
     [Theory]
     [InlineData(true)]

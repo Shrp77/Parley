@@ -106,6 +106,40 @@ public sealed class CommandWatchTests
     }
 
     [Fact]
+    public void What_ran_long_before_is_never_counted_though_its_parents_id_is_the_commands_now()
+    {
+        // Started by a process 20 that ended long ago.
+        Start(50, 20, 9000);
+        Start(51, 50, 500);
+        var watch = Begin();
+
+        Start(20, Agent, 700);
+        Start(21, 20, 100);
+        Assert.True(Look(watch));
+        Assert.True(Look(watch));
+
+        Assert.Equal(800 * Megabyte, watch.Taken);
+    }
+
+    [Fact]
+    public void While_two_wait_for_their_commands_neither_takes_one_that_may_be_the_others()
+    {
+        var watch = Begin();
+        Start(20, Agent, 700);
+        Assert.True(watch.Look([0]));
+        Assert.Equal(0, watch.Command);
+
+        // Nor once the other has given up, nor what it started since.
+        Start(21, 20, 100);
+        Assert.True(watch.Look([]));
+        Assert.Equal(0, watch.Command);
+
+        Start(30, Agent, 200);
+        Assert.True(watch.Look([]));
+        Assert.Equal(30, watch.Command);
+    }
+
+    [Fact]
     public void One_that_another_watch_has_is_left_to_it()
     {
         var watch = Begin();

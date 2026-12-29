@@ -104,6 +104,10 @@ public sealed class DriftTests
         ["StopAsync"] = "DoAsync",
         ["EndStopAsync"] = "DoAsync",
         ["RestartAsync"] = "DoAsync",
+
+        // One computer is reached through every project that has an agent on it: Computers asks them all and puts the answers together.
+        ["DescribeMemoryAsync"] = "ReadMemoryAsync",
+        ["ForgetMemoryAsync"] = "ForgetKindAsync",
     };
 
     /// <summary>What only the command line does: the safe restart holds every agent and lets go of them (SPEC.md §14).</summary>

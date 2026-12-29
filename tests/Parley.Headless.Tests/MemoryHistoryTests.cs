@@ -25,6 +25,16 @@ public sealed class MemoryHistoryTests
     }
 
     [Fact]
+    public void Readings_are_given_by_when_they_were_read_though_the_clock_was_set_back()
+    {
+        Read(600, 10);
+        Read(300, 20);
+        Read(630, 30);
+
+        Assert.Equal([20L, 10L, 30L], _history.Over(T0.AddSeconds(700), TimeSpan.FromHours(1), 100).Select(point => point.LeftBytes));
+    }
+
+    [Fact]
     public void A_short_low_and_a_short_wait_are_never_lost_between_two_points()
     {
         for (var at = 0; at < 120; at++)

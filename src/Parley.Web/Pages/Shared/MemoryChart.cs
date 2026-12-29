@@ -38,8 +38,9 @@ public sealed class MemoryChart
         Lines = [.. Enumerable.Range(0, (int)(Top / step) + 1).Select(at => (Label: (at * step).ToString(CultureInfo.InvariantCulture), Y: Y((at * step) << 30)))];
         Rows = [.. points.Select(point => (point, X(point.At)))];
 
-        // Three readings missed, and never less than a little over the pace of a node.
-        var gap = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(100).Ticks, over.Ticks / 180 * 3));
+        // One point may stand for a part of the time, and two that follow each other lie under two such parts apart. Never less than a
+        // little over three readings of a node.
+        var gap = TimeSpan.FromTicks(Math.Max(TimeSpan.FromSeconds(100).Ticks, over.Ticks / 180 * 2));
         List<List<MemoryPoint>> runs = [];
 
         foreach (var point in points)

@@ -24,7 +24,7 @@ internal sealed class MemoryGate
     private readonly WorkQueue _queue;
     private readonly Lock _releasing = new();
     private readonly Dictionary<string, Told> _told = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (long Until, CommandWatch Watch)> _rooms = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<CommandWatch, int> _watched = new();
     private bool _runs;
     private int _kept;
@@ -124,11 +124,13 @@ internal sealed class MemoryGate
     {
         var now = DateTimeOffset.UtcNow;
 
-        if (Read() is not { } memory || _queue.Left() is not { } left)
+        if (Read() is not { } memory)
         {
             return new MemoryReport(now, MemoryCount.NotRead, 0, 0, 0, 0, 0, 0, 0, ExpectedMemory.Command.Bytes, LearntMemory.RunsNeeded);
         }
 
+        // Of the same reading, or what programs took between two would show as set aside.
+        var left = _queue.Left(memory);
         var limits = _limits(memory.TotalBytes);
 
         return new MemoryReport(
@@ -189,7 +191,7 @@ internal sealed class MemoryGate
     internal IReadOnlyList<WaitingWork> Waiting => _queue.Waiting;
 
     /// <summary>What every decision goes by now.</summary>
-    /// <returns>As <see cref="WorkQueue.Left"/>.</returns>
+    /// <returns>As <see cref="WorkQueue.Left()"/>.</returns>
     internal MachineMemory? Left() => _queue.Left();
 
     /// <summary>The gate for a table of running agents.</summary>
@@ -236,16 +238,18 @@ internal sealed class MemoryGate
     {
         var key = Key(agent, project) + (opened ? OpenedSuffix : CommandSuffix);
 
-        // It waited its turn already, so it does not wait a second time for the same command.
-        if (!helper && _rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept.Until)
+        var watch = Watching();
+        var expected = Learnt.Expected(kind, RoleOf(agent), Read()?.TotalBytes ?? 0) with { Taken = () => watch.Taken, Kind = kind };
+
+        // It waited its turn already, so it does not wait a second time for the same command, or for one that takes no more. A larger
+        // one was never given that room, and leaves the place for the command it was kept for.
+        if (!helper && _rooms.TryGetValue(key, out var kept) && (kept.For.Kind == kind || expected.Bytes <= kept.For.Bytes)
+            && _rooms.TryRemove(KeyValuePair.Create(key, kept)) && Environment.TickCount64 < kept.Until)
         {
             Measure(kept.Watch, agent, kind, process);
 
             return null;
         }
-
-        var watch = Watching();
-        var expected = Learnt.Expected(kind, RoleOf(agent), Read()?.TotalBytes ?? 0) with { Taken = () => watch.Taken, Kind = kind };
 
         var may = await AskAsync(
             key,
@@ -253,7 +257,7 @@ internal sealed class MemoryGate
             person: false,
             () =>
             {
-                _rooms[key] = (Environment.TickCount64 + (long)RoomKept.TotalMilliseconds, watch);
+                _rooms[key] = new Room(Environment.TickCount64 + (long)RoomKept.TotalMilliseconds, watch, expected);
 
                 return wake();
             },
@@ -544,6 +548,9 @@ internal sealed class MemoryGate
     }
 
     private static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
+
+    /// <summary>The place kept for a command that waited: until when, what watches it, and what it was let through for.</summary>
+    private sealed record Room(long Until, CommandWatch Watch, ExpectedMemory For);
 
     /// <summary>How to tell one piece of work's broker, and what it was last told.</summary>
     private sealed record Told(

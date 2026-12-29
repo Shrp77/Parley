@@ -34,7 +34,7 @@ public sealed class MemoryConsole : WebApplicationFactory<Program>
         _script = new Script(this);
         At = DateTimeOffset.UtcNow;
 
-        var helper = Waits("billing@devbox", At.AddMinutes(-14), "sub-agent", 77, 30, learnt: false);
+        var helper = Waits("billing@devbox", At.AddMinutes(-14), string.Empty, 77, 30, learnt: false);
         var tests = Waits("orders@devbox", At.AddMinutes(-7), "dotnet test", 78, 31, learnt: true);
 
         Reports[(Storefront, "devbox")] = Windows(At.AddSeconds(-1), Unnamed(helper), tests);

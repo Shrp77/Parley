@@ -825,7 +825,8 @@ Parley starts nothing new. It says so where you see the agent:
 > orders is waiting for memory since 19:20. 2.0 GB is left for new work and it needs 8.0 GB.
 
 **You do not have to do anything.** What already runs keeps running and is never paused. As work finishes and memory comes back,
-Parley starts what waits, one at a time, and what you asked for goes first.
+Parley starts what waits, one at a time, and what you asked for goes first. Small work may go ahead of large work that has no room yet, but
+not for more than ten minutes at a stretch.
 
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
@@ -833,7 +834,8 @@ test runs ends, the fourth starts by itself.
 - **Want to see why?** Press **See memory** beside the agent, or open **Computers** in the web console's menu. It shows how much memory is
   left, what waits and in which order, which programs have reserved the most, and the last hour or day as a graph. It also lists
   what each kind of work usually takes. If one has changed a lot, such as a test suite you split in two, press **Forget** beside it and
-  Parley measures it again. In the terminal, press Enter on the agent's row and choose *See memory* for the amounts and what waits.
+  Parley measures it again. In the terminal, press Enter on the agent's row and choose *See memory* for the amounts and what waits. Its
+  *What work usually takes* lists the kinds, and choosing one forgets it.
 - **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.

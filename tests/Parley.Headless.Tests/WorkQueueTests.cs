@@ -44,7 +44,7 @@ public sealed class WorkQueueTests
         Assert.False(await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt(200 * Gibibyte)));
         Assert.False(await Ask(queue, "billing"));
 
-        Assert.Equal(40 * Gibibyte, queue.NeededFor("orders", 64 * Gibibyte));
+        Assert.InRange(queue.NeededFor("orders", 64 * Gibibyte), 31 * Gibibyte, 32 * Gibibyte);
         Assert.Equal(MemoryLimits.For(64 * Gibibyte).ReleaseAt, queue.NeededFor("billing", 64 * Gibibyte));
     }
 
@@ -220,6 +220,50 @@ public sealed class WorkQueueTests
 
         Assert.False(await Ask(queue, "billing"));
         Assert.Equal(["orders", "billing"], queue.Waiting.Select(work => work.Key));
+    }
+
+    private Task<bool> AskKnown(WorkQueue queue, string key, long takes) => queue.AskAsync(key, fromPerson: false, () =>
+    {
+        _done.Add(key);
+
+        return Task.CompletedTask;
+    }, Learnt(takes * Gibibyte));
+
+    [Fact]
+    public async Task A_small_one_goes_past_a_large_one_that_has_no_room_whether_it_asks_or_waits()
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "orders", 20));
+        Assert.False(await AskKnown(queue, "billing", 1));
+
+        _free = 12 * Gibibyte;
+        Assert.True(await AskKnown(queue, "inventory", 1) is false, "one that needs the same waits behind it");
+        Assert.Equal("billing", (await queue.ReleaseAsync())?.Key);
+        Assert.Equal("inventory", (await queue.ReleaseAsync())?.Key);
+        Assert.Null(await queue.ReleaseAsync());
+        Assert.True(await AskKnown(queue, "catalogue", 1));
+
+        // With room for it the large one goes first, for it asked first.
+        _clock.Now += TimeSpan.FromMinutes(2);
+        Assert.False(await AskKnown(queue, "storefront", 25));
+        _free = 60 * Gibibyte;
+        Assert.Equal("orders", (await queue.ReleaseAsync())?.Key);
+    }
+
+    [Fact]
+    public async Task A_large_one_is_not_passed_for_ever_and_does_not_stop_the_rest_for_ever()
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "orders", 20));
+        _free = 12 * Gibibyte;
+
+        _clock.Now += WorkQueue.Passed;
+        Assert.False(await AskKnown(queue, "billing", 1));
+        Assert.Null(await queue.ReleaseAsync());
+
+        _clock.Now += WorkQueue.Passed;
+        Assert.Equal("billing", (await queue.ReleaseAsync())?.Key);
+        Assert.Equal("orders", Assert.Single(queue.Waiting).Key);
     }
 
     [Fact]
