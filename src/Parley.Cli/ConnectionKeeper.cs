@@ -126,7 +126,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
                 EndLeftBehind(key);
 
                 // Looked at first, because once SSH was started a port in use says that it is connected.
-                if (to.Projects.Any(project => Connections.IsListening(project.Here)))
+                if (to.Opened.Any(project => Connections.IsListening(project.Here)))
                 {
                     throw new PortTakenException();
                 }

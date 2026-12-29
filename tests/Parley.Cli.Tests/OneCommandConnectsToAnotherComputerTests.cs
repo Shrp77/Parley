@@ -214,6 +214,35 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal([$"127.0.0.1:{_one}:127.0.0.1:{_one}", $"127.0.0.1:{acme.Here}:127.0.0.1:{away.There}"], opened);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_port_that_is_opened_is_taken_for_the_nodes_own(bool opened)
+    {
+        Answers("storefront", "catalogue");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var had = Read()[0].Projects[1];
+
+        if (!opened)
+        {
+            _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one), new ProjectHere("acme", had.There)));
+            Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        }
+
+        using var another = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, had.Here);
+        another.Start();
+        var again = new ConnectCommand(_ssh, Registry, () => [], _output, _error)
+        {
+            Answers = (address, _, _) => Task.FromResult(address == had.Address ? "no" : null),
+            Holds = _ => true,
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromMilliseconds(100),
+        };
+
+        Assert.Equal(0, await again.ConnectAsync("you@devbox", Ct));
+        Assert.Equal(opened, Read()[0].Projects.Single(project => project.Name == "catalogue").Here == had.Here);
+    }
+
     [Fact]
     public async Task A_second_account_of_a_computer_takes_nothing_from_the_first()
     {
@@ -390,14 +419,17 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
         var key = Connections.KeyOf(Kept, "devbox");
         var reads = new FileStream(key, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var ends = Task.Run(async () => { await Task.Delay(milliseconds, Ct); await reads.DisposeAsync(); }, Ct);
+        
+        // A thread of its own, because a busy machine gives a task its turn too late.
+        var ends = new Thread(() => { Thread.Sleep(milliseconds); reads.Dispose(); });
+        ends.Start();
 
         Assert.Equal(0, await Command().RemoveAsync("devbox", Ct));
         Assert.Empty(Read());
         Assert.Contains("no longer connects to devbox", _output.ToString(), StringComparison.Ordinal);
         Assert.Equal(stays, _error.ToString().Contains($"Delete it yourself: {key}", StringComparison.Ordinal));
         Assert.Equal(stays, File.Exists(key));
-        await ends;
+        ends.Join();
     }
 
     [Fact]
