@@ -363,7 +363,13 @@ where you see the cost; `parley up` prints a turn that failed.
 ## Reaching a broker from another machine
 
 Say Parley and your projects are on `devbox`, and you want agents on `laptop` as well. You need Parley
-on both, in the same version, and SSH turned on on `devbox`. Then, on `laptop`:
+on both, in the same version, and SSH turned on on `devbox`.
+
+**The web console on `devbox` takes you through it**: open *Computers* and press *Add a computer*. You say what kind of computer
+`laptop` is and which agent types will work there, and each step gives the commands to paste and says on which computer.
+The page itself changes nothing on either computer.
+
+Without the page, on `laptop`:
 
 ```bash
 parley connect you@devbox

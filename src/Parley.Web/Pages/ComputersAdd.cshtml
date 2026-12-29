@@ -1,0 +1,471 @@
+@page "/Computers/Add"
+@model Parley.Web.Pages.ComputersAddModel
+@using Parley.Client.Views
+@using Parley.Web.AddComputer
+@using Parley.Web.Pages
+@{
+    var chosen = Model.Choices;
+    var words = Model.Words;
+    var here = Model.Here.Name;
+    var all = words.All;
+    var at = words.Shown(chosen.Step);
+    var named = all.First(step => step.Step == chosen.Step).Name;
+    var last = chosen.Step == AddChoices.AddAgent;
+    var arrived = Model.Arrived.Count > 0;
+    var newer = chosen.Again ?? "the new computer";
+    ViewData["Title"] = $"Add a computer, step {at} of {all.Count}: {named}";
+
+    void Hidden(int step, params string[] without)
+    {
+        @foreach (var (name, value) in chosen.Fields(step, without))
+        {
+            <input type="hidden" name="@name" value="@value" />
+        }
+    }
+
+    void Lines(string kind, Microsoft.AspNetCore.Html.IHtmlContent icon, string head, string small, string? copy, IReadOnlyList<string> lines)
+    {
+        <figure class="ap-cmd @kind">
+            <figcaption class="ap-on">@icon<span class="ap-w1">@head @if (small.Length > 0) {<small>@small</small>}</span>@if (copy is not null)
+            {<button type="button" class="code-copy" aria-label="Copy: @copy"><svg class="svgi" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path fill="currentColor" d="@FileIcons.Copy" /></svg><span class="ap-tocopy">Copy</span><span class="ap-copied">Copied</span></button>}</figcaption>
+            @* A line break ends each line inside its own element: copied as one text, drawn as one block each. *@
+            <pre><code>@for (var line = 0; line < lines.Count; line++)
+            {<span class="@(kind == "ap-out" && lines[line].StartsWith(' ') ? "ap-in" : null)">@if (kind == "ap-file") {@lines[line]} else {@foreach (var (word, place) in lines[line].Trim().Split(' ').Select((word, place) => (word, place))) {@(place > 0 ? " " : null)<i>@word</i>}}@(line < lines.Count - 1 ? "\n" : null)</span>}</code></pre>
+        </figure>
+    }
+
+    void Many(IReadOnlyList<Block> blocks)
+    {
+        // What a person may see is a list of its own; everything else is drawn one after the other.
+        if (blocks.OfType<Trouble>().Any())
+        {
+            <p class="mem-soft">Look for what you see on the computer you type on.</p>
+            <ul class="ap-says">
+                @foreach (var trouble in blocks.OfType<Trouble>())
+                {
+                    <li><q>@trouble.Sees</q><div><b>@trouble.Title</b><p>@Marked.Html(trouble.Text)</p>@if (trouble.Show is { } step) {<a class="button quiet" href="@chosen.Address(step)">Show step @words.Shown(step)</a>}</div></li>
+                }
+            </ul>
+        }
+        else if (blocks.OfType<Heading>().Any())
+        {
+            <div class="ap-undo">
+                @foreach (var (heading, first) in blocks.Select((block, place) => (block, place)).Where(one => one.block is Heading))
+                {
+                    <div>
+                        @{ Draw(heading); }
+                        @foreach (var block in blocks.Skip(first + 1).TakeWhile(block => block is not Heading)) { Draw(block); }
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            foreach (var block in blocks) { Draw(block); }
+        }
+    }
+
+    void Draw(Block block)
+    {
+        switch (block)
+        {
+            case Says says:
+                <p>@Marked.Html(says.Text)</p>
+                break;
+            case Heading heading:
+                <h4>@heading.Text</h4>
+                break;
+            case Typed typed:
+                Lines(typed.Here ? "ap-here" : "", typed.Here ? AddIcons.Desk : AddIcons.Laptop, $"On {(typed.Here ? here : newer)}", typed.Program, typed.For, typed.Lines);
+                break;
+            case Prints prints:
+                Lines("ap-out", Microsoft.AspNetCore.Html.HtmlString.Empty, prints.Title, "", null, prints.Lines);
+                break;
+            case IntoFile file:
+                Lines("ap-file", AddIcons.Paper, "Into the file", file.File, $"lines {file.For}", file.Lines);
+                break;
+            case RightWhen right:
+                <div class="ap-right">@AddIcons.Right<span><b>Right when:</b> @Marked.Html(right.Text)</span></div>
+                break;
+            case Mind mind:
+                <div class="ap-warn">@AddIcons.Info<span>@Marked.Html(mind.Text)</span></div>
+                break;
+            case Allows allows:
+                <div class="ap-sum"><b>These lines allow:</b><ul>@foreach (var thing in allows.Things) {<li>@Marked.Html(thing)</li>}</ul></div>
+                break;
+            case Folded folded:
+                <details class="ap-help"><summary>@AddIcons.Question@folded.Title</summary>@{ Many(folded.Inside); }</details>
+                break;
+            case SshIs { State: SshState.On }:
+                <div class="ap-state ap-ok">@AddIcons.Right<span><b>SSH is on already. Nothing to do here.</b>SSH is a way to sign in to one computer from another. The new computer will use it to reach @here.</span></div>
+                break;
+            case SshIs ssh:
+                <div class="ap-state">@AddIcons.Info<span>@if (ssh.State == SshState.Off) {<b>SSH is not on yet on @here</b>} else {<b>SSH could not be looked for</b>}This page looks again by itself.</span><a class="button quiet" href="@chosen.Address(AddChoices.Prepare)">Look again</a></div>
+                break;
+            case AskFolder:
+                <div class="ap-fld @(chosen.FolderProblem is null ? null : "ap-bad")">
+                    <label for="folder">The folder on @newer</label>
+                    <input id="folder" name="folder" form="rules" value="@chosen.FolderTyped" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="@(chosen.System switch { ComputerSystem.Windows => @"C:\src\orders", ComputerSystem.Mac => "/Users/you/src/orders", _ => "/home/you/src/orders" })" aria-describedby="@(chosen.FolderProblem is null ? null : "folder-problem")" aria-invalid="@(chosen.FolderProblem is null ? null : "true")" autofocus="@(chosen.FolderProblem is not null)" />
+                    @if (chosen.FolderProblem is { } why)
+                    {
+                        <div class="ap-err" id="folder-problem" role="alert">@AddIcons.Warning<span>@why</span></div>
+                    }
+                </div>
+                if (!chosen.CommandRules)
+                {
+                    <button class="button tonal" form="rules">Update the lines below</button>
+                }
+                break;
+            case AskCommands:
+                <div class="ap-tools" role="group" aria-label="What this repository is made with">
+                    @foreach (var tool in AntigravityRules.Tools)
+                    {
+                        <label class="ap-opt"><input type="checkbox" name="tool" form="rules" value="@tool.Key" checked="@chosen.Tools.Contains(tool)" /><span>@tool.Name<small>@string.Join(", ", tool.Commands)</small></span></label>
+                    }
+                </div>
+                <div class="ap-fld @(chosen.OtherProblem is null ? null : "ap-bad")">
+                    <label for="other">Something else</label>
+                    <textarea id="other" name="other" form="rules" rows="2" maxlength="1000" spellcheck="false" aria-describedby="other-help@(chosen.OtherProblem is null ? null : " other-problem")" aria-invalid="@(chosen.OtherProblem is null ? null : "true")" autofocus="@(chosen.OtherProblem is not null && chosen.FolderProblem is null)">@chosen.OtherTyped</textarea>
+                    @if (chosen.OtherProblem is { } cannot)
+                    {
+                        <div class="ap-err" id="other-problem" role="alert">@AddIcons.Warning<span>@cannot</span></div>
+                    }
+                    <small id="other-help">The first words of a command, one command on each line. For example <b>make test</b> or <b>.\gradlew test</b>.</small>
+                </div>
+                <button class="button tonal" form="rules">Update the lines below</button>
+                break;
+            case AskUse:
+                <h4 id="use">Which agent type does this repository use?</h4>
+                <nav class="ap-use" aria-labelledby="use">
+                    @foreach (var type in chosen.Agents)
+                    {
+                        var current = type == chosen.Use;
+                        <a href="@((chosen with { Use = type }).Address(AddChoices.AddAgent))" aria-current="@(current ? "true" : null)">@if (current) {@AddIcons.Tick}@type.Name</a>
+                    }
+                </nav>
+                break;
+        }
+    }
+
+    void Parts(StepText text)
+    {
+        for (var place = 0; place < text.Parts.Count; place++)
+        {
+            var part = text.Parts[place];
+            <div class="ap-todo"><span class="ap-num2" aria-hidden="true">@(place + 1)</span><div><h3>@part.Title</h3>@foreach (var said in part.Words) {<p>@Marked.Html(said)</p>}</div><div class="ap-do">@{ foreach (var block in part.Do) { Draw(block); } }</div></div>
+        }
+
+        foreach (var block in text.After)
+        {
+            if (block is Says says) {<div class="ap-note">@Marked.Html(says.Text)</div>} else { Draw(block); }
+        }
+    }
+
+    void Where(bool onHere, bool nothing = false)
+    {
+        var program = onHere ? words.ProgramToPrepare : words.Program == "PowerShell" ? "PowerShell" : "a terminal";
+        <div class="ap-where">
+            <div class="ap-pcx @(onHere && !nothing ? "ap-on" : null)">@AddIcons.Desk<span><b>@(onHere && !nothing ? $"Type on {here}" : here)</b><span>@(onHere && !nothing ? $"The computer Parley runs on. Open {program}." : "Parley runs here. Nothing to type now.")</span></span></div>
+            <div class="ap-wire"></div>
+            <div class="ap-pcx @(onHere ? null : "ap-on")">@AddIcons.Laptop<span><b>@(onHere ? "New computer" : $"Type on {newer}")</b><span>@(onHere ? $"{words.SystemName}. Nothing to type there yet." : $"Go to it and open {program}.")</span></span></div>
+        </div>
+    }
+
+    void Carry()
+    {
+        var prepare = chosen.Step == AddChoices.Prepare;
+        <div class="ap-carry" data-carry>
+            @AddIcons.Save
+            <span class="ap-wideonly"><b>Not reading this on @(prepare ? here : newer)?</b>Copy only works on the computer you copy on. Save the steps for it as a file, and open it there.</span>
+            <span class="ap-phoneonly"><b>Take these steps to @(prepare ? here : newer)</b>Send them to yourself, open them there, and copy from there.</span>
+            <a class="button tonal" href="@chosen.Address(chosen.Step, ("as", "file"))" download>Save the steps</a>
+        </div>
+    }
+
+    void Back()
+    {
+        <a class="button quiet" href="@chosen.Address(words.Before(chosen.Step).Step)">Back</a>
+    }
+
+    void Cause(int number, string title, string text, IReadOnlyList<Block> does, int? show = null)
+    {
+        <li><i aria-hidden="true">@number</i><div><b>@title</b>@Marked.Html(text)</div><div class="ap-do">@{ foreach (var block in does) { Draw(block); } }@if (show is { } step) {<a class="button quiet" href="@chosen.Address(step)">@(step == AddChoices.AddAgent ? "Add a repository again" : $"Show step {words.Shown(step)}")</a>}</div></li>
+    }
+
+    void NotHere()
+    {
+        <ul class="ap-causes">
+            @foreach (var ((cause, show), place) in words.NotHere().Select((one, place) => (one, place)))
+            {
+                Cause(place + 1, cause.Title, cause.Words[0], cause.Do, show);
+            }
+        </ul>
+    }
+}
+
+<div class="mem add-pc" data-add-computer>
+    <a class="ap-back" href="/Computers">@AddIcons.Back<span>Computers</span></a>
+    <h1 tabindex="-1" autofocus="@Model.HeadFirst">Add a computer<span class="visually-hidden">, step @at of @all.Count: @named</span></h1>
+    <ol class="ap-steps @(all.Count == 7 ? "ap-seven" : "ap-six")" aria-label="Steps">
+        @foreach (var (step, name, where) in all)
+        {
+            var done = step < chosen.Step || (last && arrived);
+            var now = step == chosen.Step && !done;
+            <li class="@(done ? "ap-done" : now ? "ap-now" : null)" aria-current="@(step == chosen.Step ? "step" : null)">@if (done)
+            {<a href="@chosen.Address(step)"><span class="ap-num">@AddIcons.Tick</span><b>@name<span class="visually-hidden">, done</span></b><small>@where</small></a>}
+            else
+            {<span class="ap-stp"><span class="ap-num">@words.Shown(step)</span><b>@name</b><small>@where</small></span>}</li>
+        }
+    </ol>
+    <p class="ap-stepname ap-phoneonly">Step @at of @all.Count: <b>@named</b></p>
+    @if (chosen.Problem is { } problem)
+    {
+        <div class="ap-problem" role="alert">@AddIcons.Warning<span>@problem</span></div>
+    }
+
+    @switch (chosen.Step)
+    {
+        case AddChoices.Choose:
+            <form method="get" action="@AddChoices.Path">
+                @{ Hidden(AddChoices.Types, "os", AddChoices.ProjectField); }
+                <div class="mem-card">
+                    <p class="mem-soft ap-lead">Parley runs on the computer @here. Agents on another computer can work in your projects too. Have both computers at hand, on the same network. You paste some commands on each.</p>
+                    <fieldset>
+                        <legend>What kind of computer is the new one?</legend>
+                        <div class="ap-kinds">
+                            @foreach (var (system, name) in new[] { (ComputerSystem.Windows, "Windows"), (ComputerSystem.Mac, "Mac"), (ComputerSystem.Linux, "Linux") })
+                            {
+                                <label class="ap-opt"><input type="radio" name="os" value="@name.ToLowerInvariant()" checked="@(system == chosen.System)" /><span>@name</span></label>
+                            }
+                        </div>
+                    </fieldset>
+                    <fieldset>
+                        <legend>Which projects will it work in?</legend>
+                        @if (Model.Projects.Count == 0)
+                        {
+                            <p>Make a project first. Then its agents can work on the new computer too. <a href="/">Create a project</a></p>
+                        }
+                        else
+                        {
+                            <div class="ap-kinds">
+                                @foreach (var project in Model.Projects)
+                                {
+                                    <label class="ap-opt"><input type="checkbox" name="@AddChoices.ProjectField" value="@project.Name.Value" checked="@chosen.Projects.Contains(project.Name.Value)" /><span>@project.Name.Value@if (project.Description is { Length: > 0 } about) {<small>@about</small>}</span></label>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                </div>
+                <div class="ap-foot"><span class="ap-aside">Nothing is changed yet.</span><button class="button">Next: Agent type</button></div>
+            </form>
+            break;
+
+        case AddChoices.Types:
+            <form method="get" action="@AddChoices.Path">
+                @{ Hidden(AddChoices.Prepare, "agent"); }
+                <div class="mem-card">
+                    <fieldset>
+                        <legend>Which agent types will work on the new computer?</legend>
+                        <p class="mem-soft">An agent type is the program that does the work in a repository. Tick each one you want there. Each repository uses one of them, and you choose which when you add it.</p>
+                        <div class="ap-types">
+                            @foreach (var type in AgentType.All)
+                            {
+                                <label class="ap-type"><input type="checkbox" name="agent" value="@type.Key" checked="@chosen.Agents.Contains(type)" /><span><b>@type.Name</b><span>@type.About</span></span>@if (type.Limit is { } limit) {<span class="ap-lim">@AddIcons.Info<span>@limit</span></span>}</label>
+                            }
+                        </div>
+                    </fieldset>
+                </div>
+                <div class="ap-foot">@{ Back(); }<span class="ap-aside">You can add another one later.</span><button class="button">Next: Prepare @here</button></div>
+            </form>
+            break;
+
+        case AddChoices.Prepare:
+            <div data-live="ssh" data-standing="@Model.Standing" data-says="@(Model.Ssh == SshState.On ? $"SSH is on on {here}." : null)">
+                @{ Where(onHere: true, nothing: Model.Ssh == SshState.On); }
+                @if (Model.Ssh != SshState.On) { Carry(); }
+                <div class="mem-card">@{ Parts(Model.Text!); }</div>
+                <div class="ap-foot">@{ Back(); }<span class="ap-aside">@(Model.Ssh == SshState.Off ? "SSH is still off." : null)</span><a class="button" href="@chosen.Address(AddChoices.Install)">Next: Install Parley</a></div>
+            </div>
+            break;
+
+        case AddChoices.AddAgent when chosen.Again is { } again:
+            Where(onHere: false);
+            Carry();
+            <div class="mem-card">@{ Parts(Model.Text!); }</div>
+            <div class="ap-foot"><a class="button quiet" href="@((chosen with { Again = null }).Address(AddChoices.AddAgent))">Back</a><span class="ap-aside"></span><a class="button" href="@ComputersModel.Address(again)">See @again</a></div>
+            break;
+
+        case AddChoices.AddAgent:
+            <div data-live="arrival" data-standing="@Model.Standing" data-says="@(arrived ? string.Join(" ", Model.Arrived.Select(one => $"{one.Computer.Name} is connected.")) : chosen.Late ? "The new computer is not here yet." : null)">
+                @if (!arrived)
+                {
+                    Where(onHere: false);
+                    Carry();
+                    @if (chosen.Late)
+                    {
+                        <div class="mem-card ap-again"><details class="ap-help"><summary>@AddIcons.Question Show how to add a repository again</summary>@{ Parts(Model.Text!); }</details></div>
+                        <div class="mem-card">
+                            <div class="ap-wait">@AddIcons.Warning<div><h2>The new computer is not here yet</h2><p class="mem-soft">Two minutes have passed. This page still looks every 5 seconds. Check these on the new computer, in this order.</p></div><a class="button quiet" href="@chosen.Address(AddChoices.AddAgent)">Look again</a></div>
+                            @{ NotHere(); }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mem-card">@{ Parts(Model.Text!); }</div>
+                        <div class="mem-card">
+                            <div class="ap-wait">@AddIcons.Turning<div><h2>Waiting for the new computer</h2><p class="mem-soft">It shows up here by itself when the repository is added. This page looks every 5 seconds. You can close it and come back.</p></div><a class="button quiet" href="@chosen.Address(AddChoices.AddAgent)">Look again</a></div>
+                            <noscript><details class="ap-help"><summary>@AddIcons.Question It is not here after two minutes</summary>@{ NotHere(); }</details></noscript>
+                        </div>
+                    }
+                    @if (Model.Unread.Count > 0)
+                    {
+                        <p class="unreachable">@string.Join(", ", Model.Unread) could not be read, so a new computer may be missing here.</p>
+                    }
+                    <div class="ap-foot">@{ Back(); }<span class="ap-aside">Nothing is lost if you leave.</span><a class="button quiet" href="/Computers">Finish later</a></div>
+                }
+                else
+                {
+                    @foreach (var one in Model.Arrived)
+                    {
+                        var computer = one.Computer;
+                        var first = computer.Agents[0];
+                        <div class="mem-card">
+                            @if (one.Setup is { } setup)
+                            {
+                                <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but its agent has not started</h2><p class="mem-soft">@SetupHolds.Why(setup)</p></div><a class="button" href="@AgentPage(one.Waits!)">See what to do</a></div>
+                            }
+                            else if (one.Stopped is { } stopped)
+                            {
+                                <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div><a class="button" href="@($"/Projects/Act?project={Uri.EscapeDataString(stopped.Project)}&action=start&subject={Uri.EscapeDataString(stopped.Agent.Name.Value)}")">Start @stopped.Agent.Name.Role again</a></div>
+                                @if (chosen.Seven)
+                                {
+                                    <p class="mem-soft">If it runs on Antigravity, look at its settings file first. What the agent was asked to do is kept.</p>
+                                    <ul class="ap-causes">
+                                        @{ Cause(1, "Antigravity does not allow Parley’s tools", $"This is the most common one at a first start. Look for `mcp(parley/*)` in the settings file. If it is not there, do step {words.Shown(AddChoices.SetUp)}, part 4 again.", [], AddChoices.SetUp); }
+                                        @{ Cause(2, "It tried a command you have not allowed", $"Often it is the one that builds or tests. Choose it in step {words.Shown(AddChoices.SetUp)}, part 3. Then add the new lines to the file.", [], AddChoices.SetUp); }
+                                    </ul>
+                                }
+                            }
+                            else
+                            {
+                                <div class="ap-wait">@AddIcons.Right<div><h2>@computer.Name is connected</h2><p class="mem-soft">Its first agent, @first.Agent.Name.Role, is in @first.Project.</p></div><a class="button" href="@ComputersModel.Address(computer.Name)">See @computer.Name</a></div>
+                            }
+                        </div>
+                    }
+                    <div class="ap-foot">
+                        @foreach (var one in Model.Arrived)
+                        {
+                            <a class="button quiet" href="@((chosen with { Again = one.Computer.Name }).Address(chosen.Use == AgentType.Antigravity ? AddChoices.SetUp : AddChoices.AddAgent))">Add another agent on @one.Computer.Name</a>
+                        }
+                        <span class="ap-aside"></span><a class="button tonal" href="/Computers">Done</a>
+                    </div>
+                }
+            </div>
+            break;
+
+        default:
+            Where(onHere: false);
+            Carry();
+            <div class="mem-card">
+                @if (chosen.Step == AddChoices.SetUp)
+                {
+                    <form id="rules" hidden method="get" action="@AddChoices.Path">@{ Hidden(AddChoices.SetUp, "folder", "tool", "other"); }</form>
+                }
+                @if (chosen.Step == AddChoices.Connect)
+                {
+                    <section class="ap-settled @(chosen.Change ? "ap-open" : null)" aria-labelledby="settled">
+                        @if (chosen.Change)
+                        {
+                            <div><h2 id="settled">The new computer will now sign in to @here</h2><p>Change these only if the command below can’t find @here, or you use another account there.</p></div>
+                            <form method="get" action="@AddChoices.Path">
+                                @{ Hidden(AddChoices.Connect, "account", "host"); }
+                                <div class="ap-two">
+                                    <div class="ap-fld"><label for="account">Account on @here</label><input id="account" name="account" value="@chosen.Typed.Account" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="account-help" /><small id="account-help">The name you sign in to @here with.</small></div>
+                                    <div class="ap-fld"><label for="host">Name on the network</label><input id="host" name="host" value="@chosen.Typed.Host" maxlength="240" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="host-help" /><small id="host-help">Its name, or its number, such as 192.168.1.20.</small></div>
+                                </div>
+                                <div class="ap-acts"><button class="button">Use these</button><a class="button quiet" href="@chosen.Address(AddChoices.Connect)">Cancel</a></div>
+                            </form>
+                        }
+                        else
+                        {
+                            <div><h2 id="settled">The new computer will now sign in to @here</h2><p>That is how its agents reach Parley. These two are filled in from @here, and are in the command below.</p></div>
+                            <dl><div><dt>Account on @here</dt><dd>@chosen.Account</dd></div><div><dt>Name on the network</dt><dd>@chosen.Host</dd></div></dl>
+                            <a class="button quiet" href="@chosen.Address(AddChoices.Connect, ("change", "1"))" aria-label="Change the account or the name">Change</a>
+                        }
+                    </section>
+                }
+                @if (chosen.Account.Length > 0) { Parts(Model.Text!); }
+            </div>
+            var next = words.After(chosen.Step);
+            <div class="ap-foot">@{ Back(); }<span class="ap-aside"></span><a class="button" href="@chosen.Address(next.Step)" data-next>Next: @next.Name</a></div>
+            break;
+    }
+    <p class="visually-hidden" role="status" data-says-it></p>
+</div>
+
+@functions {
+    private static string AgentPage(AgentThere there) =>
+        $"/Projects/Agent?project={Uri.EscapeDataString(there.Project)}&agent={Uri.EscapeDataString(there.Agent.Name.Value)}";
+}
+
+@section Scripts {
+<script>
+    // Looks again every five seconds at the one part that changes by itself, and changes it in place. With no script the person looks again.
+    (function () {
+        var page = document.querySelector("[data-add-computer]");
+        var live = page && page.querySelector("[data-live]");
+        var says = page && page.querySelector("[data-says-it]");
+        if (!page) { return; }
+
+        // The folder and the commands go into the lines below only once they are sent: nobody pastes lines that miss a tick.
+        var rules = document.getElementById("rules"), next = page.querySelector("[data-next]");
+        if (rules && next) {
+            var sent = new URLSearchParams(new FormData(rules)).toString();
+            next.addEventListener("click", function (e) {
+                if (new URLSearchParams(new FormData(rules)).toString() !== sent) { e.preventDefault(); rules.requestSubmit(); }
+            });
+        }
+
+        // A phone has a share sheet, which reaches the other computer sooner than a saved file does.
+        var carry = page.querySelector("[data-carry] .button");
+        if (carry && navigator.share && window.matchMedia("(max-width: 37.49rem)").matches) {
+            carry.textContent = "Send the steps";
+            carry.removeAttribute("download");
+            carry.addEventListener("click", function (e) {
+                e.preventDefault();
+                fetch(carry.href).then(function (r) { if (!r.ok) { throw new Error(); } return r.text(); })
+                    .then(function (text) { return navigator.share({ title: "Add a computer to Parley", text: text }); })
+                    .catch(function (x) { if (x.name !== "AbortError") { location.href = carry.href; } });
+            });
+        }
+
+        if (!live || !window.fetch || !window.DOMParser) { return; }
+
+        var began = Date.now(), asking = false;
+
+        function look() {
+            if (document.hidden || asking) { return; }
+
+            asking = true;
+            var url = new URL(location.href);
+            url.searchParams.set("@Parley.Web.Seating.PersonSeats.Reloaded", "1");
+            if (live.getAttribute("data-live") === "arrival" && Date.now() - began > 120000) { url.searchParams.set("late", "1"); }
+
+            fetch(url, { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (html) {
+                var fresh = html && new DOMParser().parseFromString(html, "text/html").querySelector("[data-live]");
+                if (!fresh || fresh.getAttribute("data-standing") === live.getAttribute("data-standing")) { return; }
+
+                var had = live.contains(document.activeElement);
+                fresh = document.importNode(fresh, true);
+                live.replaceWith(fresh);
+                live = fresh;
+                says.textContent = live.getAttribute("data-says") || "";
+                if (had) { live.setAttribute("tabindex", "-1"); live.focus({ preventScroll: true }); }
+            }).catch(function () { }).then(function () { asking = false; });
+        }
+
+        setInterval(look, 5000);
+        document.addEventListener("visibilitychange", look);
+    })();
+</script>
+}

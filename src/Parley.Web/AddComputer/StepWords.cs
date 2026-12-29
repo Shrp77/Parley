@@ -1,0 +1,381 @@
+using Parley.Core;
+using Parley.Setup;
+
+namespace Parley.Web.AddComputer;
+
+/// <summary>What each step of adding a computer says, for what was chosen (feature 083). The page and the file of steps both take it from here.</summary>
+/// <param name="choices">What was chosen.</param>
+/// <param name="here">This computer.</param>
+/// <param name="version">This Parley's version.</param>
+public sealed class StepWords(AddChoices choices, ThisComputer here, string version)
+{
+    /// <summary>The name an example gives the new computer, which has none yet.</summary>
+    private const string Example = "laptop";
+
+    private const string Elevated = "Terminal (Admin)";
+
+    /// <summary>The steps by name, and where each is done. Six of them without Antigravity.</summary>
+    public IReadOnlyList<(int Step, string Name, string Where)> All =>
+    [
+        (AddChoices.Choose, "Choose", "here"),
+        (AddChoices.Types, "Agent type", "here"),
+        (AddChoices.Prepare, $"Prepare {here.Name}", $"on {here.Name}"),
+        (AddChoices.Install, "Install Parley", "on the new computer"),
+        (AddChoices.Connect, "Connect", "on the new computer"),
+        .. choices.Seven ? [(AddChoices.SetUp, "Set up Antigravity", "on the new computer")] : Array.Empty<(int, string, string)>(),
+        (AddChoices.AddAgent, "Add an agent", "on the new computer"),
+    ];
+
+    /// <summary>The program commands are pasted in on the new computer.</summary>
+    public string Program => choices.System == ComputerSystem.Windows ? "PowerShell" : "Terminal";
+
+    /// <summary>The new computer's system, by name.</summary>
+    public string SystemName => choices.System switch { ComputerSystem.Windows => "Windows", ComputerSystem.Mac => "Mac", _ => "Linux" };
+
+    /// <summary>The program for a command on this computer that changes who may sign in.</summary>
+    private string ProgramHere => here.KeysNeedAdministrator ? Elevated : here.System == ComputerSystem.Windows ? "PowerShell" : "Terminal";
+
+    /// <summary>The program that step 3 opens.</summary>
+    public string ProgramToPrepare => here.System == ComputerSystem.Windows ? Elevated : "Terminal";
+
+    /// <summary>The step after another.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns>Its number and name.</returns>
+    public (int Step, string Name, string Where) After(int step) => All.First(one => one.Step > step);
+
+    /// <summary>The step before another.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns>Its number and name.</returns>
+    public (int Step, string Name, string Where) Before(int step) => All.Last(one => one.Step < step);
+
+    /// <summary>The place of a step among those that are shown.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns>The number the person sees.</returns>
+    public int Shown(int step) => All.Count(one => one.Step <= step);
+
+    /// <summary>Step 3: SSH on this computer.</summary>
+    /// <param name="state">Whether it is on.</param>
+    /// <returns>The words.</returns>
+    public StepText Prepare(SshState state)
+    {
+        const string Why = "The new computer has to reach Parley on {0}. It does that with SSH, a way to sign in to one computer from another. Everything SSH sends "
+            + "is scrambled, so nobody on the way can read it.";
+        Says opens = new(
+            $"**What this opens.** With SSH on, computers on your network can ask to sign in to {here.Name}. They get in only with your password, or with a key that you "
+            + $"gave {here.Name}. Parley itself stays closed to the network. Use it only on a network you trust, such as at home or at work.");
+        var why = Why.Replace("{0}", here.Name, StringComparison.Ordinal);
+
+        if (state == SshState.On)
+        {
+            return new($"Prepare {here.Name}", true, [], [new SshIs(state), opens]);
+        }
+
+        var part = here.System switch
+        {
+            ComputerSystem.Windows => new Part(
+                "Turn on SSH",
+                [why, $"On {here.Name}, right-click the Start button, choose **{Elevated}**, and answer **Yes**. Paste this and press Enter. It can take a few minutes."],
+                [
+                    new Typed(true, Elevated, "turn on SSH", [
+                        "Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0", "Set-Service -Name sshd -StartupType Automatic", "Start-Service sshd"]),
+                    .. state == SshState.Unclear
+                        ? [new Typed(true, Elevated, "look whether SSH is on", ["Get-Service sshd"]), new RightWhen("it says **Running**.")]
+                        : Array.Empty<Block>(),
+                    new SshIs(state),
+                ]),
+            ComputerSystem.Mac => new Part(
+                "Turn on SSH", [why, $"On {here.Name}, open **System Settings**, **General**, **Sharing**, and turn on **Remote Login**."], [new SshIs(state)]),
+            _ => new Part(
+                "Turn on SSH",
+                [why, $"On {here.Name}, open a terminal. Paste this and press Enter. It is for Debian and Ubuntu; on another Linux, install its OpenSSH server."],
+                [new Typed(true, "Terminal", "turn on SSH", ["sudo apt install openssh-server"]), new SshIs(state)]),
+        };
+
+        return new($"Prepare {here.Name}", true, [part], [
+            opens,
+            .. here.System == ComputerSystem.Windows
+                ? [
+                    new Folded("It does not work", [
+                        new Trouble($"{Elevated} is not in the list.", "It has another name there", "Choose **Windows PowerShell (Admin)**."),
+                        new Trouble("It says that you have no rights, or that it needs elevation.", "The window was not opened as administrator", $"Close it, and open **{Elevated}** as above."),
+                    ]),
+                ]
+                : Array.Empty<Block>(),
+        ]);
+    }
+
+    /// <summary>Step 4: Parley on the new computer.</summary>
+    /// <returns>The words.</returns>
+    public StepText Install()
+    {
+        var names = And([.. choices.Agents.Select(type => type.Name)]);
+        var several = choices.Agents.Count > 1;
+        var count = choices.Agents.Count == 1 ? "three" : "four";
+        var links = Or(["[Get Git](https://git-scm.com/downloads)", "[Get the .NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)", .. choices.Agents.Select(type => $"[Get {type.Name}]({type.Get})")]);
+        var newer = choices.Agents.FirstOrDefault(type => type.AtLeast is not null);
+
+        List<Block> signIn = [];
+
+        if (choices.Agents.Contains(AgentType.Claude))
+        {
+            signIn.Add(new Says("Start Claude Code once and sign in, if you have not yet." + (choices.Seven ? $" You sign in to Antigravity in step {Shown(AddChoices.SetUp)}." : string.Empty)));
+        }
+        else if (choices.Seven)
+        {
+            signIn.Add(new Says($"You sign in to Antigravity in step {Shown(AddChoices.SetUp)}."));
+        }
+
+        return new("Install Parley", false, [
+            new Part(
+                $"Look for the {count} programs it needs",
+                [
+                    "**Git and .NET 10** are there to install Parley itself. Your own projects need not use them.",
+                    $"**{names}** {(several ? "are the agents" : "is the agent")} you chose.",
+                    "Paste this and press Enter.",
+                    $"Missing one? {links}. Then close the window, open a new one and paste this again.",
+                ],
+                [
+                    New("look for the programs", ["git --version", "dotnet --version", .. choices.Agents.Select(type => $"{type.Key} --version")]),
+                    new RightWhen($"you see {count} version numbers. The one for .NET begins with **10**{(newer is null ? "." : $", and the last one is **{newer.AtLeast}** or higher.")}"),
+                    .. signIn,
+                ]),
+            new Part(
+                "Install Parley",
+                ["This fetches Parley and builds it. It takes a few minutes. It installs only what a computer with agents needs."],
+                [
+                    New("install Parley", choices.System == ComputerSystem.Windows
+                        ? ["git clone https://github.com/Shrp77/Parley", "cd Parley", "Set-ExecutionPolicy -Scope Process RemoteSigned -Force", "./install.ps1 -AgentOnly"]
+                        : ["git clone https://github.com/Shrp77/Parley && cd Parley && ./install.sh --agent-only"]),
+                    new RightWhen($"it ends with **This machine runs agents and has no broker.** That is as it should be: the broker is the part that runs on {here.Name}."),
+                ]),
+            new Part("Check that both have the same Parley", ["Close the window and open a new one, so that it finds Parley. Then paste this."], [New("say Parley's version", ["parley --version"]), SameProtocol()]),
+        ], [
+            new Folded("It does not work", [
+                new Trouble("fatal: destination path 'Parley' already exists", "It was fetched before", "Type `cd Parley`, then `git pull`, and then the last line above again."),
+                new Trouble("parley is not found, or not recognized", "This window was open before the install", "Close it, open a new one and paste the line again."),
+            ]),
+        ]);
+    }
+
+    /// <summary>Step 5: the connection.</summary>
+    /// <param name="served">Every project the new computer will reach, which is more than those chosen.</param>
+    /// <returns>The words.</returns>
+    public StepText Connect(IReadOnlyList<string> served) => new("Connect", false, [
+        new Part(
+            $"Connect to {here.Name}",
+            [
+                $"This asks {here.Name} to let the new computer in. You do it once.",
+                $"The first time it shows the fingerprint of {here.Name}, a code that belongs to that computer alone. If it asks **Are you sure you want to continue connecting**, type **yes**.",
+                $"Then type the password you use on {here.Name}, in that window. A PIN does not work. Parley does not see it. Never type a password in this page.",
+            ],
+            [
+                New($"connect to {here.Name}", [$"parley connect {ConnectWords.Target(choices.Account, choices.Host)}"]),
+                new Prints("When it worked, it ends like this", [ConnectWords.Connected(here.Name), .. served.Select(project => "  " + project), ConnectWords.NotKept]),
+            ]),
+        new Part(
+            "Keep it open",
+            [
+                "Parley on the new computer keeps the connection open. This starts it now, and each time you sign in to that computer.",
+                $"Did the first command end with **{ConnectWords.Kept.TrimEnd('.')}**? Then it runs already, and you can go on.",
+            ],
+            [
+                New("keep it open", [ConnectWords.KeepCommand]),
+                new RightWhen("it says **This machine's node is running**. The node is the part of Parley that keeps the connection and starts agents."),
+            ]),
+    ], [
+        new Says(
+            $"**What this gives.** The new computer can reach Parley on {here.Name}, with every project there, also one you did not tick. The key it gets opens nothing else on "
+            + $"{here.Name}. Whoever can use the new computer can use Parley as you do, so look after it as you do {here.Name}."),
+        new Folded("It does not work", [
+            new Trouble(ConnectWords.NotAccepted(choices.Host, choices.Account), "Wrong password, or another account", $"Try again. If your account on {here.Name} has another name, press **Change** at the top."),
+            new Trouble(ConnectWords.NotFound(choices.Host, choices.Account), $"{here.Name} was not found", "Press **Change** at the top, and give its number in place of its name."),
+            new Trouble(ConnectWords.NothingAnswers(choices.Host), "SSH is off, or another network", $"Is {here.Name} on, and on the same network? Then look at step {Shown(AddChoices.Prepare)} again.", AddChoices.Prepare),
+            new Trouble(ConnectWords.NoAnswer(choices.Host, choices.Account, version), $"Parley on {here.Name} did not answer", $"Install the newest Parley on {here.Name}, the way you did it there before. Then use the command above again."),
+            new Trouble(
+                ConnectWords.TwoVersions(here.Name, version, "another version"),
+                "Two versions of Parley",
+                $"Is the new computer the older one? Do step {Shown(AddChoices.Install)} again. Is it {here.Name}? Install the newest Parley there, the way you did it before.",
+                AddChoices.Install),
+        ]),
+        new Folded("How to undo this", [
+            new Heading("You lost the new computer, or it may no longer come in"),
+            new Says($"On {here.Name}. This shows the name of each computer that may connect."),
+            new Typed(true, ProgramHere, "list the computers that may connect", ["parley connect --list"]),
+            new Says($"Then this, with that name in place of **{Example}**. If it is connected at that moment, that ends when {here.Name} restarts."),
+            new Typed(true, ProgramHere, "take the access away", [$"parley connect --remove {Example}"]),
+            new Heading("The new computer should stop connecting"),
+            new Says($"On the new computer. Its agents can then no longer reach the projects on {here.Name}."),
+            New("stop connecting", [$"parley connect --remove {here.Name}"]),
+        ]),
+    ]);
+
+    /// <summary>Step 6: Antigravity's settings.</summary>
+    /// <returns>The words.</returns>
+    public StepText SetUp()
+    {
+        var file = choices.System switch
+        {
+            ComputerSystem.Windows => @"notepad $HOME\.gemini\antigravity-cli\settings.json",
+            ComputerSystem.Mac => "open -t ~/.gemini/antigravity-cli/settings.json",
+            _ => "xdg-open ~/.gemini/antigravity-cli/settings.json",
+        };
+
+        return new("Set up Antigravity", false, [
+            new Part(
+                "Sign in, and let it ask first",
+                [
+                    "Start Antigravity and sign in, if it asks.",
+                    "Then type **/config** in it, press Enter, and choose **request review** for **Agent Mode**. Without this it can change files and run commands that you never allowed.",
+                    "It holds for every use of Antigravity on that computer, your own too.",
+                ],
+                [New("start Antigravity", ["agy"]), new RightWhen("**Agent Mode** says **request review**. Then close that window.")]),
+            new Part(
+                "Which folder may it work in?",
+                ["In the next step you add a repository for Antigravity. Give the folder of that repository.", "The agent may read and change every file in it."],
+                [new AskFolder()]),
+            choices.CommandRules
+                ? new Part(
+                    "What may it run without asking?",
+                    [
+                        "Nobody is there to say yes when an agent works by itself. So say now which commands it may use. Tick what this repository is made with: one, more, or none.",
+                        "**A build or a test runs code from the repository.** Whoever can change that code can then run a program on the new computer.",
+                    ],
+                    [new Mind("**If you choose nothing here,** the agent can still read and change files. But it stops, without an answer, the first time it tries to build or test."), new AskCommands()])
+                : new Part(
+                    "What may it run without asking?",
+                    [
+                        "Nobody is there to say yes when an agent works by itself. It can read and change files with the lines below. But it stops, without an answer, the first time it tries to run a command, such as a build or a test.",
+                        "**A build or a test runs code from the repository.** Whoever can change that code can then run a program on the new computer.",
+                    ],
+                    [
+                        new Mind(
+                            $"**Not tried on {(choices.System == ComputerSystem.Mac ? "a Mac" : "a Linux computer")} yet.** Parley has been used with Antigravity only on Windows, and Google says that a rule for a "
+                            + "command matches in another way here. So this page writes none. To allow a command, write its rule as [Google’s page on permissions](https://antigravity.google/docs/cli/permissions.md) says."),
+                    ]),
+            new Part(
+                "Put the lines in its settings",
+                [
+                    "This opens Antigravity’s settings on the new computer. The file is yours: **Parley never changes it.**",
+                    "Keep what is in it, and add the lines that fit your file. Then save.",
+                    "They hold for every Antigravity agent on that computer.",
+                ],
+                [New("open Antigravity's settings", [file]), .. Lines()]),
+            new Part(
+                "Check the file",
+                [
+                    "One wrong comma, and Antigravity ignores the whole file without a word.",
+                    "Start it again, and type **/config**. If it offers to overwrite the file, choose **Exit and fix manually**, or your rules are gone.",
+                ],
+                [New("start Antigravity again", ["agy"]), new RightWhen("**Agent Mode** still says **request review**, and you see the rules you added.")]),
+        ], [
+            new Folded("It does not work", [
+                new Trouble("agy is not found, or not recognized", "This window was open before the install", "Close it, open a new one and try again."),
+                new Trouble("Agent Mode is not in the list", "Your Antigravity is too old", $"It must be {AgentType.Antigravity.AtLeast} or higher. Install it again."),
+                new Trouble("The rules you added are not shown", "The file has a mistake", "Look for a missing comma, or for one `\\` where two are needed."),
+            ]),
+        ]);
+    }
+
+    /// <summary>Step 7: a repository.</summary>
+    /// <returns>The words.</returns>
+    public StepText AddAgent()
+    {
+        var several = choices.Agents.Count > 1;
+        var command = several || choices.Use != AgentType.Claude ? $" --command {choices.Use.Key}" : string.Empty;
+        var where = choices.System switch
+        {
+            ComputerSystem.Windows => "In File Explorer, find the folder of a repository. Right-click it and choose **Open in Terminal**.",
+            ComputerSystem.Mac => "In Finder, find the folder of a repository. Control-click it, choose **Services**, then **New Terminal at Folder**.",
+            _ => "In Files, find the folder of a repository. Right-click it and choose **Open in Terminal**.",
+        };
+        var paste = choices.Projects.Count > 1 ? "paste the line for the project it belongs to. Paste each, one after the other, if it works in more than one." : "paste the line.";
+        var first = choices.Projects.Count > 0 ? choices.Projects[0] : "storefront";
+
+        return new("Add an agent", false, [
+            new Part(
+                "Add a repository",
+                [
+                    where,
+                    several ? $"Choose its agent type. Then {paste}" : $"Then {paste}",
+                    $"From then on Parley can start this agent by itself when there is work for it. Each time it works, that counts towards your {choices.Use.Account} use.",
+                ],
+                [
+                    .. several ? [new AskUse()] : Array.Empty<Block>(),
+                    .. choices.Projects.SelectMany(project => new Block[] { new Heading($"For {project}"), New($"add it to {project}", [$"parley enroll . --into {project}{command}"]) }),
+                    new RightWhen("it says **written and registered.**"),
+                ]),
+        ], [
+            new Folded("It does not work", [
+                new Trouble(
+                    $"No project named '{first}': this machine has none of its own.",
+                    "It does not know the project",
+                    $"Then the new computer is not connected, or {first} was made on {here.Name} after that. Connect again in step {Shown(AddChoices.Connect)}. It adds what is new.",
+                    AddChoices.Connect),
+            ]),
+        ]);
+    }
+
+    /// <summary>What to check when the new computer is not here after two minutes, in order.</summary>
+    /// <returns>The causes, each with the command that tells.</returns>
+    public IReadOnlyList<(Part Cause, int? Show)> NotHere() =>
+    [
+        (new Part($"It is not connected to {here.Name}", [$"It must say **This computer connects to {here.Name}**. If not, connect again in step {Shown(AddChoices.Connect)}."], [New("list the connections", ["parley connect --list"])]), AddChoices.Connect),
+        (new Part(
+            "Parley does not run there",
+            [$"It must say **This machine's node starts at logon**. If not, do **Keep it open** in step {Shown(AddChoices.Connect)} again. If the computer was restarted, sign in to it first."],
+            [New("say whether Parley starts there", ["parley autostart status"])]), null),
+        (new Part("No repository was added", ["Without one, Parley there has nothing to do. Add it again. It does no harm to do it twice, and it says what is wrong."], []), AddChoices.AddAgent),
+        (new Part("The two have different versions of Parley", [$"It must say **protocol {ProtocolVersion.Current}**, as {here.Name} does. If not, install the newest Parley on both."], [New("say Parley's version", ["parley --version"])]), null),
+    ];
+
+    private Typed New(string what, IReadOnlyList<string> lines) => new(false, Program, what, lines);
+
+    private RightWhen SameProtocol() =>
+        new($"it says **protocol {ProtocolVersion.Current}**, as {here.Name} does. With another number the two cannot work together: install the newest Parley on both.");
+
+    private IEnumerable<Block> Lines()
+    {
+        if (choices.Folder is not { } folder)
+        {
+            return [new Mind("**The lines are not here yet.** Give the folder in part 2 first, and press **Update the lines below**.")];
+        }
+
+        var rules = AntigravityRules.Rules(folder, choices.Tools, choices.Other, choices.CommandRules);
+        List<string> runs = [.. choices.Tools.SelectMany(tool => tool.Commands), .. choices.Other];
+
+        return
+        [
+            new Allows([
+                "Parley’s own tools",
+                $"every file in `{folder}`",
+                .. choices.CommandRules
+                    ? [
+                        $"{And([.. AntigravityRules.Always.Select(Code)])}, to look around",
+                        runs.Count > 0 ? And([.. runs.Select(Code)]) : "no command that builds or tests",
+                    ]
+                    : new[] { "no command" },
+            ]),
+            new Heading("If the word “permissions” is not in the file"),
+            new Says("Paste this on a new line right after the first **{**"),
+            new IntoFile("settings.json", "for a file without permissions", AntigravityRules.WithoutPermissions(rules)),
+            new Heading("If the file has rules already"),
+            new Says("Paste this right after **\"allow\": [**"),
+            new IntoFile("settings.json", "for a file with rules", AntigravityRules.AmongOthers(rules)),
+            new Folded("My file looks different", [
+                new Trouble("\"permissions\" is there, but no \"allow\"", "Make the list yourself", "Right after the { of permissions, type \"allow\": [ and paste the lines from above. Take away the last comma, and close the list with ], and a comma after it if something follows."),
+                new Trouble("\"allow\": []", "The list is empty", "Paste the lines between the two brackets, and take away the comma after the last one."),
+                new Trouble("\"Permissions\", with a capital letter", "Antigravity never uses it", "Change it to small letters. Do not add a second one."),
+                new Trouble("The file is not there, or is empty", "It needs its own brackets", "Type {, paste the first block without its last comma, and close with }."),
+            ]),
+        ];
+    }
+
+    private static string Code(string command) => $"`{command}`";
+
+    private static string And(IReadOnlyList<string> all) => Joined(all, "and");
+
+    private static string Or(IReadOnlyList<string> all) => Joined(all, "or");
+
+    private static string Joined(IReadOnlyList<string> all, string last) =>
+        all.Count < 2 ? string.Concat(all) : $"{string.Join(", ", all.SkipLast(1))} {last} {all[^1]}";
+}

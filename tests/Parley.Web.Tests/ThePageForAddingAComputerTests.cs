@@ -1,0 +1,176 @@
+using System.Net;
+using Parley.Web.AddComputer;
+using Xunit;
+using Wire = Parley.Transport;
+
+namespace Parley.Web.Tests;
+
+/// <summary>The page that takes the person through adding a computer (feature 083).</summary>
+[Integration]
+public sealed class ThePageForAddingAComputerTests
+{
+    private const string Chosen = "os=windows&into=storefront&had=devbox&had=buildbox&agent=claude&agent=agy";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static void Startable(Wire.RegistryRow row) => row.Presence = Wire.AgentPresence.Startable;
+
+    [Fact]
+    public async Task Computers_leads_to_it_also_when_there_is_no_computer_yet()
+    {
+        using var console = new MemoryConsole();
+        Assert.Contains("href=\"/Computers/Add\"", await PageAsync(console, "/Computers"), StringComparison.Ordinal);
+
+        console.Agents[MemoryConsole.Storefront] = console.Agents[MemoryConsole.Catalogue] = [];
+        Assert.Contains("href=\"/Computers/Add\"", await PageAsync(console, "/Computers"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_first_step_keeps_which_computers_were_connected()
+    {
+        using var console = new MemoryConsole { Rows = { ["inventory@buildbox"] = Startable } };
+        var page = await PageAsync(console, "/Computers/Add");
+
+        Assert.Contains("What kind of computer is the new one?", page, StringComparison.Ordinal);
+        Assert.Contains("name=\"had\" value=\"buildbox\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"had\" value=\"laptop\"", page, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public async Task Every_step_is_drawn_and_none_of_them_asks_for_a_password_or_shows_a_port(int step)
+    {
+        using var console = new MemoryConsole();
+        var page = await PageAsync(console, $"/Computers/Add?step={step}&{Chosen}");
+        var main = page[page.IndexOf("data-add-computer", StringComparison.Ordinal)..page.IndexOf("data-says-it", StringComparison.Ordinal)];
+
+        Assert.Contains($", step {step} of 7: ", main, StringComparison.Ordinal);
+        Assert.DoesNotContain("type=\"password\"", main, StringComparison.Ordinal);
+        Assert.DoesNotContain("5411", main, StringComparison.Ordinal);
+        Assert.DoesNotContain("method=\"post\"", main, StringComparison.Ordinal);
+        Assert.DoesNotContain("**", main, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(SshState.Off, "SSH is not on yet on devbox", "Start-Service sshd")]
+    [InlineData(SshState.Unclear, "SSH could not be looked for", "Get-Service sshd")]
+    [InlineData(SshState.On, "SSH is on already. Nothing to do here.", null)]
+    public async Task The_third_step_says_whether_ssh_is_on(SshState state, string words, string? command)
+    {
+        using var console = new MemoryConsole { Computer = { Ssh = state } };
+        var page = WebUtility.HtmlDecode(await PageAsync(console, $"/Computers/Add?step=3&{Chosen}"));
+
+        Assert.Contains(words, page, StringComparison.Ordinal);
+        Assert.Contains("What this opens.", page, StringComparison.Ordinal);
+        Assert.Equal(command is null, !page.Contains("Add-WindowsCapability", StringComparison.Ordinal));
+
+        if (command is not null)
+        {
+            Assert.Contains(command, Text(page), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_command_is_copied_as_one_text_with_its_line_breaks()
+    {
+        using var console = new MemoryConsole();
+        var page = WebUtility.HtmlDecode(await PageAsync(console, $"/Computers/Add?step=4&{Chosen}"));
+
+        Assert.Contains("git --version\ndotnet --version\nclaude --version\nagy --version</code>", Text(page, "</code>"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Lines_for_the_settings_wait_for_the_folder_and_a_command_that_cannot_be_used_says_so()
+    {
+        using var console = new MemoryConsole();
+        var without = WebUtility.HtmlDecode(await PageAsync(console, $"/Computers/Add?step=6&{Chosen}&other=make+%26%26+x"));
+
+        Assert.Contains("The lines are not here yet.", without, StringComparison.Ordinal);
+        Assert.Contains("role=\"alert\"", without, StringComparison.Ordinal);
+        Assert.Contains(">make && x</textarea>", without, StringComparison.Ordinal);
+
+        var with = WebUtility.HtmlDecode(await PageAsync(console, $"/Computers/Add?step=6&{Chosen}&folder=C%3A%5Csrc%5Corders&tool=go"));
+
+        Assert.Contains("\"write_file(C:\\\\src\\\\orders)\"", with, StringComparison.Ordinal);
+        Assert.Contains("(git status|Get-ChildItem|go (build|test))", with, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_last_step_waits_and_then_names_the_computer_that_came()
+    {
+        using var console = new MemoryConsole { Rows = { ["inventory@buildbox"] = Startable } };
+        var address = $"/Computers/Add?step=7&{Chosen}";
+
+        Assert.Contains("data-standing=\"waiting\"", await PageAsync(console, address), StringComparison.Ordinal);
+
+        var late = await PageAsync(console, address + "&late=1");
+        Assert.Contains("The new computer is not here yet", late, StringComparison.Ordinal);
+        Assert.True(late.IndexOf("It is not connected to devbox", StringComparison.Ordinal) < late.IndexOf("Parley does not run there", StringComparison.Ordinal));
+
+        console.Rows["inventory@laptop"] = Startable;
+        var here = await PageAsync(console, address);
+
+        Assert.Contains("<h2>laptop is connected</h2>", here, StringComparison.Ordinal);
+        Assert.Contains("Its first agent, inventory, is in catalogue.", here, StringComparison.Ordinal);
+        Assert.Contains("/Computers?name=laptop", here, StringComparison.Ordinal);
+        Assert.DoesNotContain("buildbox is connected", here, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_agent_that_was_refused_a_permission_or_is_held_by_its_setup_is_not_said_to_be_well()
+    {
+        using var console = new MemoryConsole();
+        var address = $"/Computers/Add?step=7&{Chosen}";
+        console.Rows["inventory@laptop"] = row => (row.Presence, row.TurnsReported, row.LastTurnPermissionDenials) = (Wire.AgentPresence.Startable, true, 2);
+
+        var stopped = await PageAsync(console, address);
+        Assert.Contains("laptop is connected, but inventory stopped", stopped, StringComparison.Ordinal);
+        Assert.Contains("action=start&amp;subject=inventory%40laptop", stopped, StringComparison.Ordinal);
+
+        console.Rows["inventory@laptop"] = row => (row.Presence, row.TurnsReported, row.SetupProblem) = (
+            Wire.AgentPresence.Startable, true, new Wire.SetupProblem { Kind = Wire.SetupProblemKind.RunnerSettingsUnreadable, Path = "settings.json" });
+        Assert.Contains("laptop is connected, but its agent has not started", await PageAsync(console, address), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_project_that_does_not_answer_is_said_and_the_page_is_drawn()
+    {
+        using var console = new MemoryConsole { Down = MemoryConsole.Catalogue };
+
+        Assert.Contains("catalogue could not be read", await PageAsync(console, $"/Computers/Add?step=7&{Chosen}"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(3, "turn-on-ssh-on-devbox.txt", "Start-Service sshd", "parley connect")]
+    [InlineData(5, "add-computer-to-devbox.txt", "parley connect you@devbox", "Start-Service sshd")]
+    public async Task The_steps_can_be_saved_as_text(int step, string name, string holds, string lacks)
+    {
+        using var console = new MemoryConsole();
+        using var client = console.CreateClient();
+        using var response = await client.GetAsync(new Uri($"/Computers/Add?step={step}&{Chosen}&as=file", UriKind.Relative), Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+
+        Assert.Equal("text/plain", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(name, response.Content.Headers.ContentDisposition?.FileName);
+        Assert.Contains(holds, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(lacks, text, StringComparison.Ordinal);
+    }
+
+    /// <summary>What a script reads as the text of a page.</summary>
+    private static string Text(string page, string keep = "\0") =>
+        System.Text.RegularExpressions.Regex.Replace(page, $"<(?!{System.Text.RegularExpressions.Regex.Escape(keep.TrimStart('<'))})[^>]*>", string.Empty);
+
+    private static async Task<string> PageAsync(MemoryConsole console, string path)
+    {
+        using var client = console.CreateClient();
+
+        return (await client.GetStringAsync(new Uri(path, UriKind.Relative), Ct)).Replace("&#x2019;", "’", StringComparison.Ordinal).ReplaceLineEndings("\n");
+    }
+}

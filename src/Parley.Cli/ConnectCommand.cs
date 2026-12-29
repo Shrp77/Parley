@@ -112,8 +112,7 @@ internal sealed partial class ConnectCommand(
                 said.Code == 255 ? NoHost : Unavailable,
                 said.Code == 255
                     ? SshWords.Why(said, account, address)
-                    : $"{address} let {account} in, but Parley there did not answer. Install Parley {BuildIdentity.Version} there, or bring it up to that version, "
-                        + "and connect again.").ConfigureAwait(false);
+                    : ConnectWords.NoAnswer(address, account, BuildIdentity.Version)).ConfigureAwait(false);
         }
 
         if (answer.Problem is { } problem)
@@ -125,8 +124,7 @@ internal sealed partial class ConnectCommand(
         {
             return await FailAsync(
                 Unavailable,
-                $"Parley on {answer.Computer} is {answer.Version} and here it is {BuildIdentity.Version}, and those two do not understand each other. Bring the older one "
-                + "up to date, and connect again.").ConfigureAwait(false);
+                ConnectWords.TwoVersions(answer.Computer, answer.Version, BuildIdentity.Version)).ConfigureAwait(false);
         }
 
         if (answer.Projects.Count == 0)
@@ -274,7 +272,7 @@ internal sealed partial class ConnectCommand(
     }
 
     /// <summary>Reads what the other computer answered.</summary>
-    /// <param name="said">What it printed. A sign-in may print lines of its own first.</param>
+    /// <param name="said">What it printed. A sign-in may print lines of its own first, and one without an end stands before the answer.</param>
     /// <param name="answer">The answer.</param>
     /// <returns>Whether there is one, and every value in it can be one.</returns>
     internal static bool TryReadAnswer(string said, out AccessAnswer answer)
@@ -282,14 +280,14 @@ internal sealed partial class ConnectCommand(
         answer = null!;
 
         if (said.Length >= Ssh.MostRead
-            || said.Split('\n').LastOrDefault(line => line.StartsWith(AccessHere.AnswerMark, StringComparison.Ordinal)) is not { } line)
+            || said.Split('\n').LastOrDefault(line => line.Contains(AccessHere.AnswerMark, StringComparison.Ordinal)) is not { } line)
         {
             return false;
         }
 
         try
         {
-            var read = StrictJson.Parse(line[AccessHere.AnswerMark.Length..].Trim()).Deserialize<AccessAnswer>(AccessHere.Shape);
+            var read = StrictJson.Parse(line[(line.IndexOf(AccessHere.AnswerMark, StringComparison.Ordinal) + AccessHere.AnswerMark.Length)..].Trim()).Deserialize<AccessAnswer>(AccessHere.Shape);
 
             if (read is not { Version: not null, Protocol: not null, Projects: { Count: <= GivenAccess.MostPorts } all }
                 || !Numbers().IsMatch(read.Version) || !Numbers().IsMatch(read.Protocol) || !GivenAccess.IsComputer(read.Computer)
@@ -434,7 +432,7 @@ internal sealed partial class ConnectCommand(
         Connection connection, Connection? before, IReadOnlyList<Connection> others, IReadOnlyList<ProjectHere> there, string key,
         CancellationToken cancellationToken)
     {
-        await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
+        await output.WriteLineAsync(ConnectWords.Connected(connection.Computer)).ConfigureAwait(false);
 
         foreach (var project in there)
         {
@@ -472,13 +470,11 @@ internal sealed partial class ConnectCommand(
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync("Parley keeps this open, also after a restart.").ConfigureAwait(false);
+            await output.WriteLineAsync(ConnectWords.Kept).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            await output.WriteLineAsync(
-                "Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: parley autostart install --agent-only --hidden")
-                .ConfigureAwait(false);
+            await output.WriteLineAsync(ConnectWords.NotKept).ConfigureAwait(false);
         }
     }
 

@@ -1,3 +1,5 @@
+using Parley.Setup;
+
 namespace Parley.Cli;
 
 /// <summary>Why another computer could not be reached over SSH, and what a person can do (feature 082, Story 3).</summary>
@@ -44,22 +46,18 @@ internal static class SshWords
 
         if (Says("Could not resolve hostname"))
         {
-            return $"No computer called {address} was found on this network. Check the name, or use its IP address: {Typed(account, "<address>")}.";
+            return ConnectWords.NotFound(address, account);
         }
 
         if (Says("Permission denied") || Says("Too many authentication failures"))
         {
             return byKey
-                ? $"{address} no longer accepts this computer. To give it access again: parley connect {Typed(account, address)}"
-                : $"{address} did not accept {account} with that password. Use the name and the password you sign in to {address} with. On Windows a PIN does not work.";
+                ? $"{address} no longer accepts this computer. To give it access again: parley connect {ConnectWords.Target(account, address)}"
+                : ConnectWords.NotAccepted(address, account);
         }
 
-        // A shell would split a name at its space, and some take a backslash out.
-        static string Typed(string account, string address) =>
-            account.AsSpan().ContainsAny(' ', '\\') ? $"\"{account}@{address}\"" : $"{account}@{address}";
-
         return said.Code == 255
-            ? $"Nothing answers for SSH at {address}. Check that it is on, that both computers are on the same network, and that SSH is turned on there."
+            ? ConnectWords.NothingAnswers(address)
             : $"{address} ended the connection.";
     }
 }

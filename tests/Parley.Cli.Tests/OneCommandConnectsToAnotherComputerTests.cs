@@ -302,6 +302,15 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     public void An_answer_with_a_value_that_cannot_be_one_is_none(string json) =>
         Assert.False(ConnectCommand.TryReadAnswer($"{AccessHere.AnswerMark}{json}\n", out _));
 
+    [Fact]
+    public void An_answer_is_found_after_what_a_sign_in_prints_without_ending_its_line()
+    {
+        const string Json = """{"version":"0.88.0","protocol":"0.41","computer":"devbox","projects":[]}""";
+
+        Assert.True(ConnectCommand.TryReadAnswer($"Welcome\n\u001b]0;devbox\u0007{AccessHere.AnswerMark}{Json}\n", out var answer));
+        Assert.Equal("devbox", answer.Computer);
+    }
+
     [Theory]
     [InlineData("""[{"computer":"devbox","address":"-oProxyCommand=calc","account":"you","projects":[]}]""")]
     [InlineData("""[{"computer":"devbox","address":"devbox","account":"-v","projects":[]}]""")]

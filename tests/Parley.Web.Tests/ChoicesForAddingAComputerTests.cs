@@ -1,0 +1,256 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.AspNetCore.Http;
+using Parley.Web.AddComputer;
+using Xunit;
+
+namespace Parley.Web.Tests;
+
+/// <summary>What the page for adding a computer takes from its address and puts into commands and rules (feature 083). A link can be written by anybody.</summary>
+[Unit]
+public sealed class ChoicesForAddingAComputerTests
+{
+    private const string Whole = "?step=5&os=windows&into=storefront&had=devbox&agent=claude";
+
+    private static readonly string[] Served = ["catalogue", "storefront"];
+
+    private static AddChoices Read(string address, MemoryConsole.PretendComputer? here = null) =>
+        AddChoices.Read(new QueryCollection(QueryHelpers.ParseQuery(address)), Served, here ?? new MemoryConsole.PretendComputer(), ["buildbox"]);
+
+    private static string Everything(string address, MemoryConsole.PretendComputer? here = null)
+    {
+        var choices = Read(address, here);
+        var words = new StepWords(choices, here ?? new MemoryConsole.PretendComputer(), "0.89.0");
+
+        return StepsFile.Write("Steps", [(4, words.Install()), (5, words.Connect(Served)), (6, words.SetUp()), (7, words.AddAgent())]);
+    }
+
+    [Fact]
+    public void What_is_chosen_comes_back_out_of_the_address_it_makes()
+    {
+        var first = Read("?step=6&os=windows&into=storefront&into=catalogue&had=devbox&agent=claude&agent=agy&account=ann&host=192.168.1.20"
+            + "&folder=C%3A%5Csrc%5Corders&tool=node&tool=go&other=make+test%0A.%5Cgradlew+test&use=agy&again=laptop");
+        var again = Read(first.Address(AddChoices.AddAgent)[AddChoices.Path.Length..]);
+
+        Assert.Equal(AddChoices.AddAgent, again.Step);
+        Assert.Equal(first.Address(1), again.Address(1));
+        Assert.Equal(["catalogue", "storefront"], again.Projects);
+        Assert.Equal(("ann", "192.168.1.20", @"C:\src\orders", "laptop"), (again.Account, again.Host, again.Folder, again.Again));
+        Assert.Equal(["make test", @".\gradlew test"], again.Other);
+        Assert.Same(AgentType.Antigravity, again.Use);
+    }
+
+    [Theory]
+    [InlineData("", 1, false)]
+    [InlineData("?step=2", 1, true)]
+    [InlineData("?step=2&os=windows", 1, true)]
+    [InlineData("?step=2&os=amiga&into=storefront", 1, true)]
+    [InlineData("?step=2&os=windows&into=unknown", 1, true)]
+    [InlineData("?step=2&os=windows&into=storefront", 2, false)]
+    [InlineData("?step=3&os=windows&into=storefront", 2, true)]
+    [InlineData("?step=3&os=windows&into=storefront&agent=other", 2, true)]
+    [InlineData("?step=5&os=mac&into=storefront&agent=claude", 5, false)]
+    [InlineData("?step=7&os=mac&into=storefront&agent=claude&host=-v", 5, true)]
+    [InlineData("?step=6&os=mac&into=storefront&agent=claude", 7, false)]
+    [InlineData("?step=99&os=mac&into=storefront&agent=claude", 1, false)]
+    public void The_step_shown_is_the_first_that_lacks_something(string address, int step, bool says)
+    {
+        var read = Read(address);
+
+        Assert.Equal(step, read.Step);
+        Assert.Equal(says, read.Problem is not null);
+    }
+
+    [Fact]
+    public void A_link_without_the_computers_that_were_here_counts_those_that_are()
+    {
+        Assert.Equal(["buildbox", "devbox"], Read("?step=1").Had);
+        Assert.Empty(Read("?had=").Had);
+        Assert.Contains("had=", Read("?had=").Address(2), StringComparison.Ordinal);
+        Assert.Equal(["laptop"], Read("?had=laptop&had=a%20b&had=%3Bcalc").Had);
+    }
+
+    // SC-002: no field can add a command, an option or a line.
+    [Theory]
+    [InlineData("account", "you;calc")]
+    [InlineData("account", "-oProxyCommand=calc")]
+    [InlineData("account", "you\ncalc")]
+    [InlineData("account", "you`calc`")]
+    [InlineData("account", "$(calc)")]
+    [InlineData("account", "a@b\" & calc")]
+    [InlineData("host", "devbox;calc")]
+    [InlineData("host", "-oProxyCommand=calc")]
+    [InlineData("host", "x@devbox")]
+    [InlineData("host", "devbox calc")]
+    [InlineData("host", "devbox\r\ncalc")]
+    [InlineData("into", "storefront;calc")]
+    [InlineData("again", "laptop;calc")]
+    [InlineData("again", "**calc**")]
+    [InlineData("folder", "C:\\src\\x) \"calc")]
+    [InlineData("folder", "C:\\src\\*calc")]
+    [InlineData("folder", "C:\\src\\[calc](https://example.com)")]
+    [InlineData("folder", "C:\\src\\..\\calc")]
+    [InlineData("folder", "C:\\src\ncalc")]
+    [InlineData("folder", "\\\\server\\calc")]
+    [InlineData("other", "make test; calc")]
+    [InlineData("other", "make test|calc")]
+    [InlineData("other", "make (calc)")]
+    [InlineData("other", "make test\ncalc \"x\"")]
+    [InlineData("tool", "calc")]
+    [InlineData("use", "calc")]
+    [InlineData("os", "calc")]
+    [InlineData("step", "calc")]
+    public void No_field_puts_anything_of_its_own_into_a_command(string field, string value)
+    {
+        var address = QueryHelpers.AddQueryString("?step=7&os=windows&into=storefront&had=devbox&agent=claude&agent=agy", field, value);
+
+        Assert.DoesNotContain("calc", Everything(address), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("calc", Read(address).Address(AddChoices.AddAgent), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("you", "parley connect you@devbox")]
+    [InlineData("Ann Lee", "parley connect \"Ann Lee@devbox\"")]
+    [InlineData("CORP\\ann", "parley connect \"CORP\\ann@devbox\"")]
+    public void The_account_of_this_computer_is_in_the_command(string who, string command) =>
+        Assert.Contains(command, Everything(Whole, new() { Who = who }), StringComparison.Ordinal);
+
+    [Fact]
+    public void An_account_that_ssh_would_not_take_opens_the_two_fields()
+    {
+        var read = Read(Whole, new() { Who = "a;b" });
+
+        Assert.Equal((5, true, AddChoices.BadName), (read.Step, read.Change, read.Problem));
+        Assert.Equal("a;b", read.Typed.Account);
+    }
+
+    [Theory]
+    [InlineData("windows", @"C:\src\orders", @"C:\src\orders")]
+    [InlineData("windows", "C:/src/orders/", @"C:\src\orders")]
+    [InlineData("windows", @"D:\Mes projets\été", @"D:\Mes projets\été")]
+    [InlineData("windows", @"C:\", null)]
+    [InlineData("windows", @"C:\Users\you", null)]
+    [InlineData("windows", @"C:\users", null)]
+    [InlineData("windows", @"C:\Windows\", null)]
+    [InlineData("windows", "/home/you/src", null)]
+    [InlineData("windows", "orders", null)]
+    [InlineData("mac", "/Users/you/src/orders", "/Users/you/src/orders")]
+    [InlineData("mac", "/Users/you", null)]
+    [InlineData("linux", "/home/you/", null)]
+    [InlineData("linux", "/", null)]
+    [InlineData("linux", "/root", null)]
+    [InlineData("linux", "~/src/orders", null)]
+    [InlineData("linux", @"C:\src\orders", null)]
+    public void A_folder_is_that_of_one_repository(string system, string typed, string? folder)
+    {
+        var read = Read(QueryHelpers.AddQueryString($"?step=6&into=storefront&agent=agy&os={system}", "folder", typed));
+
+        Assert.Equal(folder, read.Folder);
+        Assert.Equal(folder is null, read.FolderProblem is not null);
+    }
+
+    [Theory]
+    [InlineData("make test", "make test")]
+    [InlineData("  make    test ", "make test")]
+    [InlineData("python -m tox", "python -m tox")]
+    [InlineData("./gradlew test", "./gradlew test")]
+    [InlineData("tox", "tox")]
+    public void A_plain_command_is_taken(string typed, string command)
+    {
+        Assert.True(AntigravityRules.TryRead(typed, out var commands, out var problem));
+        Assert.Equal([command], commands);
+        Assert.Null(problem);
+    }
+
+    [Theory]
+    [InlineData("make test && x", "This can’t be used: make test && x. Give one command")]
+    [InlineData("make\ttest", "Give one command")]
+    [InlineData("tést", "Give one command")]
+    [InlineData("C:\\tools\\make test", "Give one command")]
+    [InlineData("../make test", "Give one command")]
+    [InlineData("-x", "Give one command")]
+    [InlineData("a@b", "Give one command")]
+    [InlineData("PowerShell.exe -File x", "It can run any other program")]
+    [InlineData("tools/bash x", "It can run any other program")]
+    [InlineData("npm", "such as npm test")]
+    [InlineData("NPM.cmd", "such as npm test")]
+    [InlineData("python -c x", "such as python -m pytest")]
+    [InlineData("python -m", "such as python -m pytest")]
+    [InlineData("dotnet --info", "such as dotnet test")]
+    [InlineData("a b c d e f g", "at most 5 commands")]
+    [InlineData("a\nb\nc\nd\ne\nf", "at most 5 commands")]
+    public void A_command_that_cannot_be_used_says_why_and_takes_the_others_with_it(string typed, string why)
+    {
+        Assert.False(AntigravityRules.TryRead("make test\n" + typed, out var commands, out var problem));
+        Assert.Empty(commands);
+        Assert.Contains(why, problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_rule_takes_the_commands_it_names_and_no_second_one()
+    {
+        Assert.True(AntigravityRules.TryRead(".\\gradlew test\nmake a+b", out var other, out _));
+        var rules = AntigravityRules.Rules(@"C:\src\orders", AntigravityRules.Tools, other, commands: true);
+        var rule = new Regex($"\\A(?:{rules[2]["command(regex:".Length..^1]})\\z");
+
+        Assert.All(
+            (string[])["git status", "git status --short", "Get-ChildItem -Recurse", "npm test", "dotnet test --no-build", ".\\gradlew test", "./gradlew test --info", "make a+b"],
+            command => Assert.Matches(rule, command));
+
+        Assert.All(
+            (string[])["git push", "npm install", "dotnet run", "xgradlew test", "make aab", "npm tests"],
+            command => Assert.DoesNotMatch(rule, command));
+
+        Assert.All(
+            (string[])["; x", " ; x", " && x", " | x", " $(x)", " `x`", " > x", " < x", "\nx", " \r\nx"],
+            second => Assert.DoesNotMatch(rule, "npm test" + second));
+    }
+
+    [Fact]
+    public void The_lines_are_json_in_a_file_with_rules_and_in_one_without()
+    {
+        var rules = AntigravityRules.Rules(@"C:\src\café & co", [AntigravityRules.Tools[0]], [], commands: true);
+        var without = $"{{\n{string.Join('\n', AntigravityRules.WithoutPermissions(rules))}\n\"agentMode\": \"\"\n}}";
+        var among = $"[\n{string.Join('\n', AntigravityRules.AmongOthers(rules))}\n\"mine\"]";
+
+        using var file = JsonDocument.Parse(without);
+        using var list = JsonDocument.Parse(among);
+
+        Assert.Equal(rules, file.RootElement.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(rule => rule.GetString()!));
+        Assert.Equal([.. rules, "mine"], list.RootElement.EnumerateArray().Select(rule => rule.GetString()!));
+        Assert.Contains(@"write_file(C:\\src\\café & co)", without, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("mac")]
+    [InlineData("linux")]
+    public void No_rule_for_commands_is_written_where_none_was_tried(string system)
+    {
+        var steps = Everything($"?step=6&os={system}&into=storefront&agent=agy&tool=node&other=make+test&folder=%2Fsrc%2Forders");
+
+        Assert.Contains("write_file(/src/orders)", steps, StringComparison.Ordinal);
+        Assert.DoesNotContain("command(", steps, StringComparison.Ordinal);
+        Assert.Contains("yet. Parley has been used with Antigravity only on Windows", steps, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("agent=claude", "parley enroll . --into storefront\n")]
+    [InlineData("agent=agy", "parley enroll . --into storefront --command agy\n")]
+    [InlineData("agent=claude&agent=agy", "parley enroll . --into storefront --command claude\n")]
+    [InlineData("agent=claude&agent=agy&use=agy", "parley enroll . --into storefront --command agy\n")]
+    public void The_type_is_in_the_command_where_it_has_to_be(string agents, string command) =>
+        Assert.Contains(command, Everything($"?step=7&os=linux&into=storefront&{agents}").ReplaceLineEndings("\n"), StringComparison.Ordinal);
+
+    [Fact]
+    public void The_file_has_the_words_without_their_marks()
+    {
+        var steps = Everything("?step=4&os=windows&into=storefront&agent=claude&agent=agy");
+
+        Assert.DoesNotContain("**", steps, StringComparison.Ordinal);
+        Assert.DoesNotContain("](", steps, StringComparison.Ordinal);
+        Assert.Contains("Get Git (https://git-scm.com/downloads)", steps, StringComparison.Ordinal);
+        Assert.Contains("    ./install.ps1 -AgentOnly", steps, StringComparison.Ordinal);
+        Assert.Contains("HOW TO UNDO THIS", steps, StringComparison.Ordinal);
+    }
+}

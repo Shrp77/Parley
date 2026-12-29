@@ -190,7 +190,10 @@ script, the commands stay in the side menu.
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
 - **Computers** shows how the memory of each computer stands and what waits for it. See
-  [When the computer is short of memory](#when-the-computer-is-short-of-memory).
+  [When the computer is short of memory](#when-the-computer-is-short-of-memory). *Add a computer* there takes you through setting up
+  another computer, so that its agents can work in your projects. Each step says on which computer you type. If you read the page
+  somewhere else, save the steps as a file and open it on the new computer. The last step says when the new computer
+  is connected. [Reaching a broker from another machine](configuration.md#reaching-a-broker-from-another-machine) has the same commands.
 - **All Agents** lists every agent in every project, one line each. Its *Held-up work* view
   lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
   ago. Some work may no longer matter, so each piece offers its conversation, moving it, or

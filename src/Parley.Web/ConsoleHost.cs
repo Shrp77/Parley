@@ -179,6 +179,9 @@ public static class ConsoleHost
 
         builder.Services.AddSingleton<EnrolmentRuns>();
 
+        // What the page for adding a computer has to know of this one (feature 083).
+        builder.Services.AddSingleton<AddComputer.ThisComputer>();
+
         // What the Inbox last asked about which questions are still open. One for the process, for the same reason.
         builder.Services.AddSingleton<Parley.Client.Seating.StillOpenAsks>();
 
