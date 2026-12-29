@@ -151,6 +151,54 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_project_that_is_away_keeps_its_port_and_that_is_said()
+    {
+        var own = new ProjectSettings(ProjectName.Create("acme"), "parley.db", $"http://127.0.0.1:{_one}", null);
+        _ = await Command(own).ConnectAsync("you@devbox", Ct);
+        var before = Read()[0].Projects[0];
+        Assert.NotEqual(_one, before.Here);
+
+        _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("catalogue", _two)));
+        Assert.Equal(0, await Command(own).ConnectAsync("you@devbox", Ct));
+
+        Assert.Equal(["catalogue", "storefront"], Read()[0].Projects.Select(project => project.Name));
+        Assert.Contains("devbox does not have these now: storefront.", _output.ToString(), StringComparison.Ordinal);
+
+        Answers("storefront");
+        Assert.Equal(0, await Command(own).ConnectAsync("you@devbox", Ct));
+        Assert.Equal(before, Read()[0].Projects[0]);
+    }
+
+    [Fact]
+    public async Task A_second_account_of_a_computer_takes_nothing_from_the_first()
+    {
+        _ = await Command().ConnectAsync("you@devbox", Ct);
+
+        Assert.NotEqual(0, await Command().ConnectAsync("ana@devbox", Ct));
+        Assert.Single(_ssh.Sent);
+        _ssh.OneComputer = true;
+        Assert.NotEqual(0, await Command().ConnectAsync("ana@192.0.2.7", Ct));
+
+        Assert.Equal("you", Assert.Single(Read()).Account);
+        Assert.Contains("connects to devbox as you already", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_port_the_system_keeps_for_itself_is_given_up()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows keeps ports for itself.");
+
+        var port = Enumerable.Range(1024, 64000).FirstOrDefault(Connections.IsReserved);
+        Assert.SkipWhen(port == 0, "This computer keeps none now.");
+        await Connections.ChangeAsync(Kept, _ => [new Connection("devbox", "devbox", "you", [new ConnectedProject("storefront", _one, port)])], Ct);
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        Assert.NotEqual(port, Read()[0].Projects[0].Here);
+        Assert.Contains("parley enroll <folder> --into storefront", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_connection_that_was_made_while_a_password_was_waited_for_loses_nothing()
     {
         // Both computers have a project on the same port, as most do.

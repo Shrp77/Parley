@@ -13,7 +13,7 @@ internal static class SshWords
     /// <param name="address">The computer.</param>
     /// <returns>A sentence or two with the next step.</returns>
     internal static string PortTaken(string address) =>
-        $"A port here that leads to {address} is used by another program. Connect again, and Parley takes another one.";
+        $"A port here that leads to {address} is used by another program, or kept by the system. Connect again, and Parley takes another one.";
 
     /// <summary>Says why a run of SSH that failed did.</summary>
     /// <param name="said">What it came to.</param>

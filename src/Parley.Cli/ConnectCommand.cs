@@ -59,6 +59,12 @@ internal sealed partial class ConnectCommand(
             return await FailAsync(CannotCreate, Inert.Line(unread)).ConfigureAwait(false);
         }
 
+        // Another account has other projects, and the agents here would lose the ones they are in.
+        if (known.FirstOrDefault(one => Same(one, address) && !IsAs(one, account)) is { } other)
+        {
+            return await FailAsync(Unavailable, OtherAccount(other)).ConfigureAwait(false);
+        }
+
         var key = Connections.KeyOf(_file, address);
         var made = !File.Exists(key) || !File.Exists(key + ".pub");
         string? open;
@@ -134,9 +140,9 @@ internal sealed partial class ConnectCommand(
 
         Connection? Before(IEnumerable<Connection> all) => all.FirstOrDefault(one => Same(one, address) || (moves && Same(one, old!.Address)));
 
-        if (old is not null && !moves)
+        if (old is not null && (!moves || !IsAs(old, account)))
         {
-            return await FailAsync(Unavailable, Namesake(old)).ConfigureAwait(false);
+            return await FailAsync(Unavailable, moves ? OtherAccount(old) : Namesake(old)).ConfigureAwait(false);
         }
 
         var spoken = known.SelectMany(one => one.Projects).Select(project => project.Here).ToHashSet();
@@ -167,7 +173,7 @@ internal sealed partial class ConnectCommand(
                 {
                     before = Before(now);
                     others = [.. now.Where(one => one != before)];
-                    namesake = others.FirstOrDefault(one => IsCalled(one, answer.Computer));
+                    namesake = others.FirstOrDefault(one => IsCalled(one, answer.Computer)) ?? (before is null || IsAs(before, account) ? null : before);
 
                     if (namesake is not null)
                     {
@@ -187,7 +193,7 @@ internal sealed partial class ConnectCommand(
 
         if (connection is null)
         {
-            return await FailAsync(Unavailable, Namesake(namesake!)).ConfigureAwait(false);
+            return await FailAsync(Unavailable, namesake == before ? OtherAccount(namesake!) : Namesake(namesake!)).ConfigureAwait(false);
         }
 
         if (before is not null && !Same(before, address))
@@ -195,7 +201,7 @@ internal sealed partial class ConnectCommand(
             Discard(before);
         }
 
-        await SayAsync(connection, before, others, key, cancellationToken).ConfigureAwait(false);
+        await SayAsync(connection, before, others, answer.Projects, key, cancellationToken).ConfigureAwait(false);
 
         return 0;
     }
@@ -304,7 +310,8 @@ internal sealed partial class ConnectCommand(
         }
     }
 
-    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any.
+    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any. A project that is
+    // not there now keeps its place after the others: it may be back, and its agents here know it by that port.
     private List<ConnectedProject> Ports(
         IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others, IReadOnlySet<int> lost)
     {
@@ -325,10 +332,18 @@ internal sealed partial class ConnectCommand(
             given.Add(new ConnectedProject(project.Name, project.Port, here));
         }
 
+        foreach (var project in Away(before, there).Take(GivenAccess.MostPorts - given.Count))
+        {
+            var here = lost.Contains(project.Here) ? Connections.FreePort(taken) : project.Here;
+
+            _ = taken.Add(here);
+            given.Add(project with { Here = here });
+        }
+
         return given;
     }
 
-    // The ports here that another program has taken since. A port is another program's when it is in use, the project does not answer there though it
+    // The ports here that another program, or the system, has taken since. A port is another program's when it is in use, the project does not answer there though it
     // does through the trial, and it is not the node's own SSH that holds it, which may be slow to see that it was cut off.
     private async Task<HashSet<int>> LostAsync(Connection? before, IReadOnlyList<string> silent, CancellationToken cancellationToken)
     {
@@ -339,9 +354,10 @@ internal sealed partial class ConnectCommand(
             return lost;
         }
 
-        foreach (var project in before.Projects.Where(project => !silent.Contains(project.Name) && Connections.IsListening(project.Here)))
+        foreach (var project in before.Projects.Where(project => !silent.Contains(project.Name)))
         {
-            if (await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false) is not null)
+            if (Connections.IsReserved(project.Here)
+                || (Connections.IsListening(project.Here) && await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false) is not null))
             {
                 _ = lost.Add(project.Here);
             }
@@ -349,6 +365,15 @@ internal sealed partial class ConnectCommand(
 
         return lost;
     }
+
+    private static IEnumerable<ConnectedProject> Away(Connection? before, IReadOnlyList<ProjectHere> there) =>
+        (before?.Projects ?? []).ExceptBy(there.Select(project => project.Name), project => project.Name, StringComparer.Ordinal);
+
+    private static bool IsAs(Connection one, string account) => string.Equals(one.Account, account, StringComparison.OrdinalIgnoreCase);
+
+    private static string OtherAccount(Connection one) =>
+        $"This computer connects to {one.Computer} as {one.Account} already, and to one account of a computer at a time. To use another one, run "
+        + $"`parley connect --remove {one.Address}`, connect again, and add the agents here again.";
 
     private static string Namesake(Connection one) =>
         $"This computer connects to one called {one.Computer} already, as {one.Account}@{one.Address}, and this one shows another fingerprint. If it is another computer, give "
@@ -406,11 +431,12 @@ internal sealed partial class ConnectCommand(
     }
 
     private async Task SayAsync(
-        Connection connection, Connection? before, IReadOnlyList<Connection> others, string key, CancellationToken cancellationToken)
+        Connection connection, Connection? before, IReadOnlyList<Connection> others, IReadOnlyList<ProjectHere> there, string key,
+        CancellationToken cancellationToken)
     {
         await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
 
-        foreach (var project in connection.Projects)
+        foreach (var project in there)
         {
             var clash = projects.Any(one => one.Name.Value == project.Name) ? "this computer has a project of that name"
                 : others.FirstOrDefault(one => one.Projects.Any(theirs => theirs.Name == project.Name)) is { } other ? $"{other.Computer} has a project of that name too"
@@ -421,11 +447,18 @@ internal sealed partial class ConnectCommand(
                 $"  {project.Name}{(added ? ", new" : string.Empty)}{(clash is null ? string.Empty : $": agents here cannot join it, because {clash}")}").ConfigureAwait(false);
         }
 
+        if (Away(before, there).Select(project => project.Name).ToList() is { Count: > 0 } away)
+        {
+            await output.WriteLineAsync(
+                $"{connection.Computer} does not have these now: {string.Join(", ", away)}. Agents here that are in one reach it again when it is back and you have connected again.")
+                .ConfigureAwait(false);
+        }
+
         foreach (var project in connection.Projects
             .Where(project => before?.Projects.FirstOrDefault(one => one.Name == project.Name) is { } had && had.Here != project.Here).Select(project => project.Name))
         {
             await output.WriteLineAsync(
-                $"Another program uses the port that led to {project}, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")
+                $"The port that led to {project} is no longer free, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")
                 .ConfigureAwait(false);
         }
 

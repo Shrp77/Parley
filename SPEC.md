@@ -674,7 +674,8 @@ connection made with that key alone.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
   and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
   for each project its port there and the port that leads to it here. The second stays the same when it is connected again, because inclusions hold it. Only one that
-  another program has taken since is given up, and then the person is told to add the agents of that project again.
+  another program or the system has taken since is given up, and then the person is told to add the agents of that project again. A project that the other
+  machine no longer names keeps its port too, and the person is told. A machine is connected to one account of another at a time.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason

@@ -194,6 +194,25 @@ public static partial class Connections
         IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(at => at.Port == port
             && (IPAddress.IsLoopback(at.Address) || at.Address.Equals(IPAddress.Any) || at.Address.Equals(IPAddress.IPv6Any)));
 
+    /// <summary>Whether the system keeps a port for itself, so that no program can open it though none listens there. Windows does so with blocks of them.</summary>
+    /// <param name="port">The port.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool IsReserved(int port)
+    {
+        try
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+            listener.Start();
+
+            return false;
+        }
+        catch (SocketException refused)
+        {
+            // A port that is only in use is refused with another word, or something listens on it.
+            return refused.SocketErrorCode == SocketError.AccessDenied && !IsListening(port);
+        }
+    }
+
     /// <summary>A port of this computer that nothing uses.</summary>
     /// <param name="taken">Ports that are spoken for though nothing listens on them now.</param>
     /// <returns>The port.</returns>
