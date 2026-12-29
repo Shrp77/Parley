@@ -25,6 +25,7 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
     private static readonly ProjectSettings[] Projects =
     [
         Project("storefront", "http://127.0.0.1:19101"), Project("catalogue", "http://127.0.0.1:19100"), Project("acme", "http://192.0.2.7:19100"),
+        Project("alpha", "http://127.0.0.1:443"),
     ];
 
     private static ProjectSettings Project(string name, string endpoint) =>
@@ -50,6 +51,7 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         var answer = JsonSerializer.Deserialize<AccessAnswer>(line[AccessHere.AnswerMark.Length..], AccessHere.Shape)!;
 
         // One whose broker is on another address is not on this computer's own ports.
+        // The other computer takes no answer with a port that a system keeps for itself.
         Assert.Equal([new ProjectHere("catalogue", 19100), new ProjectHere("storefront", 19101)], answer.Projects);
         Assert.Equal((ProtocolVersion.Current, MachineName.Current), (answer.Protocol, answer.Computer));
         Assert.Equal([19100, 19101], Assert.Single(GivenAccess.List(_keys.Read())).Ports);
@@ -108,6 +110,18 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         Assert.Equal("theirs\nours\n", await File.ReadAllTextAsync(In("dot", "pkg", "keys", "ak"), Ct));
         Assert.Equal("unrelated\n", await File.ReadAllTextAsync(In("keys", "ak"), Ct));
         Assert.NotNull(new FileInfo(In(".ssh", "authorized_keys")).LinkTarget);
+    }
+
+    [Fact]
+    public async Task A_link_to_a_device_is_refused_and_the_device_stays()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows keeps its devices in no folder.");
+        _ = File.CreateSymbolicLink(_keys.Path, "/dev/null");
+
+        var refused = await Assert.ThrowsAsync<IOException>(() => _keys.ChangeAsync(_ => [.. "ours\n"u8], Path.Combine(_folder, "lock"), Ct));
+
+        Assert.Contains("leads to /dev/null", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("/dev/null", new FileInfo(_keys.Path).LinkTarget);
     }
 
     [Fact]

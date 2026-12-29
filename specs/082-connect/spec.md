@@ -19,7 +19,7 @@ In these documents **devbox** is the computer Parley's broker runs on, and **lap
 
 ### User Story 1 - Connect with one command (Priority: P1)
 
-On laptop a person types `parley connect you@devbox`. It asks for the password of devbox once, and says which projects laptop can now
+On laptop a person types `parley connect you@devbox`. It asks for the password of devbox, and says which projects laptop can now
 reach.
 
 **Independent Test**: from a computer with no key and no connection, one command and one password later, `parley enroll . --into
@@ -28,7 +28,7 @@ storefront` puts an agent in a project of devbox, with no address given.
 **Acceptance Scenarios**:
 
 1. **Given** SSH on devbox and Parley on both, **When** the person connects and gives the password once, **Then** every project of devbox is
-   listed with a word that it answered.
+   listed, and one that does not answer now is named.
 2. **Given** it is connected, **When** `parley enroll . --into storefront` is run, **Then** Parley knows where storefront is.
 3. **Given** it was connected before, **When** the same command is run again, **Then** nothing is doubled, projects made since then are
    added, and it says so.
@@ -92,7 +92,7 @@ Laptop is lost or sold. On devbox the person takes its access away, without havi
 - **SC-001**: From a computer with Parley on it, connecting takes one command and one password.
 - **SC-002**: After a restart of laptop its agents are back within a minute of signing in, with nothing typed.
 - **SC-003**: With the key alone, nobody can run a command on devbox or reach another of its ports.
-- **SC-004**: Each failure of Story 3 is told apart, by a test that makes it happen with a real SSH server.
+- **SC-004**: Each failure of Story 3 is told apart, by a test. Those a server must take part in are made with a real SSH server.
 
 ## Assumptions
 

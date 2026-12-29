@@ -284,6 +284,11 @@ public static partial class Connections
     public static Task<string?> UnreachableAsync(string address, string project, CancellationToken cancellationToken) =>
         Registering.UnreachableAsync(address, project, cancellationToken, confirm: true);
 
+    /// <summary>Whether a port is one of those Parley gives its own projects.</summary>
+    /// <param name="port">The number.</param>
+    /// <returns>Whether it is. Any other may be one that a person or a program of this computer knows as something else.</returns>
+    public static bool IsOfParley(int port) => port is >= PortLedger.BandFirst and <= PortLedger.BandLast;
+
     /// <summary>Whether a number is one a broker of Parley may listen on.</summary>
     /// <param name="port">The number.</param>
     /// <returns>Whether it is a port no system keeps for itself.</returns>

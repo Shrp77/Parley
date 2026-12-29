@@ -13,16 +13,30 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     private readonly StringWriter _output = new();
     private readonly StringWriter _error = new();
     private readonly HashSet<string> _silent = [];
-    private readonly int _one = Connections.FreePort(new HashSet<int>());
+    private readonly int _one = FreeForABroker(0);
     private readonly int _two;
 
     public OneCommandConnectsToAnotherComputerTests()
     {
-        _two = Connections.FreePort(new HashSet<int> { _one });
+        _two = FreeForABroker(_one);
         Answers("storefront");
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    // One that Parley gives a project, because no other port of the other computer is opened here under its own number.
+    private static int FreeForABroker(int not)
+    {
+        while (true)
+        {
+            var port = Random.Shared.Next(PortLedger.BandFirst + 100, PortLedger.BandLast + 1);
+
+            if (port != not && Connections.IsFree(port))
+            {
+                return port;
+            }
+        }
+    }
 
     private string Registry => Path.Combine(_folder, "node.json");
 
@@ -127,6 +141,23 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.DoesNotContain("--into storefront", _output.ToString(), StringComparison.Ordinal);
     }
 
+    // Whoever has the other computer would choose what answers here at an address that a person or a program knows, such as the console's.
+    [Theory]
+    [InlineData(5280)]
+    [InlineData(5432)]
+    [InlineData(PortLedger.BandFirst - 1)]
+    [InlineData(PortLedger.BandLast + 1)]
+    public async Task The_other_computer_chooses_no_port_here(int port)
+    {
+        _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", port)));
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        var kept = Assert.Single(Read()[0].Projects);
+        Assert.Equal(port, kept.There);
+        Assert.NotEqual(port, kept.Here);
+    }
+
     // Its agents are told of the port still, so whatever answers there would get them.
     [Theory]
     [InlineData("acme")]
@@ -200,6 +231,30 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.True(File.Exists(Connections.KeyOf(Kept, "192.0.2.7")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task That_it_is_open_after_a_restart_is_said_only_when_Parley_starts_by_itself(bool starts)
+    {
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        using var node = await Connections.HoldAsync(Connections.KeyOf(Kept, "devbox"), Ct);
+        using var open = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, Read()[0].Projects[0].Here);
+        open.Start();
+        var again = new ConnectCommand(_ssh, Registry, () => [], _output, _error)
+        {
+            Answers = (_, _, _) => Task.FromResult<string?>(null),
+            Holds = _ => true,
+            StartsBySelf = () => starts,
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromSeconds(5),
+        };
+
+        Assert.Equal(0, await again.ConnectAsync("you@devbox", Ct));
+
+        Assert.Equal(starts, _output.ToString().Contains("also after a restart", StringComparison.Ordinal));
+        Assert.Equal(!starts, _output.ToString().Contains("Parley keeps this open while it runs", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_project_that_is_away_keeps_its_port_and_that_is_said()
     {
@@ -236,6 +291,16 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         // Its port here is kept for it, and nothing answers there until it is back.
         Assert.Contains(away, now.Projects);
         Assert.Equal([$"127.0.0.1:{_one}:127.0.0.1:{_one}", $"127.0.0.1:{acme.Here}:127.0.0.1:{away.There}"], opened);
+    }
+
+    [Fact]
+    public async Task A_connection_that_is_kept_open_leaves_the_persons_list_of_fingerprints_as_it_is()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        // Without it SSH adds and removes the other computer's keys in known_hosts by itself, with nobody there.
+        Assert.Contains("UpdateHostKeys=no", Ssh.ToOpen(Read()[0], "key"));
     }
 
     [Theory]

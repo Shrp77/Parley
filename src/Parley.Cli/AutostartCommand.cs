@@ -132,7 +132,7 @@ public static class AutostartCommand
     /// <remarks>
     /// <b>One entry, <see cref="AutostartPlan.NodeName"/>, for every project</b> (SPEC.md §4.1.2): the node it runs joins
     /// each project the registry includes an agent in, including one included after this was installed, so nothing here
-    /// names a project or an address. The tunnel is the person's to keep up; the node waits for it.
+    /// names a project or an address. The node keeps the connections of <c>parley connect</c> open; a tunnel of the person's own is theirs to keep up.
     /// </remarks>
     private static async Task<int> InstallNodeAsync(
         string root,
@@ -174,8 +174,8 @@ public static class AutostartCommand
             $"  joins: every project this machine's Agents registry includes an agent in, from {nodeConfig}, "
             + "including one\n         included later.").ConfigureAwait(false);
         await output.WriteLineAsync(
-            "  It keeps the connections of `parley connect` open. A tunnel of your own is yours to keep up. It starts at logon "
-            + "and\n  stops at logout.").ConfigureAwait(false);
+            "  It starts at logon and stops at logout. It keeps the connections of `parley connect` open. A tunnel of your own is "
+            + "yours\n  to keep up.").ConfigureAwait(false);
 
         return 0;
     }
@@ -766,6 +766,17 @@ public static class AutostartCommand
         return removed.ExitCode == 0 || existed;
     }
 
+    /// <summary>Whether this machine has an entry that starts Parley at logon, a broker's or only the node's.</summary>
+    /// <returns>Whether it is there. Whether it is enabled is what <c>status</c> asks.</returns>
+    internal static bool StartsBySelf() =>
+        IsPresent(AutostartPlan.Describe("placeholder")) || IsPresent(AutostartPlan.DescribeNode("placeholder", "placeholder"));
+
+    private static bool IsPresent(AutostartPlan plan) => plan.Supervisor switch
+    {
+        Supervisor.ScheduledTask when OperatingSystem.IsWindows() => ScheduledTasks.Exists(plan.Label),
+        _ => plan.UnitPath is { } unit && File.Exists(unit),
+    };
+
     /// <summary>Reports whether the broker is registered to start at logon.</summary>
     /// <param name="output">Where to report.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
@@ -774,13 +785,7 @@ public static class AutostartCommand
     {
         var plan = AutostartPlan.Describe("placeholder");
 
-        var present = plan.Supervisor switch
-        {
-            Supervisor.ScheduledTask when OperatingSystem.IsWindows() =>
-                ScheduledTasks.Exists(plan.Label),
-
-            _ => File.Exists(plan.UnitPath)
-        };
+        var present = IsPresent(plan);
 
         // **A unit file can exist and start nothing.** `install` writes the unit and then enables it,
         // and reports honestly when the enable fails -- "Wrote <path>, but could not enable it" -- so
@@ -795,11 +800,7 @@ public static class AutostartCommand
         // **A machine that only runs agents has the node's entry and no broker's**, and that is not something gone wrong:
         // said first, and as the answer, so "does not start on its own" is not read as the whole truth.
         var node = AutostartPlan.DescribeNode("placeholder", "placeholder");
-        var nodePresent = node.Supervisor switch
-        {
-            Supervisor.ScheduledTask when OperatingSystem.IsWindows() => ScheduledTasks.Exists(node.Label),
-            _ => node.UnitPath is { } unit && File.Exists(unit),
-        };
+        var nodePresent = IsPresent(node);
 
         if (nodePresent)
         {

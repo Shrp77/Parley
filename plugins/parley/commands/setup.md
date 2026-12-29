@@ -73,9 +73,18 @@ Ask the user which project this repository should join. Step 3 names it with `--
 be in more than one project; each is added the same way, one at a time.
 
 **If the project is served by another machine's broker**, this machine names no project of its own,
-and `parley project list` names none: that is expected, so do not ask the user to create one. The
-user reaches that broker through an SSH tunnel (`ssh -N -L 19100:127.0.0.1:19100 user@that-machine`),
-and step 3 adds `--broker` with the tunnel's local end:
+and `parley project list` names none: that is expected, so do not ask the user to create one. Ask
+the user to run this once in a terminal of their own, because SSH asks for their password:
+
+```
+parley connect <account>@<that machine>
+```
+
+It names the projects this machine can reach from then on, and step 3 finds them by name with `--into`.
+Nothing else changes in step 3.
+
+Only if the user keeps an SSH tunnel of their own instead (`ssh -N -L 19100:127.0.0.1:19100
+user@that-machine`), add `--broker` with the tunnel's local end:
 
 ```
 parley enroll <this repository's folder> --into <project> --broker http://127.0.0.1:19100 --name <role>

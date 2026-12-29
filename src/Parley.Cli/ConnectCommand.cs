@@ -24,7 +24,7 @@ internal sealed partial class ConnectCommand(
         + "       parley connect --list\n"
         + "       parley connect --remove <computer>";
 
-    private const int Usage = 64, DataError = 65, NoHost = 68, Unavailable = 69, CannotCreate = 73;
+    private const int Usage = 64, NoHost = 68, Unavailable = 69, CannotCreate = 73;
 
     private readonly string _file = Connections.Beside(registry);
 
@@ -33,6 +33,9 @@ internal sealed partial class ConnectCommand(
 
     /// <summary>Whether SSH of this machine's node runs for a key.</summary>
     internal Func<string, bool> Holds { get; init; } = ConnectionKeeper.IsHeld;
+
+    /// <summary>Whether Parley starts by itself when the person signs in to this computer.</summary>
+    internal Func<bool> StartsBySelf { get; init; } = AutostartCommand.StartsBySelf;
 
     /// <summary>How long a new connection has to open.</summary>
     internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
@@ -380,8 +383,8 @@ internal sealed partial class ConnectCommand(
         }
     }
 
-    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any. A project that is
-    // not there now keeps its place after the others: it may be back, and its agents here know it by that port.
+    // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow,
+    // when it is one of Parley's: the other computer does not choose what answers here at any other address. Then any. A project that is not there now keeps its place after the others: it may be back, and its agents here know it by that port.
     private List<ConnectedProject> Ports(
         IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others, IReadOnlySet<int> lost)
     {
@@ -399,7 +402,7 @@ internal sealed partial class ConnectCommand(
         foreach (var project in there)
         {
             var here = had.TryGetValue(project.Name, out var kept) && !IsLost(kept) ? kept
-                : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
+                : Connections.IsOfParley(project.Port) && !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
                 : Connections.FreePort(taken);
 
             _ = taken.Add(here);
@@ -595,7 +598,7 @@ internal sealed partial class ConnectCommand(
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync(ConnectWords.Kept).ConfigureAwait(false);
+            await output.WriteLineAsync(StartsBySelf() ? ConnectWords.Kept : ConnectWords.KeptWhileItRuns).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && ConnectionKeeper.IsKept(key))
         {

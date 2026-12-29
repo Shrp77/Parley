@@ -193,18 +193,18 @@ internal static class AccessHere
         }
 
         await output.WriteLineAsync(
-            $"{Inert.Line(computer)} can no longer connect. If it is connected now, that ends when this computer or its SSH server restarts.").ConfigureAwait(false);
+            $"{Inert.Line(computer)} can no longer connect. If it is connected now, it stays connected until this computer restarts. To end that now, restart this computer.").ConfigureAwait(false);
 
         return 0;
     }
 
-    /// <summary>The projects that a tunnel to this computer reaches: those whose broker listens on it alone.</summary>
+    /// <summary>The projects that a tunnel to this computer reaches: those whose broker listens on it alone, on a port that the other one takes.</summary>
     /// <param name="projects">What it describes.</param>
     /// <returns>Their names and ports, by name.</returns>
     internal static IReadOnlyList<ProjectHere> Reachable(IReadOnlyList<ProjectSettings> projects) =>
     [
         .. projects
-            .Where(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) && at.IsLoopback && at.Port > 0)
+            .Where(project => Uri.TryCreate(project.Endpoint, UriKind.Absolute, out var at) && at.IsLoopback && Connections.IsPort(at.Port))
             .Select(project => new ProjectHere(project.Name.Value, new Uri(project.Endpoint).Port))
             .OrderBy(project => project.Name, StringComparer.Ordinal)
             .Take(GivenAccess.MostPorts),
