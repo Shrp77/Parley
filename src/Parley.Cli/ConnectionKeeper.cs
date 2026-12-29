@@ -187,32 +187,50 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         return false;
     }
 
-    // A node that was ended by force leaves its SSH running, which holds the ports. Its number alone may be another program's by now.
-    private static void EndLeftBehind(string key)
+    /// <summary>Whether an SSH that a node of this machine started for a key still runs.</summary>
+    /// <param name="key">The file of the key.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool IsHeld(string key) => WithNoted(key, _ => { });
+
+    // A node that was ended by force leaves its SSH running, which holds the ports.
+    private static void EndLeftBehind(string key) => WithNoted(key, left =>
+    {
+        left.Kill();
+        _ = left.WaitForExit(5000);
+    });
+
+    // Its number alone may be another program's by now.
+    private static bool WithNoted(string key, Action<Process> does)
     {
         try
         {
             if (!File.Exists(key + ".running"))
             {
-                return;
+                return false;
             }
 
             var noted = File.ReadAllText(key + ".running").Split(' ');
 
-            if (noted.Length == 2 && int.TryParse(noted[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+            if (noted.Length != 2 || !int.TryParse(noted[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id))
             {
-                using var left = Process.GetProcessById(id);
-
-                if (Started(left) == noted[1] && string.Equals(left.ProcessName, "ssh", StringComparison.OrdinalIgnoreCase))
-                {
-                    left.Kill();
-                    _ = left.WaitForExit(5000);
-                }
+                return false;
             }
+
+            using var process = Process.GetProcessById(id);
+
+            if (Started(process) != noted[1] || !string.Equals(process.ProcessName, "ssh", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            does(process);
+
+            return true;
         }
         catch (Exception gone) when (gone is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
         {
             // It has ended, or is not this account's.
+            return false;
         }
     }
 

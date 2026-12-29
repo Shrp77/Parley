@@ -68,7 +68,7 @@ public static class ProjectResolution
     /// machine reaching its projects through a tunnel describes none of them, so the address is the way on there.
     /// </remarks>
     public const string ByAddress =
-        "To join a project another machine's broker serves, add --broker <address>.";
+        "To join a project of another computer, connect to it first: parley connect <account>@<computer>. With a tunnel of your own, add --broker <address>.";
 
     /// <summary>
     /// Chooses the project a command should act on.

@@ -32,13 +32,13 @@ internal static class SshWords
 
         if (Says("Could not resolve hostname"))
         {
-            return $"No computer called {address} was found on this network. Check the name, or use its IP address: {account}@<address>.";
+            return $"No computer called {address} was found on this network. Check the name, or use its IP address: {Typed(account, "<address>")}.";
         }
 
         if (Says("Permission denied") || Says("Too many authentication failures"))
         {
             return byKey
-                ? $"{address} no longer accepts this computer. To give it access again: parley connect {account}@{address}"
+                ? $"{address} no longer accepts this computer. To give it access again: parley connect {Typed(account, address)}"
                 : $"{address} did not accept {account} with that password. Use the name and the password you sign in to {address} with. On Windows a PIN does not work.";
         }
 
@@ -46,6 +46,10 @@ internal static class SshWords
         {
             return $"A port here that leads to {address} is used by another program. Connect again, and Parley takes another one.";
         }
+
+        // A shell would split a name at its space, and some take a backslash out.
+        static string Typed(string account, string address) =>
+            account.AsSpan().ContainsAny(' ', '\\') ? $"\"{account}@{address}\"" : $"{account}@{address}";
 
         return said.Code == 255
             ? $"Nothing answers for SSH at {address}. Check that it is on, that both computers are on the same network, and that SSH is turned on there."

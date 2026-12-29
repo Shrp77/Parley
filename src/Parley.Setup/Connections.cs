@@ -199,6 +199,7 @@ public static partial class Connections
     /// <returns>Whether it is a port no system keeps for itself.</returns>
     public static bool IsPort(int port) => port is >= 1024 and <= 65535;
 
+    // Windows has accounts with a space or an accented letter in them. A space stands only before a letter, a digit or an underscore, never before a hyphen.
     private static bool IsAccount(string? account) => account is not null && AccountName().IsMatch(account);
 
     private static bool IsAddress(string? address) => address is not null && ComputerAddress().IsMatch(address);
@@ -208,7 +209,7 @@ public static partial class Connections
         && projects.All(project => project is not null && ProjectName.IsValid(project.Name) && IsPort(project.There) && IsPort(project.Here))
         && projects.DistinctBy(project => project.Name, StringComparer.Ordinal).Count() == projects.Count;
 
-    [GeneratedRegex(@"\A(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\\)?[A-Za-z0-9_][A-Za-z0-9._+@-]{0,103}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\\)?[\p{L}\p{Nd}_](?:[\p{L}\p{M}\p{Nd}._+@-]| (?=[\p{L}\p{Nd}_])){0,103}\z", RegexOptions.CultureInvariant)]
     private static partial Regex AccountName();
 
     [GeneratedRegex(@"\A[A-Za-z0-9_][A-Za-z0-9._-]{0,239}\z", RegexOptions.CultureInvariant)]

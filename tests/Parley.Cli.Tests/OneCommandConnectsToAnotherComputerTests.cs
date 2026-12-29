@@ -101,6 +101,46 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_port_that_another_program_took_since_is_given_up_and_it_is_said()
+    {
+        _ = await Command().ConnectAsync("you@devbox", Ct);
+        using var another = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, _one);
+        another.Start();
+        var had = $"http://127.0.0.1:{_one}";
+
+        ConnectCommand Again(bool trialAnswers) => new(_ssh, Registry, [], _output, _error)
+        {
+            Answers = (address, project, _) => Task.FromResult(address == had || (project == "storefront" && !trialAnswers) ? "no" : null),
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromMilliseconds(100),
+        };
+
+        // Its broker there is only down, so nothing says whose the port is, and the agents that know it keep it.
+        Answers("storefront", "catalogue");
+        Assert.Equal(0, await Again(trialAnswers: false).ConnectAsync("you@devbox", Ct));
+        Assert.Equal(_one, Read()[0].Projects[0].Here);
+
+        Assert.Equal(0, await Again(trialAnswers: true).ConnectAsync("you@devbox", Ct));
+        Assert.NotEqual(_one, Read()[0].Projects[0].Here);
+        Assert.Contains("parley enroll <folder> --into storefront", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("--into catalogue", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_computer_is_not_kept_twice_under_two_addresses()
+    {
+        _ = await Command().ConnectAsync("you@devbox", Ct);
+
+        Assert.NotEqual(0, await Command().ConnectAsync("you@192.0.2.7", Ct));
+
+        Assert.Equal("devbox", Assert.Single(Read()).Address);
+        Assert.Contains("parley connect --remove devbox", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, await Command().RemoveAsync("devbox", Ct));
+        Assert.Equal(0, await Command().ConnectAsync("you@192.0.2.7", Ct));
+        Assert.Equal("192.0.2.7", Assert.Single(Read()).Address);
+    }
+
+    [Fact]
     public async Task What_has_not_worked_is_said_and_nothing_is_kept()
     {
         async Task Refused(string typed, string says)
@@ -119,6 +159,9 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         await Refused("you@devbox", "Parley there did not answer");
         _ssh.Said = new SshSaid(255, string.Empty, "you@devbox: Permission denied (password).");
         await Refused("you@devbox", "did not accept you with that password");
+        Assert.True(File.Exists(Connections.KeyOf(Kept, "devbox")), "devbox may hold this key since an earlier try");
+        await Refused("you@buildbox", "did not accept you with that password");
+        Assert.False(File.Exists(Connections.KeyOf(Kept, "buildbox")) || File.Exists(Connections.KeyOf(Kept, "buildbox") + ".pub"));
         _ssh.Said = PretendSsh.Answer(Answer() with { Problem = "Open Terminal (Admin)." });
         await Refused("you@devbox", "devbox gave no access. Open Terminal (Admin).");
         _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)) with { Protocol = "0.1" });
@@ -181,9 +224,20 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Theory]
+    [InlineData("you", "parley connect you@devbox")]
+    [InlineData("Zoë Smith", "parley connect \"Zoë Smith@devbox\"")]
+    [InlineData(@"corp\you", "parley connect \"corp\\you@devbox\"")]
+    public void A_command_that_is_said_can_be_typed_as_it_stands(string account, string typed) =>
+        Assert.EndsWith(typed, SshWords.Why(new SshSaid(255, string.Empty, "Permission denied (publickey)."), account, "devbox", byKey: true), StringComparison.Ordinal);
+
+    [Theory]
     [InlineData("you@devbox", "you", "devbox")]
     [InlineData(@"corp\you@devbox.local", @"corp\you", "devbox.local")]
     [InlineData("you@example.com@192.0.2.7", "you@example.com", "192.0.2.7")]
+    [InlineData("Zoë Smith@devbox", "Zoë Smith", "devbox")]
+    [InlineData("you -v@devbox", null, null)]
+    [InlineData("you @devbox", null, null)]
+    [InlineData("you$(calc)@devbox", null, null)]
     [InlineData("you@", null, null)]
     [InlineData("@devbox", null, null)]
     [InlineData("-l@devbox", null, null)]

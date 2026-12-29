@@ -174,7 +174,7 @@ public static class AutostartCommand
             $"  joins: every project this machine's Agents registry includes an agent in, from {nodeConfig}, "
             + "including one\n         included later.").ConfigureAwait(false);
         await output.WriteLineAsync(
-            "  A tunnel is yours to keep up. The node waits for it, and keeps its agents meanwhile. It starts at logon "
+            "  It keeps the connections of `parley connect` open. A tunnel of your own is yours to keep up. It starts at logon "
             + "and\n  stops at logout.").ConfigureAwait(false);
 
         return 0;
