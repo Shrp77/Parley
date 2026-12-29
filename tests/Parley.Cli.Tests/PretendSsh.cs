@@ -30,11 +30,15 @@ internal sealed class PretendSsh : ISsh
     public static SshSaid Answer(AccessAnswer answer) =>
         new(0, $"Welcome to devbox\r\n{AccessHere.AnswerMark}{JsonSerializer.Serialize(answer, AccessHere.Shape)}\r\n", string.Empty);
 
+    /// <summary>The open half of every key it makes.</summary>
+    public static string OpenHalf { get; } =
+        $"ssh-ed25519 {Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. new byte[32]])} parley";
+
     public Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, "closed half");
-        File.WriteAllText(file + ".pub", "ssh-ed25519 AAAA parley");
+        File.WriteAllText(file + ".pub", OpenHalf);
 
         return Task.FromResult<string?>(null);
     }

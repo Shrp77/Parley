@@ -66,11 +66,15 @@ internal sealed partial class ConnectCommand(
         }
 
         var key = Connections.KeyOf(_file, address);
-        var made = !File.Exists(key) || !File.Exists(key + ".pub");
-        string? open;
+        string open;
+        bool made;
 
         try
         {
+            // A half that a full disk left empty would be sent, and refused there, each time.
+            made = !File.Exists(key) || !File.Exists(key + ".pub")
+                || !GivenAccess.TryReadKey(await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false), out _);
+
             if (made)
             {
                 DeleteKey(key);
@@ -274,7 +278,7 @@ internal sealed partial class ConnectCommand(
     }
 
     /// <summary>Reads what the other computer answered.</summary>
-    /// <param name="said">What it printed. A sign-in may print lines of its own first.</param>
+    /// <param name="said">What it printed. A sign-in may print lines of its own first, and one without an end stands before the answer.</param>
     /// <param name="answer">The answer.</param>
     /// <returns>Whether there is one, and every value in it can be one.</returns>
     internal static bool TryReadAnswer(string said, out AccessAnswer answer)
@@ -282,14 +286,14 @@ internal sealed partial class ConnectCommand(
         answer = null!;
 
         if (said.Length >= Ssh.MostRead
-            || said.Split('\n').LastOrDefault(line => line.StartsWith(AccessHere.AnswerMark, StringComparison.Ordinal)) is not { } line)
+            || said.Split('\n').LastOrDefault(line => line.Contains(AccessHere.AnswerMark, StringComparison.Ordinal)) is not { } line)
         {
             return false;
         }
 
         try
         {
-            var read = StrictJson.Parse(line[AccessHere.AnswerMark.Length..].Trim()).Deserialize<AccessAnswer>(AccessHere.Shape);
+            var read = StrictJson.Parse(line[(line.IndexOf(AccessHere.AnswerMark, StringComparison.Ordinal) + AccessHere.AnswerMark.Length)..].Trim()).Deserialize<AccessAnswer>(AccessHere.Shape);
 
             if (read is not { Version: not null, Protocol: not null, Projects: { Count: <= GivenAccess.MostPorts } all }
                 || !Numbers().IsMatch(read.Version) || !Numbers().IsMatch(read.Protocol) || !GivenAccess.IsComputer(read.Computer)

@@ -666,8 +666,10 @@ connection made with that key alone.
 
 - **SSH asks the person, and Parley never answers for them**: the password goes from the terminal to SSH and is never read by Parley, and a
   fingerprint that was not accepted before is the person's to accept.
-- **The key reaches the ports of the projects on that machine's loopback address and nothing else**: no command, terminal, file transfer or other port,
-  and no port there that leads back. Whoever holds it can still do on those ports whatever §16 says a port allows.
+- **The key reaches the ports of the projects on that machine's loopback address and nothing else**: no command, terminal, file transfer or other port.
+  Whoever holds it can still do on those ports whatever §16 says a port allows. SSH has no option on a key's line against a socket file, so they can also
+  have that machine make one that leads back to them, wherever the account may write and no file is yet. Its SSH server can refuse that for everybody
+  (`AllowStreamLocalForwarding no`).
 - **The machine that was connected to keeps the say.** It lists the machines it gave access to and takes access back, without the other one.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.

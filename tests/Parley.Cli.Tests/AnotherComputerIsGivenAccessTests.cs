@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Parley.Client.Rendering;
 using Parley.Core;
 using Parley.Setup;
 using Xunit;
@@ -88,7 +89,7 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         _ = _output.GetStringBuilder().Clear();
 
         Assert.Equal(0, await AccessHere.ListAsync(_keys, Projects, _output, _error));
-        Assert.Contains($"laptop, since {DateTime.Now:yyyy-MM-dd}: catalogue, storefront", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"laptop, since {LocalTime.DayMonthYear(DateTimeOffset.Now)}: catalogue, storefront", _output.ToString(), StringComparison.Ordinal);
 
         Assert.Equal(0, await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
         Assert.Equal("ssh-rsa AAAA you@elsewhere\n", await File.ReadAllTextAsync(_keys.Path, Ct));

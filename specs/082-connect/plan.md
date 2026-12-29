@@ -15,9 +15,9 @@ that is not a sign-in one, so the known place of .NET's tools is tried next, by 
 
 `restrict` alone still lets a command run, so a fixed one takes its place. A project made later has a port that is not on the line: `connect`
 run again adds it, and asks for the password again. Said by the node's log and by `enroll` when it finds a project missing.
-`port-forwarding` alone also lets the key open a port on devbox that leads back to laptop, so `permitlisten` allows only port 1, which nothing uses.
+`port-forwarding` alone also lets the key open a port on devbox that leads back to laptop, so `permitlisten` allows only port 1, which on Linux only an administrator may open. Nothing on a key's line refuses a socket file that leads back (review, OpenSSH 8.0 to 10.0); `AllowStreamLocalForwarding no` on the server does.
 Tried on 2026-12-29 with OpenSSH 10.0 on Debian: Parley's port answered; a command, a terminal, a file transfer, another port, `localhost` in place of the
-number, a socket file, a SOCKS proxy and both forms of a way back did not. Windows' own server is still to be tried.
+number, a socket file, a SOCKS proxy and a port that leads back did not. Windows' own server is still to be tried.
 
 **D3. The node keeps it open, not another entry.** `connections.json` beside the node's registry holds, for each connection: computer, account, the key's
 file, and for each project its port there and here. The machine's node, which starts at sign-in already, runs one `ssh -N` for each and starts it again when it ends. A tunnel

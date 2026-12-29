@@ -253,11 +253,15 @@ internal sealed class Ssh : ISsh
 
         foreach (var one in said)
         {
-            _ = plain.Append(one is '\n' or '\r' or '\t' || !char.IsControl(one) ? one : ' ');
+            _ = plain.Append(one is '\n' or '\r' or '\t' || !(char.IsControl(one) || IsUnseen(one)) ? one : ' ');
         }
 
         return plain.ToString();
     }
+
+    // One that turns the order of a line round could make it say something else.
+    private static bool IsUnseen(char one) =>
+        char.GetUnicodeCategory(one) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     private static void End(Process process)
     {
