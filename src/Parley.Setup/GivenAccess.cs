@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Globalization;
 using System.Text;
@@ -84,10 +85,19 @@ public static partial class GivenAccess
 
         var body = string.Concat(closed.Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith('-')));
 
-        return Base64.IsValid(body)
-            && Convert.FromBase64String(body).AsSpan() is var bytes
-            && bytes.StartsWith("openssh-key-v1\0"u8)
-            && bytes.IndexOf(Convert.FromBase64String(key[(KeyType.Length + 1)..])) >= 0;
+        if (!Base64.IsValid(body))
+        {
+            return false;
+        }
+
+        var bytes = Convert.FromBase64String(body).AsSpan();
+        var half = Convert.FromBase64String(key[(KeyType.Length + 1)..]);
+
+        // After the open half stand the length of the rest and the rest, so one that was cut short does not end where it should.
+        return bytes.StartsWith("openssh-key-v1\0"u8)
+            && bytes.IndexOf(half) is >= 0 and var at
+            && bytes[(at + half.Length)..] is { Length: >= 4 } rest
+            && BinaryPrimitives.ReadUInt32BigEndian(rest) == rest.Length - 4;
     }
 
     /// <summary>Whether a name can stand for a computer here.</summary>
