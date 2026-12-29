@@ -60,14 +60,21 @@ internal static class AccessHere
     /// <param name="output">Where the answer goes.</param>
     /// <param name="error">Where to say what is wrong.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
-    /// <returns>The exit code. 0 also when access could not be given: why is in the answer, and any other code has the other computer look for
-    /// Parley in another folder and ask again.</returns>
+    /// <returns>The exit code. 0 also when access could not be given: why is in the answer.</returns>
+    /// <remarks>With nothing to read it says nothing, because the other computer's words run this twice where it is found twice
+    /// (<see cref="Ssh.Accepts"/>).</remarks>
     internal static async Task<int> AcceptAsync(
         TextReader input, KeysFile keys, string lockFile, IReadOnlyList<ProjectSettings> projects, TextWriter output, TextWriter error,
         CancellationToken cancellationToken)
     {
         var read = new char[MostRead];
         var length = await input.ReadBlockAsync(read, cancellationToken).ConfigureAwait(false);
+
+        if (length == 0)
+        {
+            return 0;
+        }
+
         var lines = new string(read, 0, length).Split('\n');
 
         if (length == MostRead || lines.Length < 2 || !GivenAccess.IsComputer(lines[0].TrimEnd('\r')) || !GivenAccess.TryReadKey(lines[1], out var key))

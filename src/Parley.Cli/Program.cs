@@ -1713,11 +1713,16 @@ if (verb == "connect")
                 return await AccessHere.ListAsync(keys, configuredProjects, Console.Out, Console.Error).ConfigureAwait(false);
 
             case [AccessHere.RemoveFlag, var computer]:
-                // Two computers may connect to each other. Then both are ended, and each is said.
-                return await connect.RemoveAsync(computer, token).ConfigureAwait(false) is { } removed
-                    && (removed != 0 || !AccessHere.Has(keys, computer))
-                        ? removed
-                        : await AccessHere.RemoveAsync(computer, keys, changing, Console.Out, Console.Error, token).ConfigureAwait(false);
+                // Two computers may connect to each other. Then both are ended, and each is said. One that fails does not keep the other from it.
+                var removed = await connect.RemoveAsync(computer, token).ConfigureAwait(false);
+
+                if (removed is null || AccessHere.Has(keys, computer))
+                {
+                    var taken = await AccessHere.RemoveAsync(computer, keys, changing, Console.Out, Console.Error, token).ConfigureAwait(false);
+                    removed = removed is null or 0 ? taken : removed;
+                }
+
+                return removed.Value;
 
             case [var typed] when !typed.StartsWith('-'):
                 return await connect.ConnectAsync(typed, token).ConfigureAwait(false);

@@ -672,13 +672,14 @@ connection made with that key alone.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
-  and ends it with itself. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
+  and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
   for each project its port there and the port that leads to it here. The second stays the same when it is connected again, because inclusions hold it. Only one that
   another program has taken since is given up, and then the person is told to add the agents of that project again.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason
-  one machine does not connect to two that give the same name, or to one machine at two addresses.
+  one machine does not connect to two that give the same name. One that is reached at a new address and shows the fingerprint that was accepted for the
+  old one is the same machine: its connection moves, and its ports here stay.
 
 Every broker goes on binding loopback alone (§16).
 

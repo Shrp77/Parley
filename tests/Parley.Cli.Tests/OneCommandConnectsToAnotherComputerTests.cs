@@ -80,11 +80,12 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         // The node holds the port by now.
         await using var node = _ssh.Open(Read()[0], "key").ConfigureAwait(false);
+        await using var kept = new FileStream(Connections.KeyOf(Kept, "devbox") + ".lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         Assert.Equal(0, await Command().ConnectAsync("you@DEVBOX", Ct));
 
-        var kept = Assert.Single(Read());
-        Assert.Equal(before, kept.Projects[0]);
-        Assert.Equal("catalogue", kept.Projects[1].Name);
+        var now = Assert.Single(Read());
+        Assert.Equal(before, now.Projects[0]);
+        Assert.Equal("catalogue", now.Projects[1].Name);
         Assert.Contains("catalogue, new", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("Parley keeps this open", _output.ToString(), StringComparison.Ordinal);
     }
@@ -127,18 +128,66 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
-    public async Task One_computer_is_not_kept_twice_under_two_addresses()
+    public async Task One_computer_at_a_new_address_keeps_its_ports_here()
+    {
+        var own = new ProjectSettings(ProjectName.Create("acme"), "parley.db", $"http://127.0.0.1:{_one}", null);
+        _ = await Command(own).ConnectAsync("you@devbox", Ct);
+        var before = Assert.Single(Read());
+        Assert.NotEqual(_one, before.Projects[0].Here);
+
+        // Another one that calls itself the same is not it.
+        Assert.NotEqual(0, await Command(own).ConnectAsync("you@192.0.2.7", Ct));
+        Assert.Contains("shows another fingerprint", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal("devbox", Assert.Single(Read()).Address);
+
+        _ssh.OneComputer = true;
+        Assert.Equal(0, await Command(own).ConnectAsync("you@192.0.2.7", Ct));
+
+        var now = Assert.Single(Read());
+        Assert.Equal("192.0.2.7", now.Address);
+        Assert.Equal(before.Projects, now.Projects);
+        Assert.False(File.Exists(Connections.KeyOf(Kept, "devbox")));
+        Assert.True(File.Exists(Connections.KeyOf(Kept, "192.0.2.7")));
+    }
+
+    [Fact]
+    public async Task A_connection_that_was_made_while_a_password_was_waited_for_loses_nothing()
+    {
+        // Both computers have a project on the same port, as most do.
+        _ssh.Meanwhile = () => Connections.ChangeAsync(
+            Kept, _ => [new Connection("buildbox", "buildbox", "you", [new ConnectedProject("catalogue", _one, _one)])], Ct);
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        Assert.Equal(["buildbox", "devbox"], Read().Select(one => one.Computer));
+        Assert.Equal(_one, Read()[0].Projects[0].Here);
+        Assert.NotEqual(_one, Read()[1].Projects[0].Here);
+    }
+
+    [Fact]
+    public async Task What_could_not_be_read_again_is_not_written()
     {
         _ = await Command().ConnectAsync("you@devbox", Ct);
 
-        Assert.NotEqual(0, await Command().ConnectAsync("you@192.0.2.7", Ct));
+        await Assert.ThrowsAsync<IOException>(() => Connections.ChangeAsync(
+            Kept, all => [.. all, new Connection("buildbox", "buildbox", "you", [new ConnectedProject("catalogue", _one, all[0].Projects[0].Here)])], Ct));
 
-        Assert.Equal("devbox", Assert.Single(Read()).Address);
-        Assert.Contains("parley connect --remove devbox", _error.ToString(), StringComparison.Ordinal);
-        Assert.Equal(0, await Command().RemoveAsync("devbox", Ct));
-        Assert.Equal(0, await Command().ConnectAsync("you@192.0.2.7", Ct));
-        Assert.Equal("192.0.2.7", Assert.Single(Read()).Address);
+        Assert.Equal("devbox", Assert.Single(Read()).Computer);
     }
+
+    [Fact]
+    public void Windows_words_for_a_port_in_use_are_not_taken_for_access_that_was_refused()
+    {
+        var said = new SshSaid(255, string.Empty, "bind [127.0.0.1]:28301: Permission denied\r\nchannel_setup_fwd_listener_tcpip: cannot listen to port: 28301");
+
+        Assert.Contains("is used by another program", SshWords.Why(said, "you", "devbox", byKey: true), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_fingerprints_of_a_computer_are_read_without_those_that_were_revoked() =>
+        Assert.Equal(
+            ["ssh-ed25519 AAAA", "ecdsa-sha2-nistp256 BBBB"],
+            Ssh.Keys("# Host devbox found: line 3\r\n|1|x=|y= ssh-ed25519 AAAA\r\n@revoked devbox ssh-rsa CCCC\ndevbox ecdsa-sha2-nistp256 BBBB a comment\n\n"));
 
     [Fact]
     public async Task What_has_not_worked_is_said_and_nothing_is_kept()

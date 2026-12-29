@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -95,9 +96,7 @@ public static partial class Connections
 
             var held = StrictJson.Parse(StrictJson.ReadFile(file)).Deserialize<List<Connection>>(Shape);
 
-            if (held is null || held.Count > Most || !held.TrueForAll(Usable)
-                || held.DistinctBy(one => one.Address, StringComparer.OrdinalIgnoreCase).Count() != held.Count
-                || held.SelectMany(one => one.Projects).GroupBy(project => project.Here).Any(port => port.Count() > 1))
+            if (held is null || !IsWhole(held))
             {
                 problem = $"{file} does not say what Parley writes there. Delete it and connect again.";
 
@@ -135,12 +134,34 @@ public static partial class Connections
             throw new IOException(problem);
         }
 
+        var after = change(before);
+
+        // What could not be read again would take every connection with it.
+        if (!IsWhole(after))
+        {
+            throw new IOException($"{file} cannot hold that: it names at most {Most} computers, each once, and each port once.");
+        }
+
         var pending = $"{file}.{Guid.NewGuid():N}.parley";
 
         try
         {
-            await File.WriteAllTextAsync(pending, JsonSerializer.Serialize(change(before), Shape), cancellationToken).ConfigureAwait(false);
-            File.Move(pending, file, overwrite: true);
+            await File.WriteAllTextAsync(pending, JsonSerializer.Serialize(after, Shape), cancellationToken).ConfigureAwait(false);
+
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(pending, file, overwrite: true);
+
+                    break;
+                }
+                catch (Exception busy) when (attempt < 20 && busy is IOException or UnauthorizedAccessException)
+                {
+                    // Windows refuses it while the node reads the file, which takes a moment.
+                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
         finally
         {
@@ -165,6 +186,13 @@ public static partial class Connections
             return false;
         }
     }
+
+    /// <summary>Whether a program listens on a port of this computer.</summary>
+    /// <param name="port">The port.</param>
+    /// <returns>Whether one does. The system is asked, so the port is never taken for a moment from whoever is about to open it.</returns>
+    public static bool IsListening(int port) =>
+        IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(at => at.Port == port
+            && (IPAddress.IsLoopback(at.Address) || at.Address.Equals(IPAddress.Any) || at.Address.Equals(IPAddress.IPv6Any)));
 
     /// <summary>A port of this computer that nothing uses.</summary>
     /// <param name="taken">Ports that are spoken for though nothing listens on them now.</param>
@@ -203,6 +231,10 @@ public static partial class Connections
     private static bool IsAccount(string? account) => account is not null && AccountName().IsMatch(account);
 
     private static bool IsAddress(string? address) => address is not null && ComputerAddress().IsMatch(address);
+
+    private static bool IsWhole(IReadOnlyList<Connection> all) => all.Count <= Most && all.All(Usable)
+        && all.DistinctBy(one => one.Address, StringComparer.OrdinalIgnoreCase).Count() == all.Count
+        && all.SelectMany(one => one.Projects).DistinctBy(project => project.Here).Count() == all.Sum(one => one.Projects.Count);
 
     private static bool Usable(Connection? one) => one is { Projects: { Count: <= GivenAccess.MostPorts } projects }
         && GivenAccess.IsComputer(one.Computer) && IsAddress(one.Address) && IsAccount(one.Account)

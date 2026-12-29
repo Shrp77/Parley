@@ -9,6 +9,12 @@ internal static class SshWords
         "This computer has no SSH, which Parley connects with. Windows: Settings, System, Optional features, add OpenSSH Client. "
         + "Linux: install the package openssh-client, or openssh on Fedora and Arch. macOS has it.";
 
+    /// <summary>What is said when another program has a port that leads to a computer.</summary>
+    /// <param name="address">The computer.</param>
+    /// <returns>A sentence or two with the next step.</returns>
+    internal static string PortTaken(string address) =>
+        $"A port here that leads to {address} is used by another program. Connect again, and Parley takes another one.";
+
     /// <summary>Says why a run of SSH that failed did.</summary>
     /// <param name="said">What it came to.</param>
     /// <param name="account">The account there.</param>
@@ -18,6 +24,12 @@ internal static class SshWords
     internal static string Why(SshSaid said, string account, string address, bool byKey = false)
     {
         bool Says(string words) => said.Error.Contains(words, StringComparison.OrdinalIgnoreCase);
+
+        // First: on Windows, SSH says "Permission denied" for a port as well.
+        if (Says("cannot listen to port") || Says("Address already in use") || Says("Could not request local forwarding"))
+        {
+            return PortTaken(address);
+        }
 
         if (Says("IDENTIFICATION HAS CHANGED"))
         {
@@ -40,11 +52,6 @@ internal static class SshWords
             return byKey
                 ? $"{address} no longer accepts this computer. To give it access again: parley connect {Typed(account, address)}"
                 : $"{address} did not accept {account} with that password. Use the name and the password you sign in to {address} with. On Windows a PIN does not work.";
-        }
-
-        if (Says("cannot listen to port") || Says("Address already in use") || Says("Could not request local forwarding"))
-        {
-            return $"A port here that leads to {address} is used by another program. Connect again, and Parley takes another one.";
         }
 
         // A shell would split a name at its space, and some take a backslash out.

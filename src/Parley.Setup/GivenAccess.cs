@@ -173,14 +173,14 @@ public static partial class GivenAccess
             [.. own.Groups["port"].Captures.Select(port => int.Parse(port.Value, CultureInfo.InvariantCulture))]);
     }
 
-    [GeneratedRegex(@"\A[A-Za-z0-9_][A-Za-z0-9._-]{0,62}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[A-Za-z0-9_][A-Za-z0-9._-]{0,63}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ComputerName();
 
     [GeneratedRegex(@"[^\n]*\n|[^\n]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex LineOf();
 
     [GeneratedRegex(
-        """\Arestrict,port-forwarding,(?:permitopen="127\.0\.0\.1:(?<port>[0-9]{1,5})",)+permitlisten="127\.0\.0\.1:1",command="exit" ssh-ed25519 [A-Za-z0-9+/=]+ parley:(?<computer>[A-Za-z0-9_][A-Za-z0-9._-]{0,62})(?: (?<since>[0-9-]{10}))?\r?\n?\z""",
+        """\Arestrict,port-forwarding,(?:permitopen="127\.0\.0\.1:(?<port>[0-9]{1,5})",)+permitlisten="127\.0\.0\.1:1",command="exit" ssh-ed25519 [A-Za-z0-9+/=]+ parley:(?<computer>[A-Za-z0-9_][A-Za-z0-9._-]{0,63})(?: (?<since>[0-9-]{10}))?\r?\n?\z""",
         RegexOptions.CultureInvariant)]
     private static partial Regex OwnLine();
 }

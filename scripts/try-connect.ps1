@@ -113,6 +113,9 @@ $node | Stop-Process -Force; Start-Sleep 1
 $node = Node
 Check 'it is opened after the node was ended by force' (Until { (Open) -and (Tunnels).Count -eq 1 }) (Get-Content "$temp/node-*.log")
 $run = Run $parley @('connect', $account)
+$second = Node; Start-Sleep 5
+Check 'a second node leaves the connection to the first' ((Open) -and (Tunnels).Count -eq 1 -and (Get-Content "$temp/node-*.log" -Raw) -match 'another node on this computer') (Get-Content "$temp/node-*.log")
+$second | Stop-Process -Force
 Check 'connecting again beside the node changes nothing' ($run.Code -eq 0 -and $run.Said -match 'keeps this open' -and @(Get-Content $keys | Where-Object { $_ -match 'parley:laptop' }).Count -eq 1) $run
 
 '== The key does nothing else'
@@ -137,6 +140,25 @@ Check 'a name nobody has' ($run.Said -match 'No computer called') $run
 # Where there is a console SSH waits at it for an answer, and elsewhere it gives up. It never goes on.
 $run = Run $parley @('connect', "$me@127.0.0.1") 10
 Check 'a fingerprint nobody accepted' ($run.Code -ne 0 -and $run.Said -notmatch 'Connected') $run
+
+if ($IsWindows) {
+    '== It connects whatever shell SSH opens there'
+    foreach ($shell in (Get-Command powershell.exe).Source, (Get-Command pwsh.exe).Source) {
+        New-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell -Value $shell -PropertyType String -Force | Out-Null
+        $run = Run $parley @('connect', $account)
+        Check (Split-Path $shell -Leaf) ($run.Code -eq 0 -and $run.Said -match 'Connected to ') $run
+    }
+    Remove-ItemProperty HKLM:\SOFTWARE\OpenSSH -Name DefaultShell
+}
+
+'== It is let go'
+$first = (Ports)[0]
+$node | Stop-Process -Force; Start-Sleep 1
+Check 'a node ended by force leaves it open' ((Answers $first) -and (Tunnels).Count -eq 1)
+Copy-Item $key "$temp/key"; $only[3] = "$temp/key"
+if (-not $IsWindows) { chmod 600 "$temp/key" } else { icacls "$temp/key" /inheritance:r /grant "${me}:F" | Out-Null }
+$run = Run $parley @('connect', '--remove', 'localhost')
+Check 'removing it ends it then too' ($run.Code -eq 0 -and (Tunnels).Count -eq 0 -and -not (Answers $first)) $run
 
 '== It is taken back'
 Remove-Item Env:PARLEY_MACHINE, Env:PARLEY_CONFIG, Env:PARLEY_NODE_CONFIG

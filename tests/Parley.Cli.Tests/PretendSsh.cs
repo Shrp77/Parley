@@ -14,6 +14,12 @@ internal sealed class PretendSsh : ISsh
     /// <summary>What each connection that is opened ends with at once, or null while it stays open.</summary>
     public SshSaid? Refuses { get; set; }
 
+    /// <summary>What happens while the other computer is asked, as when the password is waited for.</summary>
+    public Func<Task> Meanwhile { get; set; } = () => Task.CompletedTask;
+
+    /// <summary>Whether every address shows the same fingerprint.</summary>
+    public bool OneComputer { get; set; }
+
     /// <summary>What was sent to the other computer.</summary>
     public List<string> Sent { get; } = [];
 
@@ -33,12 +39,15 @@ internal sealed class PretendSsh : ISsh
         return Task.FromResult<string?>(null);
     }
 
-    public Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken)
+    public async Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken)
     {
         Sent.Add(input);
+        await Meanwhile();
 
-        return Task.FromResult(Said);
+        return Said;
     }
+
+    public Task<bool> IsSameAsync(string one, string other, CancellationToken cancellationToken) => Task.FromResult(OneComputer);
 
     public ITunnel Open(Connection to, string key)
     {

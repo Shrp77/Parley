@@ -387,7 +387,8 @@ parley enroll ~/src/orders --into acme
 ```
 
 - **You made another project on `devbox`?** Run `parley connect you@devbox` again. It adds what is new.
-- **`devbox` has another address now?** Run `parley connect --remove devbox`, then connect to the new address.
+- **`devbox` has another address now?** Run `parley connect` with the new one, such as `parley connect you@192.168.1.20`.
+  The agents on `laptop` go on working.
 - **You want to see who is connected?** `parley connect --list`, on either computer.
 - **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`. Its key no
   longer signs in. A connection that is open at that moment ends when `devbox` or its SSH server restarts.

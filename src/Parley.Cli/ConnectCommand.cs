@@ -85,6 +85,7 @@ internal sealed partial class ConnectCommand(
         await output.WriteLineAsync($"Asking {address} for access. It may ask for {account}'s password there, which Parley does not see.").ConfigureAwait(false);
 
         var said = await ssh.AskAsync(account, address, $"{MachineName.Current}\n{open}\n", error, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (!TryReadAnswer(said.Output, out var answer))
         {
@@ -127,39 +128,74 @@ internal sealed partial class ConnectCommand(
             return await FailAsync(Unavailable, $"{answer.Computer} has no project yet. Make one there, and connect again.").ConfigureAwait(false);
         }
 
-        var before = known.FirstOrDefault(one => Same(one, address));
-        var others = known.Where(one => !Same(one, address)).ToList();
+        // The same computer at a new address: its ports here come along, because the agents here know it by them.
+        var old = known.FirstOrDefault(one => !Same(one, address) && IsCalled(one, answer.Computer));
+        var moves = old is not null && !known.Any(one => Same(one, address)) && await ssh.IsSameAsync(old.Address, address, cancellationToken).ConfigureAwait(false);
 
-        if (others.FirstOrDefault(one => string.Equals(one.Computer, answer.Computer, StringComparison.OrdinalIgnoreCase)) is { } namesake)
+        Connection? Before(IEnumerable<Connection> all) => all.FirstOrDefault(one => Same(one, address) || (moves && Same(one, old!.Address)));
+
+        if (old is not null && !moves)
         {
-            return await FailAsync(
-                Unavailable,
-                $"This computer connects to one called {namesake.Computer} already, as {namesake.Account}@{namesake.Address}. If that is the same computer at an old address, run "
-                    + $"`parley connect --remove {namesake.Address}` and connect again. If it is another one, give one of them another name.").ConfigureAwait(false);
+            return await FailAsync(Unavailable, Namesake(old)).ConfigureAwait(false);
         }
 
-        var connection = new Connection(answer.Computer, address, account, Ports(answer.Projects, before, others));
-        var (failed, silent) = await CheckAsync(connection, key, cancellationToken).ConfigureAwait(false);
+        var spoken = known.SelectMany(one => one.Projects).Select(project => project.Here).ToHashSet();
+        var trial = new Connection(answer.Computer, address, account, [.. answer.Projects.Select(project =>
+        {
+            var port = Connections.FreePort(spoken);
+            _ = spoken.Add(port);
+
+            return new ConnectedProject(project.Name, project.Port, port);
+        })]);
+        var (failed, silent) = await CheckAsync(trial, key, cancellationToken).ConfigureAwait(false);
 
         if (failed is not null)
         {
             return await FailAsync(Unavailable, failed).ConfigureAwait(false);
         }
 
-        var moved = await MovedAsync(connection, before, key, silent, cancellationToken).ConfigureAwait(false);
-        connection = connection with { Projects = [.. connection.Projects.Select(project => moved.GetValueOrDefault(project.Name, project))] };
+        var lost = await LostAsync(Before(known), silent, cancellationToken).ConfigureAwait(false);
+        Connection? connection = null, before = null, namesake = null;
+        List<Connection> others = [];
 
         try
         {
+            // Chosen from what the file holds now. A password may have been waited for since it was read, and another connection made meanwhile.
             await Connections.ChangeAsync(
-                _file, now => [.. now.Where(one => !Same(one, address)), connection], cancellationToken).ConfigureAwait(false);
+                _file,
+                now =>
+                {
+                    before = Before(now);
+                    others = [.. now.Where(one => one != before)];
+                    namesake = others.FirstOrDefault(one => IsCalled(one, answer.Computer));
+
+                    if (namesake is not null)
+                    {
+                        return now;
+                    }
+
+                    connection = new Connection(answer.Computer, address, account, Ports(answer.Projects, before, others, lost));
+
+                    return [.. others, connection];
+                },
+                cancellationToken).ConfigureAwait(false);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
             return await FailAsync(CannotCreate, $"The connection could not be kept: {Inert.Line(refused.Message)}").ConfigureAwait(false);
         }
 
-        await SayAsync(connection, before, others, moved.Keys, cancellationToken).ConfigureAwait(false);
+        if (connection is null)
+        {
+            return await FailAsync(Unavailable, Namesake(namesake!)).ConfigureAwait(false);
+        }
+
+        if (before is not null && !Same(before, address))
+        {
+            Discard(before);
+        }
+
+        await SayAsync(connection, before, others, key, cancellationToken).ConfigureAwait(false);
 
         return 0;
     }
@@ -214,7 +250,7 @@ internal sealed partial class ConnectCommand(
                 },
                 cancellationToken).ConfigureAwait(false);
 
-            gone.ForEach(one => DeleteKey(Connections.KeyOf(_file, one.Address)));
+            gone.ForEach(Discard);
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
@@ -224,7 +260,7 @@ internal sealed partial class ConnectCommand(
         foreach (var one in gone)
         {
             await output.WriteLineAsync(
-                $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects.\n"
+                $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects. If you connect again, add each of them again.\n"
                 + $"{one.Computer} still has the key on its list. To take it off, run this on {one.Computer}: parley connect --remove {MachineName.Current}").ConfigureAwait(false);
         }
 
@@ -269,7 +305,8 @@ internal sealed partial class ConnectCommand(
     }
 
     // The port it had here, for the agents that were told of it. Then the one it has there, which is easier to follow. Then any.
-    private List<ConnectedProject> Ports(IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others)
+    private List<ConnectedProject> Ports(
+        IReadOnlyList<ProjectHere> there, Connection? before, IReadOnlyList<Connection> others, IReadOnlySet<int> lost)
     {
         var had = (before?.Projects ?? []).ToDictionary(project => project.Name, project => project.Here, StringComparer.Ordinal);
         var taken = others.SelectMany(one => one.Projects).Select(project => project.Here)
@@ -280,7 +317,7 @@ internal sealed partial class ConnectCommand(
 
         foreach (var project in there)
         {
-            var here = had.TryGetValue(project.Name, out var kept) ? kept
+            var here = had.TryGetValue(project.Name, out var kept) && !lost.Contains(kept) ? kept
                 : !taken.Contains(project.Port) && Connections.IsFree(project.Port) ? project.Port
                 : Connections.FreePort(taken);
 
@@ -291,52 +328,52 @@ internal sealed partial class ConnectCommand(
         return given;
     }
 
-    // Those whose port here another program has taken, each with another port. A port is another program's when it is in use, the project does not
-    // answer there though it does through the trial, and it is not the node's own SSH that holds it, which may be slow to see that it was cut off.
-    private async Task<Dictionary<string, ConnectedProject>> MovedAsync(
-        Connection connection, Connection? before, string key, IReadOnlyList<string> silent, CancellationToken cancellationToken)
+    // The ports here that another program has taken since. A port is another program's when it is in use, the project does not answer there though it
+    // does through the trial, and it is not the node's own SSH that holds it, which may be slow to see that it was cut off.
+    private async Task<HashSet<int>> LostAsync(Connection? before, IReadOnlyList<string> silent, CancellationToken cancellationToken)
     {
-        var moved = new Dictionary<string, ConnectedProject>(StringComparer.Ordinal);
+        HashSet<int> lost = [];
 
-        if (before is null || ConnectionKeeper.IsHeld(key))
+        if (before is null || ConnectionKeeper.IsHeld(Connections.KeyOf(_file, before.Address)))
         {
-            return moved;
+            return lost;
         }
 
-        var taken = before.Projects.Concat(connection.Projects).Select(project => project.Here).ToHashSet();
-
-        foreach (var project in connection.Projects.Where(project => before.Projects.Any(one => one.Here == project.Here) && !silent.Contains(project.Name)))
+        foreach (var project in before.Projects.Where(project => !silent.Contains(project.Name) && Connections.IsListening(project.Here)))
         {
-            if (!Connections.IsFree(project.Here) && await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false) is not null)
+            if (await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false) is not null)
             {
-                moved[project.Name] = project with { Here = Connections.FreePort(taken) };
-                _ = taken.Add(moved[project.Name].Here);
+                _ = lost.Add(project.Here);
             }
         }
 
-        return moved;
+        return lost;
     }
 
-    // Why it does not work, or the projects that do not answer now. Through ports of its own, because the node may hold the recorded ones already.
+    private static string Namesake(Connection one) =>
+        $"This computer connects to one called {one.Computer} already, as {one.Account}@{one.Address}, and this one shows another fingerprint. If it is another computer, give "
+        + $"one of them another name. If it is the same one, installed again, run `parley connect --remove {one.Address}`, connect again, and add its agents here again.";
+
+    // Its key and what a node left running with it. A node that runs lets go of it by itself.
+    private void Discard(Connection one)
+    {
+        var key = Connections.KeyOf(_file, one.Address);
+
+        ConnectionKeeper.LetGo(key);
+        DeleteKey(key);
+    }
+
+    // Why it does not work, or the projects that do not answer now. The ports are for this alone, because the node may hold the recorded ones already.
     private async Task<(string? Problem, IReadOnlyList<string> Silent)> CheckAsync(Connection connection, string key, CancellationToken cancellationToken)
     {
-        var taken = connection.Projects.Select(project => project.Here).ToHashSet();
-        List<ConnectedProject> trial = [];
-
-        foreach (var project in connection.Projects)
-        {
-            trial.Add(project with { Here = Connections.FreePort(taken) });
-            _ = taken.Add(trial[^1].Here);
-        }
-
-        var tunnel = ssh!.Open(connection with { Projects = trial }, key);
+        var tunnel = ssh!.Open(connection, key);
         await using var ends = tunnel.ConfigureAwait(false);
         using var late = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         late.CancelAfter(OpensWithin);
 
         try
         {
-            while (!tunnel.Ended.IsCompleted && Connections.IsFree(trial[0].Here))
+            while (!tunnel.Ended.IsCompleted && !Connections.IsListening(connection.Projects[0].Here))
             {
                 await Task.Delay(100, late.Token).ConfigureAwait(false);
             }
@@ -351,7 +388,7 @@ internal sealed partial class ConnectCommand(
             return (SshWords.Why(await tunnel.Ended.ConfigureAwait(false), connection.Account, connection.Address, byKey: true), []);
         }
 
-        var answered = await Task.WhenAll(trial.Select(async project =>
+        var answered = await Task.WhenAll(connection.Projects.Select(async project =>
             (project.Name, Problem: await Answers(project.Address, project.Name, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false);
         var silent = answered.Where(one => one.Problem is not null).Select(one => one.Name).ToList();
 
@@ -369,7 +406,7 @@ internal sealed partial class ConnectCommand(
     }
 
     private async Task SayAsync(
-        Connection connection, Connection? before, IReadOnlyList<Connection> others, IEnumerable<string> moved, CancellationToken cancellationToken)
+        Connection connection, Connection? before, IReadOnlyList<Connection> others, string key, CancellationToken cancellationToken)
     {
         await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
 
@@ -384,7 +421,8 @@ internal sealed partial class ConnectCommand(
                 $"  {project.Name}{(added ? ", new" : string.Empty)}{(clash is null ? string.Empty : $": agents here cannot join it, because {clash}")}").ConfigureAwait(false);
         }
 
-        foreach (var project in moved)
+        foreach (var project in connection.Projects
+            .Where(project => before?.Projects.FirstOrDefault(one => one.Name == project.Name) is { } had && had.Here != project.Here).Select(project => project.Name))
         {
             await output.WriteLineAsync(
                 $"Another program uses the port that led to {project}, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")
@@ -396,7 +434,7 @@ internal sealed partial class ConnectCommand(
 
         try
         {
-            while (Connections.IsFree(connection.Projects[0].Here))
+            while (!ConnectionKeeper.IsKept(key) || !Connections.IsListening(connection.Projects[0].Here))
             {
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
@@ -425,6 +463,8 @@ internal sealed partial class ConnectCommand(
             File.Delete(half);
         }
     }
+
+    private static bool IsCalled(Connection one, string computer) => string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase);
 
     private static bool Same(Connection one, string address) => string.Equals(one.Address, address, StringComparison.OrdinalIgnoreCase);
 

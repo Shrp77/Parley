@@ -64,7 +64,6 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("laptop\n")]
     [InlineData("-x\nKEY\n")]
     [InlineData("laptop\ncommand=\"calc\" KEY\n")]
@@ -73,6 +72,9 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
     {
         Assert.NotEqual(0, await Accept(sent.Replace("KEY", Key, StringComparison.Ordinal), Projects));
         Assert.NotEqual(0, await Accept($"laptop\n{Key} {new string('x', 9000)}", Projects));
+        _ = _error.GetStringBuilder().Clear();
+        Assert.Equal(0, await Accept(string.Empty, Projects));
+        Assert.Empty(_error.ToString() + _output);
 
         Assert.False(File.Exists(_keys.Path));
         Assert.Empty(_output.ToString());

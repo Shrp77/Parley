@@ -81,7 +81,7 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
 
     /// <summary>Changes it, with nobody else of Parley's changing it meanwhile.</summary>
     /// <param name="change">Gives what it should hold for what it holds.</param>
-    /// <param name="lockFile">A file of Parley's own that is held while it changes.</param>
+    /// <param name="lockFile">A file of Parley's own that is held while it changes. The administrators' file has one beside it instead.</param>
     /// <param name="cancellationToken">Ends the wait for the lock.</param>
     /// <returns>A task that completes once the file holds it.</returns>
     /// <remarks>
@@ -92,8 +92,11 @@ public sealed record KeysFile(string Path, bool OfAdministrators)
     {
         ArgumentNullException.ThrowIfNull(change);
 
-        _ = Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(lockFile))!);
-        using var held = await HoldAsync(lockFile, cancellationToken).ConfigureAwait(false);
+        // Each administrator has a folder of Parley's own, and one file of keys is for all of them.
+        var locked = OfAdministrators ? Path + ".parley-lock" : lockFile;
+
+        _ = Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(locked))!);
+        using var held = await HoldAsync(locked, cancellationToken).ConfigureAwait(false);
 
         var before = Read();
         var after = change(before);

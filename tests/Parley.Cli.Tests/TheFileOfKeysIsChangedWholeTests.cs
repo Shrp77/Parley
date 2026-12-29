@@ -46,6 +46,22 @@ public sealed class TheFileOfKeysIsChangedWholeTests : IDisposable
     }
 
     [Fact]
+    public async Task The_administrators_file_has_one_lock_for_all_of_them()
+    {
+        var keys = File_(administrators: true);
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(keys.Path)!);
+        Task changing;
+
+        await using (new FileStream(keys.Path + ".parley-lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None).ConfigureAwait(false))
+        {
+            changing = keys.ChangeAsync(held => held, Lock, Ct);
+            Assert.NotSame(changing, await Task.WhenAny(changing, Task.Delay(300, Ct)));
+        }
+
+        await changing;
+    }
+
+    [Fact]
     public async Task On_windows_only_administrators_and_the_system_may_use_the_administrators_file()
     {
         // The file is theirs alone from the moment it is made, so an ordinary window cannot even put it in place. The smoke runner is one of them.

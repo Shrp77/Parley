@@ -185,7 +185,9 @@ public static class MachineNode
         var code = 0;
 
         var keeper = new ConnectionKeeper(Ssh.Find(), Connections.Beside(catalogueFile), output);
-        using var letGo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        // Not with the node's own end: its agents are stopped first, and what they still send goes over these.
+        using var letGo = new CancellationTokenSource();
         var connections = keeper.RunAsync(letGo.Token);
 
         try
@@ -298,20 +300,25 @@ public static class MachineNode
         }
         finally
         {
-            foreach (var joined in running.Values)
+            try
             {
-                var finished = await joined.StopAsync().ConfigureAwait(false);
+                foreach (var joined in running.Values)
+                {
+                    var finished = await joined.StopAsync().ConfigureAwait(false);
 
-                code = code == 0 ? finished : code;
+                    code = code == 0 ? finished : code;
+                }
+
+                if (ours)
+                {
+                    await NodeCommand.StopEveryoneAsync(residents, output).ConfigureAwait(false);
+                }
             }
-
-            if (ours)
+            finally
             {
-                await NodeCommand.StopEveryoneAsync(residents, output).ConfigureAwait(false);
+                await letGo.CancelAsync().ConfigureAwait(false);
+                await connections.ConfigureAwait(false);
             }
-
-            await letGo.CancelAsync().ConfigureAwait(false);
-            await connections.ConfigureAwait(false);
         }
 
         return code;

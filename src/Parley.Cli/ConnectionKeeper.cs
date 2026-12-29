@@ -12,6 +12,8 @@ namespace Parley.Cli;
 /// <remarks>
 /// <b>The file is watched</b>, as the Agents registry is: a computer connected while this runs is reached at once, and one that was removed is let go. A file
 /// that cannot be read changes nothing until it can. One that is not there costs a look every two seconds and nothing else.
+/// <b>One node of a machine keeps a connection.</b> It holds a file for as long, which the system lets go of when the node ends in any way. A second
+/// node waits for that, and an SSH that is noted while nobody holds the file was left behind.
 /// </remarks>
 internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output)
 {
@@ -91,7 +93,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         var began = Stopwatch.StartNew();
 
         while (ssh is not null && began.Elapsed < most && Connections.TryRead(file, out var wanted, out _)
-            && wanted.Any(one => one.Projects.Count > 0 && Connections.IsFree(one.Projects[0].Here)))
+            && wanted.Any(one => one.Projects.Count > 0 && !Connections.IsListening(one.Projects[0].Here)))
         {
             await Task.Delay(100, cancellationToken).ConfigureAwait(false);
         }
@@ -112,6 +114,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         var key = Connections.KeyOf(file, to.Address);
         var wait = FirstWait;
         string? said = null;
+        using var mine = await HoldAsync(to, key, cancellationToken).ConfigureAwait(false);
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -121,6 +124,12 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             try
             {
                 EndLeftBehind(key);
+
+                // Looked at first, because once SSH was started a port in use says that it is connected.
+                if (to.Projects.Any(project => Connections.IsListening(project.Here)))
+                {
+                    throw new PortTakenException();
+                }
 
                 var tunnel = ssh!.Open(to, key);
                 await using var ends = tunnel.ConfigureAwait(false);
@@ -138,6 +147,10 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 break;
+            }
+            catch (PortTakenException)
+            {
+                why = SshWords.PortTaken(to.Address);
             }
 #pragma warning disable CA1031 // One computer that cannot be reached must not end the node, whatever the reason.
             catch (Exception failed)
@@ -167,14 +180,99 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             wait = wait * 2 < LongestWait ? wait * 2 : LongestWait;
         }
 
-        Forget(key);
+        if (mine is not null)
+        {
+            Forget(key);
+        }
+    }
+
+    // Held until the connection is let go. Null when it was cancelled, or when no file can be held here, which must not keep it from being opened.
+    private async Task<FileStream?> HoldAsync(Connection to, string key, CancellationToken cancellationToken)
+    {
+        for (var tries = 0; !cancellationToken.IsCancellationRequested; tries++)
+        {
+            if (TryHold(key, out var held))
+            {
+                return held;
+            }
+
+            // The second time, because a command looks for a moment whether it is held.
+            if (tries == 1)
+            {
+                await output.WriteLineAsync($"{to.Computer}: another node on this computer keeps this connection open. This one takes over when that one ends.")
+                    .ConfigureAwait(false);
+            }
+
+            try
+            {
+                await Task.Delay(LooksEvery, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    // Whether no other node keeps it. What is held is null where it cannot be known.
+    private static bool TryHold(string key, out FileStream? held)
+    {
+        held = null;
+
+        try
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(key)!);
+            held = new FileStream(key + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether a node of this machine keeps the connection of a key.</summary>
+    /// <param name="key">The file of the key.</param>
+    /// <returns>Whether one does now.</returns>
+    internal static bool IsKept(string key)
+    {
+        if (!File.Exists(key + ".lock"))
+        {
+            return false;
+        }
+
+        var free = TryHold(key, out var held);
+        held?.Dispose();
+
+        return !free;
+    }
+
+    /// <summary>Ends the SSH that a node which was ended by force left behind for a key. One that a node keeps is that node's to end.</summary>
+    /// <param name="key">The file of the key.</param>
+    internal static void LetGo(string key)
+    {
+        if (TryHold(key, out var held))
+        {
+            using (held)
+            {
+                EndLeftBehind(key);
+                Forget(key);
+            }
+        }
     }
 
     private async Task<bool> OpenedAsync(Connection to, ITunnel tunnel, bool again, CancellationToken cancellationToken)
     {
         while (to.Projects.Count > 0 && !tunnel.Ended.IsCompleted && !cancellationToken.IsCancellationRequested)
         {
-            if (!Connections.IsFree(to.Projects[0].Here))
+            if (Connections.IsListening(to.Projects[0].Here))
             {
                 await output.WriteLineAsync($"{to.Computer}: connected{(again ? " again" : string.Empty)}.").ConfigureAwait(false);
 
@@ -258,6 +356,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             // It names a process that has ended.
         }
     }
+
+    private sealed class PortTakenException : Exception;
 
     // To the second: Linux works the moment out from the clock, which may be set in between.
     private static string Started(Process process) =>

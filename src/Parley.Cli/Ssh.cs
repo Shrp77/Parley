@@ -39,6 +39,13 @@ internal interface ISsh
     /// <returns>What came of it.</returns>
     Task<SshSaid> AskAsync(string account, string address, string input, TextWriter error, CancellationToken cancellationToken);
 
+    /// <summary>Whether two addresses lead to one computer.</summary>
+    /// <param name="one">An address.</param>
+    /// <param name="other">Another.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>Whether the person accepted one and the same fingerprint for both.</returns>
+    Task<bool> IsSameAsync(string one, string other, CancellationToken cancellationToken);
+
     /// <summary>Opens a connection that leads ports here to ports there, and asks nobody anything.</summary>
     /// <param name="to">The computer, and the ports.</param>
     /// <param name="key">The file of the key.</param>
@@ -60,11 +67,12 @@ internal sealed class Ssh : ISsh
 {
     /// <summary>What the other computer runs.</summary>
     /// <remarks>
-    /// The second is for a sign-in on Linux or macOS that does not know the folder of .NET's tools: SSH starts in the account's own folder, and
-    /// Windows' <c>cmd</c> reads the same words. It runs only when the first was not found, because <c>--accept</c> says what is wrong in its answer.
-    /// That the first was not found goes with the answer, where nobody is shown it.
+    /// <b>Two lines, because that is what every shell reads</b>: PowerShell before 7 has no <c>||</c>, and <c>cmd</c> stops at the end of the first.
+    /// The second is for a sign-in on Linux or macOS that does not know the folder of .NET's tools: SSH starts in the account's own folder. Where the
+    /// first was found, nothing is left for the second to read, and <c>--accept</c> then says nothing. That one was not found goes with the
+    /// answer, where nobody is shown it.
     /// </remarks>
-    internal const string Accepts = "parley connect --accept 2>&1 || \".dotnet/tools/parley\" connect --accept";
+    internal const string Accepts = "parley connect --accept 2>&1\n.dotnet/tools/parley connect --accept 2>&1";
 
     /// <summary>The most of an answer that is read.</summary>
     internal const int MostRead = 64 * 1024;
@@ -142,7 +150,35 @@ internal sealed class Ssh : ISsh
     }
 
     /// <inheritdoc/>
+    public async Task<bool> IsSameAsync(string one, string other, CancellationToken cancellationToken)
+    {
+        var keys = await KnownAsync(one, cancellationToken).ConfigureAwait(false);
+
+        return (await KnownAsync(other, cancellationToken).ConfigureAwait(false)).Any(keys.Contains);
+    }
+
+    /// <inheritdoc/>
     public ITunnel Open(Connection to, string key) => new Tunnel(Start(_ssh, ToOpen(to, key)));
+
+    private async Task<IReadOnlyList<string>> KnownAsync(string address, CancellationToken cancellationToken)
+    {
+        using var asked = Start(_keygen, ["-F", address.ToLowerInvariant()]);
+        asked.StandardInput.Close();
+
+        return Keys((await SaidAsync(asked, null, cancellationToken).ConfigureAwait(false)).Output);
+    }
+
+    /// <summary>The keys among the lines of a file of known computers.</summary>
+    /// <param name="lines">The lines: names, the type and the key. One with a mark before it, such as a key that was revoked, is none.</param>
+    /// <returns>The type and the key of each.</returns>
+    internal static IReadOnlyList<string> Keys(string lines) =>
+    [
+        .. lines.Split('\n')
+            .Where(line => line.Length > 0 && line[0] is not ('#' or '@'))
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(words => words.Length >= 3)
+            .Select(words => $"{words[1]} {words[2]}"),
+    ];
 
     private static Process Start(string program, IReadOnlyList<string> arguments, bool alone = true)
     {
