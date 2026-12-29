@@ -1,5 +1,5 @@
-using System.Globalization;
 using System.Text.Json;
+using Parley.Client.Rendering;
 using Parley.Core;
 using Parley.Setup;
 
@@ -137,7 +137,7 @@ internal static class AccessHere
 
         foreach (var one in given)
         {
-            var since = one.Since is { } day ? $", since {day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}" : string.Empty;
+            var since = one.Since is { } day ? $", since {LocalTime.DayMonthYear(new DateTimeOffset(day.ToDateTime(new TimeOnly(12, 0))))}" : string.Empty;
             var may = one.Ports.Where(names.ContainsKey).Select(port => names[port]).Order(StringComparer.Ordinal).ToList();
 
             await output.WriteLineAsync($"{one.Computer}{since}: {(may.Count > 0 ? string.Join(", ", may) : "no project that is still here")}").ConfigureAwait(false);

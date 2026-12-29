@@ -66,11 +66,15 @@ internal sealed partial class ConnectCommand(
         }
 
         var key = Connections.KeyOf(_file, address);
-        var made = !File.Exists(key) || !File.Exists(key + ".pub");
-        string? open;
+        string open;
+        bool made;
 
         try
         {
+            // A half that a full disk left empty would be sent, and refused there, each time.
+            made = !File.Exists(key) || !File.Exists(key + ".pub")
+                || !GivenAccess.TryReadKey(await File.ReadAllTextAsync(key + ".pub", cancellationToken).ConfigureAwait(false), out _);
+
             if (made)
             {
                 DeleteKey(key);

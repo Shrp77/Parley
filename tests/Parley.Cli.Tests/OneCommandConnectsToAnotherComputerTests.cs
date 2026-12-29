@@ -59,7 +59,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     {
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
 
-        Assert.Equal($"{MachineName.Current}\nssh-ed25519 AAAA parley\n", Assert.Single(_ssh.Sent));
+        Assert.Equal($"{MachineName.Current}\n{PretendSsh.OpenHalf}\n", Assert.Single(_ssh.Sent));
         var kept = Assert.Single(Read());
         Assert.Equal(("devbox", "devbox", "you"), (kept.Computer, kept.Address, kept.Account));
         Assert.Equal([new ConnectedProject("storefront", _one, _one)], kept.Projects);
@@ -301,6 +301,26 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     [InlineData("{")]
     public void An_answer_with_a_value_that_cannot_be_one_is_none(string json) =>
         Assert.False(ConnectCommand.TryReadAnswer($"{AccessHere.AnswerMark}{json}\n", out _));
+
+    [Fact]
+    public void No_address_has_its_key_where_a_half_of_another_one_goes()
+    {
+        string[] files = [.. new[] { "acme", "acme.pub", "acme.lock", "acme.running", "acme." }.Select(address => Connections.KeyOf(Kept, address))];
+
+        Assert.Equal(Connections.KeyOf(Kept, "acme"), Connections.KeyOf(Kept, "ACME"));
+        Assert.All(files, file => Assert.Matches("^to-[0-9a-f]{64}$", Path.GetFileName(file)));
+        Assert.Equal(files.Length, files.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_half_that_was_left_empty_is_made_again()
+    {
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        await File.WriteAllTextAsync(Connections.KeyOf(Kept, "devbox") + ".pub", string.Empty, Ct);
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.Contains("ssh-ed25519 AAAAC3", _ssh.Sent[^1], StringComparison.Ordinal);
+    }
 
     [Fact]
     public void An_answer_is_found_after_what_a_sign_in_prints_without_ending_its_line()

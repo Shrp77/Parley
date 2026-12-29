@@ -11,12 +11,13 @@ namespace Parley.Setup;
 /// <param name="Ports">The ports of Parley it may reach.</param>
 public sealed record AccessGiven(string Computer, DateOnly? Since, IReadOnlyList<int> Ports);
 
-/// <summary>The lines of an SSH file of keys that let another computer reach Parley here, and nothing else (feature 082).</summary>
+/// <summary>The lines of an SSH file of keys that let another computer reach Parley here (feature 082).</summary>
 /// <remarks>
 /// <para>
-/// <b>The key does nothing but reach Parley's ports.</b> <c>restrict</c> refuses a terminal and the forwarding of keys and
+/// <b>The key is for reaching Parley's ports.</b> <c>restrict</c> refuses a terminal and the forwarding of keys and
 /// windows, and still lets a command run, so a fixed one takes its place. <c>permitopen</c> names each port. <c>permitlisten</c>
-/// allows only port 1, which nothing uses: with no word on it the key could open a port here that leads back to the other computer.
+/// allows only port 1, which on Linux only an administrator may open: with no word on it the key could open any port here that leads back to
+/// the other computer. No option here refuses a socket file that leads back; only the SSH server's <c>AllowStreamLocalForwarding</c> does.
 /// </para>
 /// <para>
 /// <b>Only Parley's own lines are touched</b>, known by the mark at their end. The rest of the file is a person's, and comes back byte

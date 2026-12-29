@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Parley.Configuration;
@@ -55,12 +57,16 @@ public static partial class Connections
     /// <param name="file">The file of connections.</param>
     /// <param name="address">The computer's address.</param>
     /// <returns>Its path. The open half is beside it, with <c>.pub</c> after its name.</returns>
+    /// <remarks>
+    /// Named by a hash and not by the address: <c>acme.pub</c> is an address too, and its key would be where the open half of <c>acme</c>'s
+    /// goes, which is sent. Windows also takes a name with a dot at its end for the one without.
+    /// </remarks>
     public static string KeyOf(string file, string address)
     {
         ArgumentNullException.ThrowIfNull(address);
 
         return IsAddress(address)
-            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "keys", "to-" + address.ToLowerInvariant())
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(file))!, "keys", "to-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(address.ToLowerInvariant()))))
             : throw new ArgumentException("That is not a computer's address.", nameof(address));
     }
 

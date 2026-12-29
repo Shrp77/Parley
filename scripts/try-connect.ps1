@@ -119,7 +119,7 @@ $second | Stop-Process -Force
 Check 'connecting again beside the node changes nothing' ($run.Code -eq 0 -and $run.Said -match 'keeps this open' -and @(Get-Content $keys | Where-Object { $_ -match 'parley:laptop' }).Count -eq 1) $run
 
 '== The key does nothing else'
-$key = Join-Path $laptop 'keys/to-localhost'
+$key = (Get-ChildItem (Join-Path $laptop 'keys') -Filter 'to-*' | Where-Object Extension -EQ '')[0].FullName
 $only = '-F', 'none', '-i', $key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5'
 $run = Run ssh ($only + @($account, 'echo RAN')) 20
 Check 'no command' ($run.Code -ge 0 -and $run.Said -notmatch 'RAN') $run
