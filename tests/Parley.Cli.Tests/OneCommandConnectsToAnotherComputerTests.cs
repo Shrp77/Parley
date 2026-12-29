@@ -57,6 +57,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     private ConnectCommand Command(params ProjectSettings[] here) => new(_ssh, Registry, () => here, _output, _error)
     {
         Answers = (_, project, _) => Task.FromResult(_silent.Contains(project) ? "no" : null),
+        EntryHere = () => LogonEntry.None,
         OpensWithin = TimeSpan.FromSeconds(5),
         KeptWithin = TimeSpan.FromMilliseconds(100),
     };
@@ -232,9 +233,10 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task That_it_is_open_after_a_restart_is_said_only_when_Parley_starts_by_itself(bool starts)
+    [InlineData(LogonEntry.Broker, true)]
+    [InlineData(LogonEntry.Node, true)]
+    [InlineData(LogonEntry.None, false)]
+    public async Task That_it_is_open_after_a_restart_is_said_only_when_Parley_starts_by_itself(object entry, bool starts)
     {
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
         using var node = await Connections.HoldAsync(Connections.KeyOf(Kept, "devbox"), Ct);
@@ -244,7 +246,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         {
             Answers = (_, _, _) => Task.FromResult<string?>(null),
             Holds = _ => true,
-            StartsBySelf = () => starts,
+            EntryHere = () => (LogonEntry)entry,
             OpensWithin = TimeSpan.FromSeconds(5),
             KeptWithin = TimeSpan.FromSeconds(5),
         };
@@ -253,6 +255,29 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.Equal(starts, _output.ToString().Contains("also after a restart", StringComparison.Ordinal));
         Assert.Equal(!starts, _output.ToString().Contains("Parley keeps this open while it runs", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(LogonEntry.Broker, true, "parley broker start")]
+    [InlineData(LogonEntry.Broker, false, "parley broker start")]
+    [InlineData(LogonEntry.None, true, "parley autostart install --hidden")]
+    [InlineData(LogonEntry.None, false, "parley autostart install --agent-only --hidden")]
+    [InlineData(LogonEntry.Node, false, "parley autostart install --agent-only --hidden")]
+    [InlineData(LogonEntry.Node, true, "parley autostart install --agent-only --hidden")]
+    public async Task The_command_that_starts_Parley_never_gives_a_computer_two_nodes(object entry, bool own, string command)
+    {
+        ProjectSettings[] here = own ? [new(ProjectName.Create("acme"), "parley.db", $"http://127.0.0.1:{_one}", null)] : [];
+        var connect = new ConnectCommand(_ssh, Registry, () => here, _output, _error)
+        {
+            Answers = (_, _, _) => Task.FromResult<string?>(null),
+            EntryHere = () => (LogonEntry)entry,
+            OpensWithin = TimeSpan.FromSeconds(5),
+            KeptWithin = TimeSpan.FromMilliseconds(100),
+        };
+
+        Assert.Equal(0, await connect.ConnectAsync("you@devbox", Ct));
+
+        Assert.EndsWith($"at every sign-in: {command}", _output.ToString().TrimEnd(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -294,6 +319,54 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_removal_waits_for_the_node_and_ends_what_it_left_when_it_was_ended_by_force()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        var key = Connections.KeyOf(Kept, "devbox");
+        using var left = LeftSsh.Start(key);
+        var node = new FileStream(key + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var removes = Command().RemoveAsync("devbox", Ct);
+        await Task.Delay(300, Ct);
+        Assert.False(removes.IsCompleted);
+        Assert.False(left.Ended);
+
+        // The node is gone before it has looked.
+        await node.DisposeAsync();
+        Assert.Equal(0, await removes);
+        Assert.True(left.Ended);
+        Assert.DoesNotContain("has not closed", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_computer_that_is_reached_at_a_new_address_lets_go_of_the_old_connection()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        using var left = LeftSsh.Start(Connections.KeyOf(Kept, "devbox"));
+        _ssh.OneComputer = true;
+
+        Assert.Equal(0, await Command().ConnectAsync("you@192.0.2.20", Ct));
+
+        Assert.Equal("192.0.2.20", Assert.Single(Read()).Address);
+        Assert.True(left.Ended);
+    }
+
+    [Fact]
+    public async Task A_removal_that_a_node_does_not_follow_says_so()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        await using var node = new FileStream(Connections.KeyOf(Kept, "devbox") + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var removal = new ConnectCommand(_ssh, Registry, () => [], _output, _error) { LetsGoWithin = TimeSpan.FromMilliseconds(100) };
+
+        Assert.Equal(0, await removal.RemoveAsync("devbox", Ct));
+
+        Assert.Contains("has not closed the connection to devbox yet", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_connection_that_is_kept_open_leaves_the_persons_list_of_fingerprints_as_it_is()
     {
         Answers("storefront");
@@ -301,6 +374,17 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         // Without it SSH adds and removes the other computer's keys in known_hosts by itself, with nobody there.
         Assert.Contains("UpdateHostKeys=no", Ssh.ToOpen(Read()[0], "key"));
+    }
+
+    [Fact]
+    public async Task A_computer_that_gets_the_number_another_one_had_is_still_known_by_its_name()
+    {
+        Answers("storefront");
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        // SSH before 8.5 checks the number too, and refuses it for good after a router has given it to another computer.
+        Assert.Contains("CheckHostIP=no", Ssh.ToAsk("you", "devbox"));
+        Assert.Contains("CheckHostIP=no", Ssh.ToOpen(Read()[0], "key"));
     }
 
     [Theory]

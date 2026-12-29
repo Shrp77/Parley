@@ -150,6 +150,7 @@ parley connect <account>@<computer>   reach the projects of another computer fro
                                       The person runs this in a terminal: SSH asks for a password there
 parley connect --list                 the computers this one connects to, and those given access here
 parley connect --remove <computer>    end that, on either of the two. The person's to decide
+                                      On the one that gave access, an open connection stays until it restarts
 
 parley registry                       every registered agent, with its workspace
 parley open                           conversations with an exchange still open, and who is in

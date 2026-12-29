@@ -34,11 +34,14 @@ internal sealed partial class ConnectCommand(
     /// <summary>Whether SSH of this machine's node runs for a key.</summary>
     internal Func<string, bool> Holds { get; init; } = ConnectionKeeper.IsHeld;
 
-    /// <summary>Whether Parley starts by itself when the person signs in to this computer.</summary>
-    internal Func<bool> StartsBySelf { get; init; } = AutostartCommand.StartsBySelf;
+    /// <summary>What starts Parley when the person signs in to this computer.</summary>
+    internal Func<LogonEntry> EntryHere { get; init; } = AutostartCommand.EntryHere;
 
     /// <summary>How long a new connection has to open.</summary>
     internal TimeSpan OpensWithin { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long the node has to let go of a connection that is no longer recorded.</summary>
+    internal TimeSpan LetsGoWithin { get; init; } = 3 * ServeCommand.WatchInterval;
 
     /// <summary>How long the node has to open it once it is recorded.</summary>
     internal TimeSpan KeptWithin { get; init; } = TimeSpan.FromSeconds(10);
@@ -204,7 +207,7 @@ internal sealed partial class ConnectCommand(
 
         if (before is not null && !Same(before, address))
         {
-            ConnectionKeeper.LetGo(Connections.KeyOf(_file, before.Address));
+            _ = await ConnectionKeeper.LetGoAsync(Connections.KeyOf(_file, before.Address), LetsGoWithin, cancellationToken).ConfigureAwait(false);
             await SayStayedAsync(stayed).ConfigureAwait(false);
         }
 
@@ -276,14 +279,19 @@ internal sealed partial class ConnectCommand(
             return null;
         }
 
-        // What a node left running with it. A node that runs lets go of it by itself.
-        gone.ForEach(one => ConnectionKeeper.LetGo(Connections.KeyOf(_file, one.Address)));
-
         foreach (var one in gone)
         {
+            var closed = await ConnectionKeeper.LetGoAsync(Connections.KeyOf(_file, one.Address), LetsGoWithin, cancellationToken).ConfigureAwait(false);
+
             await output.WriteLineAsync(
                 $"This computer no longer connects to {one.Computer}. Agents here can no longer reach its projects. If you connect again, add each of them again.\n"
                 + $"{one.Computer} still has the key on its list. To take it off, run this on {one.Computer}: parley connect --remove {MachineName.Current}").ConfigureAwait(false);
+
+            if (!closed)
+            {
+                await output.WriteLineAsync($"Parley on this computer has not closed the connection to {one.Computer} yet. It does so as soon as it can.")
+                    .ConfigureAwait(false);
+            }
         }
 
         foreach (var key in stayed)
@@ -598,7 +606,8 @@ internal sealed partial class ConnectCommand(
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync(StartsBySelf() ? ConnectWords.Kept : ConnectWords.KeptWhileItRuns).ConfigureAwait(false);
+            await output.WriteLineAsync(EntryHere() is not LogonEntry.None ? ConnectWords.Kept : ConnectWords.KeptWhileItRuns(ToStart(LogonEntry.None)))
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && ConnectionKeeper.IsKept(key))
         {
@@ -606,9 +615,20 @@ internal sealed partial class ConnectCommand(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            await output.WriteLineAsync(ConnectWords.NotKept).ConfigureAwait(false);
+            await output.WriteLineAsync(ConnectWords.NotKept(ToStart(EntryHere()))).ConfigureAwait(false);
         }
     }
+
+    /// <summary>The command that has Parley run here, now and at every sign-in.</summary>
+    /// <param name="entry">What starts it at sign-in now.</param>
+    /// <returns>The command.</returns>
+    /// <remarks><b>Never one entry beside the other</b>: the broker runs a node, and a computer has one (SPEC.md 4.1.2). Two would each be told to start the same agents.</remarks>
+    private string ToStart(LogonEntry entry) => entry switch
+    {
+        LogonEntry.Broker => "parley broker start",
+        LogonEntry.None when projects().Count > 0 => "parley autostart install --hidden",
+        _ => ConnectWords.KeepCommand,
+    };
 
     private async Task<int> FailAsync(int code, string why)
     {

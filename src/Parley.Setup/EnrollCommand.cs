@@ -311,6 +311,18 @@ public static class EnrollCommand
         }
     }
 
+    /// <summary>What to do when the broker at the end of a connection does not answer.</summary>
+    /// <param name="registry">This machine's Agents registry, beside which the connections are.</param>
+    /// <param name="address">The address the project is reached at.</param>
+    /// <returns>What to do, or null when no connection has that address.</returns>
+    private static string? ByConnection(string registry, string address) =>
+        Connections.TryRead(Connections.Beside(registry), out var connections, out _)
+        && connections.FirstOrDefault(one => one.Projects.Any(project => project.Address == address)) is { } there
+            ? $"It is on {there.Computer}: the connection to it is not open, or Parley there is not running. Parley on this computer keeps the "
+                + "connection open. If it is not running, start it with `parley broker start`, or on a computer that has no broker with "
+                + "`parley autostart install --agent-only --hidden`."
+            : null;
+
     /// <summary>Says why an address cannot be enrolled into, and refuses.</summary>
     /// <param name="into">The project named with <c>--into</c>.</param>
     /// <param name="broker">The address given.</param>
@@ -1155,7 +1167,8 @@ public static class EnrollCommand
             && project is { } target
             && !string.IsNullOrWhiteSpace(target.Endpoint)
             && await Registering.UnreachableAsync(
-                target.Endpoint, target.Name.Value, cancellationToken, confirm: byAddress is not null).ConfigureAwait(false)
+                target.Endpoint, target.Name.Value, cancellationToken, confirm: byAddress is not null,
+                elsewhere: byAddress is null ? null : ByConnection(ResolveNodeConfig(nodeConfig.Value), byAddress)).ConfigureAwait(false)
                 is { } unreachableBroker)
         {
             problems.Add(unreachableBroker);
@@ -1636,8 +1649,8 @@ public static class EnrollCommand
               "       parley enroll <folder> --into <project>\n"
             : byAddress is not null
                 ? $"  1. This machine's node, which starts the agent when work for it arrives in {named}.\n"
-                  + "     Runs at every logon by `parley autostart install --agent-only --hidden`. One that runs already picks this up\n"
-                  + "     within seconds.\n"
+                  + "     One that runs already picks this up within seconds. `parley autostart status` says whether Parley starts at every logon.\n"
+                  + "     If not: `parley autostart install --hidden`, with `--agent-only` too on a machine with no projects of its own.\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
         // Including starts each agent, so the only step for the person is chasing whichever did not come up.

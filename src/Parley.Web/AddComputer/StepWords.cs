@@ -170,13 +170,14 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             ],
             [
                 New($"connect to {here.Name}", [$"parley connect {ConnectWords.Target(choices.Account, choices.Host)}"]),
-                new Prints("When it worked, it ends like this", [ConnectWords.Connected(here.Name), .. served.Select(project => "  " + project), ConnectWords.NotKept]),
+                new Prints("When it worked, it ends like this", [ConnectWords.Connected(here.Name), .. served.Select(project => "  " + project), ConnectWords.NotKept(ConnectWords.KeepCommand)]),
             ]),
         new Part(
             "Keep it open",
             [
                 "Parley on the new computer keeps the connection open. This starts it now, and each time you sign in to that computer.",
                 $"Did the first command end with **{ConnectWords.Kept.TrimEnd('.')}**? Then it runs already, and you can go on.",
+                "Did it end with another command than the one below? Then use that one: Parley was set up on that computer in another way.",
             ],
             [
                 New("keep it open", [ConnectWords.KeepCommand]),

@@ -13,7 +13,8 @@ namespace Parley.Cli;
 /// <b>The file is watched</b>, as the Agents registry is: a computer connected while this runs is reached at once, and one that was removed is let go. A file
 /// that cannot be read changes nothing until it can. One that is not there costs a look every two seconds and nothing else.
 /// <b>One node of a machine keeps a connection.</b> It holds a file for as long, which the system lets go of when the node ends in any way. A second
-/// node waits for that, and an SSH that is noted while nobody holds the file was left behind.
+/// node waits for that, and an SSH that is noted while nobody holds the file was left behind. One whose connection is no longer recorded is ended by
+/// whichever node looks next, because nobody will open that connection again and find it.
 /// </remarks>
 internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output)
 {
@@ -43,6 +44,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             {
                 if (Connections.TryRead(file, out var wanted, out var problem))
                 {
+                    var recorded = wanted;
+
                     if (wanted.Count > 0 && ssh is null)
                     {
                         problem = SshWords.NotHere;
@@ -60,6 +63,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
                         var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                         kept[want.Address] = (want, stop, KeepAsync(want, stop.Token));
                     }
+
+                    EndUnrecorded(recorded);
                 }
 
                 if (problem is not null && problem != said)
@@ -163,7 +168,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             if (why != said)
             {
                 said = why;
-                await output.WriteLineAsync($"{to.Computer}: {why} Parley goes on trying.").ConfigureAwait(false);
+                await output.WriteLineAsync($"{to.Computer} is not connected. Parley goes on trying. {why}").ConfigureAwait(false);
             }
 
             wait = began.Elapsed > Held ? FirstWait : wait;
@@ -182,6 +187,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
         if (mine is not null)
         {
+            // Stopped before it opened one of its own, it still holds what another node left.
+            EndLeftBehind(key);
             Forget(key);
         }
     }
@@ -254,17 +261,73 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         return !free;
     }
 
-    /// <summary>Ends the SSH that a node which was ended by force left behind for a key. One that a node keeps is that node's to end.</summary>
-    /// <param name="key">The file of the key.</param>
-    internal static void LetGo(string key)
+    /// <summary>Waits until no node keeps the connection of a key, and ends the SSH that one which was ended by force left behind for it.</summary>
+    /// <param name="key">The file of the key, whose connection is no longer recorded.</param>
+    /// <param name="within">How long a node has to see that, which looks every two seconds.</param>
+    /// <param name="cancellationToken">Ends the wait.</param>
+    /// <returns>Whether it is let go. Otherwise the node that keeps it, or the next one, does that later.</returns>
+    /// <remarks><b>Waited for, and not left to the node</b>: one that is ended by force before it has looked would leave its SSH open, after the person
+    /// was told that the connection is gone.</remarks>
+    internal static async Task<bool> LetGoAsync(string key, TimeSpan within, CancellationToken cancellationToken)
     {
-        if (TryHold(key, out var held))
+        for (var began = Stopwatch.StartNew(); !LetGo(key);)
         {
-            using (held)
+            if (began.Elapsed > within)
             {
-                EndLeftBehind(key);
-                Forget(key);
+                return false;
             }
+
+            try
+            {
+                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Whether no node keeps it. One that a node keeps is that node's to end.
+    private static bool LetGo(string key)
+    {
+        if (!TryHold(key, out var held))
+        {
+            return false;
+        }
+
+        using (held)
+        {
+            EndLeftBehind(key);
+            Forget(key);
+        }
+
+        return true;
+    }
+
+    private void EndUnrecorded(IReadOnlyList<Connection> recorded)
+    {
+        try
+        {
+            var keys = Path.GetDirectoryName(Connections.KeyOf(file, "any"))!;
+
+            if (!Directory.Exists(keys))
+            {
+                return;
+            }
+
+            var known = recorded.Select(one => Connections.KeyOf(file, one.Address)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var key in Directory.EnumerateFiles(keys, "to-*.running").Select(note => note[..^".running".Length]).Where(key => !known.Contains(key)).ToList())
+            {
+                _ = LetGo(key);
+            }
+        }
+        catch (Exception unread) when (unread is IOException or UnauthorizedAccessException)
+        {
+            // Looked at again in a moment.
         }
     }
 

@@ -172,7 +172,9 @@ const string Help = """
                                                        project was added there
       parley connect --list                            the computers this one connects to, and
                                                        those that were given access to it
-      parley connect --remove <computer>               end that, on whichever of the two you are
+      parley connect --remove <computer>               end that, on whichever of the two you are.
+                                                       One that is open on the computer that gave
+                                                       access stays open until that one restarts
 
       parley registry                                  every registered agent, with its workspace
       parley files list [--conversation <id>]          the files placed: name, size, sha256,
@@ -1894,7 +1896,7 @@ if (upProjectByAddress is null
         // Each command is told the way on it can take (review, lens 3, round 2, PR #122). `up` can join by address; a
         // client given an address already has where to connect, and --project only names what this machine lacks.
         var wayOn = verb == "up"
-            ? " " + ProjectResolution.ByAddress
+            ? " " + ProjectResolution.UpByAddress
             : explicitBroker && !string.IsNullOrWhiteSpace(projectName)
                 ? " --broker already says where to connect: leave out --project, which names a project this machine does not describe."
                 : string.Empty;

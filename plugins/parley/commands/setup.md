@@ -80,8 +80,10 @@ the user to run this once in a terminal of their own, because SSH asks for their
 parley connect <account>@<that machine>
 ```
 
-It names the projects this machine can reach from then on, and step 3 finds them by name with `--into`.
-Nothing else changes in step 3.
+It names the projects this machine can reach. Step 3 finds them by name with `--into`, but only while Parley runs on
+this machine, because that keeps the connection open. The last line `parley connect` prints says whether it does, and gives the command to
+run if it does not. Ask the user for that line. If it gives a command, have the user run that before step 3, and give the
+connection half a minute to open.
 
 Only if the user keeps an SSH tunnel of their own instead (`ssh -N -L 19100:127.0.0.1:19100
 user@that-machine`), add `--broker` with the tunnel's local end:

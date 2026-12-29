@@ -99,6 +99,33 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_project_of_this_machine_comes_before_one_of_that_name_on_another_computer()
+    {
+        await Connections.ChangeAsync(
+            Connections.Beside(Registry), _ => [new("devbox", "devbox", "you", [new ConnectedProject("test", 19100, Loopback.FreePort())])], Ct);
+        ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+
+        var (code, output, error) = await EnrollAsync(Checkout("orders"), "--into", "test", null, own);
+
+        Assert.True(code == 0, output + error);
+        Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
+        Assert.Null(registry.ProjectsOf(Assert.Single(registry.Identities))["test"].Broker);
+    }
+
+    [Fact]
+    public async Task A_connection_that_is_not_open_is_named_and_not_a_broker_to_start_here()
+    {
+        await Connections.ChangeAsync(
+            Connections.Beside(Registry), _ => [new("devbox", "devbox", "you", [new ConnectedProject("acme", 19100, Loopback.FreePort())])], Ct);
+
+        var (code, _, error) = await EnrollAsync(Checkout("orders"), "--into", "acme", null);
+
+        Assert.NotEqual(0, code);
+        Assert.Contains("It is on devbox: the connection to it is not open", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Start it first", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_address_for_a_project_this_machine_describes_is_refused()
     {
         var checkout = Checkout("orders");

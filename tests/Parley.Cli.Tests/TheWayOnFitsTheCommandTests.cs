@@ -75,7 +75,10 @@ public sealed class TheWayOnFitsTheCommandTests : IDisposable
         var said = Run("up", "--project", "beta");
 
         Assert.Contains("No project named 'beta'", said, StringComparison.Ordinal);
-        Assert.Contains(ProjectResolution.ByAddress, said, StringComparison.Ordinal);
+        Assert.Contains(ProjectResolution.UpByAddress, said, StringComparison.Ordinal);
+
+        // It does not look at the connections, so connecting is no way on (review of PR #185).
+        Assert.DoesNotContain("parley connect", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,7 +87,7 @@ public sealed class TheWayOnFitsTheCommandTests : IDisposable
         var said = Run("up", "--project", "Bad Name", "--broker", Dead);
 
         Assert.Contains("'Bad Name' is not a project name", said, StringComparison.Ordinal);
-        Assert.DoesNotContain(ProjectResolution.ByAddress, said, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProjectResolution.UpByAddress, said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -115,7 +118,7 @@ public sealed class TheWayOnFitsTheCommandTests : IDisposable
         // Neither refusal: the variable's own ("PARLEY_PROJECT is 'beta'") nor a project named.
         Assert.DoesNotContain("PARLEY_PROJECT is 'beta'", said, StringComparison.Ordinal);
         Assert.DoesNotContain("No project named", said, StringComparison.Ordinal);
-        Assert.DoesNotContain(ProjectResolution.ByAddress, said, StringComparison.Ordinal);
+        Assert.DoesNotContain(ProjectResolution.UpByAddress, said, StringComparison.Ordinal);
     }
 
     [Fact]

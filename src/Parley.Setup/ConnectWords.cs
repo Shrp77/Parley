@@ -6,19 +6,23 @@ namespace Parley.Setup;
 /// </summary>
 public static class ConnectWords
 {
-    /// <summary>The command that has Parley keep the connections of a computer open.</summary>
+    /// <summary>The command that has Parley keep the connections of a computer open, on one with no broker and no projects of its own.</summary>
     public const string KeepCommand = "parley autostart install --agent-only --hidden";
 
     /// <summary>What is said when Parley runs there already, and starts by itself.</summary>
     public const string Kept = "Parley keeps this open, also after a restart.";
 
     /// <summary>What is said when Parley runs there already, and does not start by itself.</summary>
-    public const string KeptWhileItRuns =
-        $"Parley keeps this open while it runs, but it does not start by itself on this computer. To start it at every sign-in: {KeepCommand}";
+    /// <param name="command">The command that has it start by itself.</param>
+    /// <returns>The words.</returns>
+    public static string KeptWhileItRuns(string command) =>
+        $"Parley keeps this open while it runs, but it does not start by itself on this computer. To start it at every sign-in: {command}";
 
     /// <summary>What is said when it does not.</summary>
-    public const string NotKept =
-        $"Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: {KeepCommand}";
+    /// <param name="command">The command that starts it.</param>
+    /// <returns>The words.</returns>
+    public static string NotKept(string command) =>
+        $"Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: {command}";
 
     /// <summary>What a person types for an account on a computer.</summary>
     /// <param name="account">The account.</param>
