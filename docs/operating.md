@@ -851,7 +851,8 @@ test runs ends, the fourth starts by itself.
   Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as
   taken for up to a minute.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.
-- **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
+- **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. Work that Parley
+  has measured can wait at another amount: a small test goes at less, and a large build needs more. To choose the amount
   yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
   above half the computer's memory counts as half. On Linux, run `systemctl --user edit parley-broker`, add these two lines, and save (on a
   machine set up with `--agent-only` the name is `parley-node`):
