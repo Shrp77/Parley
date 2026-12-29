@@ -1054,7 +1054,7 @@ if [ "$agent_only" = "1" ]; then
     else
         echo "Next, with the account and the name of the computer that has the projects:"
         echo "  parley connect <account>@<computer>"
-        echo "  parley autostart install --agent-only --hidden"
+        echo "  parley autostart install --agent-only"
         echo "  parley enroll <folder> --into <project>"
     fi
 

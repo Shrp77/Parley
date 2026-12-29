@@ -1208,7 +1208,7 @@ if ($AgentOnly) {
     else {
         Write-Host 'Next, with the account and the name of the computer that has the projects:'
         Write-Host '  parley connect <account>@<computer>'
-        Write-Host '  parley autostart install --agent-only --hidden'
+        Write-Host '  parley autostart install --agent-only'
         Write-Host '  parley enroll <folder> --into <project>'
     }
 
