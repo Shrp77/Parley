@@ -194,7 +194,11 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         {
             // Stopped before it opened one of its own, it still holds what another node left.
             EndLeftBehind(key);
-            Forget(key);
+
+            if (!IsHeld(key))
+            {
+                Forget(key);
+            }
         }
     }
 
@@ -235,7 +239,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
         try
         {
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(key)!);
+            Ssh.MakeFolderOf(key);
             held = new FileStream(key + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
             return true;
@@ -470,6 +474,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     {
         try
         {
+            // Never through a link that stands there.
+            File.Delete(key + ".noting");
             File.WriteAllText(key + ".noting", string.Create(CultureInfo.InvariantCulture, $"{what} {Seconds(started)}"));
             File.Move(key + ".noting", key + ".running", overwrite: true);
         }

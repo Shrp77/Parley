@@ -82,7 +82,7 @@ internal static class SshWords
     /// <param name="said">What asking it came to.</param>
     /// <returns>Whether it did. A wrong password is told by SSH's own "please try again".</returns>
     internal static bool HadTooManyKeys(SshSaid said) =>
-        said.Code == 255 && said.Error.Contains("Too many authentication failures", StringComparison.OrdinalIgnoreCase)
+        said.Code == 255 && said.WithKeys && said.Error.Contains("Too many authentication failures", StringComparison.OrdinalIgnoreCase)
         && !said.Error.Contains("please try again", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a computer that refused takes keys and no password.</summary>

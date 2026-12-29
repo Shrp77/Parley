@@ -60,6 +60,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         EntryHere = () => LogonEntry.None,
         OpensWithin = TimeSpan.FromSeconds(5),
         KeptWithin = TimeSpan.FromMilliseconds(100),
+        InterruptedWithin = TimeSpan.Zero,
     };
 
     private IReadOnlyList<Connection> Read()
@@ -374,6 +375,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         // Without it SSH adds and removes the other computer's keys in known_hosts by itself, with nobody there.
         Assert.Contains("UpdateHostKeys=no", Ssh.ToOpen(Read()[0], "key"));
+        Assert.Contains("IdentityFile=none", Ssh.ToOpen(Read()[0], "key"));
     }
 
     [Fact]
@@ -499,6 +501,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.True(SshWords.HadTooManyKeys(said));
         Assert.Contains("Take those that are not for devbox out of the agent", SshWords.Why(said, "you", "devbox"), StringComparison.Ordinal);
+        Assert.Contains("did not accept you with that password", SshWords.Why(said with { WithKeys = false }, "you", "devbox"), StringComparison.Ordinal);
         Assert.Contains("PubkeyAuthentication=no", Ssh.ToAsk("you", "devbox", withKeys: false));
         Assert.DoesNotContain("PubkeyAuthentication=no", Ssh.ToAsk("you", "devbox"));
     }
@@ -582,6 +585,33 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal(Connections.KeyOf(Kept, "acme"), Connections.KeyOf(Kept, "ACME"));
         Assert.All(files, file => Assert.Matches("^to-[0-9a-f]{64}$", Path.GetFileName(file)));
         Assert.Equal(files.Length, files.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_was_interrupted_is_not_explained_as_a_failure(bool asked)
+    {
+        // SSH gets the same Ctrl+C, and here it ends before this command has heard of it.
+        using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _ssh.Said = asked ? new SshSaid(130, string.Empty, string.Empty) : PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)));
+        _ssh.Refuses = asked ? null : new SshSaid(255, string.Empty, string.Empty);
+        void Later() => interrupted.CancelAfter(TimeSpan.FromMilliseconds(200));
+        _ssh.Meanwhile = () =>
+        {
+            if (asked)
+            {
+                Later();
+            }
+
+            return Task.CompletedTask;
+        };
+        _ssh.Opening = Later;
+        var connect = new ConnectCommand(_ssh, Registry, () => [], _output, _error) { EntryHere = () => LogonEntry.None, InterruptedWithin = TimeSpan.FromSeconds(30) };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connect.ConnectAsync("you@devbox", interrupted.Token));
+
+        Assert.Equal(string.Empty, _error.ToString());
     }
 
     [Fact]

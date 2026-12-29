@@ -43,6 +43,9 @@ internal sealed partial class ConnectCommand(
     /// <summary>How long the node has to let go of a connection that is no longer recorded.</summary>
     internal TimeSpan LetsGoWithin { get; init; } = 3 * ServeCommand.WatchInterval;
 
+    /// <summary>How long a Ctrl+C has to arrive here before a failure is explained. SSH gets the same one, and may end before this command has heard of it.</summary>
+    internal TimeSpan InterruptedWithin { get; init; } = TimeSpan.FromSeconds(1);
+
     /// <summary>How long the node has to open it once it is recorded.</summary>
     internal TimeSpan KeptWithin { get; init; } = TimeSpan.FromSeconds(10);
 
@@ -89,6 +92,8 @@ internal sealed partial class ConnectCommand(
 
         if (!TryReadAnswer(said.Output, out var answer))
         {
+            await Task.Delay(InterruptedWithin, cancellationToken).ConfigureAwait(false);
+
             // Nobody was let in, so nothing there can hold the key. A mistyped name would leave one here each time.
             if (made && said.Code == 255)
             {
@@ -158,6 +163,8 @@ internal sealed partial class ConnectCommand(
 
         if (failed is not null)
         {
+            await Task.Delay(InterruptedWithin, cancellationToken).ConfigureAwait(false);
+
             return await FailAsync(Unavailable, failed).ConfigureAwait(false);
         }
 
