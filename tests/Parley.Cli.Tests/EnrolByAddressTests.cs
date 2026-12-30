@@ -77,6 +77,26 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task One_that_leaves_agents_here_at_two_addresses_says_so_until_all_are_at_one()
+    {
+        Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
+        const string Elsewhere = "http://127.0.0.1:19999";
+        await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace(_broker.Address, Elsewhere, StringComparison.Ordinal), Ct);
+
+        var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+        Assert.Contains("this computer runs none of them there until all are at one", output, StringComparison.Ordinal);
+        Assert.Contains("orders", output[output.IndexOf("At another address:", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.Contains($"parley enroll <folder> --into test --broker {_broker.Address}", output, StringComparison.Ordinal);
+
+        (code, output, error) = await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+        Assert.DoesNotContain("Careful", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_project_of_a_connection_needs_no_address_and_two_of_one_name_are_not_chosen_between()
     {
         var port = new Uri(_broker.Address).Port;

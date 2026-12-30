@@ -605,19 +605,23 @@ public static class NodeCommand
         {
             // Ctrl+C, which is how this command is meant to end.
         }
-        catch (RpcException failure) when (failure.StatusCode == StatusCode.Cancelled && cancellationToken.IsCancellationRequested)
+        catch (RpcException failure) when (IsAnOutage(failure) && cancellationToken.IsCancellationRequested)
         {
             // **Ctrl+C, SIGTERM or SIGHUP, arriving as the node's stream ending.** The stream is cancelled from this side,
             // which gRPC reports as an RpcException rather than an OperationCanceledException: told as "the broker refused
             // that" and exit 74, a `systemctl stop` of `parley up` read as a failed stop (review, lens 1 run A on 6561e9ea).
+            // A broker reached through a connection to another computer goes with it: the same signal ends its SSH.
         }
         catch (RpcException failure) when (failure.StatusCode == StatusCode.Unavailable)
         {
-            await output.WriteLineAsync(
-                $"No broker is listening at {endpoint}. Start one with `parley serve`.")
-                .ConfigureAwait(false);
+            if (!await Interruption.ArrivesAsync(Interruption.Late, cancellationToken).ConfigureAwait(false))
+            {
+                await output.WriteLineAsync(
+                    $"No broker is listening at {endpoint}. Start one with `parley serve`.")
+                    .ConfigureAwait(false);
 
-            return Unavailable;
+                return Unavailable;
+            }
         }
         catch (RpcException failure) when (failure.StatusCode is StatusCode.AlreadyExists or StatusCode.FailedPrecondition)
         {

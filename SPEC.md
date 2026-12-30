@@ -677,7 +677,7 @@ connection made with that key alone.
   Taking it back refuses the next sign-in; a connection that is open then lasts until that machine restarts, and the person is told so.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
-- **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
+- **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second or two at first and at most every 30 seconds,
   and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. What a node that was ended by force left open is ended by the next one, also when its connection was removed. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
   for each project its port there and the port that leads to it here. The two are the same number only where it is free and one of those Parley gives its own projects:
   the other machine never chooses what answers on this one at an address that is known as something else. The second stays the same when it is connected again, because inclusions hold it. Only one that
@@ -686,7 +686,8 @@ connection made with that key alone.
 - **A machine has one node (§4.1.2), so the person is told to start the one it has**: the broker's where the broker starts at logon, or where
   nothing does and the machine has projects of its own; the node's alone otherwise. The entry that starts the node alone is not installed where the broker's is.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
-  refused until an address says which.
+  refused until an address says which. A node joins a project name at one address, so all agents of a machine are in the same one of the two; an enrolment that leaves
+  them at two says so.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason
   one machine does not connect to two that give the same name. One that is reached at a new address and shows the fingerprint that was accepted for the
   old one is the same machine: its connection moves, and its ports here stay.

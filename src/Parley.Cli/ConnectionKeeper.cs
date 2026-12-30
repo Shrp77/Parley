@@ -27,8 +27,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     /// <summary>Set once this machine's node is asked to stop, which is before its connections are let go: its agents finish what they are doing first.</summary>
     internal CancellationToken NodeStops { get; init; }
 
-    /// <summary>How long that has to arrive before a connection that ended is spoken of. A Ctrl+C ends SSH as well, and may reach it first.</summary>
-    internal TimeSpan SaysAfter { get; init; } = TimeSpan.FromSeconds(1);
+    /// <summary>How long that has to arrive before a connection that ended is spoken of (<see cref="Interruption"/>).</summary>
+    internal TimeSpan SaysAfter { get; init; } = Interruption.Late;
 
     /// <summary>The longest wait.</summary>
     internal static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
@@ -207,16 +207,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     {
         using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, NodeStops);
 
-        try
-        {
-            await Task.Delay(SaysAfter, either.Token).ConfigureAwait(false);
-
-            return false;
-        }
-        catch (OperationCanceledException)
-        {
-            return true;
-        }
+        return await Interruption.ArrivesAsync(SaysAfter, either.Token).ConfigureAwait(false);
     }
 
     // Held until the connection is let go. Null when it was cancelled, or when no file can be held here, which must not keep it from being opened.

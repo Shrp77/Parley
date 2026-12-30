@@ -129,11 +129,25 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         var here = Read().Single(one => one.Computer == "devbox").Projects.Single(one => one.Name == "storefront").Address;
         Assert.Contains(
-            $"  storefront: buildbox has a project of that name too. To add an agent here to this one: parley enroll <folder> --into storefront --broker {here}{Environment.NewLine}",
+            $"  storefront: buildbox has a project of that name too. Agents here can be in one of the two, not in both. To add one to this one: parley enroll <folder> --into storefront --broker {here}{Environment.NewLine}",
             _output.ToString(),
             StringComparison.Ordinal);
         Assert.Contains($"  catalogue{Environment.NewLine}", _output.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("cannot join", _output.ToString(), StringComparison.Ordinal);
+
+        // With one here in the other's, the node would join neither.
+        var theirs = Read().Single(one => one.Computer == "buildbox").Projects[0].Address;
+        await File.WriteAllTextAsync(
+            Registry,
+            """{"agents": {"9f2c1a77-3b41-4e0e-8a6f-7c4b2d9e5011": {"name": "orders", "command": "claude", "projects": {"storefront": {"broker": "ADDRESS"}}}}}"""
+                .Replace("ADDRESS", theirs, StringComparison.Ordinal),
+            Ct);
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.Contains(
+            "agents here are in the project of that name on buildbox, and all agents of this computer must be in the same one of the two. "
+                + $"To move them to this one, run this for each of them: parley enroll <folder> --into storefront --broker {here}{Environment.NewLine}",
+            _output.ToString(),
+            StringComparison.Ordinal);
     }
 
     [Fact]

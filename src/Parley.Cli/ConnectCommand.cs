@@ -43,8 +43,8 @@ internal sealed partial class ConnectCommand(
     /// <summary>How long the node has to let go of a connection that is no longer recorded.</summary>
     internal TimeSpan LetsGoWithin { get; init; } = 3 * ServeCommand.WatchInterval;
 
-    /// <summary>How long a Ctrl+C has to arrive here before a failure is explained. SSH gets the same one, and may end before this command has heard of it.</summary>
-    internal TimeSpan InterruptedWithin { get; init; } = TimeSpan.FromSeconds(1);
+    /// <summary>How long a Ctrl+C has to arrive here before a failure is explained (<see cref="Interruption"/>).</summary>
+    internal TimeSpan InterruptedWithin { get; init; } = Interruption.Late;
 
     /// <summary>How long the node has to open it once it is recorded.</summary>
     internal TimeSpan KeptWithin { get; init; } = TimeSpan.FromSeconds(10);
@@ -571,13 +571,22 @@ internal sealed partial class ConnectCommand(
         string Enroll(string name) => $"parley enroll <folder> --into {name}"
             + (Doubled(name) is null ? string.Empty : $" --broker {connection.Projects.First(one => one.Name == name).Address}");
 
+        // A node joins a project name at one address (MachineNode), so agents here cannot be in both.
+        var told = Connections.PortsToldOf(registry);
+        string Which(string name) =>
+            others.FirstOrDefault(one => one.Projects.Any(theirs => theirs.Name == name && told.Contains((name, theirs.Here)))) is { } holder
+                ? $": agents here are in the project of that name on {holder.Computer}, and all agents of this computer must be in the same one of the two. "
+                    + $"To move them to this one, run this for each of them: {Enroll(name)}"
+                : Doubled(name) is { } other
+                    ? $": {other.Computer} has a project of that name too. Agents here can be in one of the two, not in both. To add one to this one: {Enroll(name)}"
+                    : string.Empty;
+
         await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
 
         foreach (var project in there)
         {
             var clash = projects().Any(one => one.Name.Value == project.Name) ? ": agents here cannot join it, because this computer has a project of that name"
-                : Doubled(project.Name) is { } other ? $": {other.Computer} has a project of that name too. To add an agent here to this one: {Enroll(project.Name)}"
-                : string.Empty;
+                : Which(project.Name);
             var added = before is not null && !before.Projects.Any(one => one.Name == project.Name);
 
             await output.WriteLineAsync(
@@ -604,7 +613,7 @@ internal sealed partial class ConnectCommand(
         foreach (var project in connection.Projects
             .Where(project => there.Any(one => one.Name == project.Name) && before?.Projects.Any(one => one.Name == project.Name && one.Here != project.Here) is not true)
             .Where(project => !projects().Any(one => one.Name.Value == project.Name))
-            .Where(project => Connections.PortsToldOf(registry).Any(one => one.Project == project.Name && one.Port != project.Here
+            .Where(project => told.Any(one => one.Project == project.Name && one.Port != project.Here
                 && !others.Any(other => other.Projects.Any(theirs => theirs.Here == one.Port)))).Select(project => project.Name))
         {
             await output.WriteLineAsync(

@@ -248,7 +248,7 @@ public static class EnrollCommand
             {
                 await error.WriteLineAsync(
                     $"{string.Join(" and ", at.Select(one => one.Computer))} each have a project called '{into}'. Say which one with --broker: "
-                    + $"{string.Join(", ", at.Select(one => $"{one.Address} is on {one.Computer}"))}.").ConfigureAwait(false);
+                    + $"{string.Join(", ", at.Select(one => $"{one.Address} is on {one.Computer}"))}. All agents of this computer must be in the same one.").ConfigureAwait(false);
 
                 return Config;
             }
@@ -1671,8 +1671,30 @@ public static class EnrollCommand
                 ? $"  {(unsettled > 0 ? 3 : 2)}. Last, /parley:write-peers in each one {OlderPeersWhere}.\n"
                 : string.Empty)).ConfigureAwait(false);
 
+        if (project is not null && byAddress is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress) is { Count: > 0 } apart)
+        {
+            var careful = $"Careful: agents here are now in {project.Name.Value} at different addresses, and this computer runs none of them there until all are at one. "
+                + $"At another address: {string.Join(", ", apart)}. To bring them to this one, run this for each: parley enroll <folder> --into {project.Name.Value} --broker {byAddress}";
+
+            await output.WriteLineAsync(careful).ConfigureAwait(false);
+
+            foreach (var one in enrolled)
+            {
+                outcome?.Noticed(one, careful);
+            }
+        }
+
         return 0;
     }
+
+    // The agents here that are in a project at another address than this one. A node joins a project at one (MachineNode).
+    private static List<string> AtAnotherAddress(string registry, string project, string address) =>
+        NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
+            ? [.. catalogue.Identities
+                .Where(agent => catalogue.ProjectsOf(agent).TryGetValue(project, out var inclusion) && inclusion.Broker is { } broker
+                    && !string.Equals(broker, address, StringComparison.Ordinal))
+                .Select(agent => catalogue.NameOf(agent) ?? agent.ToString()).Order(StringComparer.Ordinal)]
+            : [];
 
     /// <summary>Why the registry these rows would make is too large for any reader, or null when it fits.</summary>
     /// <param name="node">The registry as read.</param>
