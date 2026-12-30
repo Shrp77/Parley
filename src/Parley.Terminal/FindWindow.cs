@@ -134,6 +134,7 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
         if (ReferenceEquals(asked, _asked))
         {
             _asked = null;
+            Found = null;
             Draw([], []);
         }
     }

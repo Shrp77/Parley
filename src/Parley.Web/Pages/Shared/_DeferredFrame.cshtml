@@ -6,12 +6,16 @@
     (function () {
         var elsewhere = @Json.Serialize(Model);
 
+        // A page that is left gives up what it asked. The browser keeps the page for Back, its requests with it, and allows only a
+        // few at a time, so against a project that says nothing the pages after it would wait for theirs.
+        var here = new AbortController();
+
         function ask(handler) {
             var q = new URLSearchParams(elsewhere ? '' : location.search);
             // A page that reloaded itself is a timer and not the person.
             if (new URLSearchParams(location.search).has('@PersonSeats.Reloaded')) { q.set('@PersonSeats.Reloaded', '1'); }
             q.set('handler', handler);
-            return fetch((elsewhere || location.pathname) + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
+            return fetch((elsewhere || location.pathname) + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin', signal: here.signal })
                 .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r; });
         }
 
@@ -28,26 +32,34 @@
                 if (fresh !== last) { last = fresh; banners.innerHTML = fresh; }
             }).catch(function () { });
         }
-        refresh();
         setInterval(refresh, 30000);
 
         // The home page says these on each project's own row.
         var problems = elsewhere && document.querySelector('[data-file-problems]');
-        if (problems) {
+        function count() {
+            if (!problems) { return; }
             ask('FileProblems').then(function (r) { return r.text(); }).then(function (text) { problems.innerHTML = text.trim(); }).catch(function () { });
         }
 
         // The count on the Inbox entry. This also takes the person's seat.
         var badge = document.querySelector('[data-inbox-badge]');
-        ask('Presence').then(function (r) { return r.json(); }).then(function (said) {
-            if (badge && said.certain && said.waiting > 0) {
-                badge.textContent = said.waiting;
-                badge.title = said.waiting + ' in your inbox';
-                badge.hidden = false;
-            }
+        function presence() {
+            ask('Presence').then(function (r) { return r.json(); }).then(function (said) {
+                if (badge && said.certain && said.waiting > 0) {
+                    badge.textContent = said.waiting;
+                    badge.title = said.waiting + ' in your inbox';
+                    badge.hidden = false;
+                }
 
-            var off = document.querySelector('[data-not-connected] > span');
-            if (off) { off.hidden = said.connected; }
-        }).catch(function () { });
+                var off = document.querySelector('[data-not-connected] > span');
+                if (off) { off.hidden = said.connected; }
+            }).catch(function () { });
+        }
+
+        function all() { refresh(); count(); presence(); }
+
+        all();
+        window.addEventListener('pagehide', function () { here.abort(); });
+        window.addEventListener('pageshow', function (e) { if (e.persisted) { here = new AbortController(); all(); } });
     })();
 </script>
