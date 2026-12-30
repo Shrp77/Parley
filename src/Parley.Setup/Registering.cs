@@ -292,6 +292,29 @@ internal static class Registering
         }
     }
 
+    /// <summary>Which of these roles of this machine the broker has no registration for.</summary>
+    /// <param name="endpoint">The broker.</param>
+    /// <param name="roles">The roles.</param>
+    /// <param name="cancellationToken">Stops the question.</param>
+    /// <returns>Those it does not know, or none when it did not say.</returns>
+    internal static async Task<IReadOnlyList<string>> MissingAsync(string endpoint, IReadOnlyList<string> roles, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var channel = GrpcChannel.ForAddress(endpoint);
+            var registry = await new Wire.Operators.OperatorsClient(channel).DescribeRegistryAsync(
+                new Wire.Empty(), deadline: DateTime.UtcNow.Add(Reach), cancellationToken: cancellationToken);
+
+            return [.. roles.Where(role => !registry.Rows.Any(row =>
+                string.Equals(row.Name, $"{role}@{MachineName.Current}", StringComparison.Ordinal)))];
+        }
+        catch (RpcException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The starts that follow ask the same broker, and say what is wrong with it.
+            return [];
+        }
+    }
+
     /// <summary>Looks until the agent is in the registry, or until patience runs out.</summary>
     /// <param name="operators">The broker.</param>
     /// <param name="agent">Who to look for.</param>

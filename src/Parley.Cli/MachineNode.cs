@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Grpc.Core;
 using Grpc.Net.Client;
 using Parley.Configuration;
 using Parley.Core;
@@ -34,6 +35,7 @@ namespace Parley.Cli;
 public static class MachineNode
 {
     private const int Config = 78; // EX_CONFIG
+    private const int Protocol = 76; // EX_PROTOCOL
 
     /// <summary>Where one project's loop joins, or why it does not.</summary>
     /// <param name="Project">The project.</param>
@@ -376,10 +378,22 @@ public static class MachineNode
 
                 // Never ends because the registry is unreadable: a loop restarted while the file is broken waits for it,
                 // rather than returning a code that would leave its project in `ended` for good (review, round 7).
-                return await NodeCommand.RunAsync(
-                        channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
-                        waitForRegistry: true)
-                    .ConfigureAwait(false);
+                try
+                {
+                    return await NodeCommand.RunAsync(
+                            channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
+                            waitForRegistry: true)
+                        .ConfigureAwait(false);
+                }
+                catch (RpcException refused)
+                {
+                    // One broker's answer, which may be another computer's, must not end the loops of the other projects.
+                    await output.WriteLineAsync(
+                        $"{project}: the broker at {endpoint} refused this node ({refused.StatusCode}): {Inert.Line(refused.Status.Detail)} "
+                        + "It is not joined again until this node starts again or the project's address changes.").ConfigureAwait(false);
+
+                    return Protocol;
+                }
             }
 
             return new Joined(endpoint, System.Threading.Tasks.Task.Run(LoopAsync, CancellationToken.None), stopping);

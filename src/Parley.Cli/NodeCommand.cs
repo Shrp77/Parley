@@ -8,6 +8,7 @@ using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Setup;
 using Wire = Parley.Transport;
 
 namespace Parley.Cli;
@@ -617,7 +618,9 @@ public static class NodeCommand
             if (!await Interruption.ArrivesAsync(Interruption.Late, cancellationToken).ConfigureAwait(false))
             {
                 await output.WriteLineAsync(
-                    $"No broker is listening at {endpoint}. Start one with `parley serve`.")
+                    Connections.ComputerAt(catalogueFile, endpoint) is { } there
+                        ? $"Parley on {there} does not answer. Start it there with `parley broker start`, or have this node wait for it: `parley up --keep-trying`."
+                        : $"No broker is listening at {endpoint}. Start one with `parley serve`.")
                     .ConfigureAwait(false);
 
                 return Unavailable;

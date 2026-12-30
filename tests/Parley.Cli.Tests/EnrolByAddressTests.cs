@@ -86,14 +86,32 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
         var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", _broker.Address);
 
         Assert.True(code == 0, output + error);
-        Assert.Contains("this computer runs none of them there until all are at one", output, StringComparison.Ordinal);
-        Assert.Contains("orders", output[output.IndexOf("At another address:", StringComparison.Ordinal)..], StringComparison.Ordinal);
-        Assert.Contains($"parley enroll <folder> --into test --broker {_broker.Address}", output, StringComparison.Ordinal);
+        Assert.Contains("Recorded, and not started: billing. This computer runs no agent in test until all of them are in it at one address. Still at another one: orders.", output, StringComparison.Ordinal);
+        Assert.Contains($"Run this for each of those: parley enroll <folder> --into test --broker {_broker.Address}", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Starting each one", output, StringComparison.Ordinal);
 
         (code, output, error) = await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address);
 
         Assert.True(code == 0, output + error);
-        Assert.DoesNotContain("Careful", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("not started", output, StringComparison.Ordinal);
+        var starts = output[output.IndexOf("Starting each one", StringComparison.Ordinal)..];
+        Assert.Contains("\n  orders: ", starts, StringComparison.Ordinal);
+        Assert.Contains("\n  billing: ", starts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_into_this_machines_own_project_says_so_while_others_are_at_a_connection_of_that_name()
+    {
+        Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
+        ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+
+        var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", null, own);
+
+        Assert.True(code == 0, output + error);
+        Assert.Contains("Recorded, and not started: billing.", output, StringComparison.Ordinal);
+        Assert.Contains("Still at another one: orders.", output, StringComparison.Ordinal);
+        Assert.Contains("parley enroll <folder> --leave test", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Starting each one", output, StringComparison.Ordinal);
     }
 
     [Fact]

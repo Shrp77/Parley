@@ -316,9 +316,8 @@ public static class EnrollCommand
     /// <param name="address">The address the project is reached at.</param>
     /// <returns>What to do, or null when no connection has that address.</returns>
     private static string? ByConnection(string registry, string address) =>
-        Connections.TryRead(Connections.Beside(registry), out var connections, out _)
-        && connections.FirstOrDefault(one => one.Projects.Any(project => project.Address == address)) is { } there
-            ? $"It is on {there.Computer}: the connection to it is not open, or Parley there is not running. Parley on this computer keeps the "
+        Connections.ComputerAt(registry, address) is { } there
+            ? $"It is on {there}: the connection to it is not open, or Parley there is not running. Parley on this computer keeps the "
                 + "connection open. If it is not running, start it with `parley broker start`, or on a computer that has no broker with "
                 + "`parley autostart install --agent-only --hidden`."
             : null;
@@ -922,9 +921,10 @@ public static class EnrollCommand
     /// <summary>Starts each agent just included in a project, so that it registers itself there.</summary>
     /// <param name="project">The project they were included in, or null when none was named.</param>
     /// <param name="enrolled">The roles written, in the order they were written.</param>
+    /// <param name="waiting">Roles an earlier run wrote that are started now too. Printed, and not recorded: the caller did not ask for them.</param>
     /// <param name="already">When none was named, the projects of each role that was in some before this run.</param>
     /// <param name="output">Where to report.</param>
-    /// <param name="recorded">Where to record who registered, or null.</param>
+    /// <param name="asked">Where to record who registered, or null.</param>
     /// <param name="cancellationToken">Stops the starts.</param>
     /// <returns>How many were seen to register.</returns>
     /// <remarks>
@@ -941,14 +941,15 @@ public static class EnrollCommand
     private static async Task<int> SettleAsync(
         ProjectSettings? project,
         IReadOnlyList<string> enrolled,
+        IReadOnlyList<string> waiting,
         IReadOnlyDictionary<string, IReadOnlyList<string>> already,
         TextWriter output,
-        EnrolmentOutcome? recorded,
+        EnrolmentOutcome? asked,
         CancellationToken cancellationToken)
     {
         foreach (var role in enrolled)
         {
-            recorded?.Enrolled(role);
+            asked?.Enrolled(role);
         }
 
         if (enrolled.Count == 0)
@@ -992,7 +993,7 @@ public static class EnrollCommand
 
             foreach (var role in enrolled)
             {
-                recorded?.NotRegistered(
+                asked?.NotRegistered(
                     role,
                     project is null
                         ? "nothing was started, because no project was named"
@@ -1006,8 +1007,10 @@ public static class EnrollCommand
 
         var registered = 0;
 
-        foreach (var role in enrolled)
+        foreach (var role in enrolled.Concat(waiting))
         {
+            var recorded = enrolled.Contains(role) ? asked : null;
+
             recorded?.Say(role, EnrolmentOutcome.Starting);
 
             if (!AgentName.TryCreate($"{role}@{MachineName.Current}", out var agent))
@@ -1620,11 +1623,44 @@ public static class EnrollCommand
         nodeLock.Dispose();
         gate?.Dispose();
 
+        // Nothing is started while agents here are in the project at two addresses: the node has left both, so a start would be refused for a reason that is
+        // not this one.
+        if (enrolled.Count > 0 && project is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress) is { Count: > 0 } apart)
+        {
+            var into = $"parley enroll <folder> --into {project.Name.Value}";
+            var says = $"This computer runs no agent in {project.Name.Value} until all of them are in it at one address. "
+                + $"Still at another one: {string.Join(", ", apart)}.\n"
+                + (byAddress is not null
+                    ? $"Run this for each of those: {into} --broker {byAddress}"
+                    : $"Run these two for each of those, and then the second once more for the others:\n"
+                      + $"  parley enroll <folder> --leave {project.Name.Value}\n  {into}");
+
+            // The terminal and the web console show no standard output.
+            foreach (var role in enrolled)
+            {
+                outcome?.Enrolled(role);
+                outcome?.NotRegistered(role, "recorded, and not started. " + says);
+                outcome?.Say(role, EnrolmentOutcome.NotYet);
+            }
+
+            await output.WriteLineAsync(
+                $"\nRecorded, and not started: {string.Join(", ", enrolled.Select(Quoting.Flat))}. {says}"
+                + (olderPeers ? $"\nLast, run /parley:write-peers in each one {OlderPeersWhere}." : string.Empty)).ConfigureAwait(false);
+
+            return 0;
+        }
+
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
+        // The ones that an earlier run recorded and could not start, because others were at another address then, are started with it.
+        var waiting = project is not null && byAddress is not null && enrolled.Count > 0
+            ? (await Registering.MissingAsync(byAddress, AtAddress(nodePath, project.Name.Value, byAddress), cancellationToken).ConfigureAwait(false))
+                .Except(enrolled, StringComparer.Ordinal).ToList()
+            : [];
+
         var registered = await SettleAsync(
-            project, enrolled, already, output, outcome, cancellationToken).ConfigureAwait(false);
+            project, enrolled, waiting, already, output, outcome, cancellationToken).ConfigureAwait(false);
 
         // Every one was in its projects already, so there is no project to include it in and no roster that changed.
         if (enrolled.Count > 0 && enrolled.TrueForAll(already.ContainsKey))
@@ -1654,10 +1690,11 @@ public static class EnrollCommand
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
         // Including starts each agent, so the only step for the person is chasing whichever did not come up.
-        var unsettled = named is null ? 0 : enrolled.Count - registered;
+        var started = enrolled.Count + waiting.Count;
+        var unsettled = named is null ? 0 : started - registered;
 
         var chase = unsettled > 0
-            ? $"  2. {unsettled} of {enrolled.Count} did not register above. Open those repositories,\n"
+            ? $"  2. {unsettled} of {started} did not register above. Open those repositories,\n"
               + "     or re-run this — enrolling a repository twice changes nothing the second time.\n"
             : string.Empty;
 
@@ -1671,30 +1708,27 @@ public static class EnrollCommand
                 ? $"  {(unsettled > 0 ? 3 : 2)}. Last, /parley:write-peers in each one {OlderPeersWhere}.\n"
                 : string.Empty)).ConfigureAwait(false);
 
-        if (project is not null && byAddress is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress) is { Count: > 0 } apart)
-        {
-            var careful = $"Careful: agents here are now in {project.Name.Value} at different addresses, and this computer runs none of them there until all are at one. "
-                + $"At another address: {string.Join(", ", apart)}. To bring them to this one, run this for each: parley enroll <folder> --into {project.Name.Value} --broker {byAddress}";
-
-            await output.WriteLineAsync(careful).ConfigureAwait(false);
-
-            foreach (var one in enrolled)
-            {
-                outcome?.Noticed(one, careful);
-            }
-        }
-
         return 0;
     }
 
-    // The agents here that are in a project at another address than this one. A node joins a project at one (MachineNode).
-    private static List<string> AtAnotherAddress(string registry, string project, string address) =>
+    // The agents here that are in a project at another address than this one, or than this machine's own project when it is null.
+    // A node joins a project at one (MachineNode).
+    private static List<string> AtAnotherAddress(string registry, string project, string? address) =>
         NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
-            ? [.. catalogue.Identities
-                .Where(agent => catalogue.ProjectsOf(agent).TryGetValue(project, out var inclusion) && inclusion.Broker is { } broker
-                    && !string.Equals(broker, address, StringComparison.Ordinal))
-                .Select(agent => catalogue.NameOf(agent) ?? agent.ToString()).Order(StringComparer.Ordinal)]
+            && (address is not null || (catalogue.Included.TryGetValue(project, out var reach) && reach.Local))
+            ? Included(catalogue, project, broker => broker is not null && !string.Equals(broker, address, StringComparison.Ordinal))
             : [];
+
+    // The agents here that are in a project at this address.
+    private static List<string> AtAddress(string registry, string project, string address) =>
+        NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
+            ? Included(catalogue, project, broker => string.Equals(broker, address, StringComparison.Ordinal))
+            : [];
+
+    private static List<string> Included(NodeCatalogue catalogue, string project, Func<string?, bool> at) =>
+        [.. catalogue.Identities
+            .Where(agent => catalogue.ProjectsOf(agent).TryGetValue(project, out var inclusion) && at(inclusion.Broker))
+            .Select(agent => catalogue.NameOf(agent) ?? agent.ToString()).Order(StringComparer.Ordinal)];
 
     /// <summary>Why the registry these rows would make is too large for any reader, or null when it fits.</summary>
     /// <param name="node">The registry as read.</param>

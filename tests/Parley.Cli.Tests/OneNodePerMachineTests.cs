@@ -81,6 +81,46 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_one_broker_refuses_does_not_end_the_node_for_the_others()
+    {
+        // It answers, and knows no node: another program, or a Parley that is not this one's.
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        Microsoft.AspNetCore.Hosting.WebHostBuilderKestrelExtensions.ConfigureKestrel(
+            builder.WebHost,
+            options => options.Listen(
+                System.Net.IPAddress.Loopback, 0, listen => listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2));
+        await using var other = builder.Build();
+        await other.StartAsync(Ct);
+        _ = await CheckoutAsync(new JsonObject
+        {
+            ["alpha"] = new JsonObject(),
+            ["beta"] = new JsonObject { ["broker"] = other.Urls.Single() },
+        });
+        var inner = new StringWriter();
+        var output = TextWriter.Synchronized(inner);
+        string Said()
+        {
+            lock (output)
+            {
+                return inner.ToString();
+            }
+        }
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var node = MachineNode.RunAsync(
+            Registry, () => [Alpha], output, keepTrying: true, cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(100));
+
+        await UntilAsync(() => Said().Contains("refused this node", StringComparison.Ordinal) || node.IsCompleted, "nothing was said of it");
+        await Task.Delay(500, Ct);
+        Assert.False(node.IsCompleted, Said());
+        Assert.Contains(NodeCatalogue.Machine, _alpha.Runtime.Nodes);
+
+        await stopping.CancelAsync();
+        Assert.Equal(76, await node);
+        Assert.Contains("beta: the broker at", Said(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_project_served_here_and_one_by_address_are_one_process_with_one_token()
     {
         var identity = await CheckoutAsync(new JsonObject

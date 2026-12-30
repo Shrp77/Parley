@@ -75,6 +75,15 @@ public static partial class Connections
             ]
             : [];
 
+    /// <summary>The computer that a connection leads to from an address here.</summary>
+    /// <param name="registry">This machine's Agents registry, beside which the connections are.</param>
+    /// <param name="address">The address.</param>
+    /// <returns>Its name, or null when no connection has that address.</returns>
+    public static string? ComputerAt(string registry, string address) =>
+        TryRead(Beside(registry), out var connections, out _)
+            ? connections.FirstOrDefault(one => one.Projects.Any(project => project.Address == address))?.Computer
+            : null;
+
     /// <summary>The file of the key that signs in to one computer, and to no other.</summary>
     /// <param name="file">The file of connections.</param>
     /// <param name="address">The computer's address.</param>

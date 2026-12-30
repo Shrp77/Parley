@@ -687,7 +687,7 @@ connection made with that key alone.
   nothing does and the machine has projects of its own; the node's alone otherwise. The entry that starts the node alone is not installed where the broker's is.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which. A node joins a project name at one address, so all agents of a machine are in the same one of the two; an enrolment that leaves
-  them at two says so.
+  them at two says so and starts none, and the one that brings the last of them to an address starts those that are not registered there yet.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason
   one machine does not connect to two that give the same name. One that is reached at a new address and shows the fingerprint that was accepted for the
   old one is the same machine: its connection moves, and its ports here stay.
