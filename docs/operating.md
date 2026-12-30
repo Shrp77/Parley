@@ -1462,7 +1462,7 @@ when the file reads. `--node-config <path>` reads a different Agents registry, a
 --keep-trying`. `parley autostart remove --agent-only` takes that entry away, and `parley
 autostart remove --all` takes away the broker's entry and the node's.
 
-On Linux and macOS an entry finds the programs that the terminal it was made in finds. If you install an agent's
+On Linux and macOS an entry finds the programs that the terminal it was made in finds, and .NET where its `DOTNET_ROOT` says. If you install an agent's
 program to a new folder later, run the same `parley autostart install` again and restart the computer.
 
 ### How much is waiting

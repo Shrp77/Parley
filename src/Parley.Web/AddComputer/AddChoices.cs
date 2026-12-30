@@ -151,7 +151,8 @@ public sealed partial record AddChoices
         (account, host) = (account.Length > 0 ? account : here.Account, host.Length > 0 ? host : here.Host);
         var changed = account != here.Account || !string.Equals(host, here.Host, StringComparison.OrdinalIgnoreCase);
         var named = Connections.TryReadTarget($"{account}@{host}", out var readAccount, out var readHost) && readAccount == account && readHost == host;
-        var again = GivenAccess.IsComputer(query["again"]) ? (string?)query["again"] : null;
+        // Never this computer: the steps would then say to type here what is for the other one.
+        var again = GivenAccess.IsComputer(query["again"]) && !string.Equals(query["again"], here.Name, StringComparison.OrdinalIgnoreCase) ? (string?)query["again"] : null;
 
         // A link without these was not made by step 1. Whoever is here already is then not the new one.
         var began = query.ContainsKey("had");
@@ -287,6 +288,8 @@ public sealed partial record AddChoices
 
     private const string WholeFolder = "Give the folder of one repository. The agent may change every file in it.";
 
+    private const string SystemFolder = "This folder holds settings or programs. Give the folder of one repository, somewhere else.";
+
     private static IReadOnlyList<string> Computers(IEnumerable<string?> names) =>
         [.. names.OfType<string>().Where(GivenAccess.IsComputer).Distinct(StringComparer.OrdinalIgnoreCase).Take(100)];
 
@@ -314,7 +317,7 @@ public sealed partial record AddChoices
 
         if ((windows ? WindowsSystem() : UnixSystem()).IsMatch(folder))
         {
-            problem = WholeFolder;
+            problem = SystemFolder;
 
             return null;
         }
@@ -347,13 +350,14 @@ public sealed partial record AddChoices
     [GeneratedRegex(@"\A[A-Za-z]:\\+(?:Windows|Users(?:\\+[^\\]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex WindowsHome();
 
-    // The folders of the system, and all in them: no repository is there, and what is changed there changes the computer.
-    [GeneratedRegex(@"\A[A-Za-z]:\\+(?:Windows|Program Files[^\\]*|ProgramData)(?:\\|\z)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // The folders of the system, and all in them: no repository is there, and what is changed there changes the computer. So it is with the
+    // folders beginning with a dot in somebody's own, such as .ssh. A Mac does not tell large letters from small ones.
+    [GeneratedRegex(@"\A[A-Za-z]:\\+(?:(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:\\|\z)|Users\\+[^\\]+\\+\.)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex WindowsSystem();
 
-    [GeneratedRegex(@"\A/+(?:(?:etc|bin|sbin|lib|boot|dev|proc|sys|System|Library|Applications)(?:/|\z)|(?:usr|var|opt|mnt/[A-Za-z]|var/root)\z)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A/+(?:(?:etc|private/+etc|bin|sbin|lib|lib64|boot|dev|proc|sys|System|Library(?!/+WebServer/+Documents/)|Applications/+[^/]*\.app)(?:/|\z)|(?:usr(?:/+(?:bin|sbin|lib|lib64))?|private|var|opt|mnt/+[A-Za-z]|var/+root|Applications(?:/+[^/]*)?)\z|(?:root|(?:home|Users)/+[^/]+)/+\.)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnixSystem();
 
-    [GeneratedRegex(@"\A/+(?:root|(?:home|Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A/+(?:root|(?:home|Users|mnt/+[A-Za-z]/+Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnixHome();
 }

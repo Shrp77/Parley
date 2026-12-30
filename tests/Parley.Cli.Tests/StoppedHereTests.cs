@@ -209,6 +209,17 @@ public sealed class StoppedHereTests
     }
 
     [Fact]
+    public void One_declined_for_a_project_the_agent_is_then_taken_out_of_is_asked_again_once()
+    {
+        // The stop counts no more there, and nothing else would ask for the start (review, round 2 lens 1 on 023e8ca2).
+        _ = _here.Say("beta", [Orders]);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken, "beta");
+
+        Assert.Equal([Orders], _here.Say("beta", [], there: [], aside: [Orders]));
+        Assert.Empty(_here.Say("beta", [], there: [], aside: [Orders]));
+    }
+
+    [Fact]
     public void A_new_stop_undoes_what_was_declined_before_it()
     {
         _ = _here.Say("alpha", [Orders]);

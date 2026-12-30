@@ -594,12 +594,14 @@ public static class AutostartCommand
     private static string Folders() => AutostartPlan.ProgramFolders(
         Environment.GetEnvironmentVariable("PATH"), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
+    private static string? Dotnet() => AutostartPlan.DotnetFolder(Environment.GetEnvironmentVariable("DOTNET_ROOT"));
+
     private static async Task<bool> InstallSystemdAsync(
         AutostartPlan plan, TextWriter error, CancellationToken cancellationToken)
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(plan.UnitPath!)!);
 
-        await File.WriteAllTextAsync(plan.UnitPath!, plan.SystemdUnit(Folders()), cancellationToken)
+        await File.WriteAllTextAsync(plan.UnitPath!, plan.SystemdUnit(Folders(), Dotnet()), cancellationToken)
             .ConfigureAwait(false);
 
         _ = await RunAsync("systemctl", ["--user", "daemon-reload"], cancellationToken)
@@ -629,7 +631,7 @@ public static class AutostartCommand
     {
         _ = Directory.CreateDirectory(Path.GetDirectoryName(plan.UnitPath!)!);
 
-        await File.WriteAllTextAsync(plan.UnitPath!, plan.LaunchAgentPlist(Folders()), cancellationToken)
+        await File.WriteAllTextAsync(plan.UnitPath!, plan.LaunchAgentPlist(Folders(), Dotnet()), cancellationToken)
             .ConfigureAwait(false);
 
         // Unloaded first, so that reinstalling over a running agent replaces it rather than

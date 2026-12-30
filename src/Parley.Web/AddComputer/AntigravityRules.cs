@@ -40,7 +40,7 @@ public static partial class AntigravityRules
     {
         "powershell", "pwsh", "cmd", "call", "bash", "sh", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "busybox", "wsl", "sudo", "su", "doas", "runas", "start", "start-process",
         "saps", "ssh", "iex", "invoke-expression", "icm", "invoke-command", "eval", "exec", "command", "env", "xargs", "nohup", "nice", "time", "timeout", "watch", "mshta",
-        "rundll32", "wscript", "cscript",
+        "rundll32", "wscript", "cscript", "conhost", "forfiles", "wmic", "setsid",
     };
 
     /// <summary>Programs whose name alone allows all they can do.</summary>
@@ -159,8 +159,8 @@ public static partial class AntigravityRules
             return NotPlain(shown);
         }
 
-        // python3.12 is python, as bash.exe is bash.
-        var program = Version().Replace(Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..], string.Empty), string.Empty);
+        // python3.12 is python, as bash.exe is bash, and Windows leaves out a dot at the end.
+        var program = Version().Replace(Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..].TrimEnd('.'), string.Empty), string.Empty);
 
         if (RunAnything.Contains(program) || (program.Equals("docker", StringComparison.OrdinalIgnoreCase) && words.Length > 1 && RunANamed.Contains(words[1])))
         {

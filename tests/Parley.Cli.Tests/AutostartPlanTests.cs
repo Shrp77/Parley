@@ -132,13 +132,23 @@ public sealed class AutostartPlanTests
     public void An_entry_finds_the_programs_that_the_terminal_it_was_made_in_finds()
     {
         // An agent that ran in the person's terminal never started from Parley at sign-in (review, lens 3 on efe4fde8).
-        var folders = AutostartPlan.ProgramFolders("/opt/50% \"x\"/bin:.:bin::/usr/bin:/a\nExecStart=/b:/usr/bin", "/home/you/");
+        var folders = AutostartPlan.ProgramFolders("/opt/50% \"x\"/bin:/tmp/x/bin:/dev/shm:.:bin::/usr/bin:/a\nExecStart=/b:/usr/bin", "/home/you/");
 
         Assert.Equal("/opt/50% \"x\"/bin:/usr/bin:/home/you/.local/bin:/home/you/.dotnet/tools:/usr/local/bin:/bin", folders);
         Assert.Contains("\nEnvironment=\"PATH=/opt/50%% \\\"x\\\"/bin:/usr/bin:", Plan().SystemdUnit(folders).ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.Contains(
             "<key>PATH</key><string>/opt/50% &quot;x&quot;/bin:/usr/bin:/home/you/.local/bin:", Plan().LaunchAgentPlist(folders), StringComparison.Ordinal);
         Assert.StartsWith("/home/you/.local/bin:", AutostartPlan.ProgramFolders(null, "/home/you"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_entry_finds_a_dotnet_that_only_the_terminal_knows()
+    {
+        Assert.Contains("\nEnvironment=\"DOTNET_ROOT=/home/you/.dotnet\"\n", Plan().SystemdUnit("/bin", AutostartPlan.DotnetFolder("/home/you/.dotnet")).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains(
+            "<key>PATH</key><string>/bin</string><key>DOTNET_ROOT</key><string>/Users/you/.dotnet</string></dict>", Plan().LaunchAgentPlist("/bin", "/Users/you/.dotnet"), StringComparison.Ordinal);
+        Assert.All((string?[])[null, "", ".dotnet", "/tmp/dotnet", "/a\nExecStart=/b"], root => Assert.Null(AutostartPlan.DotnetFolder(root)));
+        Assert.DoesNotContain("DOTNET_ROOT", Plan().SystemdUnit("/bin"), StringComparison.Ordinal);
     }
 
     [Fact]

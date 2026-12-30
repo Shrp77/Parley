@@ -379,16 +379,17 @@ parley connect you@devbox
 password of that account; Parley does not see it. After that `laptop` reaches every project of
 `devbox`, and the command names them.
 
-Before you answer *yes* to the fingerprint, compare it with the one `devbox` shows, in PowerShell on Windows:
+Before you answer *yes* to the fingerprint, compare it with those `devbox` shows, one for each kind of key. One of
+them must be the same. In PowerShell on Windows:
 
 ```powershell
-ssh-keygen -lf $env:ProgramData\ssh\ssh_host_ed25519_key.pub
+Get-ChildItem $env:ProgramData\ssh\ssh_host_*_key.pub | ForEach-Object { ssh-keygen -lf $_.FullName }
 ```
 
 and on a Mac or Linux:
 
 ```bash
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done
 ```
 
 If nothing answers for SSH although it is on, and `devbox` runs Windows, look at its network: Windows may let other computers in

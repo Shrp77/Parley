@@ -92,8 +92,8 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
                 var came = reached.Connected.Where(Choices.Came).ToLookup(Choices.MayBeOld);
                 Arrived = [.. came[false].Select(Arrives)];
                 Woke = [.. came[true]];
-                Standing = Arrived.Count == 0 ? string.Join(';', Woke.Select(computer => computer.Name).Prepend(Choices.Late ? "late" : "waiting"))
-                    : string.Join(';', Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}"));
+                Standing = string.Join(';', (Arrived.Count == 0 ? [Choices.Late ? "late" : "waiting"]
+                    : Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}")).Concat(Woke.Select(computer => computer.Name)));
                 break;
         }
 

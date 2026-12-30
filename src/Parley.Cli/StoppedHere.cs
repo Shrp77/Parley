@@ -71,8 +71,10 @@ internal sealed class StoppedHere
 
             var keptAside = aside?.ToHashSet() ?? [];
 
-            // A start declined for a word kept aside waits for that word to end, as for any other.
-            before.UnionWith(_aside.GetValueOrDefault((project, place)) ?? []);
+            // A start declined for a word kept aside waits for that word to end, as for any other. One declined before the agent was taken out
+            // of the project is asked again once: that stop counts no more, and one that does count declines it anew.
+            var wasAside = _aside.GetValueOrDefault((project, place)) ?? [];
+            before.UnionWith(wasAside);
             _aside[(project, place)] = keptAside;
 
             // What was declined before a new stop is undone by it, as a stop undoes the starts asked before it.
@@ -83,7 +85,7 @@ internal sealed class StoppedHere
 
             _said[(project, place)] = now;
 
-            return LetGo(before.Except(now).Except(keptAside));
+            return LetGo(before.Except(now).Except(keptAside.Where(wasAside.Contains)));
         }
     }
 

@@ -167,7 +167,7 @@
     {
         var program = onHere ? words.ProgramToPrepare : words.Program == "PowerShell" ? "PowerShell" : "a terminal";
         <div class="ap-where">
-            <div class="ap-pcx @(onHere && !nothing ? "ap-on" : null)">@AddIcons.Desk<span><b>@(onHere && !nothing ? $"Type on {here}" : here)</b><span>@(onHere && !nothing ? $"The computer Parley runs on. Open {program}." : "Parley runs here. Nothing to type now.")</span></span></div>
+            <div class="ap-pcx @(onHere && !nothing ? "ap-on" : null)">@AddIcons.Desk<span><b>@(onHere && !nothing ? $"Type on {here}" : here)</b><span>@(onHere && !nothing ? $"The computer Parley runs on. Open {program}." : chosen.Step == AddChoices.Connect ? "Parley runs here. One command is for it: it shows the code to compare." : "Parley runs here. Nothing to type now.")</span></span></div>
             <div class="ap-wire"></div>
             <div class="ap-pcx @(onHere ? null : "ap-on")">@AddIcons.Laptop<span><b>@(onHere ? "New computer" : $"Type on {newer}")</b><span>@(onHere ? $"{words.SystemName}. Nothing to type there yet." : $"Go to it and open {program}.")</span></span></div>
         </div>
@@ -235,7 +235,8 @@
     {
         case AddChoices.Choose:
             <form method="get" action="@AddChoices.Path">
-                @{ Hidden(AddChoices.Types, ["os", AddChoices.ProjectField]); }
+                @* Whoever has added a computer and comes back here begins with the next one. *@
+                @{ Hidden(AddChoices.Types, ["os", AddChoices.ProjectField, .. chosen.Again is null ? Array.Empty<string>() : ["again", "had", "away", "missed"]]); }
                 <div class="mem-card">
                     <p class="mem-soft ap-lead">Parley runs on the computer @here. Agents on another computer can work in your projects too. Have both computers at hand, on the same network. You paste some commands on each.</p>
                     <fieldset>
@@ -309,12 +310,12 @@
 
         case AddChoices.AddAgent:
             <div data-live="arrival" data-standing="@Model.Standing" data-arrived="@arrived" data-unread="@(Model.Unread.Count > 0)" data-says="@(arrived ? string.Join(" ", Model.Arrived.Select(one => $"{one.Computer.Name} is connected.")) : Model.Woke.Count > 0 ? string.Join(" ", Model.Woke.Select(computer => $"{computer.Name} is connected. Is it the one you are adding?")) : chosen.Late ? "The new computer is not here yet." : null)">
+                @foreach (var computer in Model.Woke)
+                {
+                    <div class="ap-state">@AddIcons.Info<span><b>@computer.Name is connected</b>You may have had this computer before. @(arrived ? null : "Is it the one you are adding? Then you are done. If not, go on below.")</span><a class="button quiet" href="@ComputersModel.Address(computer.Name)">See @computer.Name</a></div>
+                }
                 @if (!arrived)
                 {
-                    foreach (var computer in Model.Woke)
-                    {
-                        <div class="ap-state">@AddIcons.Info<span><b>@computer.Name is connected</b>You may have had this computer before. Is it the one you are adding? Then you are done. If not, go on below.</span><a class="button quiet" href="@ComputersModel.Address(computer.Name)">See @computer.Name</a></div>
-                    }
                     Where(onHere: false);
                     Carry();
                     @if (chosen.Late)
@@ -353,13 +354,13 @@
                             else if (one.Stopped is { } stopped)
                             {
                                 <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div><form method="post" asp-page="/Projects/ActMany" asp-page-handler="Start"><input type="hidden" name="agent" value="@stopped.Agent.Name.Value" /><input type="hidden" name="within" value="@stopped.Project" /><input type="hidden" name="back" value="@chosen.Address(chosen.Step)" /><button class="button">Start @stopped.Agent.Name.Role again</button></form></div>
-                                <p class="mem-soft">Its page says what it tried. <a href="@AgentPage(stopped)">See @stopped.Agent.Name.Role</a></p>
+                                <p class="mem-soft">@Marked.Html(words.WhatItTried(computer.Name)) <a href="@AgentPage(stopped)">See @stopped.Agent.Name.Role</a></p>
                                 @if (chosen.Seven)
                                 {
                                     <p class="mem-soft">If it runs on Antigravity, look at its settings file first. What the agent was asked to do is kept.</p>
                                     <ul class="ap-causes">
                                         @{ await Cause(1, "Antigravity does not allow Parley’s tools", $"This is the most common one at a first start. Look for `mcp(parley/*)` in the settings file. If it is not there, do step {words.Shown(AddChoices.SetUp)}, part 4 again.", [], AddChoices.SetUp); }
-                                        @{ await Cause(2, "It tried a command you have not allowed", $"Often it is the one that builds or tests. Choose it in step {words.Shown(AddChoices.SetUp)}, part 3. Then add the new lines to the file.", [], AddChoices.SetUp); }
+                                        @{ await Cause(2, "It tried a command you have not allowed", words.CommandNotAllowed(), [], AddChoices.SetUp); }
                                     </ul>
                                 }
                             }

@@ -123,6 +123,61 @@ public sealed class ChoicesForAddingAComputerTests
         Assert.Contains(command, Everything(Whole, new() { Who = who }), StringComparison.Ordinal);
 
     [Fact]
+    public void This_computer_is_never_the_one_that_gets_another_agent()
+    {
+        Assert.Null(Read(Whole + "&again=DevBox").Again);
+        Assert.Equal("laptop", Read(Whole + "&again=laptop").Again);
+    }
+
+    [Theory]
+    [InlineData(ComputerSystem.Windows)]
+    [InlineData(ComputerSystem.Mac)]
+    [InlineData(ComputerSystem.Linux)]
+    public void Turning_ssh_off_ends_with_a_restart_as_a_connection_outlives_it(ComputerSystem system)
+    {
+        var words = new StepWords(Read(Whole), new MemoryConsole.PretendComputer { Is = system }, "0.89.0");
+        var off = Assert.Single(words.Prepare(SshState.On).After.OfType<Folded>());
+
+        Assert.Contains("Then restart devbox", Assert.IsType<Says>(off.Inside[^1]).Text, StringComparison.Ordinal);
+
+        // Ubuntu's socket goes on taking sign-ins when only the package is removed. What is turned off so is not on again by an install alone.
+        Assert.Equal(system == ComputerSystem.Linux, off.Inside.OfType<Typed>().Any(typed => typed.Lines.SequenceEqual(["sudo systemctl disable --now ssh.socket ssh.service"])));
+        Assert.Equal(
+            system == ComputerSystem.Linux,
+            words.Prepare(SshState.Off).Parts[0].Do.OfType<Typed>().Any(typed => typed.Lines.SequenceEqual(["sudo apt install openssh-server && sudo systemctl enable --now ssh"])));
+    }
+
+    [Theory]
+    [InlineData("windows", @"%APPDATA%\Parley", "Choose it in step 6, part 3.")]
+    [InlineData("mac", "~/Library/Application Support/Parley", "This page writes no rule for a command on a Mac.")]
+    [InlineData("linux", "~/.config/Parley", "This page writes no rule for a command on Linux.")]
+    public void An_agent_that_stopped_is_explained_by_what_the_new_computer_has(string system, string folder, string command)
+    {
+        var words = new StepWords(Read($"?step=7&os={system}&into=storefront&had=devbox&agent=agy"), new MemoryConsole.PretendComputer(), "0.89.0");
+
+        Assert.Contains($"`{folder}`", words.WhatItTried("laptop"), StringComparison.Ordinal);
+        Assert.Contains("Allow what it needs in Antigravity’s settings on laptop", words.WhatItTried("laptop"), StringComparison.Ordinal);
+        Assert.Contains(command, words.CommandNotAllowed(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("mac", "~/.zprofile")]
+    [InlineData("linux", "~/.bashrc")]
+    public void The_line_for_new_windows_is_never_joined_to_the_last_of_the_file(string system, string file) =>
+        Assert.Contains(
+            $"grep -qs '.dotnet/tools' {file} || printf '\\n%s\\n' 'export PATH=\"$HOME/.local/bin:$HOME/.dotnet/tools:$PATH\"' >> {file}",
+            Everything($"?step=4&os={system}&into=storefront&had=devbox&agent=claude"), StringComparison.Ordinal);
+
+    [Fact]
+    public void The_text_alone_says_where_step_3_is_and_when_all_is_done()
+    {
+        var text = Everything(Whole);
+
+        Assert.Contains("look at step 3 on the page again", text, StringComparison.Ordinal);
+        Assert.Contains("The page on devbox then says that the new computer is connected.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_account_that_ssh_would_not_take_opens_the_two_fields()
     {
         var read = Read(Whole, new() { Who = "a;b" });
@@ -146,7 +201,14 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("windows", @"C:\Users\you\...", null)]
     [InlineData("windows", @"C:\src \orders", null)]
     [InlineData("windows", "C:\\src\\\u3164orders", null)]
+    [InlineData("windows", @"C:\Program Files (x86)\x", null)]
+    [InlineData("windows", @"C:\Program Files Work\orders", @"C:\Program Files Work\orders")]
+    [InlineData("windows", @"C:\Users\you\.ssh", null)]
+    [InlineData("windows", @"C:\Users\you\src\.orders", @"C:\Users\you\src\.orders")]
     [InlineData("linux", "/etc/ssh", null)]
+    [InlineData("linux", "/usr/lib", null)]
+    [InlineData("linux", "/home/you/.ssh", null)]
+    [InlineData("linux", "/mnt/c/Users/you", null)]
     [InlineData("linux", "/mnt/c", null)]
     [InlineData("linux", "/mnt/c/src/orders", "/mnt/c/src/orders")]
     [InlineData("linux", "/usr/local/src/orders", "/usr/local/src/orders")]
@@ -154,6 +216,12 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("windows", "orders", null)]
     [InlineData("mac", "/Users/you/src/orders", "/Users/you/src/orders")]
     [InlineData("mac", "/Users/you", null)]
+    [InlineData("mac", "/users/you", null)]
+    [InlineData("mac", "/private/etc", null)]
+    [InlineData("mac", "/Applications/Orders.app/Contents", null)]
+    [InlineData("mac", "/Applications/MAMP/htdocs/orders", "/Applications/MAMP/htdocs/orders")]
+    [InlineData("mac", "/Library/Fonts", null)]
+    [InlineData("mac", "/Library/WebServer/Documents/orders", "/Library/WebServer/Documents/orders")]
     [InlineData("linux", "/home/you/", null)]
     [InlineData("linux", "/", null)]
     [InlineData("linux", "/root", null)]
@@ -194,6 +262,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("PowerShell.exe -File x", "It can run any other program")]
     [InlineData("tools/bash x", "It can run any other program")]
     [InlineData("bash.com x", "It can run any other program")]
+    [InlineData("cmd.exe. x", "It can run any other program")]
     [InlineData("wsl make", "It can run any other program")]
     [InlineData("nohup make", "It can run any other program")]
     [InlineData("docker run x", "It can run any other program")]

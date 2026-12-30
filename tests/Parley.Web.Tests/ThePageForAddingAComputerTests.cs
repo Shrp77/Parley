@@ -147,7 +147,20 @@ public sealed class ThePageForAddingAComputerTests
         console.Rows["orders@tablet"] = Startable;
         var here = await PageAsync(console, address);
         Assert.Contains("<h2>tablet is connected</h2>", here, StringComparison.Ordinal);
-        Assert.DoesNotContain("buildbox is connected", here, StringComparison.Ordinal);
+
+        // It stays: it may be the new one after all, and nothing below is left to go on with (review, round 2 lens 1 on 023e8ca2).
+        Assert.Contains("<b>buildbox is connected</b>You may have had this computer before. </span>", here, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Coming_back_after_adding_one_begins_with_the_next()
+    {
+        using var console = new MemoryConsole();
+
+        var first = await PageAsync(console, $"/Computers/Add?step=1&{Chosen}&had=devbox&again=laptop");
+        Assert.DoesNotContain("name=\"again\"", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"had\"", first, StringComparison.Ordinal);
+        Assert.Contains("name=\"had\"", await PageAsync(console, $"/Computers/Add?step=1&{Chosen}&had=devbox"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -168,6 +181,7 @@ public sealed class ThePageForAddingAComputerTests
 
         var stopped = await PageAsync(console, address);
         Assert.Contains("laptop is connected, but inventory stopped", stopped, StringComparison.Ordinal);
+        Assert.Contains("The file <code>parley-node.log</code> on laptop has the kind of tool it tried", stopped, StringComparison.Ordinal);
         Assert.Matches("<form method=\"post\" action=\"/Projects/ActMany\\?handler=Start\"><input type=\"hidden\" name=\"agent\" value=\"inventory@laptop\"", stopped);
         Assert.Contains("name=\"back\" value=\"/Computers/Add?step=7", stopped, StringComparison.Ordinal);
 

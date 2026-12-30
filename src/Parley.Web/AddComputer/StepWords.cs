@@ -88,7 +88,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             _ => new Part(
                 "Turn on SSH",
                 [why, $"On {here.Name}, open a terminal. Paste this and press Enter. It is for Debian and Ubuntu; on another Linux, install its OpenSSH server."],
-                [new Typed(true, "Terminal", "turn on SSH", ["sudo apt install openssh-server"]), new SshIs(state)]),
+                [new Typed(true, "Terminal", "turn on SSH", ["sudo apt install openssh-server && sudo systemctl enable --now ssh"]), new SshIs(state)]),
         };
 
         return new($"Prepare {here.Name}", true, [part], [
@@ -107,7 +107,6 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
 
     /// <summary>The way back from step 3.</summary>
     private Folded OffAgain() => new("How to turn SSH off again", [
-        new Says($"Computers that you connected can then no longer reach Parley on {here.Name}, and nobody can sign in to it with SSH."),
         .. here.System switch
         {
             ComputerSystem.Windows => new Block[]
@@ -119,14 +118,18 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             _ =>
             [
                 new Says($"On {here.Name}, open a terminal and paste this. It is for Debian and Ubuntu."),
-                new Typed(true, "Terminal", "turn SSH off", ["sudo apt remove openssh-server"]),
+                new Typed(true, "Terminal", "turn SSH off", ["sudo systemctl disable --now ssh.socket ssh.service"]),
             ],
         },
+        new Says($"Then restart {here.Name}: a computer that is connected now stays connected until then. After that, computers that you connected can no longer reach "
+            + $"Parley on {here.Name}, and nobody can sign in to it with SSH."),
     ]);
 
-    /// <summary>The command that shows this computer's fingerprint, where its SSH server keeps the key most connections use.</summary>
+    /// <summary>The command that shows this computer's fingerprints: one for each kind of key, as an older SSH asks for another kind than a newer one.</summary>
     private Typed Fingerprint() => new(true, here.System == ComputerSystem.Windows ? "PowerShell" : "Terminal", $"show the fingerprint of {here.Name}", [
-        here.System == ComputerSystem.Windows ? @"ssh-keygen -lf $env:ProgramData\ssh\ssh_host_ed25519_key.pub" : "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"]);
+        here.System == ComputerSystem.Windows
+            ? @"Get-ChildItem $env:ProgramData\ssh\ssh_host_*_key.pub | ForEach-Object { ssh-keygen -lf $_.FullName }"
+            : "for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done"]);
 
     /// <summary>Step 4: Parley on the new computer.</summary>
     /// <returns>The words.</returns>
@@ -193,13 +196,14 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
     }
 
     /// <summary>What lets a new window find Parley, where the .NET tools' folder is on no path. Pasted twice it adds one line.</summary>
+    /// <remarks>It begins with a line break, because some editors leave none at the end of the file, and the line would be joined to the person's last.</remarks>
     private string Findable
     {
         get
         {
             var file = choices.System == ComputerSystem.Mac ? "~/.zprofile" : "~/.bashrc";
 
-            return $"grep -qs '.dotnet/tools' {file} || echo 'export PATH=\"$HOME/.local/bin:$HOME/.dotnet/tools:$PATH\"' >> {file}";
+            return $"grep -qs '.dotnet/tools' {file} || printf '\\n%s\\n' 'export PATH=\"$HOME/.local/bin:$HOME/.dotnet/tools:$PATH\"' >> {file}";
         }
     }
 
@@ -212,7 +216,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             $"Connect to {here.Name}",
             [
                 $"This asks {here.Name} to let the new computer in. You do it once.",
-                $"The first time it shows the fingerprint of {here.Name}, a code that belongs to that computer alone. If it asks **Are you sure you want to continue connecting**, look at that code on {here.Name} too, with the second command here. Type **yes** only if both are the same.",
+                $"The first time it shows the fingerprint of {here.Name}, a code that belongs to that computer alone. If it asks **Are you sure you want to continue connecting**, look at that code on {here.Name} too, with the second command here. Type **yes** only if one of the codes there is the same.",
                 $"Then type the password you use on {here.Name}, in that window. A PIN does not work. Parley does not see it. Never type a password in this page.",
             ],
             [
@@ -224,7 +228,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                     ]
                     : Array.Empty<Block>(),
                 New($"connect to {here.Name}", [$"parley connect {ConnectWords.Target(choices.Account, choices.Host)}"]),
-                new Says($"This shows the code on {here.Name}. It begins with **SHA256**."),
+                new Says($"This shows the codes on {here.Name}, one on each line. Each begins with **SHA256**."),
                 Fingerprint(),
                 new Prints("When it worked, it ends like this", [ConnectWords.Connected(here.Name), .. served.Select(project => "  " + project), ConnectWords.NotKept(ConnectWords.KeepCommand)]),
             ]),
@@ -246,7 +250,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
         new Folded("It does not work", [
             new Trouble(ConnectWords.NotAccepted(choices.Host, choices.Account), "Wrong password, or another account", $"Try again. If your account on {here.Name} has another name, {Change(saved)}."),
             new Trouble(ConnectWords.NotFound(choices.Host, choices.Account), $"{here.Name} was not found", $"{Capital(Change(saved))}, and give its number in place of its name."),
-            new Trouble(ConnectWords.NothingAnswers(choices.Host), "SSH is off, or another network", $"Is {here.Name} on, and on the same network? Then look at step {Shown(AddChoices.Prepare)} again."
+            new Trouble(ConnectWords.NothingAnswers(choices.Host), "SSH is off, or another network", $"Is {here.Name} on, and on the same network? Then look at step {Shown(AddChoices.Prepare)}{(saved ? " on the page" : string.Empty)} again."
                 + (here.System == ComputerSystem.Windows
                     ? $" Is SSH on there? Then Windows may be keeping other computers out. On {here.Name}, open **Settings**, **Network & internet**, choose your network, and set it to **Private network**. Do that only at home or at work."
                     : string.Empty),
@@ -300,7 +304,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                 ? new Part(
                     "Get the lines for its settings",
                     [
-                        "Nobody is there to say yes when an agent works by itself. So its settings say beforehand which folder it may change and what it may run.",
+                        "Its settings say beforehand which folder it may change" + (choices.CommandRules ? ", and what it may run when nobody is there to say yes." : "."),
                         $"These lines are not in this text yet, because they depend on the folder of your repository. On the page, on {here.Name}, go to step {Shown(AddChoices.SetUp)}. Give the folder there, press **Update the lines below**, and save the steps again.",
                     ],
                     [])
@@ -398,6 +402,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                     new RightWhen("it says **written and registered.**"),
                 ]),
         ], [
+            .. saved ? [new Says($"That was the last step. The page on {here.Name} then says that the new computer is connected.")] : Array.Empty<Block>(),
             new Folded("It does not work", [
                 new Trouble(
                     $"No project named '{first}': this machine has none of its own.",
@@ -424,6 +429,22 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             [New("say the version of the agent's program", [.. choices.Agents.Select(type => $"{type.Key} --version")])]), null),
         (new Part("The two have different versions of Parley", [$"It must say **protocol {ProtocolVersion.Current}**, as {here.Name} does. If not, install the newest Parley on both."], [New("say Parley's version", ["parley --version"])]), null),
     ];
+
+    /// <summary>What to do about an agent that stopped at something it may not do. The broker keeps how often, and the node’s log the kind of tool.</summary>
+    /// <param name="computer">The computer it is on.</param>
+    /// <returns>The words.</returns>
+    public string WhatItTried(string computer) =>
+        $"The file `parley-node.log` on {computer} has the kind of tool it tried, in brackets after the word **refused**, and not the command itself. "
+        + (choices.System == ComputerSystem.Windows
+            ? "Paste `%APPDATA%\\Parley` into File Explorer’s address bar there to find the file."
+            : $"The file is in `{(choices.System == ComputerSystem.Mac ? "~/Library/Application Support/Parley" : "~/.config/Parley")}`.")
+        + $" Allow what it needs in {Or([.. choices.Agents.Select(type => type.Name)])}’s settings on {computer}, then start the agent again.";
+
+    /// <summary>What to do about a command that Antigravity did not allow.</summary>
+    /// <returns>The words.</returns>
+    public string CommandNotAllowed() => "Often it is the one that builds or tests. " + (choices.CommandRules
+        ? $"Choose it in step {Shown(AddChoices.SetUp)}, part 3. Then add the new lines to the file."
+        : $"This page writes no rule for a command on {(choices.System == ComputerSystem.Mac ? "a Mac" : "Linux")}. Step {Shown(AddChoices.SetUp)}, part 3, has the link to Google’s page that says how to write one.");
 
     private Typed New(string what, IReadOnlyList<string> lines) => new(false, Program, what, lines);
 

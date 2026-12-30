@@ -42,7 +42,7 @@ Parley itself that has the old list of folders (the `PATH`). Two steps put it ri
 - **On macOS and Linux**, a restart is not enough. `parley autostart install` writes the folders that its terminal knows into
   the entry that starts Parley, with `~/.local/bin`, where `agy` goes, and `~/.dotnet/tools`. An entry made by a version
   before 0.89.0 has none of them. So open a terminal in which `agy --version` works, run the `parley autostart install` command
-  again with the options you gave it before (`parley autostart status` shows them), and restart the computer. We tried this on
+  again as you gave it before, and restart the computer. We tried this on
   Linux with a stand-in for `agy`, and not on macOS.
 
 **2. Start the agent.** One that has never run is not started by the restart. Run its enrolment command again, with
