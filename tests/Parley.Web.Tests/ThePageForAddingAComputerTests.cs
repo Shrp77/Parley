@@ -113,6 +113,11 @@ public sealed class ThePageForAddingAComputerTests
         Assert.Contains("The new computer is not here yet", late, StringComparison.Ordinal);
         Assert.True(late.IndexOf("It is not connected to devbox", StringComparison.Ordinal) < late.IndexOf("Parley does not run there", StringComparison.Ordinal));
 
+        // One that can no longer be asked is said while the page waits: its script swaps the part only when the standing changes.
+        console.Down = MemoryConsole.Catalogue;
+        Assert.Contains("data-standing=\"waiting;?catalogue\"", await PageAsync(console, address), StringComparison.Ordinal);
+        console.Down = 0;
+
         console.Rows["inventory@laptop"] = Startable;
         var here = await PageAsync(console, address);
 

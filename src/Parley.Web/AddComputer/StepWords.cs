@@ -205,14 +205,15 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
         LetClaude,
         [
             "Nobody is there to say yes when an agent works by itself. Claude Code then refuses what you have not allowed, **Parley’s own tools too**. So allow them once. It holds for every use of Claude Code on that computer, your own too.",
-            "Start Claude Code. If it asks whether you trust the folder, that is your own folder: choose **Yes**. Then type **/permissions** and press Enter. Under **Allow**, choose **Add a new rule**, paste the second line here and press Enter. Choose **User settings**.",
+            "Start Claude Code. If it asks whether you trust the folder, that is your own folder: choose **Yes**. Then type **/permissions** and press Enter. Under **Allow**, press the down arrow once, so that **Add a new rule** is chosen, and press Enter. Paste the second line here and press Enter. Choose **User settings**, the third one.",
         ],
         [
             New("start Claude Code", ["claude"]),
             new Typed(false, AgentType.Claude.Name, "allow Parley's tools", [ParleysTools]),
             new RightWhen($"the list under **Allow** has `{ParleysTools}`."),
-            new Says("With this alone it can read files and answer. **May it change files too?** Type **/config**, find **Default permission mode**, and press the arrow to the right until it says **Accept edits**. It can then change every file of the repository it works in, and none outside it."),
-            new Says("**A command needs a rule of its own,** such as the one that builds or tests. Add it as you did the first: `Bash(npm test *)`, for example. [Claude Code’s page on permissions](https://code.claude.com/docs/en/permissions) says how. A build or a test runs code from the repository, so whoever can change that code can then run a program on the new computer."),
+            new Says("With this alone it can read files, answer, and save a file that another agent sent it in its repository. **May it change files too?** Press **Esc** to leave the list. Type **/config** and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says **Accept edits**. It can then change almost every file of the repository it works in, and none outside it."),
+            new Says("**A command needs a rule of its own,** such as the one that builds or tests. Add it as you did the first: `Bash(npm test *)`, for example. [Claude Code’s page on permissions](https://code.claude.com/docs/en/permissions) says how. A command you allow may be used with anything after it, also with a folder outside the repository, and some options run other code. And a build or a test runs code from the repository, so whoever can change that code can then run a program on the new computer."),
+            new Says($"**Then close Claude Code:** press **Esc**, type **/exit** and press Enter. The next lines are for {Program} again."),
         ]);
 
     /// <summary>The rule that allows every tool of Parley in Claude Code.</summary>

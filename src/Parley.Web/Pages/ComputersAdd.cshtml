@@ -309,7 +309,7 @@
             break;
 
         case AddChoices.AddAgent:
-            <div data-live="arrival" data-standing="@Model.Standing" data-arrived="@arrived" data-unread="@(Model.Unread.Count > 0)" data-says="@(arrived ? string.Join(" ", Model.Arrived.Select(one => $"{one.Computer.Name} is connected.")) : Model.Woke.Count > 0 ? string.Join(" ", Model.Woke.Select(computer => $"{computer.Name} is connected. Is it the one you are adding?")) : chosen.Late ? "The new computer is not here yet." : null)">
+            <div data-live="arrival" data-standing="@Model.Standing" data-arrived="@arrived" data-says="@(arrived ? string.Join(" ", Model.Arrived.Select(one => $"{one.Computer.Name} is connected.")) : Model.Woke.Count > 0 ? string.Join(" ", Model.Woke.Select(computer => $"{computer.Name} is connected. Is it the one you are adding?")) : chosen.Late ? "The new computer is not here yet." : null)">
                 @foreach (var computer in Model.Woke)
                 {
                     <div class="ap-state">@AddIcons.Info<span><b>@computer.Name is connected</b>You may have had this computer before. @(arrived ? null : "Is it the one you are adding? Then you are done. If not, go on below.")</span><a class="button quiet" href="@ComputersModel.Address(computer.Name)">See @computer.Name</a></div>
@@ -472,8 +472,10 @@
                 var fresh = html && new DOMParser().parseFromString(html, "text/html").querySelector("[data-live]");
                 if (!fresh || fresh.getAttribute("data-standing") === live.getAttribute("data-standing")) { return; }
 
-                // A broker that does not answer for a moment takes no computer away that was here.
-                if (live.getAttribute("data-arrived") === "True" && fresh.getAttribute("data-unread") === "True") { return; }
+                // A broker that does not answer for a moment, or was started again before the computer's node is back, takes no
+                // computer away that was here.
+                var there = function (part) { return part.getAttribute("data-standing").split(";").map(function (one) { return one.split(",")[0]; }); };
+                if (live.getAttribute("data-arrived") === "True" && there(live).some(function (one) { return one[0] !== "?" && there(fresh).indexOf(one) < 0; })) { return; }
 
                 var had = live.contains(document.activeElement);
                 fresh = document.importNode(fresh, true);
