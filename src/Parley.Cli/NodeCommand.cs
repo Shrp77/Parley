@@ -103,8 +103,8 @@ public static class NodeCommand
     /// </param>
     /// <param name="onlyAt">
     /// The broker address this node joins <paramref name="project"/> at, when a person gave both (`up --project`
-    /// with `--broker`): only agents whose inclusion there records that address are announced, and the others are named.
-    /// Null for every other node.
+    /// with `--broker`), or when it is this machine's own project: only agents that are in it at that address are announced,
+    /// and the others are named. Null for every other node.
     /// </param>
     /// <param name="ownAddress">
     /// Where this machine's own description of <paramref name="project"/> says its broker is, which an inclusion recording
@@ -345,7 +345,7 @@ public static class NodeCommand
                                 TakeStopped(command.Joined.Stopped, catalogue, project, residents);
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
-                                    atAddress: onlyAt is not null && project is not null)
+                                    atAddress: onlyAt is not null && project is not null && !string.Equals(onlyAt, ownAddress, StringComparison.Ordinal))
                                     .ConfigureAwait(false);
 
                                 // Before any command: a broker that restarted must know these are Parley's when they

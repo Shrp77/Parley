@@ -302,6 +302,24 @@ internal static class AgentsRegistry
         return true;
     }
 
+    /// <summary>Includes an enrolled agent in a project this machine describes, and in no other of that name.</summary>
+    /// <param name="agents">The registry's <c>agents</c> object.</param>
+    /// <param name="identity">Which agent.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>As <see cref="Include"/>.</returns>
+    /// <remarks>An address there is of another machine's project: the agent was in that one, and a person has now put it in this machine's own.</remarks>
+    public static bool IncludeHere(JsonObject agents, AgentIdentity identity, ProjectName project)
+    {
+        if (!Include(agents, identity, project))
+        {
+            return false;
+        }
+
+        _ = (Projects(agents, identity, create: false)?[project.Value] as JsonObject)?.Remove("broker");
+
+        return true;
+    }
+
     /// <summary>Why <see cref="Include"/> would refuse because of a hand edit, asked before anything else is written.</summary>
     /// <param name="agents">The registry's <c>agents</c> object.</param>
     /// <param name="identity">Which agent.</param>

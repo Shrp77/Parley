@@ -290,7 +290,7 @@ public static class EnrollCommand
     /// <returns>The project at that address, or null.</returns>
     /// <remarks>
     /// A project this machine describes is never reached by address: its own file says where it is, and a second address
-    /// for it would leave two answers to one question (the node joins neither, <c>MachineNode</c>).
+    /// for it would leave two answers to one question (the node keeps to its own, <c>MachineNode</c>).
     /// </remarks>
     private static ProjectSettings? ByAddress(string? into, string broker, IReadOnlyList<ProjectSettings> projects)
     {
@@ -1543,6 +1543,12 @@ public static class EnrollCommand
                     "    tracked file shared with the checkout it belongs to.").ConfigureAwait(false);
             }
 
+            if (project is not null && byAddress is null
+                && AddressIn(listed, plan.Identity, project.Name) is { } from && !string.Equals(from, project.Endpoint, StringComparison.Ordinal))
+            {
+                said = [.. said, $"It {(write ? "was" : "is")} in the {project.Name.Value} at {Quoting.Flat(from)}. It moves to this computer's own project of that name."];
+            }
+
             foreach (var note in plan.Notes.Concat(said))
             {
                 await output.WriteLineAsync($"  {note}").ConfigureAwait(false);
@@ -1576,7 +1582,10 @@ public static class EnrollCommand
             enrolled.Add(entry.Agent);
 
             // Enrol has just written the entry, so this cannot find it missing unless the two disagree.
-            if (project is not null && !AgentsRegistry.Include(listed, plan.Identity, project.Name, byAddress))
+            if (project is not null
+                && !(byAddress is null
+                    ? AgentsRegistry.IncludeHere(listed, plan.Identity, project.Name)
+                    : AgentsRegistry.Include(listed, plan.Identity, project.Name, byAddress)))
             {
                 throw new InvalidOperationException($"{entry.Agent}: enrolled but not included in {project.Name}");
             }
@@ -1636,7 +1645,7 @@ public static class EnrollCommand
         var apart = enrolled.Count > 0 && project is not null ? AtAnotherAddress(nodePath, project.Name.Value, byAddress) : [];
 
         // Nothing is started while agents here are in another computer's project at two addresses: the node has left both, so a start would be refused for a
-        // reason that is not this one. A project of this computer goes on, because its broker's own node serves it.
+        // reason that is not this one. A project of this computer goes on, because every node here joins it before one elsewhere.
         if (apart.Count > 0 && byAddress is not null)
         {
             await output.WriteLineAsync(
@@ -1674,8 +1683,7 @@ public static class EnrollCommand
         {
             var name = project!.Name.Value;
             var left = $"This computer has a project called {name} of its own, so Parley here no longer runs these in the {name} at another address: "
-                + $"{string.Join(", ", apart)}. To have them in this one, run for each of them, in a terminal on this computer: "
-                + $"`parley enroll <folder> --leave {name}` and then `parley enroll <folder> --into {name}`.";
+                + $"{string.Join(", ", apart)}. To have them in this one, add each of them to it: `parley enroll <folder> --into {name}`, or in the terminal or the web console.";
 
             await output.WriteLineAsync("\n" + left).ConfigureAwait(false);
 
@@ -1736,7 +1744,6 @@ public static class EnrollCommand
     // A node joins a project at one (MachineNode).
     private static List<string> AtAnotherAddress(string registry, string project, string? address) =>
         NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
-            && (address is not null || (catalogue.Included.TryGetValue(project, out var reach) && reach.Local))
             ? Included(catalogue, project, broker => broker is not null && !string.Equals(broker, address, StringComparison.Ordinal))
             : [];
 
@@ -1815,6 +1822,14 @@ public static class EnrollCommand
         && agents[identity.ToString()] is JsonObject agent
         && agent["projects"] is JsonObject projects
         && projects.ContainsKey(project.Value);
+
+    private static string? AddressIn(JsonObject agents, AgentIdentity identity, ProjectName project) =>
+        InProject(agents, identity, project)
+        && agents[identity.ToString()]!["projects"]![project.Value] is JsonObject inclusion
+        && inclusion["broker"] is JsonValue broker
+        && broker.TryGetValue<string>(out var address)
+            ? address
+            : null;
 
     /// <summary>Takes this machine's agent out of one project, and changes nothing else.</summary>
     /// <param name="folder">The checkout.</param>

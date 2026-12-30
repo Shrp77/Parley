@@ -688,7 +688,9 @@ connection made with that key alone.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
   refused until an address says which. A node joins a project name of other machines at one address, so all agents of a machine are in the same one of the two; an
   enrolment by address that leaves them at two says so and starts none, and the one that brings the last of them to an address starts those that are not registered
-  there yet. Any other enrolment by address only names them, because one of them may have been purged there. A project this machine serves itself goes on, and its agents at the other address are then not run there, which the enrolment says.
+  there yet. Any other enrolment by address only names them, because one of them may have been purged there. A node joins a project this machine describes itself
+  before one of that name elsewhere, and offers it only the agents that are in it here; those at the other address are then not run there, which the enrolment says.
+  An enrolment into this machine's own project takes the agent out of the one elsewhere.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason
   one machine does not connect to two that give the same name. One that is reached at a new address and shows the fingerprint that was accepted for the
   old one is the same machine: its connection moves, and its ports here stay.

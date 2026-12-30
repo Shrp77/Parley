@@ -125,8 +125,25 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
 
         var notice = Assert.Single(outcome.Notices).Says;
         Assert.StartsWith("This computer has a project called test of its own", notice, StringComparison.Ordinal);
-        Assert.Contains("`parley enroll <folder> --leave test` and then `parley enroll <folder> --into test`", notice, StringComparison.Ordinal);
+        Assert.Contains("`parley enroll <folder> --into test`", notice, StringComparison.Ordinal);
         Assert.DoesNotContain(notice, char.IsControl);
+    }
+
+    [Fact]
+    public async Task One_at_an_address_moves_to_this_machines_own_project_when_it_is_enrolled_there()
+    {
+        var checkout = Checkout("orders");
+        Assert.Equal(0, (await EnrollAsync(checkout, "--into", "test", _broker.Address)).Code);
+        const string Elsewhere = "http://127.0.0.1:19999";
+        await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace(_broker.Address, Elsewhere, StringComparison.Ordinal), Ct);
+        ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+
+        var (code, output, error) = await EnrollAsync(checkout, "--into", "test", null, own);
+
+        Assert.True(code == 0, output + error);
+        Assert.Contains($"It was in the test at {Elsewhere}. It moves to this computer's own project of that name.", output, StringComparison.Ordinal);
+        Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
+        Assert.Null(registry.ProjectsOf(Assert.Single(registry.Identities))["test"].Broker);
     }
 
     [Fact]

@@ -931,7 +931,7 @@ if (verb == "serve" && rest.Length == 0)
             // restarted the entry. A deliberate stop cancels `stopping`, which every retry checks first.
             return await NodeCommand.RunAsync(
                 channel, addresses[0], from, reporting, project.Name.Value, residents, stopping,
-                keepTrying: true)
+                keepTrying: true, onlyAt: addresses[0], ownAddress: addresses[0])
                 .ConfigureAwait(false);
         }
 

@@ -27,9 +27,9 @@ namespace Parley.Cli;
 /// </para>
 /// <para>
 /// <b>Where a project is</b>: the address its inclusions give, or else the project this machine describes. Two addresses
-/// for one project, or an address beside an inclusion this machine's own project answers, is said and that project is
-/// not joined: a node offers a project's agents to one broker, and choosing between two would be a guess about which one
-/// is that project.
+/// for one project are said and that project is not joined: a node offers a project's agents to one broker, and choosing
+/// between two would be a guess about which one is that project. An address beside an inclusion that this machine's own
+/// project answers is no guess: the own project is joined, with only the agents that are in it, as <c>serve --with-node</c> does.
 /// </para>
 /// </remarks>
 public static class MachineNode
@@ -61,19 +61,14 @@ public static class MachineNode
 
             reached.Add(reach switch
             {
+                { Local: true } when here is not null => new Reach(project, here.Endpoint, false, null),
+
                 { Addresses.Count: > 1 } => new Reach(
                     project, null, true,
                     $"{project}: agents here reach it at different addresses ({string.Join(", ", reach.Addresses)}), so this "
                     + "node joins none of them. Include each agent in it at the same address."),
 
-                { Addresses.Count: 1, Local: true } when here is not null => new Reach(
-                    project, null, true,
-                    $"{project}: some agents here reach it at {reach.Addresses[0]} and others at this machine's own project, "
-                    + "so this node joins neither. Include each agent in it the same way."),
-
                 { Addresses.Count: 1 } => new Reach(project, reach.Addresses[0], true, null),
-
-                _ when here is not null => new Reach(project, here.Endpoint, false, null),
 
                 _ => new Reach(
                     project, null, false,
@@ -219,6 +214,7 @@ public static class MachineNode
                 var joinable = wanted
                     .Where(reach => reach.Endpoint is not null)
                     .ToDictionary(reach => reach.Project, reach => reach.Endpoint!, StringComparer.Ordinal);
+                var own = wanted.Where(reach => !reach.ByAddress).Select(reach => reach.Project).ToHashSet(StringComparer.Ordinal);
 
                 // A loop that ended by itself keeps its code and leaves the table; its project is joined again only at a
                 // new address.
@@ -262,7 +258,7 @@ public static class MachineNode
                     ended.Remove(project);
                     _ = joinedOnce.Add(project);
                     running[project] = Joined.Start(
-                        project, endpoint, catalogueFile, output, residents, keepTrying, cancellationToken);
+                        project, endpoint, own.Contains(project), catalogueFile, output, residents, keepTrying, cancellationToken);
                 }
 
                 if (running.Count == 0 && !keepTrying)
@@ -353,6 +349,7 @@ public static class MachineNode
         /// <summary>Starts one project's loop.</summary>
         /// <param name="project">The project.</param>
         /// <param name="endpoint">Its broker.</param>
+        /// <param name="own">Whether it is this machine's own project, which is offered only the agents that are in it here.</param>
         /// <param name="catalogueFile">This machine's registry.</param>
         /// <param name="output">Where to report.</param>
         /// <param name="residents">The shared table.</param>
@@ -362,6 +359,7 @@ public static class MachineNode
         public static Joined Start(
             string project,
             string endpoint,
+            bool own,
             string catalogueFile,
             TextWriter output,
             ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
@@ -382,7 +380,7 @@ public static class MachineNode
                 {
                     return await NodeCommand.RunAsync(
                             channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
-                            waitForRegistry: true)
+                            onlyAt: own ? endpoint : null, ownAddress: own ? endpoint : null, waitForRegistry: true)
                         .ConfigureAwait(false);
                 }
                 catch (RpcException refused)

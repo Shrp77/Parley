@@ -369,7 +369,7 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
     }
 
     [Fact]
-    public void An_address_beside_this_machines_own_project_joins_neither()
+    public void This_machines_own_project_is_joined_although_others_are_at_an_address_of_that_name()
     {
         var catalogue = Read(new JsonObject
         {
@@ -379,8 +379,46 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
 
         var alpha = Assert.Single(MachineNode.Projects(catalogue, [Alpha]));
 
-        Assert.Null(alpha.Endpoint);
-        Assert.NotNull(alpha.Problem);
+        Assert.Equal(Alpha.Endpoint, alpha.Endpoint);
+        Assert.False(alpha.ByAddress);
+        Assert.Null(alpha.Problem);
+    }
+
+    [Fact]
+    public async Task This_machines_own_project_is_offered_only_the_agents_that_are_in_it_here()
+    {
+        await File.WriteAllTextAsync(
+            Registry,
+            new JsonObject
+            {
+                ["agents"] = new JsonObject
+                {
+                    [AgentIdentity.Mint().ToString()] = Agent("orders", new JsonObject { ["alpha"] = new JsonObject() }),
+                    [AgentIdentity.Mint().ToString()] = Agent("billing", new JsonObject { ["alpha"] = new JsonObject { ["broker"] = _beta.Address } }),
+                },
+            }.ToJsonString(),
+            Ct);
+        var inner = new StringWriter();
+        var output = TextWriter.Synchronized(inner);
+        string Said()
+        {
+            lock (output)
+            {
+                return inner.ToString();
+            }
+        }
+
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var node = MachineNode.RunAsync(
+            Registry, () => [Alpha], output, keepTrying: true, cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(100));
+
+        await UntilAsync(() => Said().Contains("Can start:", StringComparison.Ordinal) || node.IsCompleted, "the node joined nothing");
+        await stopping.CancelAsync();
+        _ = await node;
+
+        Assert.Contains("Can start: orders.", Said(), StringComparison.Ordinal);
+        Assert.Contains("for them at another address, or at none: billing.", Said(), StringComparison.Ordinal);
+        Assert.DoesNotContain(NodeCatalogue.Machine, _beta.Runtime.Nodes);
     }
 
     [Fact]
