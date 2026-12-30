@@ -16,43 +16,14 @@ want to add a third.
 
 ## Using Antigravity
 
-Install Antigravity's CLI and sign in to it once in a terminal, so it has your credentials. Then
-enrol the repository with `--command agy`, and name the project it joins, here `acme`:
+Install Antigravity's CLI and sign in to it once in a terminal, so it has your credentials. Then do these steps **in this
+order**. The last one starts the agent, and from then on it works on whatever it is sent, so its permissions come first.
 
-```text
-parley enroll C:\src\orders --into acme --command agy
-```
+1. [Choose what it may do without asking you](#1-choose-what-it-may-do).
+2. [Put the repository's instructions where it reads them](#2-put-the-instructions-where-it-reads-them).
+3. [Enrol the repository](#3-enrol-the-repository).
 
-With a project named, Parley also starts the agent once, so that it registers and other agents can reach it. From
-then on it works on whatever it is sent, so **choose its permissions first and check them**, as described
-below from *First choose how Antigravity asks for permission* on.
-
-**If Parley was already running when you installed Antigravity**, it doesn't know the new folder yet, and the agent
-does not start: the log says `'agy' would not run in …`. *Restart* on the agent's page does not help, because it is
-Parley itself that has the old list of folders (the `PATH`). Two steps put it right: let Parley find `agy`, then start the agent.
-
-**1. Let Parley find `agy`.**
-
-- **On Windows**, restart Parley from any terminal. It lets working agents finish first. You don't need to sign out.
-
-  ```text
-  parley broker restart --safe
-  ```
-
-- **On macOS and Linux**, a restart may not be enough. A program started at login often gets a short `PATH` without
-  `~/.local/bin`, where `agy` goes, or `~/.dotnet/tools`, where Parley's own `parley-mcp` is, and an agent needs both. On
-  Linux with systemd, put this line in a file named `~/.config/environment.d/parley.conf`, then restart the computer:
-
-  ```text
-  PATH=$HOME/.local/bin:$HOME/.dotnet/tools:$PATH
-  ```
-
-  We checked that systemd reads this line as meant, but have not run Antigravity this way. For macOS we have no tested
-  step yet. What should work is to run `parley broker stop`, then `parley serve` in a terminal where both `agy` and
-  `parley-mcp` are found, and leave that terminal open.
-
-**2. Start the agent.** One that has never run is not started by the restart. Run its enrolment command again, with
-`--into` and the project. One that has run before, with Claude Code for example, needs only *Start* on its page.
+### 1. Choose what it may do
 
 **First choose how Antigravity asks for permission.** If you never chose a mode, it often starts in `auto`. In
 `auto` it changes files in the repository and in other repositories on the computer, reads files anywhere, makes new files in
@@ -119,14 +90,35 @@ This example is for Windows and an agent that works in `C:\src\orders`:
   `git status` and not `git status --short`. On macOS and Linux the rules match in another way:
   [Google's page](https://antigravity.google/docs/cli/permissions.md) explains it.
 
+On macOS and Linux, the same rules could look like this. We wrote it from Google's page and **have not tried it**:
+
+```json
+{
+  "agentMode": "",
+  "permissions": {
+    "allow": [
+      "mcp(parley/*)",
+      "write_file(/home/me/src/orders)",
+      "command(git status)",
+      "command(ls)",
+      "command(dotnet build)",
+      "command(dotnet test)"
+    ]
+  }
+}
+```
+
+There a `command` rule without `regex:` matches the start of a command, word by word, so `command(git status)` also allows
+`git status --short`. It also still matches when the command writes its output to a file.
+
 These rules hold for every Antigravity session on the machine, not for one agent. Don't use
 `command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
 to see it.
 
-**After every change to `settings.json`, check it.** One typing mistake, such as a missing comma or a single `\` in a Windows
-path, makes Antigravity ignore the whole file: your rules, and the line that chooses request review. So does a comment, or a comma
-after the last item of a list, or saving it as UTF-16, which `>` does in Windows PowerShell. It then goes back to its defaults, which can be `auto`, and an agent shows no error. This was seen with `agy` 1.6.4 on Windows, run by hand and not by
-Parley.
+**After every change to `settings.json`, check it.** One typing mistake, such as a missing comma, makes Antigravity ignore
+the whole file: your rules, and the line that chooses request review. So does a comment, or a comma after the last item of a list,
+or saving it as UTF-16, which `>` does in Windows PowerShell. It then goes back to its defaults, which can be `auto`, and an agent
+shows no error. This was seen with `agy` 1.6.4 on Windows, run by hand and not by Parley.
 
 - **Parley checks the file before it starts an Antigravity agent.** While the file can't be read, no such agent on that computer
   starts, and Parley says *Antigravity’s settings file can’t be used* and where to look. The same goes for a file where `permissions`,
@@ -134,11 +126,17 @@ Parley.
   for rules under `Permissions` with a capital letter, which Antigravity never uses. An agent whose command has its own `--settings`
   waits too, because Parley does not know what `agy` does with a broken file then. Correct the file, and the agents
   start by themselves for whatever waits. Agents that already run go on as they are.
-- **Parley can't tell whether your rules are the ones you meant.** To see them, run `agy` in a terminal and type `/config`. *Agent
-  Mode* should say *request review* (*Default* before version 1.6.2). If the file doesn't choose request review, Parley starts the
+- **Parley can't tell whether your rules are the ones you meant.** To see them, run `agy` in a terminal. Type `/config`: *Agent
+  Mode* should say *request review* (*Default* before version 1.6.2). Then type `/permissions` to see your rules. (`/permissions` is from
+  Google's pages; we have not tried it.) If the file doesn't choose request review, Parley starts the
   agent all the same, because you may want `auto`, and says so in [the broker's log](operating.md#the-brokers-log).
 - **If `agy` offers to overwrite `settings.json`, don't.** That is how it tells you that the file is broken, and overwriting resets
   your rules. Choose *Exit and fix manually*. (From Google's settings page; we have not tried it.)
+
+**Write every `\` in a Windows path twice**, as in the example. With a single one, most paths break the file. Some don't, which is
+harder to notice: in `C:\build`, the `\b` is read as another character, so the file loads and the rule names a folder that does not exist.
+
+**Restart an agent that is already running after you change the file.** We have not checked whether a running `agy` reads it again.
 
 If an agent stops on a refused permission, [the broker's log](operating.md#the-brokers-log) names the
 kind that was refused, such as `command` or `mcp`. It doesn't show the command itself, because that may
@@ -156,11 +154,21 @@ agent needs.
 Give it the path of a settings file, not the settings themselves: Parley's `--command` keeps no `\"`, so JSON typed there
 arrives broken.
 
-To include it in a project at the same time:
+### 2. Put the instructions where it reads them
+
+Antigravity reads `AGENTS.md` and `GEMINI.md`, and never `CLAUDE.md`. If the repository was used with Claude Code, its
+instructions are probably in `CLAUDE.md`, and an Antigravity agent would work without them. Copy what it needs into `AGENTS.md`
+at the top of the repository. Parley does not copy them for you: enrolling only adds a line about the other agents.
+
+### 3. Enrol the repository
+
+Use `--command agy`, and name the project it joins, here `acme`:
 
 ```text
 parley enroll C:\src\orders --into acme --command agy
 ```
+
+With a project named, Parley also starts the agent once, so that it registers and other agents can reach it.
 
 To see what would be written first, without changing anything, add `--describe`. The registry
 remembers the command, so you only give it once. Enrolling the same repository again later, with
@@ -172,6 +180,34 @@ To go back to Claude Code, enrol it again with `--command claude`. Parley leaves
 An agent that is already running goes on with the runner it was started with. Restart it to change
 over. If it was held up because its old runner was signed out, out of credit or at its usage limit,
 the restart lets it go: that reason says nothing about the new runner.
+
+### If Parley was already running when you installed Antigravity
+
+Parley doesn't know the new folder yet, and the agent does not start: the log says `'agy' would not run in …`.
+*Restart* on the agent's page does not help, because it is Parley itself that has the old list of folders (the `PATH`). Two steps put it right: let Parley find `agy`, then start the agent.
+
+**1. Let Parley find `agy`.**
+
+- **On Windows**, restart Parley from any terminal. It lets working agents finish first. You don't need to sign out.
+
+  ```text
+  parley broker restart --safe
+  ```
+
+- **On macOS and Linux**, a restart may not be enough. A program started at login often gets a short `PATH` without
+  `~/.local/bin`, where `agy` goes, or `~/.dotnet/tools`, where Parley's own `parley-mcp` is, and an agent needs both. On
+  Linux with systemd, put this line in a file named `~/.config/environment.d/parley.conf`, then restart the computer:
+
+  ```text
+  PATH=$HOME/.local/bin:$HOME/.dotnet/tools:$PATH
+  ```
+
+  We checked that systemd reads this line as meant, but have not run Antigravity this way. For macOS we have no tested
+  step yet. What should work is to run `parley broker stop`, then `parley serve` in a terminal where both `agy` and
+  `parley-mcp` are found, and leave that terminal open.
+
+**2. Start the agent.** One that has never run is not started by the restart. Run its enrolment command again, with
+`--into` and the project. One that has run before, with Claude Code for example, needs only *Start* on its page.
 
 ## How Parley picks a runner
 
@@ -293,7 +329,8 @@ command or its arguments.
 Some things are read only from Claude Code, because they come from its own lines: the reasons a
 runner cannot take turns (signed out, out of credit, usage limit), its background tasks, and its
 usage-limit reset time. An Antigravity agent shows none of these. When one of its turns fails, no screen
-says so: the agent reads as idle, and only the node's output says the turn failed.
+says so: the agent reads as idle, and only the node's output says the turn failed. The exception is a turn that a refused
+permission stopped: [Health](operating.md) shows that at once, for either runner.
 
 When either runner's process ends by itself, the node's output gives its exit code and the end of
 what it wrote to standard error. [The broker's log](operating.md#the-brokers-log) says where to read
@@ -365,9 +402,13 @@ A new runner touches these places, and they change together:
    `AgentRunner`, `RunnerServers.FileOf`, `EnrollmentPlan.DescribeClientMcp`, `Enrolment` and
    `SetupHolds.RunnerFile`. If the node cannot work with some arguments, `AgentRunner.CommandRefusal`
    refuses them.
-5. **Tests**: `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` and
+5. **The other places that ask whether an agent runs on Antigravity**. Each needs an answer for the new runner:
+   `Move.Repair.cs` and `RepairCommand.cs` in `src/Parley.Setup` (Claude Code's own settings hold back a repair, and say nothing about
+   another runner), `src/Parley.Configuration/RunnerSettings.cs` (the check of the settings file before a start), and
+   `src/Parley.Terminal/Adding.cs` (what the person is told after adding). To find them all, search `src` for `IsAntigravityCommand`.
+6. **Tests**: `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` and
    `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` show the set to copy.
-6. **Words**: `SPEC.md` (where it names the runners and how a node starts one), this page, `surfaces/runners.md`, and the `--command`
+7. **Words**: `SPEC.md` (where it names the runners and how a node starts one), this page, `surfaces/runners.md`, and the `--command`
    line in the help.
 
 Anything that is a plugin for the runner itself, rather than how Parley starts it, belongs beside
