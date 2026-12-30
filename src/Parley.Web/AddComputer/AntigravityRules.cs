@@ -41,13 +41,13 @@ public static partial class AntigravityRules
         "powershell", "pwsh", "cmd", "call", "bash", "sh", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "busybox", "wsl", "sudo", "su", "doas", "runas", "start", "start-process",
         "saps", "ssh", "iex", "invoke-expression", "icm", "invoke-command", "eval", "exec", "command", "env", "xargs", "nohup", "nice", "time", "timeout", "watch", "mshta",
         "rundll32", "wscript", "cscript", "conhost", "forfiles", "wmic", "setsid", "schtasks", "regsvr32", "explorer", "powershell_ise",
-        "start-job", "invoke-item", "ii",
+        "start-job", "invoke-item", "ii", "pwsh-preview", "gsudo", "wt", "uvx", "systemd-run", "git-bash", "osascript",
     };
 
     /// <summary>Programs whose name alone allows all they can do.</summary>
     private static readonly HashSet<string> NeedAnotherWord = new(StringComparer.OrdinalIgnoreCase)
     {
-        "git", "npm", "npx", "pnpm", "yarn", "node", "deno", "bun", "python", "py", "ruby", "perl", "php", "java", "dotnet", "go", "cargo", "mvn",
+        "git", "npm", "npx", "pnpm", "yarn", "node", "nodejs", "deno", "bun", "python", "pythonw", "py", "ruby", "perl", "php", "java", "dotnet", "go", "cargo", "mvn",
         "gradle", "docker", "podman", "docker-compose", "uv",
     };
 
@@ -163,7 +163,8 @@ public static partial class AntigravityRules
         // python3.12 is python, as bash.exe is bash, and Windows leaves out a dot at the end.
         var program = Version().Replace(Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..].TrimEnd('.'), string.Empty), string.Empty);
 
-        if (RunAnything.Contains(program) || (program.ToLowerInvariant() is "docker" or "podman" or "docker-compose" && words.Length > 1 && RunANamed.Contains(words[1])))
+        // cmd takes its own first option without a space before it: cmd/c.
+        if (RunAnything.Contains(program) || words[0].StartsWith("cmd/", StringComparison.OrdinalIgnoreCase) || (program.ToLowerInvariant() is "docker" or "podman" or "docker-compose" && words.Length > 1 && RunANamed.Contains(words[1])))
         {
             return $"This can’t be used: {shown}. It can run any other program. Name the command itself.";
         }
@@ -192,9 +193,9 @@ public static partial class AntigravityRules
     private static string Example(string program) => program.ToLowerInvariant() switch
     {
         "git" => "git diff",
-        "node" or "deno" or "bun" or "ruby" or "perl" or "php" or "java" or "docker" or "podman" or "docker-compose" => "make test",
+        "node" or "nodejs" or "deno" or "bun" or "ruby" or "perl" or "php" or "java" or "docker" or "podman" or "docker-compose" => "make test",
         "uv" => "uv run pytest",
-        "python" or "py" => $"{program.ToLowerInvariant()} -m pytest",
+        "python" or "pythonw" or "py" => $"{program.ToLowerInvariant()} -m pytest",
         "npx" => "npx jest",
         _ => $"{program.ToLowerInvariant()} test",
     };

@@ -386,10 +386,23 @@ public sealed record AutostartPlan(
     private static bool Lasts(string folder)
     {
         // One folder can be written in many ways, and a Mac does not tell large letters from small ones.
-        string[] parts = [.. folder.Split('/').Where(static part => part is not ("" or "."))];
+        List<string> parts = [];
+
+        foreach (var part in folder.Split('/').Where(static part => part is not ("" or ".")))
+        {
+            if (part != "..")
+            {
+                parts.Add(part);
+            }
+            else if (parts.Count > 0)
+            {
+                parts.RemoveAt(parts.Count - 1);
+            }
+        }
+
         var plain = '/' + string.Join('/', parts) + '/';
 
-        return folder.StartsWith('/') && !folder.Any(char.IsControl) && !parts.Contains("..") && !Temporary.Any(at => plain.StartsWith(at + '/', StringComparison.OrdinalIgnoreCase));
+        return folder.StartsWith('/') && !folder.Any(char.IsControl) && !Temporary.Any(at => plain.StartsWith(at + '/', StringComparison.OrdinalIgnoreCase));
     }
 
     private static List<(string Name, string Value)> Given(string? folders, string? dotnet) =>

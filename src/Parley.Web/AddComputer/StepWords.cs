@@ -35,6 +35,9 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
     /// <summary>The program for a command on this computer that changes who may sign in.</summary>
     private string ProgramHere => here.KeysNeedAdministrator ? Elevated : here.System == ComputerSystem.Windows ? "PowerShell" : "Terminal";
 
+    /// <summary>The folder before a tool's name on this computer: a terminal on Linux or a Mac may not know the one of .NET's tools, and nothing here has the person see to that.</summary>
+    private string ToolsHere => here.System == ComputerSystem.Windows ? string.Empty : "~/.dotnet/tools/";
+
     /// <summary>The program that step 3 opens.</summary>
     public string ProgramToPrepare => here.System == ComputerSystem.Windows ? Elevated : "Terminal";
 
@@ -265,9 +268,9 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
         new Folded("How to undo this", [
             new Heading("You lost the new computer, or it may no longer come in"),
             new Says($"On {here.Name}. This shows the name of each computer that may connect."),
-            new Typed(true, ProgramHere, "list the computers that may connect", ["parley connect --list"]),
+            new Typed(true, ProgramHere, "list the computers that may connect", [$"{ToolsHere}parley connect --list"]),
             new Says($"Then this, with that name in place of **{Example}**. If it is connected at that moment, that ends when {here.Name} restarts."),
-            new Typed(true, ProgramHere, "take the access away", [$"parley connect --remove {Example}"]),
+            new Typed(true, ProgramHere, "take the access away", [$"{ToolsHere}parley connect --remove {Example}"]),
             new Heading("The new computer should stop connecting"),
             new Says($"On the new computer. Its agents can then no longer reach the projects on {here.Name}."),
             New("stop connecting", [$"parley connect --remove {here.Name}"]),
@@ -430,7 +433,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
         (new Part("The two have different versions of Parley", [$"It must say **protocol {ProtocolVersion.Current}**, as {here.Name} does. If not, install the newest Parley on both."], [New("say Parley's version", ["parley --version"])]), null),
     ];
 
-    /// <summary>What to do about an agent that stopped at something it may not do. The broker keeps how often, and the node’s log the kind of tool.</summary>
+    /// <summary>What to do about an agent whose last turn was refused something, which it may have stopped at or not. The broker keeps how often, and the node’s log the kind of tool.</summary>
     /// <param name="computer">The computer it is on.</param>
     /// <param name="runs">Whether its process still runs, and waits for work.</param>
     /// <returns>The words.</returns>
@@ -439,7 +442,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
         + (choices.System == ComputerSystem.Windows
             ? "Paste `%APPDATA%\\Parley` into File Explorer’s address bar there to find the file."
             : $"The file is in `{(choices.System == ComputerSystem.Mac ? "~/Library/Application Support/Parley" : "~/.config/Parley")}`.")
-        + $" Allow what it needs in {Or([.. choices.Agents.Select(type => type.Name)])}’s settings on {computer}, then {(runs ? "restart the agent" : "start the agent again")}.";
+        + $" Allow what it needs in the settings of {Or([.. choices.Agents.Select(type => type.Name)])} on {computer}. If it did not answer, {(runs ? "restart it" : "start it again")} then.";
 
     /// <summary>What to do about a command that Antigravity did not allow.</summary>
     /// <returns>The words.</returns>

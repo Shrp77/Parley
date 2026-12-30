@@ -29,7 +29,7 @@ where a text can ask nothing. Beside `Parley.Web`, `ConnectWords` and the sign-i
 
 - *Since 11:31 AM* and *runs on Antigravity* are not said: the broker keeps neither for this.
 - An agent that never registered because Antigravity's settings can't be used is not known to the broker. `parley enroll` says it in the terminal.
-- *Start orders again* leads to the console's own start, which asks first. This page stays without any act.
+- *Start orders again* posts to the console's own start, which starts it at once. Where its process still runs, *Restart orders* opens the console's own question instead.
 - For a Mac and Linux no command rule is drawn (the notes ask for that until one was tried).
 - The lines for the settings file wait until the folder is given, so that nobody pastes an example.
 

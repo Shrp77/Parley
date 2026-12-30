@@ -322,11 +322,18 @@ public sealed partial record AddChoices
             return null;
         }
 
-        // Windows leaves out the dots and spaces at the end of a name, so that one of dots alone is the folder above it. PROGRA~1 is its short name for another.
+        // Windows leaves out the dots and spaces at the end of a name, so that one of dots alone is the folder above it.
         if (!(windows ? WindowsFolder() : UnixFolder()).IsMatch(folder)
-            || folder.Split(windows ? '\\' : '/').Any(part => part is "." or ".." || (windows && part.Length > 0 && (part[^1] is '.' or ' ' || ShortName().IsMatch(part)))))
+            || folder.Split(windows ? '\\' : '/').Any(part => part is "." or ".." || (windows && part.Length > 0 && part[^1] is '.' or ' ')))
         {
             problem = $"Give the full path, such as {(windows ? @"C:\src\orders" : system == ComputerSystem.Mac ? "/Users/you/src/orders" : "/home/you/src/orders")}, without quotes or brackets.";
+
+            return null;
+        }
+
+        if (windows && folder.Split('\\').Any(part => ShortName().IsMatch(part)))
+        {
+            problem = "This looks like one of Windows’ short names, which can stand for another folder. Give the folder’s full name.";
 
             return null;
         }
@@ -358,7 +365,7 @@ public sealed partial record AddChoices
     [GeneratedRegex(@"\A[A-Za-z]:\\+(?:(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:\\|\z)|Users\\+[^\\]+\\+(?:\.|AppData(?:\\|\z)))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex WindowsSystem();
 
-    [GeneratedRegex(@"\A/+(?:(?:etc|private/+etc|bin|sbin|lib|lib64|boot|dev|proc|sys|System|Library(?!/+WebServer/+Documents/)|Applications/+[^/]*\.app)(?:/|\z)|(?:usr(?:/+(?:bin|sbin|lib|lib64))?|private|var|opt|mnt/+[A-Za-z]|var/+root|Applications(?:/+[^/]*)?)\z|mnt/+[A-Za-z]/+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:/|\z)|(?:root|(?:mnt/+[A-Za-z]/+)?(?:home|Users)/+[^/]+)/+(?:\.|(?:Library|AppData)(?:/|\z)))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\A/+(?:(?:etc|private/+etc|bin|sbin|lib|lib64|boot|dev|proc|sys|System|Library(?!/+WebServer/+Documents/)|Applications/+[^/]*\.app)(?:/|\z)|(?:usr(?:/+(?:bin|sbin|lib|lib64))?|private|var|opt|mnt/+[A-Za-z]|var/+root|Applications(?:/+[^/]*)?)\z|mnt/+[A-Za-z]/+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:/|\z)|(?:root|(?:mnt/+[A-Za-z]/+|var/+)?(?:home|Users)/+[^/]+)/+\.|(?:mnt/+[A-Za-z]/+)?Users/+[^/]+/+(?:Library|AppData)(?:/|\z))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnixSystem();
 
     [GeneratedRegex(@"\A/+(?:root|(?:home|Users|mnt/+[A-Za-z]/+Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]

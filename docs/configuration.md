@@ -416,7 +416,8 @@ parley enroll ~/src/orders --into acme
 - **You want to see who is connected?** `parley connect --list`, on either computer.
 - **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`. Its key no
   longer signs in. A connection that is open at that moment stays open until `devbox` restarts, so if you lost
-  `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough.
+  `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough. If a Mac or Linux says that `parley` is not
+  found, type `~/.dotnet/tools/parley` in its place.
 - **You stopped `parley connect` halfway?** Run it again. If you no longer want the connection, run `parley connect --list` on
   both. Where `devbox` names `laptop`, run `parley connect --remove laptop` there. Where `laptop` names `devbox`, run
   `parley connect --remove devbox` there.

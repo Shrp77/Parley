@@ -5197,6 +5197,7 @@ html[data-commands] .add-pc button.code-copy svg { width: 1rem !important; heigh
 .add-pc .ap-wait { display: grid; grid-template-columns: 3rem 1fr auto; gap: 1rem; align-items: center; }
 .add-pc .ap-wait > svg { width: 3rem; height: 3rem; color: var(--md-sys-color-primary); }
 .add-pc .ap-wait h2 { font: var(--md-sys-typescale-title-large) !important; }
+.add-pc .ap-wait + p { margin-top: 1rem; }
 .add-pc .ap-causes { list-style: none; margin: 0.75rem 0 0; padding: 0; counter-reset: c; }
 .add-pc .ap-causes li { display: grid; grid-template-columns: 2rem minmax(0, 19rem) minmax(0, 1fr); gap: 1rem; padding: 1rem 0; margin: 0; border: 0; border-top: 1px solid var(--md-sys-color-outline-variant); background: none; border-radius: 0; box-shadow: none; font: var(--md-sys-typescale-body-medium); }
 .add-pc .ap-causes li > i { font: 500 0.875rem/1 var(--md-ref-typeface); width: 2rem; height: 2rem; border-radius: 50%; border: 1.5px solid var(--md-sys-color-outline); display: grid; place-items: center; }

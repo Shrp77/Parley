@@ -114,7 +114,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
             computer,
             held.Problem is { } problem ? SetupHolds.Of(held.There.Agent.Name, problem, owes: 0) : null,
             held.There,
-            computer.Agents.FirstOrDefault(there => there.Agent is { Held: false, Turns: { RunningSince: null, LastPermissionDenials: > 0 } }));
+            computer.Agents.FirstOrDefault(there => RunnerHolds.HeldBy(there.Agent) is null && MemoryHolds.HeldBy(there.Agent) is null && there.Agent is { Held: false, OpenOutside: false, Turns: { RunningSince: null, BackgroundTasks: 0, LastPermissionDenials: > 0 } }));
     }
 
     private StepText TextOf(int step, bool saved = false) => step switch

@@ -156,7 +156,7 @@ public sealed class ChoicesForAddingAComputerTests
         var words = new StepWords(Read($"?step=7&os={system}&into=storefront&had=devbox&agent=agy"), new MemoryConsole.PretendComputer(), "0.89.0");
 
         Assert.Contains($"`{folder}`", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
-        Assert.Contains("Allow what it needs in Antigravity’s settings on laptop", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
+        Assert.Contains("Allow what it needs in the settings of Antigravity on laptop", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
         Assert.Contains(command, words.CommandNotAllowed(), StringComparison.Ordinal);
     }
 
@@ -175,6 +175,17 @@ public sealed class ChoicesForAddingAComputerTests
 
         Assert.Contains("look at step 3 on the page again", text, StringComparison.Ordinal);
         Assert.Contains("The page on devbox then says that the new computer is connected.", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ComputerSystem.Windows, "parley")]
+    [InlineData(ComputerSystem.Linux, "~/.dotnet/tools/parley")]
+    public void A_lost_computer_can_be_shut_out_from_a_terminal_that_does_not_know_parley(ComputerSystem system, string parley)
+    {
+        var words = new StepWords(Read(Whole), new MemoryConsole.PretendComputer { Is = system }, "0.89.0");
+        var lines = words.Connect(Served).After.OfType<Folded>().SelectMany(folded => folded.Inside).OfType<Typed>().Where(typed => typed.Here).SelectMany(typed => typed.Lines);
+
+        Assert.Equal([$"{parley} connect --list", $"{parley} connect --remove laptop"], lines);
     }
 
     [Fact]
@@ -215,6 +226,8 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("linux", "/mnt/c/Users/you/.ssh", null)]
     [InlineData("linux", "/mnt/c/Users/you/src/orders", "/mnt/c/Users/you/src/orders")]
     [InlineData("linux", "/mnt/c/Windows/System32", null)]
+    [InlineData("linux", "/var/home/you/.ssh", null)]
+    [InlineData("linux", "/home/you/library/orders", "/home/you/library/orders")]
     [InlineData("linux", "/mnt/c", null)]
     [InlineData("linux", "/mnt/c/src/orders", "/mnt/c/src/orders")]
     [InlineData("linux", "/usr/local/src/orders", "/usr/local/src/orders")]
@@ -251,6 +264,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("./gradlew test", "./gradlew test")]
     [InlineData("tox", "tox")]
     [InlineData("uv run pytest", "uv run pytest")]
+    [InlineData("env/bin/pytest", "env/bin/pytest")]
     public void A_plain_command_is_taken(string typed, string command)
     {
         Assert.True(AntigravityRules.TryRead(typed, out var commands, out var problem));
@@ -275,6 +289,8 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("nohup make", "It can run any other program")]
     [InlineData("docker run x", "It can run any other program")]
     [InlineData("podman run x", "It can run any other program")]
+    [InlineData("cmd/c x", "It can run any other program")]
+    [InlineData("nodejs -e x", "such as make test")]
     [InlineData("uv run", "such as uv run pytest")]
     [InlineData("npm run", "such as npm test")]
     [InlineData("python3.12 -c x", "such as python -m pytest")]

@@ -56,6 +56,50 @@ public sealed partial class TheLastEndingAskedIsTheOneDoneTests
     }
 
     [Fact]
+    public async Task One_stopped_in_another_project_while_it_is_being_launched_does_not_go_on_running()
+    {
+        // The word comes after the look for a stop, and that project's broker had seen no process to ask an ending of.
+        var (catalogue, identity, _) = Catalogued("docs", seconds: 0);
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        using var output = new Interrupting("started (", () => NodeCommand.TakeStopped(Named(identity), catalogue, Beta, residents));
+
+        try
+        {
+            await NodeCommand.StartAsync(StartOf(identity), catalogue, "alpha", residents, output, Ct);
+            await UntilAsync(() => residents.IsEmpty);
+
+            Assert.True(residents.IsEmpty, $"it runs though it is stopped. The node said: {output}");
+            Assert.Contains("because the person stopped it in beta meanwhile", output.ToString(), StringComparison.Ordinal);
+
+            // What asked for it is kept, as what is declined before a launch is.
+            NodeCommand.TakeStopped(null, catalogue, Beta, residents);
+            await UntilAsync(() => residents.TryGetValue(identity, out var now) && now.ResultsGiven == 1);
+            Assert.Equal(1, Assert.Single(residents).Value.ResultsGiven);
+        }
+        finally
+        {
+            await DisposeAllAsync(residents);
+        }
+    }
+
+    /// <summary>Has something happen the first time a line is said.</summary>
+    private sealed class Interrupting(string at, Action happens) : StringWriter(System.Globalization.CultureInfo.InvariantCulture)
+    {
+        private bool _happened;
+
+        public override Task WriteLineAsync(string? value)
+        {
+            if (!_happened && value?.Contains(at, StringComparison.Ordinal) == true)
+            {
+                _happened = true;
+                happens();
+            }
+
+            return base.WriteLineAsync(value);
+        }
+    }
+
+    [Fact]
     public async Task A_start_kept_while_it_was_stopped_is_not_made_beside_a_session_somebody_opened_since()
     {
         // Two models in one checkout (SPEC.md §11.7; review, lens 2 run 2 on ff24de61).
