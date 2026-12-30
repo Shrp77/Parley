@@ -404,6 +404,10 @@ computer that only runs agents, with no broker of its own, it is:
 parley autostart install --agent-only --hidden
 ```
 
+An agent that Parley starts can only use what you allowed on `laptop` beforehand, and Parley's own tools need that too:
+[What an agent may do by itself](claude-code.md#what-an-agent-may-do-by-itself) for Claude Code, and [Other agent types](runners.md)
+for Antigravity.
+
 Then add a repository on `laptop` to a project of `devbox`, by the project's name:
 
 ```bash

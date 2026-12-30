@@ -172,6 +172,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                     new RightWhen($"you see {count} version numbers. The one for .NET begins with **10**{(newer is null ? "." : $", and the last one is **{newer.AtLeast}** or higher.")}"),
                     .. signIn,
                 ]),
+            .. choices.Agents.Contains(AgentType.Claude) ? [AllowClaude()] : Array.Empty<Part>(),
             new Part(
                 "Install Parley",
                 ["This fetches Parley and builds it. It takes a few minutes. It installs only what a computer with agents needs."],
@@ -197,6 +198,45 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             ]),
         ]);
     }
+
+    /// <summary>What Claude Code may do when Parley starts it. Started that way it asks nobody, and refuses what no rule allows (<c>claude -p</c>).</summary>
+    /// <remarks>The rule is for the person's own settings, since every repository needs it. A window shows <em>Auto</em> as the mode from the start, and that one does not hold for a start by Parley.</remarks>
+    private Part AllowClaude() => new(
+        LetClaude,
+        [
+            "Nobody is there to say yes when an agent works by itself. Claude Code then refuses what you have not allowed, **Parley’s own tools too**. So allow them once. It holds for every use of Claude Code on that computer, your own too.",
+            "Start Claude Code. If it asks whether you trust the folder, that is your own folder: choose **Yes**. Then type **/permissions** and press Enter. Under **Allow**, choose **Add a new rule**, paste the second line here and press Enter. Choose **User settings**.",
+        ],
+        [
+            New("start Claude Code", ["claude"]),
+            new Typed(false, AgentType.Claude.Name, "allow Parley's tools", [ParleysTools]),
+            new RightWhen($"the list under **Allow** has `{ParleysTools}`."),
+            new Says("With this alone it can read files and answer. **May it change files too?** Type **/config**, find **Default permission mode**, and press the arrow to the right until it says **Accept edits**. It can then change every file of the repository it works in, and none outside it."),
+            new Says("**A command needs a rule of its own,** such as the one that builds or tests. Add it as you did the first: `Bash(npm test *)`, for example. [Claude Code’s page on permissions](https://code.claude.com/docs/en/permissions) says how. A build or a test runs code from the repository, so whoever can change that code can then run a program on the new computer."),
+        ]);
+
+    /// <summary>The rule that allows every tool of Parley in Claude Code.</summary>
+    internal const string ParleysTools = "mcp__parley__*";
+
+    private const string LetClaude = "Say what Claude Code may do by itself";
+
+    /// <summary>The usual causes of a refusal, the likeliest first, for each type of agent the new computer has.</summary>
+    /// <returns>Each with its title, what to do, and the step that says how.</returns>
+    public IReadOnlyList<(string Title, string Text, int Show)> WhyRefused() =>
+    [
+        .. choices.Agents.Contains(AgentType.Claude)
+            ? [
+                ("Claude Code does not allow Parley’s tools", $"This is the most common one at a first start. Type **/permissions** in Claude Code there and look for `{ParleysTools}`. If it is not in the list, do **{LetClaude}** in step {Shown(AddChoices.Install)} again.", AddChoices.Install),
+                ("Claude Code does not allow a command, or a change to a file", $"Often it is the command that builds or tests. The same part of step {Shown(AddChoices.Install)} says how to allow it.", AddChoices.Install),
+            ]
+            : Array.Empty<(string, string, int)>(),
+        .. choices.Seven
+            ? [
+                ("Antigravity does not allow Parley’s tools", $"This is the most common one at a first start. Look for `mcp(parley/*)` in its settings file. If it is not there, do **Put the lines in its settings** in step {Shown(AddChoices.SetUp)} again.", AddChoices.SetUp),
+                ("Antigravity does not allow a command", CommandNotAllowed(), AddChoices.SetUp),
+            ]
+            : Array.Empty<(string, string, int)>(),
+    ];
 
     /// <summary>What lets a new window find Parley, where the .NET tools' folder is on no path. Pasted twice it adds one line.</summary>
     /// <remarks>It begins with a line break, because some editors leave none at the end of the file, and the line would be joined to the person's last.</remarks>
@@ -446,9 +486,9 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
 
     /// <summary>What to do about a command that Antigravity did not allow.</summary>
     /// <returns>The words.</returns>
-    public string CommandNotAllowed() => "Often it is the one that builds or tests. " + (choices.CommandRules
-        ? $"Choose it in step {Shown(AddChoices.SetUp)}, part 3. Then add the new lines to the file."
-        : $"This page writes no rule for a command on {(choices.System == ComputerSystem.Mac ? "a Mac" : "Linux")}. Step {Shown(AddChoices.SetUp)}, part 3, has the link to Google’s page that says how to write one.");
+    private string CommandNotAllowed() => "Often it is the one that builds or tests. " + (choices.CommandRules
+        ? $"Choose it in step {Shown(AddChoices.SetUp)}, under **What may it run without asking?** Then add the new lines to the file."
+        : $"This page writes no rule for a command on {(choices.System == ComputerSystem.Mac ? "a Mac" : "Linux")}. Step {Shown(AddChoices.SetUp)} has the link to Google’s page that says how to write one, under **What may it run without asking?**");
 
     private Typed New(string what, IReadOnlyList<string> lines) => new(false, Program, what, lines);
 
@@ -459,7 +499,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
     {
         if (choices.Folder is not { } folder)
         {
-            return [new Mind("**The lines are not here yet.** Give the folder in part 2 first, and press **Update the lines below**.")];
+            return [new Mind("**The lines are not here yet.** Give the folder above first, and press **Update the lines below**.")];
         }
 
         var rules = AntigravityRules.Rules(folder, choices.Tools, choices.Other, choices.CommandRules);

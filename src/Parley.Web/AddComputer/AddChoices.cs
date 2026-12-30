@@ -368,6 +368,6 @@ public sealed partial record AddChoices
     [GeneratedRegex(@"\A/+(?:(?:etc|private/+etc|bin|sbin|lib|lib64|boot|dev|proc|sys|System|Library(?!/+WebServer/+Documents/)|Applications/+[^/]*\.app)(?:/|\z)|(?:usr(?:/+(?:bin|sbin|lib|lib64))?|private|var|opt|mnt/+[A-Za-z]|var/+root|Applications(?:/+[^/]*)?)\z|mnt/+[A-Za-z]/+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:/|\z)|(?:root|(?:mnt/+[A-Za-z]/+|var/+)?(?:home|Users)/+[^/]+)/+\.|(?:mnt/+[A-Za-z]/+)?Users/+[^/]+/+(?:Library|AppData)(?:/|\z))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnixSystem();
 
-    [GeneratedRegex(@"\A/+(?:root|(?:home|Users|mnt/+[A-Za-z]/+Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\A/+(?:root|(?:(?:var/+)?home|Users|mnt/+[A-Za-z]/+Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnixHome();
 }

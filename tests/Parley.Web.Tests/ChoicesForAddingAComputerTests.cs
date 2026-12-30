@@ -148,7 +148,7 @@ public sealed class ChoicesForAddingAComputerTests
     }
 
     [Theory]
-    [InlineData("windows", @"%APPDATA%\Parley", "Choose it in step 6, part 3.")]
+    [InlineData("windows", @"%APPDATA%\Parley", "Choose it in step 6, under **What may it run without asking?**")]
     [InlineData("mac", "~/Library/Application Support/Parley", "This page writes no rule for a command on a Mac.")]
     [InlineData("linux", "~/.config/Parley", "This page writes no rule for a command on Linux.")]
     public void An_agent_that_stopped_is_explained_by_what_the_new_computer_has(string system, string folder, string command)
@@ -157,7 +157,38 @@ public sealed class ChoicesForAddingAComputerTests
 
         Assert.Contains($"`{folder}`", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
         Assert.Contains("Allow what it needs in the settings of Antigravity on laptop", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
-        Assert.Contains(command, words.CommandNotAllowed(), StringComparison.Ordinal);
+        Assert.Equal(["Antigravity does not allow Parley’s tools", "Antigravity does not allow a command"], words.WhyRefused().Select(why => why.Title));
+        Assert.Contains(command, words.WhyRefused()[1].Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("windows")]
+    [InlineData("mac")]
+    [InlineData("linux")]
+    public void Claude_Code_is_allowed_to_use_Parley_before_the_first_repository_is_added(string system)
+    {
+        // Started by Parley it asks nobody, and was refused parley_inbox at its first turn (review, round 5 lens 3 on 202fc613).
+        var words = new StepWords(Read($"?step=4&os={system}&into=storefront&had=devbox&agent=claude"), new MemoryConsole.PretendComputer(), "0.89.0");
+        var part = Assert.Single(words.Install().Parts, part => part.Title == "Say what Claude Code may do by itself");
+
+        Assert.Contains(part.Do.OfType<Typed>(), typed => typed is { Program: "Claude Code", Here: false } && typed.Lines.SequenceEqual(["mcp__parley__*"]));
+        Assert.Contains("mcp__parley__*", Everything($"?step=4&os={system}&into=storefront&had=devbox&agent=claude"), StringComparison.Ordinal);
+
+        // The card names the same part, at the step that has it.
+        var why = words.WhyRefused();
+        Assert.Equal(["Claude Code does not allow Parley’s tools", "Claude Code does not allow a command, or a change to a file"], why.Select(one => one.Title));
+        Assert.Contains($"**{part.Title}** in step {words.Shown(AddChoices.Install)}", why[0].Text, StringComparison.Ordinal);
+        Assert.All(why, one => Assert.Equal(AddChoices.Install, one.Show));
+    }
+
+    [Fact]
+    public void Only_a_computer_with_Claude_Code_is_told_what_to_allow_in_it()
+    {
+        var alone = new StepWords(Read("?step=4&os=windows&into=storefront&had=devbox&agent=agy"), new MemoryConsole.PretendComputer(), "0.89.0");
+        var both = new StepWords(Read("?step=4&os=windows&into=storefront&had=devbox&agent=claude&agent=agy"), new MemoryConsole.PretendComputer(), "0.89.0");
+
+        Assert.DoesNotContain(alone.Install().Parts, part => part.Title.Contains("Claude Code", StringComparison.Ordinal));
+        Assert.Equal(4, both.WhyRefused().Count);
     }
 
     [Theory]
@@ -227,6 +258,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("linux", "/mnt/c/Users/you/src/orders", "/mnt/c/Users/you/src/orders")]
     [InlineData("linux", "/mnt/c/Windows/System32", null)]
     [InlineData("linux", "/var/home/you/.ssh", null)]
+    [InlineData("linux", "/var/home/you", null)]
     [InlineData("linux", "/home/you/library/orders", "/home/you/library/orders")]
     [InlineData("linux", "/mnt/c", null)]
     [InlineData("linux", "/mnt/c/src/orders", "/mnt/c/src/orders")]
@@ -290,6 +322,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("docker run x", "It can run any other program")]
     [InlineData("podman run x", "It can run any other program")]
     [InlineData("cmd/c x", "It can run any other program")]
+    [InlineData("cmd.exe/c x", "It can run any other program")]
     [InlineData("nodejs -e x", "such as make test")]
     [InlineData("uv run", "such as uv run pytest")]
     [InlineData("npm run", "such as npm test")]

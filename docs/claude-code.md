@@ -105,6 +105,29 @@ Three things catch people out:
 - **`claude mcp list` can say "connected" while a session has no Parley tools.** They are
   different processes, reading at different times.
 
+## What an agent may do by itself
+
+When Parley starts an agent, nobody is there to say yes. Claude Code then refuses every tool that you have not allowed,
+and that includes Parley's own. The agent then reads no message and answers none, and Parley shows that it was refused something. So
+allow Parley's tools **once on each computer**, before you enroll the first repository there:
+
+1. Start `claude`, type `/permissions` and press Enter.
+2. Under **Allow**, choose **Add a new rule** and type `mcp__parley__*`.
+3. Choose **User settings**, so that it holds for every repository.
+
+With that rule alone an agent can read the files of its repository and answer. Allow what else its work needs:
+
+- **Changing files.** Type `/config`, find **Default permission mode** and choose **Accept edits**. The agent can then change files
+  in its own repository, and in no other folder.
+- **Commands.** Each needs a rule, added like the first: `Bash(npm test *)`, for example. A build or a test runs code from the
+  repository, so whoever can change that code can then run a program on that computer.
+
+These settings hold for the windows you open yourself too. A window of your own starts in *Auto* mode when you have chosen nothing, but
+an agent that Parley starts does not. [Claude Code's page on permissions](https://code.claude.com/docs/en/permissions)
+explains the rules, and [its page on modes](https://code.claude.com/docs/en/permission-modes) what each mode lets through.
+
+Antigravity has rules of its own: [Other agent types](runners.md).
+
 ## Standing instructions
 
 The server tells every client that connects what Parley is for: peers exist in other

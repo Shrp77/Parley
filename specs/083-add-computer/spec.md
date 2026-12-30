@@ -60,6 +60,7 @@ They save the steps as a text file, or send them from a phone, and open them on 
 - **FR-005**: No port of Parley is shown, and nothing opens one.
 - **FR-006**: The page never asks for a password, and says where one is typed.
 - **FR-007**: Parley never writes Antigravity's settings. The page gives lines to paste, written as valid JSON.
+- **FR-007a**: The page says how to allow Parley's tools in Claude Code, before the first repository is added. Parley never writes its settings.
 - **FR-008**: A rule for commands always ends in the part that keeps a second command out.
 - **FR-009**: The sentences of `parley connect` that the page explains are the command's own, held once.
 - **FR-010**: The steps can be had as a plain text file with the same words.

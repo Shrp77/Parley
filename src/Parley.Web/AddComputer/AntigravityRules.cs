@@ -164,7 +164,7 @@ public static partial class AntigravityRules
         var program = Version().Replace(Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..].TrimEnd('.'), string.Empty), string.Empty);
 
         // cmd takes its own first option without a space before it: cmd/c.
-        if (RunAnything.Contains(program) || words[0].StartsWith("cmd/", StringComparison.OrdinalIgnoreCase) || (program.ToLowerInvariant() is "docker" or "podman" or "docker-compose" && words.Length > 1 && RunANamed.Contains(words[1])))
+        if (RunAnything.Contains(program) || words[0].StartsWith("cmd/", StringComparison.OrdinalIgnoreCase) || words[0].StartsWith("cmd.exe/", StringComparison.OrdinalIgnoreCase) || (program.ToLowerInvariant() is "docker" or "podman" or "docker-compose" && words.Length > 1 && RunANamed.Contains(words[1])))
         {
             return $"This can’t be used: {shown}. It can run any other program. Name the command itself.";
         }

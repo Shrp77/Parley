@@ -201,6 +201,7 @@ public sealed class ThePageForAddingAComputerTests
         Assert.Contains("/Projects/ActMany?act=restart&agent=inventory@laptop&within=catalogue", runs, StringComparison.Ordinal);
         Assert.Contains("If it did not answer, restart it then.", runs, StringComparison.Ordinal);
         Assert.DoesNotContain("Start inventory again", runs, StringComparison.Ordinal);
+        Assert.Contains("Claude Code does not allow Parley’s tools", runs, StringComparison.Ordinal);
 
         // A restart would end what still runs behind it.
         console.Rows["inventory@laptop"] = row => (row.Presence, row.TurnsReported, row.LastTurnPermissionDenials, row.BackgroundTasks) = (Wire.AgentPresence.Running, true, 2, 1);
