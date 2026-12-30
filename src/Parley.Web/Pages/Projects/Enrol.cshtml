@@ -129,10 +129,15 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
             <dd><span class="path">@row.Workspace</span><span class="why">Nothing in it changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>@System.IO.Path.GetFileName(EnrollCommand.InstructionsFile(row.Workspace))</code> if it has no Peers section, and a <code>parley</code> entry edited by hand to start more than the plain adapter is put back to the plain one.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
-            @if (picked.Projects.Count > 0)
+            @if (picked.Projects.Where(project => project != Model.Project).ToList() is { Count: > 0 } others)
             {
                 <dt>Already in</dt>
-                <dd>@string.Join(", ", picked.Projects)<span class="why">Those stay as they are.</span></dd>
+                <dd>@string.Join(", ", others)<span class="why">Those stay as they are.</span></dd>
+            }
+            @if (picked.Elsewhere.Contains(Model.Project))
+            {
+                <dt>Moves from</dt>
+                <dd>@Model.Project on another computer<span class="why">An agent is in one project of a name. It leaves that one for this computer's own.</span></dd>
             }
         </dl>
 

@@ -13,24 +13,44 @@ namespace Parley.Cli;
 /// as long as this process runs. A project that is no longer on this machine is another matter: nothing there could end the stop, so its
 /// word goes with it (<see cref="Forget"/>).
 /// </para>
+/// <para>
+/// <b>A project may be at two places</b>: on this machine, and at an address for the agents that reach it there. They are two brokers
+/// that know nothing of each other, so each one's word is kept by itself. The word of the place an agent is at now takes the place of
+/// whatever another place said of it, and of no other agent.
+/// </para>
 /// </remarks>
 internal sealed class StoppedHere
 {
     private readonly Lock _lock = new();
-    private readonly Dictionary<string, HashSet<AgentIdentity>> _said = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, CancellationToken> _speaking = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Project, string Place), HashSet<AgentIdentity>> _said = [];
+    private readonly Dictionary<(string Project, string Place), CancellationToken> _speaking = [];
     private readonly Dictionary<AgentIdentity, List<(string? Project, Func<Task> Ask, CancellationToken Until)>> _declined = [];
 
     /// <summary>Takes a broker's whole list in place of its last one.</summary>
     /// <param name="project">The project that broker serves, or empty for a node that serves whatever it is asked.</param>
     /// <param name="stopped">Whom it says the person has stopped.</param>
+    /// <param name="place">The address it is joined at, or empty for this machine's own project.</param>
+    /// <param name="there">The agents that are in the project at that place, or null where that is not known.</param>
     /// <returns>Those that no broker says are stopped any more, and that a start or a turn was declined for meanwhile.</returns>
-    public IReadOnlyList<AgentIdentity> Say(string project, IEnumerable<AgentIdentity> stopped)
+    public IReadOnlyList<AgentIdentity> Say(
+        string project, IEnumerable<AgentIdentity> stopped, string place = "", IEnumerable<AgentIdentity>? there = null)
     {
         lock (_lock)
         {
             var now = stopped.ToHashSet();
-            var before = _said.GetValueOrDefault(project) ?? [];
+            var before = _said.GetValueOrDefault((project, place))?.ToHashSet() ?? [];
+
+            // One that moved here answers to this place alone. One left at the other place is still stopped there.
+            foreach (var agent in there ?? [])
+            {
+                foreach (var (_, elsewhere) in _said.Where(said => said.Key.Project == project && said.Key.Place != place))
+                {
+                    if (elsewhere.Remove(agent))
+                    {
+                        _ = before.Add(agent);
+                    }
+                }
+            }
 
             // What was declined before a new stop is undone by it, as a stop undoes the starts asked before it.
             foreach (var again in now.Except(before))
@@ -38,7 +58,7 @@ internal sealed class StoppedHere
                 _ = _declined.Remove(again);
             }
 
-            _said[project] = now;
+            _said[(project, place)] = now;
 
             return LetGo(before.Except(now));
         }
@@ -47,11 +67,12 @@ internal sealed class StoppedHere
     /// <summary>Notes which loop brings a project's word, as it joins.</summary>
     /// <param name="project">The project, or empty for a node that serves whatever it is asked.</param>
     /// <param name="loop">Ends with that loop.</param>
-    public void Speaks(string project, CancellationToken loop)
+    /// <param name="place">As in <see cref="Say"/>.</param>
+    public void Speaks(string project, CancellationToken loop, string place = "")
     {
         lock (_lock)
         {
-            _speaking[project] = loop;
+            _speaking[(project, place)] = loop;
         }
     }
 
@@ -63,14 +84,21 @@ internal sealed class StoppedHere
     {
         lock (_lock)
         {
-            if (_speaking.TryGetValue(project, out var loop) && !loop.IsCancellationRequested)
+            var before = new HashSet<AgentIdentity>();
+
+            foreach (var place in _said.Keys.Where(said => said.Project == project).ToList())
             {
-                return [];
+                if (_speaking.TryGetValue(place, out var loop) && !loop.IsCancellationRequested)
+                {
+                    continue;
+                }
+
+                _ = _speaking.Remove(place);
+                before.UnionWith(_said[place]);
+                _ = _said.Remove(place);
             }
 
-            _ = _speaking.Remove(project);
-
-            return _said.Remove(project, out var before) ? LetGo(before) : [];
+            return LetGo(before);
         }
     }
 
@@ -81,7 +109,7 @@ internal sealed class StoppedHere
     {
         lock (_lock)
         {
-            return [.. Saying(agent).Order(StringComparer.Ordinal)];
+            return [.. Saying(agent).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         }
     }
 
@@ -153,5 +181,5 @@ internal sealed class StoppedHere
         [.. agents.Where(agent => _declined.ContainsKey(agent) && !Saying(agent).Any())];
 
     private IEnumerable<string> Saying(AgentIdentity agent) =>
-        _said.Where(said => said.Value.Contains(agent)).Select(static said => said.Key);
+        _said.Where(said => said.Value.Contains(agent)).Select(static said => said.Key.Project);
 }

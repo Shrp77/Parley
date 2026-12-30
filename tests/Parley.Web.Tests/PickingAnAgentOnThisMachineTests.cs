@@ -215,6 +215,25 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
     }
 
     [Fact]
+    public async Task One_in_another_computers_project_of_that_name_is_offered_and_said_to_move()
+    {
+        await File.WriteAllTextAsync(
+            Registry,
+            (await File.ReadAllTextAsync(Registry, TestContext.Current.CancellationToken))
+                .Replace("\"beta\":{}", "\"beta\":{\"broker\":\"http://127.0.0.1:19101\"}", StringComparison.Ordinal),
+            TestContext.Current.CancellationToken);
+
+        using var console = new RootConsole(_root);
+        using var client = console.CreateClient();
+
+        var page = await GetAsync(client, $"/Projects/Enrol?project=beta&agent={Network}");
+
+        Assert.DoesNotContain("already in beta", page, StringComparison.Ordinal);
+        Assert.Contains("beta on another computer", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Those stay as they are.", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Picking_one_describes_what_including_it_writes_and_writes_nothing()
     {
         var launch = await File.ReadAllBytesAsync(Launch, TestContext.Current.CancellationToken);

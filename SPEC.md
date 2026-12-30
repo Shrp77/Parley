@@ -4702,7 +4702,9 @@ node drops it if the turn still runs. Whether it is made or dropped is decided u
 **A stopped agent stays stopped until the person starts it** (§14), in every project. One process serves all of them and no broker sees
 another's store, so the node keeps the stop: each broker tells it whom the person has stopped, when it joins and at each
 change, and it makes no start and gives no turn, for any project, while one of them says so. What a broker last said stands
-while that broker is away, for as long as the node runs: a stop ends by a word, never by silence. A node that has just started knows
+while that broker is away, for as long as the node runs: a stop ends by a word, never by silence. For an agent that moved between
+this machine's own project and one of the same name at an address (§4.1.3), the word is that of the broker it is at now; one that did
+not move is still stopped where it is. A node that has just started knows
 only what the brokers it has reached say, so work from one of those can start an agent that was stopped in a project whose broker does not answer yet.
 A project that is no longer on this machine, or that the agent has been taken out of here, does not count, because nothing there could end
 the stop, and a broker names no agent that is retired there, for the same reason; one that is reinstated is stopped again. The last start or turn

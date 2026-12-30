@@ -105,6 +105,20 @@ public sealed class EnrolmentRegistersTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task One_that_runs_already_is_registered_and_is_not_said_to_be_left_by_a_node_that_is_gone()
+    {
+        // It attached to its new project before the node had joined it, and the person was told to end it (review, lens 1 round 25).
+        var token = TestContext.Current.CancellationToken;
+        await using var attached = await AttachedStub.AttachAsync(_broker.Address, Orders, token);
+        await using var node = await NodeStub.JoinAsync(_broker.Address, ["orders"], token);
+
+        var outcome = await Registering.StartAsync(_broker.Address, Orders, TimeProvider.System, token);
+
+        Assert.True(outcome.Registered, outcome.Says);
+        Assert.Equal("written and registered.", outcome.Says);
+    }
+
+    [Fact]
     public async Task Enrolling_again_leaves_an_agent_the_person_stopped_as_it_is()
     {
         // Enrolling a repository a second time ended its stop without a word (review, lens 3 run 2 on ff24de61).

@@ -248,6 +248,13 @@ internal static class Registering
             }
             catch (RpcException failure)
             {
+                // It attached to this project before its node joined it, so the broker takes its process for one that nobody runs.
+                if (failure.StatusCode == StatusCode.FailedPrecondition
+                    && await RunsAsync(operators, agent, cancellationToken).ConfigureAwait(false))
+                {
+                    return new Registration(true, "written and registered.");
+                }
+
                 return new Registration(false, $"written, but the broker refused the start: {Quoting.Said(failure.Status.Detail)}");
             }
 
@@ -289,6 +296,23 @@ internal static class Registering
         {
             // Not the start's own silence, after which the agent is looked for: here nothing has been asked of the node yet.
             throw new RpcException(new Status(StatusCode.Unavailable, "it did not say in time whether you stopped the agent"));
+        }
+    }
+
+    /// <summary>Whether an agent is attached, and so registered, and not held by a move.</summary>
+    private static async Task<bool> RunsAsync(Wire.Operators.OperatorsClient operators, AgentName agent, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var registry = await operators.DescribeRegistryAsync(
+                new Wire.Empty(), deadline: DateTime.UtcNow.Add(Reach), cancellationToken: cancellationToken);
+
+            return registry.Rows.Any(row => row.Connected && row.Move is null && string.Equals(row.Name, agent.Value, StringComparison.Ordinal));
+        }
+        catch (RpcException)
+        {
+            // The refusal is what is said then.
+            return false;
         }
     }
 

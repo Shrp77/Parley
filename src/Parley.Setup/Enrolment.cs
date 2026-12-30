@@ -1259,6 +1259,11 @@ public static class Enrolment
                 throw new InvalidDataException($"{entry.Workspace}: {late}");
             }
 
+            if (EnrollCommand.MovesHere(agents, plan.Identity, ProjectName.Create(project), own: null, done: true) is { } moves)
+            {
+                said.Add(moves);
+            }
+
             // Enrol has just written the entry, so this cannot find it missing unless the two disagree.
             if (!AgentsRegistry.IncludeHere(agents, plan.Identity, ProjectName.Create(project)))
             {

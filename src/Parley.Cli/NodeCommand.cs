@@ -341,8 +341,10 @@ public static class NodeCommand
                                 refusals = 0;
 
                                 // Before anything it asks for, and before a start another project's loop makes meanwhile.
-                                Stops.GetOrCreateValue(residents).Speaks(project ?? string.Empty, cancellationToken);
-                                TakeStopped(command.Joined.Stopped, catalogue, project, residents);
+                                Stops.GetOrCreateValue(residents).Speaks(
+                                    project ?? string.Empty, cancellationToken, PlaceOf(onlyAt, ownAddress));
+                                TakeStopped(
+                                    command.Joined.Stopped, await ReadNowAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
                                     atAddress: onlyAt is not null && project is not null && !string.Equals(onlyAt, ownAddress, StringComparison.Ordinal))
@@ -466,7 +468,8 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Stopped:
-                                TakeStopped(command.Stopped, catalogue, project, residents);
+                                TakeStopped(
+                                    command.Stopped, await ReadNowAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.CarryOn:
@@ -819,7 +822,7 @@ public static class NodeCommand
         var startable = announceable.Names.Count == 0
             ? atAddress
                 ? "nothing reached at this address"
-                : string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile})")
+                : string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile}{(project is null ? string.Empty : " are in this project here")})")
             : Inert.Line(string.Join(", ", announceable.Names));
 
         await output.WriteLineAsync(string.Create(
@@ -2387,12 +2390,20 @@ public static class NodeCommand
     /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
     /// <param name="project">The project that broker serves, or null for a node that serves whatever it is asked.</param>
     /// <param name="residents">The agents running here.</param>
+    /// <param name="onlyAt">
+    /// The address the project is joined at, to which <paramref name="catalogue"/> is already narrowed, or null for a node that offers
+    /// every agent of it. Given, the broker's word counts for the agents that are in the project there and for no other.
+    /// </param>
+    /// <param name="ownAddress">Where this machine's own project of that name is, or null.</param>
     internal static void TakeStopped(
         Wire.StoppedAgents? stopped,
         NodeCatalogue catalogue,
         string? project,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        string? onlyAt = null,
+        string? ownAddress = null)
     {
+        var there = onlyAt is null || project is null ? null : catalogue.StartableIn(project);
         var named = new List<AgentIdentity>();
 
         foreach (var entry in stopped?.Agents ?? [])
@@ -2400,17 +2411,29 @@ public static class NodeCommand
             if (AgentIdentity.TryRead(entry.Identity, out var said)
                 || (AgentName.TryCreate(entry.Agent, out var agent) && Resolve(catalogue, project, agent, string.Empty, out said, out _)))
             {
+                if (there?.Contains(said) == false)
+                {
+                    continue;
+                }
+
                 named.Add(said);
             }
         }
 
         var here = Stops.GetOrCreateValue(residents);
 
-        foreach (var identity in here.Say(project ?? string.Empty, named))
+        foreach (var identity in here.Say(project ?? string.Empty, named, PlaceOf(onlyAt, ownAddress), there))
         {
             _ = Observed(AgainAsync(here, identity));
         }
     }
+
+    /// <summary>Which of a project's places a loop joins, as <see cref="StoppedHere"/> keeps them.</summary>
+    /// <param name="onlyAt">The address it is joined at, or null.</param>
+    /// <param name="ownAddress">Where this machine's own project is, or null.</param>
+    /// <returns>The address, or empty for this machine's own project, which is one place whatever its address becomes.</returns>
+    private static string PlaceOf(string? onlyAt, string? ownAddress) =>
+        onlyAt is null || string.Equals(onlyAt, ownAddress, StringComparison.Ordinal) ? string.Empty : onlyAt;
 
     /// <summary>Lets go of what a project said of whom the person has stopped, once it is no longer on this machine (SPEC.md §11.1).</summary>
     /// <param name="project">The project, whose loop has ended.</param>

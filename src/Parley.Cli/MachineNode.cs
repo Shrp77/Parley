@@ -380,7 +380,7 @@ public static class MachineNode
                 {
                     return await NodeCommand.RunAsync(
                             channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
-                            onlyAt: own ? endpoint : null, ownAddress: own ? endpoint : null, waitForRegistry: true)
+                            onlyAt: endpoint, ownAddress: own ? endpoint : null, waitForRegistry: true)
                         .ConfigureAwait(false);
                 }
                 catch (RpcException refused)

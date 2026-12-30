@@ -138,12 +138,34 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
         await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace(_broker.Address, Elsewhere, StringComparison.Ordinal), Ct);
         ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
 
+        // The terminal and the web console offer it, though it is in one of that name.
+        Assert.Equal("orders", Assert.Single(EnrollCommand.Offered(EnrollCommand.Registered(Registry), "test")).Agent.Name);
+        Assert.Null(IncludePick.Of($"orders@{MachineName.Current}", EnrollCommand.Registered(Registry), "test").Why);
+
         var (code, output, error) = await EnrollAsync(checkout, "--into", "test", null, own);
 
         Assert.True(code == 0, output + error);
+        Assert.Empty(EnrollCommand.Offered(EnrollCommand.Registered(Registry), "test"));
         Assert.Contains($"It was in the test at {Elsewhere}. It moves to this computer's own project of that name.", output, StringComparison.Ordinal);
+        Assert.Contains("What it owes there stays there. It cannot go back while", output, StringComparison.Ordinal);
         Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
         Assert.Null(registry.ProjectsOf(Assert.Single(registry.Identities))["test"].Broker);
+
+        // As it was told: not back, while this machine has one of that name.
+        Assert.NotEqual(0, (await EnrollAsync(checkout, "--into", "test", Elsewhere, own)).Code);
+    }
+
+    [Fact]
+    public async Task One_that_the_terminal_adds_by_its_folder_is_said_to_move_too()
+    {
+        var checkout = Checkout("orders");
+        Assert.Equal(0, (await EnrollAsync(checkout, "--into", "test", _broker.Address)).Code);
+
+        Task<Enrolment.Outcome> AddAsync() => Enrolment.AddAsync(
+            new EnrollmentEntry(checkout, "orders", null, Unattended: true) { Enroll = true }, "test", Registry, Path.Combine(checkout, "CLAUDE.md"), Ct);
+
+        Assert.Contains((await AddAsync()).Notes, note => note.StartsWith($"It was in the test at {_broker.Address}. It moves", StringComparison.Ordinal));
+        Assert.DoesNotContain((await AddAsync()).Notes, note => note.Contains("It moves", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -650,7 +650,10 @@ public static class EnrollCommand
                 identity,
                 registry.NameOf(identity),
                 [.. registry.ProjectsOf(identity).Keys.Order(StringComparer.Ordinal)],
-                workspace is { Length: > 0 } ? null : "It names no folder to start it in."));
+                workspace is { Length: > 0 } ? null : "It names no folder to start it in.")
+            {
+                Elsewhere = [.. registry.ProjectsOf(identity).Where(each => each.Value.Broker is not null).Select(each => each.Key)],
+            });
         }
 
         foreach (var unusable in registry.Announceable(null).Unread)
@@ -668,7 +671,7 @@ public static class EnrollCommand
             .ThenBy(row => row.Name ?? row.Identity.ToString(), StringComparer.Ordinal)];
     }
 
-    /// <summary>The agents on this machine a project can include: usable, and not in it already.</summary>
+    /// <summary>The agents on this machine a project of its own can include: usable, and not in it already.</summary>
     /// <param name="registered">This machine's registry, as <see cref="Registered"/> reads it.</param>
     /// <param name="project">The project's name.</param>
     /// <returns>The rows to offer, in the registry's order, each with whether its name is the only one of its kind.</returns>
@@ -682,7 +685,7 @@ public static class EnrollCommand
         ArgumentNullException.ThrowIfNull(registered);
 
         return [.. registered
-            .Where(agent => agent.Row is not null && !agent.Projects.Contains(project, StringComparer.Ordinal))
+            .Where(agent => agent.Row is not null && !agent.IsInOwn(project))
             .Select(agent => new OfferedAgent(agent, NameIsUnique(registered, agent.Name)))];
     }
 
@@ -1544,9 +1547,9 @@ public static class EnrollCommand
             }
 
             if (project is not null && byAddress is null
-                && AddressIn(listed, plan.Identity, project.Name) is { } from && !string.Equals(from, project.Endpoint, StringComparison.Ordinal))
+                && MovesHere(listed, plan.Identity, project.Name, project.Endpoint, write) is { } moves)
             {
-                said = [.. said, $"It {(write ? "was" : "is")} in the {project.Name.Value} at {Quoting.Flat(from)}. It moves to this computer's own project of that name."];
+                said = [.. said, moves];
             }
 
             foreach (var note in plan.Notes.Concat(said))
@@ -1822,6 +1825,19 @@ public static class EnrollCommand
         && agents[identity.ToString()] is JsonObject agent
         && agent["projects"] is JsonObject projects
         && projects.ContainsKey(project.Value);
+
+    /// <summary>That an agent leaves another computer's project for this computer's own one of the same name.</summary>
+    /// <param name="agents">The registry's agents, before the change.</param>
+    /// <param name="identity">The agent.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="own">Where this computer's own project is, or null when that is not known.</param>
+    /// <param name="done">Whether it is being done, rather than described.</param>
+    /// <returns>What to say, or null when it moves from nowhere.</returns>
+    internal static string? MovesHere(JsonObject agents, AgentIdentity identity, ProjectName project, string? own, bool done) =>
+        AddressIn(agents, identity, project) is { } from && !string.Equals(from, own, StringComparison.Ordinal)
+            ? $"It {(done ? "was" : "is")} in the {project.Value} at {Quoting.Flat(from)}. It moves to this computer's own project of that name. "
+                + "What it owes there stays there. It cannot go back while this computer has a project of that name."
+            : null;
 
     private static string? AddressIn(JsonObject agents, AgentIdentity identity, ProjectName project) =>
         InProject(agents, identity, project)
@@ -2210,7 +2226,17 @@ public sealed record RegisteredAgent(
     AgentIdentity Identity,
     string? Name,
     IReadOnlyList<string> Projects,
-    string? Problem);
+    string? Problem)
+{
+    /// <summary>Those of <see cref="Projects"/> that it reaches at an address: another computer's.</summary>
+    public IReadOnlyList<string> Elsewhere { get; init; } = [];
+
+    /// <summary>Whether it is in this machine's own project of a name, and not in another computer's.</summary>
+    /// <param name="project">The name.</param>
+    /// <returns>True when including it there would change nothing.</returns>
+    public bool IsInOwn(string project) =>
+        Projects.Contains(project, StringComparer.Ordinal) && !Elsewhere.Contains(project, StringComparer.Ordinal);
+}
 
 /// <summary>One agent on this machine a project can include, as <see cref="EnrollCommand.Offered"/> offers it.</summary>
 /// <param name="Agent">Its row in this machine's registry.</param>

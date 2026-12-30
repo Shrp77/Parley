@@ -263,6 +263,82 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_agent_stopped_at_an_address_stays_stopped_when_another_moves_to_this_machines_own_project()
+    {
+        // The own project's broker has stopped nobody, and its empty list took the place of the other's (review, lens 2 round 12).
+        using var gammaStore = ParleyDatabase.OpenInMemory();
+        await using var gamma = LoopbackOperator.Start(gammaStore);
+        var billing = await CheckoutAsync(new JsonObject
+        {
+            ["alpha"] = new JsonObject { ["broker"] = _beta.Address },
+            ["gamma"] = new JsonObject { ["broker"] = gamma.Address },
+        });
+        var orders = AgentIdentity.Mint();
+
+        async Task OrdersInAsync(JsonObject alpha)
+        {
+            var registry = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+            registry["agents"]![orders.ToString()] = Agent("orders", new JsonObject { ["alpha"] = alpha });
+            await ReplaceRegistryAsync(registry);
+        }
+
+        await OrdersInAsync(new JsonObject { ["broker"] = _beta.Address });
+
+        foreach (var broker in new[] { _beta, gamma })
+        {
+            _ = await broker.Runtime.UseConnectionAsync(
+                (connection, _, token) => new AgentRepository(connection).RegisterIfAbsentAsync(
+                    new AgentRecord(
+                        Billing, "claude-code", AgentTier.Full, Path.Combine(_root, "billing"), null, null, false, AgentStatus.Active),
+                    token),
+                Ct);
+        }
+
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var node = MachineNode.RunAsync(
+            Registry, () => [Alpha], TextWriter.Null, residents: residents, keepTrying: true,
+            cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(200));
+
+        try
+        {
+            await UntilAsync(
+                () => _beta.Runtime.Nodes.Contains(NodeCatalogue.Machine) && gamma.Runtime.Nodes.Contains(NodeCatalogue.Machine),
+                "the node did not join both brokers");
+            _ = await new BrokerClient(_beta.Operators).StopAsync(Billing, "a test", cancellationToken: Ct);
+            await Task.Delay(500, Ct);
+
+            await OrdersInAsync([]);
+            await UntilAsync(
+                () => _alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine) && !_beta.Runtime.Nodes.Contains(NodeCatalogue.Machine),
+                "the node did not go over to this machine's own project");
+            await Task.Delay(500, Ct);
+
+            var asked = new BrokerClient(gamma.Operators);
+            _ = await asked.StartAsync(Billing, "a test", Ct);
+            await Task.Delay(1000, Ct);
+            Assert.False(residents.ContainsKey(billing));
+
+            // Out of the project it was stopped in, nothing holds it.
+            var registry = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+            _ = registry["agents"]![billing.ToString()]!["projects"]!.AsObject().Remove("alpha");
+            await ReplaceRegistryAsync(registry);
+            _ = await asked.StartAsync(Billing, "a test", Ct);
+            await UntilAsync(() => residents.Values.Any(resident => resident.IsAlive), "it never started, so the test proves nothing");
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            _ = await node;
+
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_project_whose_file_is_being_written_is_not_taken_for_one_that_was_removed()
     {
         ProjectManifest.Write(_root, [Alpha with { Store = Path.Combine(_root, "alpha.db") }]);
@@ -532,7 +608,11 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
         var agent = registry["agents"]!.AsObject().Single().Value!.AsObject();
 
         agent["projects"] = projects;
+        await ReplaceRegistryAsync(registry);
+    }
 
+    private async Task ReplaceRegistryAsync(JsonObject registry)
+    {
         var staged = Registry + ".staged";
         await File.WriteAllTextAsync(staged, registry.ToJsonString(), Ct);
 

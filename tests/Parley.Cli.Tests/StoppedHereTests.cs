@@ -76,6 +76,37 @@ public sealed class StoppedHereTests
         Assert.Empty(_here.In(Orders));
     }
 
+    [Fact]
+    public void An_agent_that_moved_answers_to_the_place_it_is_at_and_one_left_behind_is_still_stopped()
+    {
+        const string Devbox = "http://127.0.0.1:19999";
+        _ = _here.Say("alpha", [Orders, Billing], Devbox, [Orders, Billing]);
+        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+
+        // This machine's own alpha, which orders moved to, has stopped nobody.
+        Assert.Equal([Orders], _here.Say("alpha", [], there: [Orders]));
+
+        Assert.Empty(_here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+    }
+
+    [Fact]
+    public async Task Each_place_of_a_project_goes_with_its_own_loop()
+    {
+        const string Devbox = "http://127.0.0.1:19999";
+        using var own = new CancellationTokenSource();
+        _here.Speaks("alpha", own.Token);
+        _here.Speaks("alpha", TestContext.Current.CancellationToken, Devbox);
+        _ = _here.Say("alpha", [Orders], there: [Orders]);
+        _ = _here.Say("alpha", [Billing], Devbox, [Billing]);
+        await own.CancelAsync();
+
+        _ = _here.Forget("alpha");
+
+        Assert.Empty(_here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+    }
+
     [Theory]
     [InlineData("alpha", false, true)]
     [InlineData("beta", false, false)] // retired in beta alone: what alpha asked for is still wanted

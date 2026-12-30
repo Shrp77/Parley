@@ -491,7 +491,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         {
             null => ["This machine has no such agent in its registry."],
             { Problem: { } problem } => [$"This machine cannot use that agent's entry: {problem}"],
-            _ when Picked.Projects.Contains(Found!.Name.Value, StringComparer.Ordinal) =>
+            _ when Picked.IsInOwn(Found!.Name.Value) =>
                 [$"{Picked.Name} is already in {Found.Name.Value} on this machine."],
             _ => [],
         };
