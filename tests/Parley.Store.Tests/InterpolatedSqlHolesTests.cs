@@ -17,6 +17,7 @@ public sealed class InterpolatedSqlHolesTests
         "columns", "sets", "wheres", "table", "table.Key", "reference.TableName", "reference.ColumnName",
         "KeyColumn", "NoticeKey", "SelectColumns", "TallyColumns", "version", "Columns", "where", "group", "PendingPredicate",
         "SilentVoters", "ConversationRepository.SilentVoters", "OutstandingPolls", "Facilitation.Adapter", "WorkToCarryOn",
+        "Standing", "HistoryRepository.HasEveryWord",
     };
 
     private static readonly Regex Interpolated = new(
