@@ -5164,6 +5164,10 @@ html[data-commands] .add-pc button.code-copy svg { width: 1rem !important; heigh
 .add-pc .ap-right b { font-weight: 600; }
 .add-pc .ap-state { display: grid; grid-template-columns: 1.5rem 1fr auto; gap: 0.75rem; align-items: center; padding: 0.75rem 1rem; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container); font: var(--md-sys-typescale-body-medium); }
 .add-pc .ap-state svg { width: 1.5rem; height: 1.5rem; color: var(--md-sys-color-primary); }
+.add-pc [data-live] > .ap-state { margin-bottom: 1rem; }
+.add-pc .ap-carrynote { margin: -0.5rem 1rem 1rem; font: var(--md-sys-typescale-body-medium); color: var(--ink-soft); }
+.add-pc details.ap-help > p + p, .add-pc details.ap-help > p + .ap-cmd { margin-top: 0.625rem; }
+.add-pc details.ap-help > .ap-cmd { margin-bottom: 0.75rem; }
 .add-pc .ap-state b { display: block; font: var(--md-sys-typescale-title-small); }
 .add-pc .ap-state.ap-ok { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
 .add-pc .ap-state.ap-ok svg { color: inherit; }

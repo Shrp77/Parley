@@ -122,6 +122,43 @@ public sealed class ThePageForAddingAComputerTests
         Assert.DoesNotContain("buildbox is connected", here, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_that_may_have_been_there_before_is_asked_about_and_the_steps_stay(bool unread)
+    {
+        // A known computer that woke meanwhile was called the new one, and the command for the new one was gone (review, lens 1 on efe4fde8).
+        using var console = new MemoryConsole { Down = unread ? MemoryConsole.Catalogue : 0 };
+        var first = await PageAsync(console, "/Computers/Add");
+        Assert.Equal(unread, first.Contains("catalogue could not be read", StringComparison.Ordinal));
+
+        var began = string.Concat(System.Text.RegularExpressions.Regex.Matches(first, "name=\"(had|away|missed)\" value=\"([^\"]*)\"").Select(field => $"&{field.Groups[1]}={field.Groups[2]}"));
+        console.Down = 0;
+        console.Rows["inventory@buildbox"] = Startable;
+        var address = $"/Computers/Add?step=7&os=windows&into=storefront&agent=claude{began}";
+        var woke = await PageAsync(console, address);
+
+        Assert.Contains("<b>buildbox is connected</b>You may have had this computer before.", woke, StringComparison.Ordinal);
+        Assert.Contains("data-standing=\"waiting;buildbox\"", woke, StringComparison.Ordinal);
+        Assert.Contains("Waiting for the new computer", woke, StringComparison.Ordinal);
+        Assert.Contains("parley enroll . --into storefront", Text(woke), StringComparison.Ordinal);
+
+        console.Agents[MemoryConsole.Storefront] = ["orders@devbox", "orders@tablet"];
+        console.Rows["orders@tablet"] = Startable;
+        var here = await PageAsync(console, address);
+        Assert.Contains("<h2>tablet is connected</h2>", here, StringComparison.Ordinal);
+        Assert.DoesNotContain("buildbox is connected", here, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Steps_whose_command_lacks_a_name_cannot_be_saved()
+    {
+        using var console = new MemoryConsole { Computer = { Who = "O'Brien" } };
+
+        Assert.DoesNotContain("Save the steps", await PageAsync(console, $"/Computers/Add?step=4&{Chosen}"), StringComparison.Ordinal);
+        Assert.Contains("<h1", await PageAsync(console, $"/Computers/Add?step=4&{Chosen}&as=file"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_agent_that_was_refused_a_permission_or_is_held_by_its_setup_is_not_said_to_be_well()
     {
@@ -162,6 +199,34 @@ public sealed class ThePageForAddingAComputerTests
         Assert.Equal(name, response.Content.Headers.ContentDisposition?.FileName);
         Assert.Contains(holds, text, StringComparison.Ordinal);
         Assert.DoesNotContain(lacks, text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("&account=you&host=DEVBOX", false)]
+    [InlineData("&host=login.example.net", true)]
+    [InlineData("&account=other", true)]
+    public async Task An_address_that_the_page_was_given_is_not_said_to_be_this_computers(string given, bool warns)
+    {
+        // A link that somebody else wrote had the person type their password for this computer to another (review, lens 2 on efe4fde8).
+        using var console = new MemoryConsole();
+
+        foreach (var kind in new[] { string.Empty, "&as=file" })
+        {
+            var text = WebUtility.HtmlDecode(await PageAsync(console, $"/Computers/Add?step=5&{Chosen}{given}{kind}"));
+            Assert.Equal(warns, text.Contains("Whoever has the computer it names gets the password you type.", StringComparison.Ordinal));
+            Assert.Equal(!warns && kind.Length == 0, text.Contains("These two are filled in from devbox.", StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData(SshState.On)]
+    [InlineData(SshState.Off)]
+    public async Task The_way_back_from_turning_ssh_on_is_there(SshState state)
+    {
+        using var console = new MemoryConsole { Computer = { Ssh = state } };
+
+        Assert.Contains("Stop-Service sshd", Text(await PageAsync(console, $"/Computers/Add?step=3&{Chosen}")), StringComparison.Ordinal);
     }
 
     /// <summary>What a script reads as the text of a page.</summary>

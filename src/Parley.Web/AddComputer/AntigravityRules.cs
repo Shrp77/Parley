@@ -1,7 +1,9 @@
 using System.Buffers;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Parley.Core;
 
 namespace Parley.Web.AddComputer;
 
@@ -36,15 +38,20 @@ public static partial class AntigravityRules
     /// <summary>Programs that run any other.</summary>
     private static readonly HashSet<string> RunAnything = new(StringComparer.OrdinalIgnoreCase)
     {
-        "powershell", "pwsh", "cmd", "bash", "sh", "zsh", "fish", "sudo", "su", "runas", "start", "ssh", "iex", "invoke-expression", "eval", "exec", "env", "xargs",
+        "powershell", "pwsh", "cmd", "call", "bash", "sh", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "busybox", "wsl", "sudo", "su", "doas", "runas", "start", "start-process",
+        "saps", "ssh", "iex", "invoke-expression", "icm", "invoke-command", "eval", "exec", "command", "env", "xargs", "nohup", "nice", "time", "timeout", "watch", "mshta",
+        "rundll32", "wscript", "cscript",
     };
 
     /// <summary>Programs whose name alone allows all they can do.</summary>
     private static readonly HashSet<string> NeedAnotherWord = new(StringComparer.OrdinalIgnoreCase)
     {
-        "git", "npm", "npx", "pnpm", "yarn", "node", "deno", "bun", "python", "python3", "py", "ruby", "perl", "php", "java", "dotnet", "go", "cargo", "mvn",
+        "git", "npm", "npx", "pnpm", "yarn", "node", "deno", "bun", "python", "py", "ruby", "perl", "php", "java", "dotnet", "go", "cargo", "mvn",
         "gradle", "docker",
     };
+
+    /// <summary>Words that make the program before them run any script of the repository, or any image, until the next word names one.</summary>
+    private static readonly HashSet<string> RunANamed = new(StringComparer.OrdinalIgnoreCase) { "run", "run-script", "exec", "x", "dlx" };
 
     // The file is read by a person, and no browser reads it as a page: signs stay as they are typed.
     private static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -133,7 +140,7 @@ public static partial class AntigravityRules
     private static string? Refused(string line)
     {
         // Said back to the person, so not at any length.
-        var shown = line.Length > MostSigns ? line[..MostSigns] + "…" : line;
+        var shown = Shown(line);
 
         if (line.AsSpan().ContainsAnyExcept(Signs) || line.Contains("..", StringComparison.Ordinal))
         {
@@ -152,16 +159,30 @@ public static partial class AntigravityRules
             return NotPlain(shown);
         }
 
-        var program = Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..], string.Empty);
+        // python3.12 is python, as bash.exe is bash.
+        var program = Version().Replace(Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..], string.Empty), string.Empty);
 
-        if (RunAnything.Contains(program))
+        if (RunAnything.Contains(program) || (program.Equals("docker", StringComparison.OrdinalIgnoreCase) && words.Length > 1 && RunANamed.Contains(words[1])))
         {
             return $"This can’t be used: {shown}. It can run any other program. Name the command itself.";
         }
 
-        return NeedAnotherWord.Contains(program) && (words.Length < 2 || (words[1].StartsWith('-') && (words[1] != "-m" || words.Length < 3)))
+        return NeedAnotherWord.Contains(program) && (words.Length < 2 || (words[1].StartsWith('-') && (words[1] != "-m" || words.Length < 3)) || (words.Length < 3 && RunANamed.Contains(words[1])))
             ? $"This can’t be used: {shown}. Add the next word, such as {Example(program)}."
             : null;
+    }
+
+    // Somebody else may have written the link: what the text would do to the sentence around it is taken out, and the quotes say whose it is.
+    private static string Shown(string line)
+    {
+        var text = new StringBuilder("“");
+
+        foreach (var rune in line.EnumerateRunes().Take(MostSigns))
+        {
+            _ = text.Append(PrintableLine.Breaks(rune) ? "\uFFFD" : rune.ToString());
+        }
+
+        return text.Append(line.EnumerateRunes().Skip(MostSigns).Any() ? "…”" : "”").ToString();
     }
 
     private static string NotPlain(string shown) =>
@@ -171,7 +192,7 @@ public static partial class AntigravityRules
     {
         "git" => "git diff",
         "node" or "deno" or "bun" or "ruby" or "perl" or "php" or "java" or "docker" => "make test",
-        "python" or "python3" or "py" => $"{program.ToLowerInvariant()} -m pytest",
+        "python" or "py" => $"{program.ToLowerInvariant()} -m pytest",
         "npx" => "npx jest",
         _ => $"{program.ToLowerInvariant()} test",
     };
@@ -185,6 +206,9 @@ public static partial class AntigravityRules
     [GeneratedRegex(@"\A(?:\.[\\/])?[A-Za-z0-9][A-Za-z0-9._+/\\-]*\z", RegexOptions.CultureInvariant)]
     private static partial Regex FirstWord();
 
-    [GeneratedRegex(@"\.(?:exe|cmd|bat)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\.(?:exe|com|cmd|bat|ps1)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Extension();
+
+    [GeneratedRegex(@"(?<=[A-Za-z])[0-9][0-9.]*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex Version();
 }

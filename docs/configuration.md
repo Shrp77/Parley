@@ -379,6 +379,22 @@ parley connect you@devbox
 password of that account; Parley does not see it. After that `laptop` reaches every project of
 `devbox`, and the command names them.
 
+Before you answer *yes* to the fingerprint, compare it with the one `devbox` shows, in PowerShell on Windows:
+
+```powershell
+ssh-keygen -lf $env:ProgramData\ssh\ssh_host_ed25519_key.pub
+```
+
+and on a Mac or Linux:
+
+```bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+If nothing answers for SSH although it is on, and `devbox` runs Windows, look at its network: Windows may let other computers in
+only on a private one. Open **Settings**, **Network & internet**, choose the network, and set it to **Private network**. Do that only
+at home or at work.
+
 Parley on `laptop` keeps the connection open, so it must run there. The last line that `connect` prints says
 whether it does. If it does not, that line has the command to start it, now and at every sign-in. On a
 computer that only runs agents, with no broker of its own, it is:

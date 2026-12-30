@@ -403,7 +403,7 @@ public sealed class AgentsCommandTests : IDisposable
         try
         {
             _stores = folder + Path.DirectorySeparatorChar;
-            _settling = TimeSpan.FromSeconds(1);
+            _settling = TimeSpan.FromSeconds(4); // One second had gone before the look on a slow computer, and nothing was waited for.
             var open = Alpha.Add("orders@pc", running: false, identity: One);
             await File.WriteAllTextAsync(_stores + "alpha.db" + StoreFiles.Owner, "pid=1", TestContext.Current.CancellationToken);
 

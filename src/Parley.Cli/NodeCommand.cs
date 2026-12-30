@@ -986,7 +986,7 @@ public static class NodeCommand
         if (await StoppedInAsync(identity, catalogueFile, residents).ConfigureAwait(false) is { } stoppedIn)
         {
             await output.WriteLineAsync($"  {agent.Value}: not started, because the person stopped it{In(stoppedIn)}.").ConfigureAwait(false);
-            await DeclineAsync(identity, asker, residents, start.Because).ConfigureAwait(false);
+            await DeclineAsync(identity, asker, residents, start.Because, stoppedIn).ConfigureAwait(false);
 
             return;
         }
@@ -1362,7 +1362,7 @@ public static class NodeCommand
         if (await StoppedInAsync(identity, catalogueFile, residents).ConfigureAwait(false) is { } stoppedIn)
         {
             await output.WriteLineAsync($"  {agent.Value}: given no turn, because the person stopped it{In(stoppedIn)}.").ConfigureAwait(false);
-            await DeclineAsync(identity, asker, residents, turn.Because).ConfigureAwait(false);
+            await DeclineAsync(identity, asker, residents, turn.Because, stoppedIn).ConfigureAwait(false);
 
             return;
         }
@@ -2512,9 +2512,10 @@ public static class NodeCommand
     /// <param name="asker">Who asked.</param>
     /// <param name="residents">The agents running here.</param>
     /// <param name="because">Why it is started once it is stopped nowhere any more, for the log.</param>
+    /// <param name="stoppedIn">The project it is stopped in.</param>
     /// <returns>A task that completes when the broker has been told.</returns>
     private static async Task DeclineAsync(
-        AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because)
+        AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because, string stoppedIn)
     {
         // Through the queue for memory like any start (SPEC.md §11.6): asked straight, it came up while the person was told that it waits.
         var here = Stops.GetOrCreateValue(residents);
@@ -2524,7 +2525,7 @@ public static class NodeCommand
                 new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
                 asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile),
             (wait, sequence) => asker.Reporter?.MemoryAsync(asker.Agent.Value, wait, sequence) ?? Task.CompletedTask,
-            asker.Output, asker.Token), asker.Token);
+            asker.Output, asker.Token), asker.Token, stoppedIn);
 
         // The last stop ended between the look at it and this, and found nothing kept to ask for again.
         if (letGo)
@@ -3044,7 +3045,7 @@ public static class NodeCommand
             {
                 await output.WriteLineAsync(
                     $"  {agent.Value}: stopped, and not started again, because the person stopped it{In(stoppedIn)}.").ConfigureAwait(false);
-                await DeclineAsync(identity, asker, residents, "a start was asked for while it was stopped").ConfigureAwait(false);
+                await DeclineAsync(identity, asker, residents, "a start was asked for while it was stopped", stoppedIn).ConfigureAwait(false);
 
                 return;
             }

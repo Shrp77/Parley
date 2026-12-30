@@ -32,7 +32,7 @@ public sealed class StoppedHereTests
     {
         _ = _here.Say("alpha", [Orders, Billing]);
         _ = _here.Say("beta", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
 
         Assert.Empty(_here.Say("alpha", []));
         Assert.Null(_here.TakeDeclined(Orders));
@@ -50,8 +50,8 @@ public sealed class StoppedHereTests
         var asked = new List<string>();
 
         _ = _here.Say("beta", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => { asked.Add("alpha"); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
-        _ = _here.Declined(Orders, "gamma", () => { asked.Add("gamma"); return Task.CompletedTask; }, gone.Token);
+        _ = _here.Declined(Orders, "alpha", () => { asked.Add("alpha"); return Task.CompletedTask; }, TestContext.Current.CancellationToken, "beta");
+        _ = _here.Declined(Orders, "gamma", () => { asked.Add("gamma"); return Task.CompletedTask; }, gone.Token, "beta");
         await gone.CancelAsync();
 
         Assert.Equal([Orders], _here.Say("beta", []));
@@ -66,7 +66,7 @@ public sealed class StoppedHereTests
         using var loop = new CancellationTokenSource();
         _here.Speaks("alpha", loop.Token);
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
 
         Assert.Empty(_here.Forget("alpha"));
         Assert.Equal(["alpha"], _here.In(Orders));
@@ -81,7 +81,7 @@ public sealed class StoppedHereTests
     {
         const string Devbox = "http://127.0.0.1:19999";
         _ = _here.Say("alpha", [Orders, Billing], Devbox, [Orders, Billing]);
-        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
 
         // This machine's own alpha, which orders moved to, has stopped nobody.
         Assert.Equal([Orders], _here.Say("alpha", [], there: [Orders]));
@@ -113,7 +113,7 @@ public sealed class StoppedHereTests
         // It undid what another project had asked, or left it waiting for a word that counts for nothing (review, lens 2 round 14).
         const string Devbox = "http://127.0.0.1:19999";
         _ = _here.Say("beta", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken, "beta");
 
         _ = _here.Say("zeta", [], Devbox, there: [], aside: [Orders]);
         Assert.Equal(["beta", "zeta"], _here.In(Orders));
@@ -131,15 +131,20 @@ public sealed class StoppedHereTests
         // It was asked again every two seconds, and declined each time (review, lens 2 round 15).
         var ct = TestContext.Current.CancellationToken;
         _ = _here.Say("alpha", [], there: [], aside: [Orders]);
-        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct));
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct, "alpha"));
 
         Assert.Empty(_here.Say("alpha", [], there: [], aside: [Orders]));
         Assert.Equal([Orders], _here.Say("alpha", [], there: [Orders]));
         Assert.NotNull(_here.TakeDeclined(Orders));
 
         _ = _here.Say("alpha", [], there: [], aside: [Orders]);
-        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct));
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct, "alpha"));
         Assert.Equal([Orders], _here.Forget("alpha"));
+
+        // Or until the agent is in the project at another place, which that word then says nothing of (review, lens 1 on efe4fde8).
+        _ = _here.Say("alpha", [], there: [], aside: [Orders]);
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct, "alpha"));
+        Assert.Equal([Orders], _here.Say("alpha", [], "http://127.0.0.1:19999", there: [Orders]));
     }
 
     [Fact]
@@ -164,7 +169,7 @@ public sealed class StoppedHereTests
     public void What_was_declined_goes_when_it_is_not_wanted_any_more(string project, bool whoeverAsked, bool gone)
     {
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
 
         Assert.Equal(gone, _here.ForgetDeclined(Orders, project, whoeverAsked));
 
@@ -177,18 +182,22 @@ public sealed class StoppedHereTests
     {
         // The end of the stop found nothing kept, so nothing asked for it (review, round 2 lens 2 on 4ab24880).
         _ = _here.Say("alpha", [Orders]);
-        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken));
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha"));
 
         _ = _here.Say("alpha", []);
-        Assert.True(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken));
+        Assert.True(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha"));
+
+        // Also while another broker keeps a word about it that counts for nothing: the start was lost (review, lens 2 on efe4fde8).
+        _ = _here.Say("zeta", [], "http://127.0.0.1:19999", there: [], aside: [Orders]);
+        Assert.True(_here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha"));
     }
 
     [Fact]
     public void What_one_project_asked_stays_when_another_no_longer_wants_its_own()
     {
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
-        _ = _here.Declined(Orders, "gamma", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
+        _ = _here.Declined(Orders, "gamma", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
 
         Assert.True(_here.ForgetDeclined(Orders, "gamma", whoeverAsked: false));
         Assert.True(_here.Keeps(Orders, "alpha"));
@@ -203,7 +212,7 @@ public sealed class StoppedHereTests
     public void A_new_stop_undoes_what_was_declined_before_it()
     {
         _ = _here.Say("alpha", [Orders]);
-        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken, "alpha");
 
         // Told again of the same stop, as at every join: nothing is undone.
         _ = _here.Say("alpha", [Orders]);

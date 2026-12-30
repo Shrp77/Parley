@@ -5,8 +5,8 @@
 ## Summary
 
 One Razor page, `/Computers/Add`, with every step a GET. What a step says is data: `StepWords` gives parts made of paragraphs, commands and
-checks, which the page draws and `StepsFile` writes as text, so the two cannot differ. Only `Parley.Web` and one class of
-`Parley.Setup` change. No wire, store or broker change.
+checks, which the page draws and `StepsFile` writes as text, so the two differ only
+where a text can ask nothing. Beside `Parley.Web`, `ConnectWords` and the sign-in entry change in `Parley.Setup`. No wire, store or broker change.
 
 ## Design
 
@@ -18,10 +18,12 @@ checks, which the page draws and `StepsFile` writes as text, so the two cannot d
 - **D4 `ThisComputer`** says the name, the account, the system and whether SSH answers here. A test puts another in its place. It dials
   `127.0.0.1:22` and nothing else, and on Windows also looks whether the service `sshd` is there.
 - **D5 `NewComputers`** reads the registry of every project: computers with an agent that Parley can start or that runs. The ones
-  in `had` are left out.
+  in `had` are left out. `away` and `missed` name those it knew and did not reach at step 1, and the projects that did not answer: a computer of
+  theirs is asked about, and never called the new one.
 - **D6 `ConnectWords`**, in `Parley.Setup`, holds the sentences of `parley connect` that both the command and the page say.
 - **D7** Two parts of the page look again every 5 seconds and are changed in place: SSH in step 3, the arrival in step 7. After two minutes
   the page asks for the same address with `late=1`.
+- **D8** On Linux and macOS `parley autostart install` writes the terminal's `PATH` into the entry, with `~/.local/bin` and `~/.dotnet/tools`.
 
 ## Differences from the drawings
 

@@ -68,6 +68,12 @@ public sealed partial record AddChoices
     /// <summary>The computers that were connected when the person began.</summary>
     public IReadOnlyList<string> Had { get; private init; } = [];
 
+    /// <summary>The computers that Parley knew then and did not reach. One that wakes is not the new one.</summary>
+    public IReadOnlyList<string> Away { get; private init; } = [];
+
+    /// <summary>The projects that did not answer then, so that nothing is known of their computers.</summary>
+    public IReadOnlyList<string> Missed { get; private init; } = [];
+
     /// <summary>The agent types, in the order they are offered.</summary>
     public IReadOnlyList<AgentType> Agents { get; private init; } = [];
 
@@ -116,8 +122,8 @@ public sealed partial record AddChoices
     /// <summary>Whether Antigravity is among the types, which takes a step more.</summary>
     public bool Seven => Agents.Contains(AgentType.Antigravity);
 
-    /// <summary>Whether the account and the name were changed from those of this computer.</summary>
-    private bool Changed { get; init; }
+    /// <summary>Whether the address gives another account or name than this computer has. Somebody else may have written it.</summary>
+    public bool Changed { get; private init; }
 
     /// <summary>Whether the rule for commands can be written for the new computer.</summary>
     /// <remarks>Google says that rules match in another way on macOS and Linux, and none was tried there.</remarks>
@@ -127,14 +133,14 @@ public sealed partial record AddChoices
     /// <param name="query">What is in it.</param>
     /// <param name="projects">The projects this console serves.</param>
     /// <param name="here">This computer.</param>
-    /// <param name="connected">The computers that are connected now.</param>
+    /// <param name="reached">What the projects say of their computers now.</param>
     /// <returns>The choices.</returns>
-    public static AddChoices Read(IQueryCollection query, IReadOnlyCollection<string> projects, ThisComputer here, IReadOnlyCollection<string> connected)
+    public static AddChoices Read(IQueryCollection query, IReadOnlyCollection<string> projects, ThisComputer here, Reached reached)
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(here);
-        ArgumentNullException.ThrowIfNull(connected);
+        ArgumentNullException.ThrowIfNull(reached);
 
         var step = int.TryParse(query["step"], out var asked) && asked is >= Choose and <= AddAgent ? asked : Choose;
         ComputerSystem? system = (string?)query["os"] switch { "windows" => ComputerSystem.Windows, "mac" => ComputerSystem.Mac, "linux" => ComputerSystem.Linux, _ => null };
@@ -142,10 +148,14 @@ public sealed partial record AddChoices
         List<AgentType> agents = [.. AgentType.All.Where(type => query["agent"].Contains(type.Key, StringComparer.Ordinal))];
         List<BuildTool> tools = [.. AntigravityRules.Tools.Where(tool => query["tool"].Contains(tool.Key, StringComparer.Ordinal))];
         var (account, host) = (Short(query["account"]), Short(query["host"]));
-        var changed = account.Length > 0 || host.Length > 0;
         (account, host) = (account.Length > 0 ? account : here.Account, host.Length > 0 ? host : here.Host);
+        var changed = account != here.Account || !string.Equals(host, here.Host, StringComparison.OrdinalIgnoreCase);
         var named = Connections.TryReadTarget($"{account}@{host}", out var readAccount, out var readHost) && readAccount == account && readHost == host;
         var again = GivenAccess.IsComputer(query["again"]) ? (string?)query["again"] : null;
+
+        // A link without these was not made by step 1. Whoever is here already is then not the new one.
+        var began = query.ContainsKey("had");
+        var had = began ? Computers(query["had"]) : Computers([.. reached.Connected.Select(computer => computer.Name), here.Name]);
 
         string? problem = null;
 
@@ -189,10 +199,9 @@ public sealed partial record AddChoices
             Problem = problem,
             System = system ?? ComputerSystem.Windows,
             Projects = chosen,
-
-            // A link without it was not made by step 1. Whoever is here already is then not the new one.
-            Had = query.ContainsKey("had") ? [.. query["had"].OfType<string>().Where(GivenAccess.IsComputer).Distinct(StringComparer.OrdinalIgnoreCase).Take(100)]
-                : [.. connected.Append(here.Name).Distinct(StringComparer.OrdinalIgnoreCase)],
+            Had = had,
+            Away = [.. Computers(began ? query["away"] : [.. reached.Away]).Except(had, StringComparer.OrdinalIgnoreCase)],
+            Missed = [.. projects.Where(project => began ? query["missed"].Contains(project, StringComparer.Ordinal) : reached.Unread.Contains(project, StringComparer.Ordinal))],
             Agents = agents,
             Account = named ? account : string.Empty,
             Host = named ? host : string.Empty,
@@ -210,6 +219,26 @@ public sealed partial record AddChoices
             Again = again,
             Late = query["late"] == "1",
         };
+    }
+
+    /// <summary>Whether a computer that is connected now was not when the person began.</summary>
+    /// <param name="computer">The computer.</param>
+    /// <returns>True for the new one, for one that woke meanwhile, and for one that nothing was known of.</returns>
+    public bool Came(ComputerThere computer)
+    {
+        ArgumentNullException.ThrowIfNull(computer);
+
+        return !Had.Contains(computer.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether a computer that came may be one the person had before.</summary>
+    /// <param name="computer">The computer.</param>
+    /// <returns>True when Parley knew it, or could not know.</returns>
+    public bool MayBeOld(ComputerThere computer)
+    {
+        ArgumentNullException.ThrowIfNull(computer);
+
+        return Away.Contains(computer.Name, StringComparer.OrdinalIgnoreCase) || computer.Agents.All(there => Missed.Contains(there.Project, StringComparer.Ordinal));
     }
 
     /// <summary>The address of a step with what is chosen now.</summary>
@@ -239,6 +268,8 @@ public sealed partial record AddChoices
             ("os", System.ToString().ToLowerInvariant()),
             .. Projects.Select(project => (ProjectField, project)),
             .. Had.Count == 0 ? [("had", string.Empty)] : Had.Select(name => ("had", name)),
+            .. Away.Select(name => ("away", name)),
+            .. Missed.Select(project => ("missed", project)),
             .. Agents.Select(type => ("agent", type.Key)),
             .. Changed ? [("account", Account), ("host", Host)] : Array.Empty<(string, string)>(),
             .. Folder is { } folder ? [("folder", folder)] : Array.Empty<(string, string)>(),
@@ -252,9 +283,12 @@ public sealed partial record AddChoices
     }
 
     /// <summary>What is said of an account or a name that SSH would not take.</summary>
-    public const string BadName = "A name here has only letters, digits, dots, hyphens and underscores.";
+    public const string BadName = "One of these two can’t go into the command. Give the account as you sign in with it, and the computer’s name or its number. Neither begins with a hyphen.";
 
     private const string WholeFolder = "Give the folder of one repository. The agent may change every file in it.";
+
+    private static IReadOnlyList<string> Computers(IEnumerable<string?> names) =>
+        [.. names.OfType<string>().Where(GivenAccess.IsComputer).Distinct(StringComparer.OrdinalIgnoreCase).Take(100)];
 
     private static string Short(string? value) => value?.Trim() is { Length: <= LongestTyped } said ? said : string.Empty;
 
@@ -278,7 +312,16 @@ public sealed partial record AddChoices
             return null;
         }
 
-        if (!(windows ? WindowsFolder() : UnixFolder()).IsMatch(folder) || folder.Split(windows ? '\\' : '/').Any(part => part is "." or ".."))
+        if ((windows ? WindowsSystem() : UnixSystem()).IsMatch(folder))
+        {
+            problem = WholeFolder;
+
+            return null;
+        }
+
+        // Windows leaves out the dots and spaces at the end of a name, so that one of dots alone is the folder above it.
+        if (!(windows ? WindowsFolder() : UnixFolder()).IsMatch(folder)
+            || folder.Split(windows ? '\\' : '/').Any(part => part is "." or ".." || (windows && part.Length > 0 && part[^1] is '.' or ' ')))
         {
             problem = windows ? @"Give the full path, such as C:\src\orders, without quotes or brackets." : "Give the full path, such as /home/you/src/orders, without quotes or brackets.";
 
@@ -288,8 +331,9 @@ public sealed partial record AddChoices
         return folder;
     }
 
-    // Names with letters of any language, spaces and a few signs. No quote, bracket, star or control sign: the path goes into a rule.
-    private const string FolderName = @"[\p{L}\p{M}\p{Nd}._+@&#,~=! -]{1,255}";
+    // Names with letters of any language, spaces and a few signs. No quote, bracket, star or control sign: the path goes into a rule. Nor a
+    // letter or mark that is drawn as nothing, so that the folder is the one that is seen.
+    private const string FolderName = @"[\p{L}\p{M}\p{Nd}._+@&#,~=! \--[\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFE00-\uFE0F\uFFA0]]{1,255}";
 
     [GeneratedRegex(@"\A[A-Za-z]:(?:\\" + FolderName + @"){1,40}\z", RegexOptions.CultureInvariant)]
     private static partial Regex WindowsFolder();
@@ -302,6 +346,13 @@ public sealed partial record AddChoices
 
     [GeneratedRegex(@"\A[A-Za-z]:\\+(?:Windows|Users(?:\\+[^\\]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex WindowsHome();
+
+    // The folders of the system, and all in them: no repository is there, and what is changed there changes the computer.
+    [GeneratedRegex(@"\A[A-Za-z]:\\+(?:Windows|Program Files[^\\]*|ProgramData)(?:\\|\z)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex WindowsSystem();
+
+    [GeneratedRegex(@"\A/+(?:(?:etc|bin|sbin|lib|boot|dev|proc|sys|System|Library|Applications)(?:/|\z)|(?:usr|var|opt|mnt/[A-Za-z]|var/root)\z)", RegexOptions.CultureInvariant)]
+    private static partial Regex UnixSystem();
 
     [GeneratedRegex(@"\A/+(?:root|(?:home|Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant)]
     private static partial Regex UnixHome();

@@ -45,6 +45,9 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
     /// <summary>The computers that arrived.</summary>
     public IReadOnlyList<Arrival> Arrived { get; private set; } = [];
 
+    /// <summary>The computers that are connected and were not at the start, and that the person may have had before.</summary>
+    public IReadOnlyList<ComputerThere> Woke { get; private set; } = [];
+
     /// <summary>The projects that did not answer, so that a new computer may be missing.</summary>
     public IReadOnlyList<string> Unread { get; private set; } = [];
 
@@ -54,16 +57,19 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
     /// <summary>Whether the page opens at its heading: after a step, and not where a field needs the person first.</summary>
     public bool HeadFirst => Request.Query.ContainsKey("step") && Choices is { Problem: null, FolderProblem: null, OtherProblem: null };
 
+    /// <summary>Whether the steps can be saved: not while the command in one of them lacks a name.</summary>
+    public bool CanSave => Choices.Step == AddChoices.Prepare || Choices.Account.Length > 0;
+
     /// <summary>Shows a step, or gives the steps on the new computer as a file.</summary>
     /// <returns>The page or the file.</returns>
     public async Task<IActionResult> OnGetAsync()
     {
         var gone = HttpContext.RequestAborted;
-        var (connected, unread) = await NewComputers.ReadAsync(directory, gone).ConfigureAwait(false);
+        var reached = await NewComputers.ReadAsync(directory, gone).ConfigureAwait(false);
 
         Projects = directory.Projects;
-        Unread = unread;
-        Choices = AddChoices.Read(Request.Query, [.. Projects.Select(project => project.Name.Value)], here, [.. connected.Select(computer => computer.Name)]);
+        Unread = reached.Unread;
+        Choices = AddChoices.Read(Request.Query, [.. Projects.Select(project => project.Name.Value)], here, reached);
         Words = new StepWords(Choices, here, WebBuild.Version);
 
         if (Choices.Step == AddChoices.Prepare)
@@ -71,7 +77,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
             Ssh = await here.LookForSshAsync(gone).ConfigureAwait(false);
         }
 
-        if (Request.Query["as"] == "file" && Choices is { Problem: null, Step: >= AddChoices.Prepare })
+        if (Request.Query["as"] == "file" && Choices is { Problem: null, Step: >= AddChoices.Prepare } && CanSave)
         {
             return Steps(Choices.Step == AddChoices.Prepare);
         }
@@ -83,8 +89,10 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
                 break;
 
             case AddChoices.AddAgent when Choices.Again is null:
-                Arrived = [.. connected.Where(computer => !Choices.Had.Contains(computer.Name, StringComparer.OrdinalIgnoreCase)).Select(Arrives)];
-                Standing = Arrived.Count == 0 ? Choices.Late ? "late" : "waiting"
+                var came = reached.Connected.Where(Choices.Came).ToLookup(Choices.MayBeOld);
+                Arrived = [.. came[false].Select(Arrives)];
+                Woke = [.. came[true]];
+                Standing = Arrived.Count == 0 ? string.Join(';', Woke.Select(computer => computer.Name).Prepend(Choices.Late ? "late" : "waiting"))
                     : string.Join(';', Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}"));
                 break;
         }
@@ -105,13 +113,13 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
             computer.Agents.FirstOrDefault(there => there.Agent is { Held: false, Presence: not AgentPresence.Running, Turns.LastPermissionDenials: > 0 }));
     }
 
-    private StepText TextOf(int step) => step switch
+    private StepText TextOf(int step, bool saved = false) => step switch
     {
         AddChoices.Prepare => Words.Prepare(Ssh),
         AddChoices.Install => Words.Install(),
-        AddChoices.Connect => Words.Connect([.. Projects.Select(project => project.Name.Value)]),
-        AddChoices.SetUp => Words.SetUp(),
-        _ => Words.AddAgent(),
+        AddChoices.Connect => Words.Connect([.. Projects.Select(project => project.Name.Value)], saved),
+        AddChoices.SetUp => Words.SetUp(saved),
+        _ => Words.AddAgent(saved),
     };
 
     private FileContentResult Steps(bool prepare)
@@ -119,7 +127,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
         IEnumerable<int> steps = prepare ? [AddChoices.Prepare] : Words.All.Select(step => step.Step).Where(step => step >= AddChoices.Install);
         var title = prepare ? $"Turn on SSH on {here.Name}" : $"Connect a computer to Parley on {here.Name}";
         var system = prepare ? here.System : Choices.System;
-        var text = StepsFile.Write(title, steps.Select(step => (Words.Shown(step), TextOf(step))));
+        var text = StepsFile.Write(title, steps.Select(step => (Words.Shown(step), TextOf(step, saved: true))));
 
         // With a mark at the start, by which every editor on Windows reads it as what it is.
         return File(

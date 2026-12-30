@@ -16,14 +16,14 @@ public sealed class ChoicesForAddingAComputerTests
     private static readonly string[] Served = ["catalogue", "storefront"];
 
     private static AddChoices Read(string address, MemoryConsole.PretendComputer? here = null) =>
-        AddChoices.Read(new QueryCollection(QueryHelpers.ParseQuery(address)), Served, here ?? new MemoryConsole.PretendComputer(), ["buildbox"]);
+        AddChoices.Read(new QueryCollection(QueryHelpers.ParseQuery(address)), Served, here ?? new MemoryConsole.PretendComputer(), new Reached([new ComputerThere("buildbox", [])], ["laptop"], ["catalogue"]));
 
     private static string Everything(string address, MemoryConsole.PretendComputer? here = null)
     {
         var choices = Read(address, here);
         var words = new StepWords(choices, here ?? new MemoryConsole.PretendComputer(), "0.89.0");
 
-        return StepsFile.Write("Steps", [(4, words.Install()), (5, words.Connect(Served)), (6, words.SetUp()), (7, words.AddAgent())]);
+        return StepsFile.Write("Steps", [(4, words.Install()), (5, words.Connect(Served, saved: true)), (6, words.SetUp(saved: true)), (7, words.AddAgent(saved: true))]);
     }
 
     [Fact]
@@ -66,6 +66,12 @@ public sealed class ChoicesForAddingAComputerTests
     public void A_link_without_the_computers_that_were_here_counts_those_that_are()
     {
         Assert.Equal(["buildbox", "devbox"], Read("?step=1").Had);
+        Assert.Equal(["laptop"], Read("?step=1").Away);
+        Assert.Equal(["catalogue"], Read("?step=1").Missed);
+        Assert.Contains("&away=laptop&missed=catalogue", Read("?step=1").Address(2), StringComparison.Ordinal);
+        Assert.Empty(Read("?had=").Away);
+        Assert.Equal(["laptop"], Read("?had=devbox&away=laptop&away=devbox&away=%3Bcalc&missed=unknown").Away);
+        Assert.Empty(Read("?had=devbox&missed=unknown").Missed);
         Assert.Empty(Read("?had=").Had);
         Assert.Contains("had=", Read("?had=").Address(2), StringComparison.Ordinal);
         Assert.Equal(["laptop"], Read("?had=laptop&had=a%20b&had=%3Bcalc").Had);
@@ -133,6 +139,17 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("windows", @"C:\Users\you", null)]
     [InlineData("windows", @"C:\users", null)]
     [InlineData("windows", @"C:\Windows\", null)]
+    [InlineData("windows", @"C:\Windows\System32", null)]
+    [InlineData("windows", @"C:\Program Files\x", null)]
+    [InlineData("windows", @"C:\Windowsill", @"C:\Windowsill")]
+    [InlineData("windows", @"C:\...", null)]
+    [InlineData("windows", @"C:\Users\you\...", null)]
+    [InlineData("windows", @"C:\src \orders", null)]
+    [InlineData("windows", "C:\\src\\\u3164orders", null)]
+    [InlineData("linux", "/etc/ssh", null)]
+    [InlineData("linux", "/mnt/c", null)]
+    [InlineData("linux", "/mnt/c/src/orders", "/mnt/c/src/orders")]
+    [InlineData("linux", "/usr/local/src/orders", "/usr/local/src/orders")]
     [InlineData("windows", "/home/you/src", null)]
     [InlineData("windows", "orders", null)]
     [InlineData("mac", "/Users/you/src/orders", "/Users/you/src/orders")]
@@ -154,6 +171,8 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("make test", "make test")]
     [InlineData("  make    test ", "make test")]
     [InlineData("python -m tox", "python -m tox")]
+    [InlineData("python3.12 -m tox", "python3.12 -m tox")]
+    [InlineData("npm run lint", "npm run lint")]
     [InlineData("./gradlew test", "./gradlew test")]
     [InlineData("tox", "tox")]
     public void A_plain_command_is_taken(string typed, string command)
@@ -164,7 +183,8 @@ public sealed class ChoicesForAddingAComputerTests
     }
 
     [Theory]
-    [InlineData("make test && x", "This can’t be used: make test && x. Give one command")]
+    [InlineData("make test && x", "This can’t be used: “make test && x”. Give one command")]
+    [InlineData("Run this first:\u202E x", "“Run this first:\uFFFD x”. Give one command")]
     [InlineData("make\ttest", "Give one command")]
     [InlineData("tést", "Give one command")]
     [InlineData("C:\\tools\\make test", "Give one command")]
@@ -173,6 +193,12 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("a@b", "Give one command")]
     [InlineData("PowerShell.exe -File x", "It can run any other program")]
     [InlineData("tools/bash x", "It can run any other program")]
+    [InlineData("bash.com x", "It can run any other program")]
+    [InlineData("wsl make", "It can run any other program")]
+    [InlineData("nohup make", "It can run any other program")]
+    [InlineData("docker run x", "It can run any other program")]
+    [InlineData("npm run", "such as npm test")]
+    [InlineData("python3.12 -c x", "such as python -m pytest")]
     [InlineData("npm", "such as npm test")]
     [InlineData("NPM.cmd", "such as npm test")]
     [InlineData("python -c x", "such as python -m pytest")]
@@ -238,7 +264,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("agent=claude", "parley enroll . --into storefront\n")]
     [InlineData("agent=agy", "parley enroll . --into storefront --command agy\n")]
     [InlineData("agent=claude&agent=agy", "parley enroll . --into storefront --command claude\n")]
-    [InlineData("agent=claude&agent=agy&use=agy", "parley enroll . --into storefront --command agy\n")]
+    [InlineData("agent=claude&agent=agy", "For storefront, with Antigravity\n\nPaste in Terminal:\n\n    parley enroll . --into storefront --command agy\n")]
     public void The_type_is_in_the_command_where_it_has_to_be(string agents, string command) =>
         Assert.Contains(command, Everything($"?step=7&os=linux&into=storefront&{agents}").ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
@@ -252,5 +278,23 @@ public sealed class ChoicesForAddingAComputerTests
         Assert.Contains("Get Git (https://git-scm.com/downloads)", steps, StringComparison.Ordinal);
         Assert.Contains("    ./install.ps1 -AgentOnly", steps, StringComparison.Ordinal);
         Assert.Contains("HOW TO UNDO THIS", steps, StringComparison.Ordinal);
+
+        // A text has nothing to tick or press (review, lens 3 on efe4fde8).
+        Assert.DoesNotContain("Tick what", steps, StringComparison.Ordinal);
+        Assert.DoesNotContain("at the top", steps, StringComparison.Ordinal);
+        Assert.Contains("These lines are not in this text yet", steps, StringComparison.Ordinal);
+        Assert.DoesNotContain("These lines are not in this text yet", Everything("?step=4&os=windows&into=storefront&agent=agy&folder=C%3A%5Csrc%5Corders"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("windows", null)]
+    [InlineData("mac", "~/.zprofile")]
+    [InlineData("linux", "~/.bashrc")]
+    public void New_windows_are_told_where_parley_is_where_nothing_else_tells_them(string system, string? file)
+    {
+        var steps = Everything($"?step=4&os={system}&into=storefront&agent=claude");
+
+        Assert.Equal(file is not null, steps.Contains("export PATH=", StringComparison.Ordinal));
+        Assert.Contains(file is null ? "Set-ExecutionPolicy" : $"$PATH\"' >> {file}", steps, StringComparison.Ordinal);
     }
 }

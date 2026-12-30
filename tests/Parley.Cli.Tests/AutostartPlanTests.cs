@@ -129,6 +129,19 @@ public sealed class AutostartPlanTests
     }
 
     [Fact]
+    public void An_entry_finds_the_programs_that_the_terminal_it_was_made_in_finds()
+    {
+        // An agent that ran in the person's terminal never started from Parley at sign-in (review, lens 3 on efe4fde8).
+        var folders = AutostartPlan.ProgramFolders("/opt/50% \"x\"/bin:.:bin::/usr/bin:/a\nExecStart=/b:/usr/bin", "/home/you/");
+
+        Assert.Equal("/opt/50% \"x\"/bin:/usr/bin:/home/you/.local/bin:/home/you/.dotnet/tools:/usr/local/bin:/bin", folders);
+        Assert.Contains("\nEnvironment=\"PATH=/opt/50%% \\\"x\\\"/bin:/usr/bin:", Plan().SystemdUnit(folders).ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains(
+            "<key>PATH</key><string>/opt/50% &quot;x&quot;/bin:/usr/bin:/home/you/.local/bin:", Plan().LaunchAgentPlist(folders), StringComparison.Ordinal);
+        Assert.StartsWith("/home/you/.local/bin:", AutostartPlan.ProgramFolders(null, "/home/you"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_launch_agent_lists_its_arguments_separately()
     {
         // launchd takes an array rather than a command line, so a path with a space in it has to

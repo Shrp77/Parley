@@ -175,6 +175,8 @@
 
     void Carry()
     {
+        if (!Model.CanSave) { return; }
+
         var prepare = chosen.Step == AddChoices.Prepare;
         <div class="ap-carry" data-carry>
             @AddIcons.Save
@@ -182,6 +184,10 @@
             <span class="ap-phoneonly"><b>Take these steps to @(prepare ? here : newer)</b>Send them to yourself, open them there, and copy from there.</span>
             <a class="button tonal" href="@chosen.Address(chosen.Step, ("as", "file"))" download>Save the steps</a>
         </div>
+        @if (!prepare && chosen.Seven && chosen.Folder is null && chosen.Step < AddChoices.SetUp)
+        {
+            <p class="ap-carrynote">For the lines of Antigravity’s settings, save them again in step @words.Shown(AddChoices.SetUp), once you gave the folder there.</p>
+        }
     }
 
     void Back()
@@ -257,6 +263,10 @@
                             </div>
                         }
                     </fieldset>
+                    @if (Model.Unread.Count > 0)
+                    {
+                        <p class="unreachable">@string.Join(", ", Model.Unread) could not be read, so this page can’t tell which computers are there already. It asks you at the end.</p>
+                    }
                 </div>
                 <div class="ap-foot"><span class="ap-aside">Nothing is changed yet.</span><button class="button">Next: Agent type</button></div>
             </form>
@@ -298,16 +308,20 @@
             break;
 
         case AddChoices.AddAgent:
-            <div data-live="arrival" data-standing="@Model.Standing" data-says="@(arrived ? string.Join(" ", Model.Arrived.Select(one => $"{one.Computer.Name} is connected.")) : chosen.Late ? "The new computer is not here yet." : null)">
+            <div data-live="arrival" data-standing="@Model.Standing" data-arrived="@arrived" data-unread="@(Model.Unread.Count > 0)" data-says="@(arrived ? string.Join(" ", Model.Arrived.Select(one => $"{one.Computer.Name} is connected.")) : Model.Woke.Count > 0 ? string.Join(" ", Model.Woke.Select(computer => $"{computer.Name} is connected. Is it the one you are adding?")) : chosen.Late ? "The new computer is not here yet." : null)">
                 @if (!arrived)
                 {
+                    foreach (var computer in Model.Woke)
+                    {
+                        <div class="ap-state">@AddIcons.Info<span><b>@computer.Name is connected</b>You may have had this computer before. Is it the one you are adding? Then you are done. If not, go on below.</span><a class="button quiet" href="@ComputersModel.Address(computer.Name)">See @computer.Name</a></div>
+                    }
                     Where(onHere: false);
                     Carry();
                     @if (chosen.Late)
                     {
                         <div class="mem-card ap-again"><details class="ap-help"><summary>@AddIcons.Question Show how to add a repository again</summary>@{ await Parts(Model.Text!); }</details></div>
                         <div class="mem-card">
-                            <div class="ap-wait">@AddIcons.Warning<div><h2>The new computer is not here yet</h2><p class="mem-soft">Two minutes have passed. This page still looks every 5 seconds. Check these on the new computer, in this order.</p></div><a class="button quiet" href="@chosen.Address(AddChoices.AddAgent)">Look again</a></div>
+                            <div class="ap-wait">@AddIcons.Warning<div><h2>The new computer is not here yet</h2><p class="mem-soft">Two minutes have passed. This page still looks every 5 seconds. Check these on the new computer, in this order.</p></div><a class="button quiet" href="@chosen.Address(AddChoices.AddAgent, ("late", "1"))">Look again</a></div>
                             @{ await NotHere(); }
                         </div>
                     }
@@ -339,6 +353,7 @@
                             else if (one.Stopped is { } stopped)
                             {
                                 <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div><form method="post" asp-page="/Projects/ActMany" asp-page-handler="Start"><input type="hidden" name="agent" value="@stopped.Agent.Name.Value" /><input type="hidden" name="within" value="@stopped.Project" /><input type="hidden" name="back" value="@chosen.Address(chosen.Step)" /><button class="button">Start @stopped.Agent.Name.Role again</button></form></div>
+                                <p class="mem-soft">Its page says what it tried. <a href="@AgentPage(stopped)">See @stopped.Agent.Name.Role</a></p>
                                 @if (chosen.Seven)
                                 {
                                     <p class="mem-soft">If it runs on Antigravity, look at its settings file first. What the agent was asked to do is kept.</p>
@@ -378,11 +393,11 @@
                     <section class="ap-settled @(chosen.Change ? "ap-open" : null)" aria-labelledby="settled">
                         @if (chosen.Change)
                         {
-                            <div><h2 id="settled">The new computer will now sign in to @here</h2><p>Change these only if the command below can’t find @here, or you use another account there.</p></div>
+                            <div><h2 id="settled">The new computer will now sign in to @here</h2><p>Change these only if the first command can’t find @here, or you use another account there.</p></div>
                             <form method="get" action="@AddChoices.Path">
                                 @{ Hidden(AddChoices.Connect, ["account", "host"]); }
                                 <div class="ap-two">
-                                    <div class="ap-fld"><label for="account">Account on @here</label><input id="account" name="account" value="@chosen.Typed.Account" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="account-help" /><small id="account-help">The name you sign in to @here with.</small></div>
+                                    <div class="ap-fld"><label for="account">Account on @here</label><input id="account" name="account" value="@chosen.Typed.Account" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="account-help" autofocus="@(chosen.Problem is not null)" /><small id="account-help">The name you sign in to @here with.</small></div>
                                     <div class="ap-fld"><label for="host">Name on the network</label><input id="host" name="host" value="@chosen.Typed.Host" maxlength="240" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="host-help" /><small id="host-help">Its name, or its number, such as 192.168.1.20.</small></div>
                                 </div>
                                 <div class="ap-acts"><button class="button">Use these</button><a class="button quiet" href="@chosen.Address(AddChoices.Connect)">Cancel</a></div>
@@ -390,7 +405,7 @@
                         }
                         else
                         {
-                            <div><h2 id="settled">The new computer will now sign in to @here</h2><p>That is how its agents reach Parley. These two are filled in from @here, and are in the command below.</p></div>
+                            <div><h2 id="settled">The new computer will now sign in to @here</h2><p>That is how its agents reach Parley. @(chosen.Changed ? $"These two were given to this page, and are not the ones {here} has." : $"These two are filled in from {here}.") They are in the first command.</p></div>
                             <dl><div><dt>Account on @here</dt><dd>@chosen.Account</dd></div><div><dt>Name on the network</dt><dd>@chosen.Host</dd></div></dl>
                             <a class="button quiet" href="@chosen.Address(AddChoices.Connect, ("change", "1"))" aria-label="Change the account or the name">Change</a>
                         }
@@ -399,7 +414,7 @@
                 @if (chosen.Account.Length > 0) { await Parts(Model.Text!); }
             </div>
             var next = words.After(chosen.Step);
-            <div class="ap-foot">@{ Back(); }<span class="ap-aside"></span><a class="button" href="@chosen.Address(next.Step)" data-next>Next: @next.Name</a></div>
+            <div class="ap-foot">@{ Back(); }<span class="ap-aside"></span><a class="button" href="@((chosen.Step == AddChoices.SetUp ? chosen with { Use = AgentType.Antigravity } : chosen).Address(next.Step))" data-next>Next: @next.Name</a></div>
             break;
     }
     <p class="visually-hidden" role="status" data-says-it></p>
@@ -424,7 +439,7 @@
         if (rules && next) {
             var sent = new URLSearchParams(new FormData(rules)).toString();
             next.addEventListener("click", function (e) {
-                if (new URLSearchParams(new FormData(rules)).toString() !== sent) { e.preventDefault(); page.querySelector("[data-update]").click(); }
+                if (page.querySelector(".ap-bad") || new URLSearchParams(new FormData(rules)).toString() !== sent) { e.preventDefault(); page.querySelector("[data-update]").click(); }
             });
         }
 
@@ -456,6 +471,9 @@
             fetch(url, { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (html) {
                 var fresh = html && new DOMParser().parseFromString(html, "text/html").querySelector("[data-live]");
                 if (!fresh || fresh.getAttribute("data-standing") === live.getAttribute("data-standing")) { return; }
+
+                // A broker that does not answer for a moment takes no computer away that was here.
+                if (live.getAttribute("data-arrived") === "True" && fresh.getAttribute("data-unread") === "True") { return; }
 
                 var had = live.contains(document.activeElement);
                 fresh = document.importNode(fresh, true);

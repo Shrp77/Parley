@@ -352,9 +352,31 @@ public sealed record AutostartPlan(
         : OperatingSystem.IsLinux() ? Setup.Supervisor.SystemdUser
         : Setup.Supervisor.Unsupported;
 
+    /// <summary>The folders an entry on Linux or macOS looks for programs in.</summary>
+    /// <param name="path">The <c>PATH</c> of the terminal the entry is made in.</param>
+    /// <param name="home">The person's home folder.</param>
+    /// <returns>The value for the entry.</returns>
+    /// <remarks>
+    /// <b>A program started at sign-in there gets a short <c>PATH</c></b>, without the folders that agents and .NET tools are installed to, so an
+    /// agent that ran in the person's terminal never started from Parley. Those two are added when the terminal lacks them. A folder that is
+    /// not named in full would mean another one for each agent, and is left out, as is one with a sign that could end the line it is written on.
+    /// </remarks>
+    public static string ProgramFolders(string? path, string home)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+
+        var own = home.TrimEnd('/');
+
+        return string.Join(':', (path ?? string.Empty).Split(':')
+            .Concat([$"{own}/.local/bin", $"{own}/.dotnet/tools", "/usr/local/bin", "/usr/bin", "/bin"])
+            .Where(static folder => folder.StartsWith('/') && !folder.Any(char.IsControl))
+            .Distinct(StringComparer.Ordinal));
+    }
+
     /// <summary>
     /// The systemd unit that runs this broker.
     /// </summary>
+    /// <param name="folders">What <see cref="ProgramFolders"/> gave, or null to leave them to systemd.</param>
     /// <returns>The unit file's content.</returns>
     /// <remarks>
     /// <para>
@@ -374,7 +396,7 @@ public sealed record AutostartPlan(
     /// same reason, as it cannot name an exit status.
     /// </para>
     /// </remarks>
-    public string SystemdUnit() =>
+    public string SystemdUnit(string? folders = null) =>
         $"""
         [Unit]
         Description={(IsNode ? "Parley node: starts this machine's agents" : "Parley broker: the one process that owns the store")}
@@ -382,7 +404,7 @@ public sealed record AutostartPlan(
 
         [Service]
         Type=simple
-        ExecStart={Executable} {Arguments}
+        ExecStart={Executable} {Arguments}{(folders is null ? string.Empty : $"\nEnvironment=\"PATH={InUnit(folders)}\"")}
         Restart=on-failure
         RestartSec=5{(IsNode ? "\nRestartPreventExitStatus=78" : string.Empty)}
         StandardOutput=append:{LogPath}
@@ -396,12 +418,13 @@ public sealed record AutostartPlan(
     /// <summary>
     /// The launchd property list that runs this broker.
     /// </summary>
+    /// <param name="folders">As for <see cref="SystemdUnit"/>.</param>
     /// <returns>The plist's content.</returns>
     /// <remarks>
     /// <c>RunAtLoad</c> with <c>KeepAlive</c> restricted to a failed exit, matching the systemd
     /// unit: a broker somebody stopped stays stopped.
     /// </remarks>
-    public string LaunchAgentPlist() =>
+    public string LaunchAgentPlist(string? folders = null) =>
         $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -412,7 +435,7 @@ public sealed record AutostartPlan(
             <key>ProgramArguments</key>
             <array>
         {ProgramArguments()}
-            </array>
+            </array>{(folders is null ? string.Empty : $"\n    <key>EnvironmentVariables</key><dict><key>PATH</key><string>{Escape(folders)}</string></dict>")}
             <key>RunAtLoad</key>
             <true/>
             {(IsNode ? string.Empty : "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>")}
@@ -517,6 +540,12 @@ public sealed record AutostartPlan(
     /// <summary>Escapes a value for XML content.</summary>
     /// <param name="value">The value.</param>
     /// <returns>The escaped value.</returns>
+    // systemd reads % as the start of a name of its own, and \ and " as in a quoted text.
+    private static string InUnit(string value) => value
+        .Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("\"", "\\\"", StringComparison.Ordinal)
+        .Replace("%", "%%", StringComparison.Ordinal);
+
     private static string Escape(string value) => SecurityElement.Escape(value) ?? value;
 
     /// <summary>Renders the executable and its arguments as plist array entries.</summary>

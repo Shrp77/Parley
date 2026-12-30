@@ -62,7 +62,10 @@ internal sealed class StoppedHere
 
                 foreach (var (_, elsewhere) in _aside.Where(said => said.Key.Project == project && said.Key.Place != place))
                 {
-                    _ = elsewhere.Remove(agent);
+                    if (elsewhere.Remove(agent))
+                    {
+                        _ = before.Add(agent);
+                    }
                 }
             }
 
@@ -144,8 +147,10 @@ internal sealed class StoppedHere
     /// <param name="project">The project that asked, or null for a node that serves whatever it is asked.</param>
     /// <param name="ask">Asks for it again.</param>
     /// <param name="until">Ends with the loop of the project that asked, after which it can ask for nothing.</param>
-    /// <returns>Whether the last stop ended as this was being declined, so that no word to come asks for it again.</returns>
-    public bool Declined(AgentIdentity agent, string? project, Func<Task> ask, CancellationToken until)
+    /// <param name="stoppedIn">The project whose stop it was declined for.</param>
+    /// <returns>Whether that stop ended as this was being declined, so that no word to come asks for it again.</returns>
+    /// <remarks>Judged by that stop alone: a word that another project's broker keeps aside about the agent holds no start of it.</remarks>
+    public bool Declined(AgentIdentity agent, string? project, Func<Task> ask, CancellationToken until, string stoppedIn)
     {
         lock (_lock)
         {
@@ -157,7 +162,7 @@ internal sealed class StoppedHere
             _ = kept.RemoveAll(one => string.Equals(one.Project, project, StringComparison.Ordinal));
             kept.Add((project, ask, until));
 
-            return !Saying(agent).Any() && !_aside.Values.Any(said => said.Contains(agent));
+            return !In(agent).Contains(stoppedIn, StringComparer.Ordinal);
         }
     }
 

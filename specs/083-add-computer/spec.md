@@ -47,6 +47,9 @@ They save the steps as a text file, or send them from a phone, and open them on 
 - A link somebody else wrote puts a command, an option or a line break in a field.
 - No project yet; one whose broker does not answer; an account whose name SSH would not take.
 - A new computer that is connected while its agent is held by its setup, or stopped on a permission.
+- A computer Parley knew before that wakes while the person adds another: the page asks whether it is the one, and keeps the steps.
+- A link that gives another account or computer than devbox's own: the page and the file ask whether it is devbox before the command.
+- A Mac or Linux where a program started at sign-in does not find the agent's: the sign-in entry holds the terminal's folders.
 
 ## Requirements *(mandatory)*
 
