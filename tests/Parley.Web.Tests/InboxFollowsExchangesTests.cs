@@ -819,6 +819,22 @@ public sealed partial class InboxFollowsExchangesTests
 
         var panel = await GetAsync(console, "/Exchanges/Panel?project=alpha&id=999");
 
-        Assert.Contains("There is no exchange #999 in alpha.", panel, StringComparison.Ordinal);
+        Assert.Contains("There is no exchange #999 in alpha. Each project has its own numbers.", panel, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_message_names_an_exchange_of_a_project_this_console_knows_and_of_no_other()
+    {
+        using var console = Console();
+
+        Said(console, 1, 40, Wire.MessageType.Request, Orders, Person, Ask("Item 3 is Alpha#351, not nowhere#352."));
+        Exchange(console, 40, open: true);
+        console.Broker.Edges.Add(new Wire.WaitingEdge { Waiter = Orders, WaitedOn = Person, ExchangeId = 40 });
+
+        var page = await GetAsync(console, "/Inbox");
+
+        Assert.Contains("data-exchange=\"351\" data-in-project=\"alpha\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-exchange=\"352\"", page, StringComparison.Ordinal);
+        Assert.Contains("nowhere#352", page, StringComparison.Ordinal);
     }
 }

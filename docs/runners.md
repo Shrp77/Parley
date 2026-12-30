@@ -87,6 +87,8 @@ Windows, `agy` carries on in its default mode, and commands are refused as befor
 **If you add `--settings` to the command**, the allow list in it replaces the one in your own settings
 file for that session. It does not add to it. So repeat `mcp(parley/*)` there, and every other rule the
 agent needs.
+Give it the path of a settings file, not the settings themselves: Parley's `--command` keeps no `\"`, so JSON typed there
+arrives broken.
 
 To include it in a project at the same time:
 

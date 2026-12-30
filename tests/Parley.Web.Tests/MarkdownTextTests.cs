@@ -158,6 +158,24 @@ public sealed class MarkdownTextTests
     [Fact]
     public void Nothing_written_is_nothing_drawn() => Assert.Empty(Html(string.Empty));
 
+    /// <summary>The name drawn is this machine's own spelling, so nothing a peer wrote reaches the markup but the number.</summary>
+    [Fact]
+    public void Another_projects_exchange_becomes_a_button_that_says_which_project()
+    {
+        using var written = new StringWriter();
+
+        MarkdownText.Render(
+                "See **Alpha#351**, not C#1 or `alpha#2`.",
+                name => string.Equals(name, "alpha", StringComparison.OrdinalIgnoreCase) ? "alpha" : null)
+            .WriteTo(written, HtmlEncoder.Default);
+
+        Assert.Equal(
+            "<p>See <strong><button type=\"button\" class=\"exchange-ref\" data-exchange=\"351\" data-in-project=\"alpha\" "
+            + "aria-expanded=\"false\" title=\"Show exchange alpha#351 here\">alpha#351</button></strong>, "
+            + "not C#1 or <code>alpha#2</code>.</p>",
+            written.ToString().Trim());
+    }
+
     [Fact]
     public void A_reference_to_an_exchange_becomes_a_button_carrying_only_its_number()
     {

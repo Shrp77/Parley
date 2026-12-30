@@ -387,6 +387,11 @@ to copy it.
 When an agent writes `exchange #351`, or `exchanges #349 and #351`, each number is a button that
 opens that exchange under the line it is on.
 
+Each project has its own numbers, so exchange 351 in one project is not exchange 351 in another. To name one in another
+project, write that project's name and the number with nothing between them: `alpha#351`. That is a button too, and it
+opens the exchange from that project. You can write it yourself, and so can an agent. If a number isn't found, the panel
+says which project it looked in.
+
 **What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
 *Enter key* card:
 
@@ -464,7 +469,7 @@ In the inbox, `Alt+u` sends the agent on the row a new request that follows up o
 *to do* row done (`Alt+t` closes it without an answer instead). In a conversation's transcript, `Alt+d` lists the to-dos waiting on
 you there and marks the one you pick done, and `Alt+t` lists them and closes the one you pick. The transcript shows how each to-do
 ended, and when, under the to-do itself. On a message that names
-exchanges (`exchange #351`), `Alt+g` opens them.
+exchanges (`exchange #351`, or `alpha#351` for one in the project alpha), `Alt+g` opens them.
 
 **Which questions are still open.** `Alt+o`, on a project's conversations or in the room, does what the web console's
 *Ask which are still open* button does: each agent with questions waiting on you is asked which of them are still open.

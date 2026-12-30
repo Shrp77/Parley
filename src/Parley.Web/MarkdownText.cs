@@ -68,7 +68,14 @@ public static class MarkdownText
     /// Text the parser refuses, such as nesting too deep to walk, is shown as plain encoded words. The words matter more
     /// than their formatting, and a message must not be able to take down the page that shows it.
     /// </remarks>
-    public static IHtmlContent Render(string? text) => Render(text, MaxFormatted, MaxDrawn, placed: null);
+    public static IHtmlContent Render(string? text) => Render(text, projectNamed: null);
+
+    /// <summary>Formats one message's words, opening the exchanges of other projects it names too (SPEC.md §5.6).</summary>
+    /// <param name="text">The words as written.</param>
+    /// <param name="projectNamed">Gives a project's name as this machine spells it, or <see langword="null"/> when there is none.</param>
+    /// <returns>Markup safe to write to the page.</returns>
+    public static IHtmlContent Render(string? text, Func<string, string?>? projectNamed) =>
+        Render(text, MaxFormatted, MaxDrawn, placed: null, projectNamed: projectNamed);
 
     /// <summary>The most characters of a placed file that are formatted; a longer one is shown as the words it was written as.</summary>
     /// <remarks>
@@ -222,7 +229,8 @@ public static class MarkdownText
         return valid.Value;
     }
 
-    private static IHtmlContent Render(string? text, int limit, int drawn, Func<string, PlacedImage?>? placed, List<string>? images = null)
+    private static IHtmlContent Render(string? text, int limit, int drawn, Func<string, PlacedImage?>? placed, List<string>? images = null,
+        Func<string, string?>? projectNamed = null)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -246,7 +254,7 @@ public static class MarkdownText
             if (placed is null)
             {
                 MakeSafe(document);
-                OpenReferences(document);
+                OpenReferences(document, projectNamed);
             }
             else
             {
@@ -761,12 +769,13 @@ public static class MarkdownText
 
     /// <summary>Turns each reference to an exchange in plain text into a button that opens it.</summary>
     /// <param name="document">The parsed message, already made safe.</param>
+    /// <param name="projectNamed">Gives a project's name as this machine spells it, or <see langword="null"/>.</param>
     /// <remarks>
     /// Runs of plain text are joined before matching, because the parser may split one sentence into several pieces and a
     /// reference must not be missed for falling across two. Text inside a link is left alone: its words already go
     /// somewhere.
     /// </remarks>
-    private static void OpenReferences(MarkdownDocument document)
+    private static void OpenReferences(MarkdownDocument document, Func<string, string?>? projectNamed)
     {
         // Each block's own top inline holds its text, and is not among its descendants, so it is taken first.
         var containers = document.Descendants<LeafBlock>()
@@ -791,11 +800,11 @@ public static class MarkdownText
                     continue;
                 }
 
-                Open(run);
+                Open(run, projectNamed);
                 run = [];
             }
 
-            Open(run);
+            Open(run, projectNamed);
         }
     }
 
@@ -812,7 +821,7 @@ public static class MarkdownText
         return false;
     }
 
-    private static void Open(List<LiteralInline> run)
+    private static void Open(List<LiteralInline> run, Func<string, string?>? projectNamed)
     {
         if (run.Count == 0)
         {
@@ -820,7 +829,7 @@ public static class MarkdownText
         }
 
         var text = string.Concat(run.Select(literal => literal.Content.ToString()));
-        var found = ExchangeReferences.Find(text);
+        var found = ExchangeReferences.Find(text, projectNamed);
 
         if (found.Count == 0)
         {
@@ -837,12 +846,15 @@ public static class MarkdownText
                 anchor.InsertBefore(new LiteralInline(text[at..reference.Start]));
             }
 
-            // Digits only, so nothing the agent wrote reaches the markup but the number.
+            // Digits only, and this machine's own spelling of a project it knows, so nothing the agent wrote reaches the
+            // markup but the number. A project's name is letters, digits and hyphens; encoded all the same.
             var number = reference.Exchange.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var project = reference.Project is { } named ? System.Text.Encodings.Web.HtmlEncoder.Default.Encode(named) : null;
+            var within = project is null ? string.Empty : $" data-in-project=\"{project}\"";
 
             anchor.InsertBefore(new HtmlInline(
-                $"<button type=\"button\" class=\"exchange-ref\" data-exchange=\"{number}\" aria-expanded=\"false\" " +
-                $"title=\"Show exchange #{number} here\">#{number}</button>"));
+                $"<button type=\"button\" class=\"exchange-ref\" data-exchange=\"{number}\"{within} aria-expanded=\"false\" " +
+                $"title=\"Show exchange {project}#{number} here\">{project}#{number}</button>"));
 
             at = reference.Start + reference.Length;
         }

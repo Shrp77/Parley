@@ -41,6 +41,55 @@ public sealed class ExchangeReferencesTests
         Assert.Empty(ExchangeReferences.Find(text));
     }
 
+    private static string? Known(string written) =>
+        new[] { "alpha", "gift-cards" }.FirstOrDefault(name => string.Equals(name, written, StringComparison.OrdinalIgnoreCase));
+
+    [Theory]
+    [InlineData("See alpha#1427 for that.", "alpha", 1427, "alpha#1427")]
+    [InlineData("alpha#7", "alpha", 7, "alpha#7")]
+    [InlineData("(gift-cards#12)", "gift-cards", 12, "gift-cards#12")]
+    [InlineData("Alpha#3 is done.", "alpha", 3, "Alpha#3")]
+    [InlineData("exchange alpha#9", "alpha", 9, "alpha#9")]
+    public void A_known_projects_name_and_a_number_is_that_projects_exchange(string text, string project, long exchange, string covers)
+    {
+        var found = Assert.Single(ExchangeReferences.Find(text, Known));
+
+        Assert.Equal((project, exchange), (found.Project, found.Exchange));
+        Assert.Equal(covers, text.Substring(found.Start, found.Length));
+    }
+
+    [Theory]
+    [InlineData("C#1")]
+    [InlineData("billing#4")]
+    [InlineData("orders/alpha#4")]
+    [InlineData("orders-alpha#4")]
+    [InlineData("alpha-orders#4")]
+    [InlineData("me@alpha#4")]
+    [InlineData("https://example.test/alpha#4")]
+    [InlineData("alpha #4")]
+    [InlineData("alpha#04")]
+    [InlineData("alpha#4th")]
+    [InlineData("alpha#1234567890123456789")]
+    [InlineData("##alpha#")]
+    public void Anything_else_before_a_number_is_plain_text(string text)
+    {
+        Assert.Empty(ExchangeReferences.Find(text, Known));
+    }
+
+    [Fact]
+    public void Both_forms_are_found_in_the_order_they_are_written()
+    {
+        var found = ExchangeReferences.Find("alpha#5, then exchanges #1 and #2, then gift-cards#5", Known);
+
+        Assert.Equal([("alpha", 5L), (null, 1L), (null, 2L), ("gift-cards", 5L)], found.Select(one => (one.Project, one.Exchange)));
+    }
+
+    [Fact]
+    public void With_no_projects_given_a_name_and_a_number_is_plain_text()
+    {
+        Assert.Empty(ExchangeReferences.Find("alpha#5"));
+    }
+
     [Fact]
     public void Each_reference_covers_exactly_its_hash_and_number()
     {
