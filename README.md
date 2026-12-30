@@ -303,6 +303,7 @@ Parley is early. The specification is settling down, and the code is still movin
   agents carry on with their work as soon as Claude works.
 - When an agent can't start because its setup on a machine is wrong, every page says why and what to do,
   with the command to run where one helps, and Parley starts the agent by itself once it is fixed.
+- Find an exchange by its number, or a message by its words, in all your projects at once.
 - An agent can read an old exchange by its number, or search past messages, to pick up where it
   left off. You see every read.
 - Tidy up many conversations at once: archive, bring back, or end the ones you tick.

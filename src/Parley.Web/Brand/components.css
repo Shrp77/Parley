@@ -5454,7 +5454,7 @@ form.gf-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 
 
 /* Over the page, where the top bar has no room: a panel at the top on a tablet, the whole screen on a phone. */
 dialog.gf-over { box-sizing: border-box; width: min(42rem, calc(100vw - 2rem)); max-width: none; height: fit-content; max-height: calc(100dvh - 2rem); margin: 1rem auto auto; padding: 0; overflow: hidden; border: 0; border-radius: var(--md-sys-shape-corner-large); background: var(--md-sys-color-surface-container-lowest); color: var(--ink); box-shadow: var(--md-sys-elevation-3); }
-.gf-over .gfw { display: flex !important; flex-direction: column; max-height: inherit; margin: 0; }
+.gf-over .gfw { display: flex !important; flex-direction: column; max-width: none; max-height: inherit; margin: 0; }
 .gf-over form.gf { flex: none; width: auto; height: 3.25rem; margin: 0.5rem 0.75rem; padding-left: 0.125rem; }
 .gf-over .gf-glass, .gf-over .gf kbd:not([hidden]) { display: none; }
 .gf-over .gf button:is(.gf-back, .gf-clear):not([hidden]) { width: 3rem; height: 3rem; }

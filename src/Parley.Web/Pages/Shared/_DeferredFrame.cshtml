@@ -1,6 +1,6 @@
 @model string
 @* What the frame of a page that sets `Deferred` leaves out rather than wait for a broker, asked for once the page is on the screen:
-   the banners, the count on the Inbox entry and whether the console is connected. The answers are the home page's (Index), asked with
+   the banners, the file problems, the count on the Inbox entry and whether the console is connected. The answers are the home page's (Index), asked with
    this page's own address when that is the page, since the agents list says itself who is stopped, or at the address in the model when that is not empty. *@
 <script>
     (function () {
@@ -30,6 +30,12 @@
         }
         refresh();
         setInterval(refresh, 30000);
+
+        // The home page says these on each project's own row.
+        var problems = elsewhere && document.querySelector('[data-file-problems]');
+        if (problems) {
+            ask('FileProblems').then(function (r) { return r.text(); }).then(function (text) { problems.innerHTML = text.trim(); }).catch(function () { });
+        }
 
         // The count on the Inbox entry. This also takes the person's seat.
         var badge = document.querySelector('[data-inbox-badge]');

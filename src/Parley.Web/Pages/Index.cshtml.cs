@@ -609,6 +609,11 @@ public sealed class IndexModel(BrokerDirectory directory, SeatBook seats) : Page
         return new JsonResult(new { waiting, certain, connected = directory.Projects.Count == 0 || seats.Seats().Count > 0 });
     }
 
+    /// <summary>The file problems that wait in every project, for a page whose frame waits for no broker (feature 084).</summary>
+    /// <returns>A line for each project that has some.</returns>
+    public async Task<IActionResult> OnGetFileProblemsAsync() =>
+        Partial("_FileProblems", await FileProblemBanner.CountAsync(directory, null, HttpContext.RequestAborted).ConfigureAwait(false));
+
     /// <summary>The banners saying where Claude cannot take turns (feature 049), for this page to draw once it has loaded.</summary>
     /// <param name="banners">The console's banners.</param>
     /// <returns>The region's markup.</returns>

@@ -1,0 +1,9 @@
+@model IReadOnlyList<(string Project, int Waiting)>
+@* The file problems that wait, one line for each project (SPEC.md §9.5): drawn by the frame, or asked for afterwards by a page
+   whose frame waits for no broker (_DeferredFrame). *@
+@foreach (var (project, count) in Model)
+{
+    <p class="file-problems-banner">
+        <a href="@Parley.Web.FileProblemBanner.Page?project=@Uri.EscapeDataString(project)">@Parley.Client.Files.FileProblemSaid.Says(count) in @project. See them.</a>
+    </p>
+}

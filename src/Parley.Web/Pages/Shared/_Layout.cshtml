@@ -670,12 +670,7 @@
             </script>
         }
 
-        @foreach (var (problemProject, problemCount) in problems)
-        {
-            <p class="file-problems-banner">
-                <a href="@Parley.Web.FileProblemBanner.Page?project=@Uri.EscapeDataString(problemProject)">@Parley.Client.Files.FileProblemSaid.Says(problemCount) in @problemProject. See them.</a>
-            </p>
-        }
+        @if (deferred) {<div data-file-problems></div>} else {<partial name="_FileProblems" model="problems" />}
 
         @* What a start, a stop or a restart did, on the page it was asked from (feature 079). A conversation opens at its end, so
            it says it there. *@

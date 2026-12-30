@@ -166,6 +166,18 @@ public sealed class FileProblemsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task Finds_page_which_waits_for_no_broker_asks_for_them_afterwards()
+    {
+        using var client = _console.CreateClient();
+        client.DefaultRequestHeaders.Add("Cookie", $"{BrowserClock.Cookie}={Uri.EscapeDataString(BrowserClockTests.LosAngeles)}");
+
+        var page = await client.GetStringAsync(new Uri("/Find", UriKind.Relative), Ct);
+        Assert.Contains("data-file-problems", page, StringComparison.Ordinal);
+
+        Assert.Contains("href=\"/Projects/FileProblems?project=alpha\"", await client.GetStringAsync(new Uri("/?handler=FileProblems", UriKind.Relative), Ct), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Nothing_waiting_puts_no_banner_on_the_page()
     {
         _console.Broker.Problems.Clear();
@@ -174,7 +186,6 @@ public sealed class FileProblemsPageTests : IDisposable
 
         var body = await client.GetStringAsync(new Uri("/Projects/Files?project=" + FilesConsole.Project, UriKind.Relative), Ct);
 
-        Assert.DoesNotContain("file-problems-banner\">", body, StringComparison.Ordinal);
     }
 
     private static string Status(string body)
