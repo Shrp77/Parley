@@ -186,6 +186,7 @@ public sealed class FileProblemsPageTests : IDisposable
 
         var body = await client.GetStringAsync(new Uri("/Projects/Files?project=" + FilesConsole.Project, UriKind.Relative), Ct);
 
+        Assert.DoesNotContain("file-problems-banner\">", body, StringComparison.Ordinal);
     }
 
     private static string Status(string body)
