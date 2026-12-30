@@ -94,6 +94,7 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
 
         Assert.True(code == 0, output + error);
         Assert.DoesNotContain("not started", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("not started now", output, StringComparison.Ordinal);
         var starts = output[output.IndexOf("Starting each one", StringComparison.Ordinal)..];
         Assert.Contains("Also billing: in test on this computer already, and not registered there.", starts, StringComparison.Ordinal);
         Assert.Contains("\n  orders: ", starts, StringComparison.Ordinal);
@@ -101,7 +102,7 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task One_into_this_machines_own_project_says_so_while_others_are_at_a_connection_of_that_name()
+    public async Task One_into_this_machines_own_project_starts_and_says_who_is_left_at_another_address()
     {
         Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
         ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
@@ -110,10 +111,9 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
         var (code, output, error) = await EnrollAsync(billing, "--into", "test", null, own);
 
         Assert.True(code == 0, output + error);
-        Assert.Contains("Recorded, and not started: billing.", output, StringComparison.Ordinal);
-        Assert.Contains("Still at another one: orders.", output, StringComparison.Ordinal);
-        Assert.Contains("parley enroll <folder> --leave test", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("Starting each one", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("not started", output, StringComparison.Ordinal);
+        Assert.Contains("\n  billing: ", output, StringComparison.Ordinal);
+        Assert.Contains("no longer runs these in the test at another address: orders.", output, StringComparison.Ordinal);
 
         // As the terminal and the web console do it.
         var outcome = new EnrolmentOutcome();
@@ -124,13 +124,13 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
         Assert.True(again == 0, complained.ToString());
 
         var notice = Assert.Single(outcome.Notices).Says;
-        Assert.StartsWith("Not started: this computer runs no agent in test", notice, StringComparison.Ordinal);
+        Assert.StartsWith("This computer has a project called test of its own", notice, StringComparison.Ordinal);
         Assert.Contains("`parley enroll <folder> --leave test` and then `parley enroll <folder> --into test`", notice, StringComparison.Ordinal);
         Assert.DoesNotContain(notice, char.IsControl);
     }
 
     [Fact]
-    public async Task One_more_at_an_address_does_not_start_another_that_the_broker_does_not_know()
+    public async Task One_more_at_an_address_names_another_that_the_broker_does_not_know_and_does_not_start_it()
     {
         Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
 
@@ -138,7 +138,8 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
 
         Assert.True(code == 0, output + error);
         Assert.Contains("\n  billing: ", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("orders", output[output.IndexOf("Starting each one", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.DoesNotContain("\n  orders: ", output, StringComparison.Ordinal);
+        Assert.Contains("Not registered in test, and not started now: orders.", output, StringComparison.Ordinal);
     }
 
     [Fact]

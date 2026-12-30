@@ -190,10 +190,20 @@ public sealed class ARejoiningNodeNamesItsRunningAgentsTests : IAsyncDisposable
 
             Assert.Equal(!nodeRejoins, outside);
 
-            // And the other project's token is not this project's.
-            Assert.True(
-                await ReattachReadsOutsideAsync(channel, name, Theirs, identity.ToString()),
-                "another project's process passed for this one's");
+            // And the other project's token is not this project's. Asked until the broker has let go of the session above, which has the right one.
+            var theirs = false;
+
+            for (var tries = 0; tries < 50 && !theirs; tries++)
+            {
+                theirs = await ReattachReadsOutsideAsync(channel, name, Theirs, identity.ToString());
+
+                if (!theirs)
+                {
+                    await Task.Delay(200, Ct);
+                }
+            }
+
+            Assert.True(theirs, "another project's process passed for this one's");
 
             // Enrolled here too, the other checkout is known here under this project's name for it.
             if (nodeRejoins && otherAlsoHere)

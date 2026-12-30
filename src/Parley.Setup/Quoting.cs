@@ -4,12 +4,12 @@ using Parley.Core;
 namespace Parley.Setup;
 
 /// <summary>
-/// Putting a value read out of a file into a line a person reads.
+/// Putting a value from a file, or from a broker, into a line a person reads.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every value this quotes came out of a file somebody edited</b> — a catalogue's role, a
-/// manifest's path, a line of a repository's README — and every line it
+/// <b>Every value this quotes came out of a file somebody edited, or from a broker, which may be another computer's</b>: a catalogue's role, a
+/// manifest's path, a line of a repository's README, a refusal. And every line it
 /// builds is read in a terminal. A value able to move the cursor or reverse the reading direction can
 /// imitate the lines around it, which is worth more here than anywhere: the lines around it are
 /// refusals, and a refusal is what somebody reads before deciding a file is safe to point a tool at.

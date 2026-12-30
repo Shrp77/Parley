@@ -1633,35 +1633,17 @@ public static class EnrollCommand
         nodeLock.Dispose();
         gate?.Dispose();
 
-        // Nothing is started while agents here are in the project at two addresses: the node has left both, so a start would be refused for a reason that is
-        // not this one.
-        if (enrolled.Count > 0 && project is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress) is { Count: > 0 } apart)
+        var apart = enrolled.Count > 0 && project is not null ? AtAnotherAddress(nodePath, project.Name.Value, byAddress) : [];
+
+        // Nothing is started while agents here are in another computer's project at two addresses: the node has left both, so a start would be refused for a
+        // reason that is not this one. A project of this computer goes on, because its broker's own node serves it.
+        if (apart.Count > 0 && byAddress is not null)
         {
-            var into = $"parley enroll <folder> --into {project.Name.Value}";
-            var leave = $"parley enroll <folder> --leave {project.Name.Value}";
-            var why = $"his computer runs no agent in {project.Name.Value} until all of them are in it at one address. "
-                + $"Still at another one: {string.Join(", ", apart)}.";
-            var says = $"T{why}\n"
-                + (byAddress is not null
-                    ? $"Run this for each of those: {into} --broker {byAddress}"
-                    : $"Run these two for each of those, and then the second once more for the others:\n"
-                      + $"  {leave}\n  {into}");
-
-            foreach (var role in enrolled)
-            {
-                outcome?.Enrolled(role);
-                outcome?.NotRegistered(role, "recorded, and not started.");
-                outcome?.Say(role, EnrolmentOutcome.NotYet);
-            }
-
-            // The terminal and the web console show no standard output, and no line breaks, and enrol by address nowhere. Once: it is of all of them.
-            outcome?.Noticed(
-                enrolled[0],
-                $"Not started: t{why} In a terminal on this computer, run "
-                + $"`{leave}` and then `{into}` for each of those. Then run the second one again for the others.");
-
             await output.WriteLineAsync(
-                $"\nRecorded, and not started: {string.Join(", ", enrolled.Select(Quoting.Flat))}. {says}"
+                $"\nRecorded, and not started: {string.Join(", ", enrolled.Select(Quoting.Flat))}. "
+                + $"This computer runs no agent in {project!.Name.Value} until all of them are in it at one address. "
+                + $"Still at another one: {string.Join(", ", apart)}.\n"
+                + $"Run this for each of those: parley enroll <folder> --into {project.Name.Value} --broker {byAddress}"
                 + (olderPeers ? $"\nLast, run /parley:write-peers in each one {OlderPeersWhere}." : string.Empty)).ConfigureAwait(false);
 
             return 0;
@@ -1670,14 +1652,36 @@ public static class EnrollCommand
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
-        // The ones that an earlier run recorded and could not start, because others were at another address then, are started with it.
-        var waiting = apartBefore && project is not null && byAddress is not null && enrolled.Count > 0
+        // The ones that an earlier run recorded and could not start, because others were at another address then, are started with it. At any other time they
+        // are named: that run may have been stopped or refused before it started them.
+        var missing = project is not null && byAddress is not null && enrolled.Count > 0
             ? (await Registering.MissingAsync(byAddress, AtAddress(nodePath, project.Name.Value, byAddress), cancellationToken).ConfigureAwait(false))
                 .Except(enrolled, StringComparer.Ordinal).ToList()
             : [];
+        var waiting = apartBefore ? missing : [];
 
         var registered = await SettleAsync(
             project, enrolled, waiting, already, output, outcome, cancellationToken).ConfigureAwait(false);
+
+        if (missing.Count > waiting.Count)
+        {
+            await output.WriteLineAsync(
+                $"\nNot registered in {project!.Name.Value}, and not started now: {string.Join(", ", missing.Select(Quoting.Flat))}. Leave out any that you purged there. "
+                + $"To start one of the others, enrol its folder again: parley enroll <folder> --into {project.Name.Value} --broker {byAddress}").ConfigureAwait(false);
+        }
+
+        if (apart.Count > 0)
+        {
+            var name = project!.Name.Value;
+            var left = $"This computer has a project called {name} of its own, so Parley here no longer runs these in the {name} at another address: "
+                + $"{string.Join(", ", apart)}. To have them in this one, run for each of them, in a terminal on this computer: "
+                + $"`parley enroll <folder> --leave {name}` and then `parley enroll <folder> --into {name}`.";
+
+            await output.WriteLineAsync("\n" + left).ConfigureAwait(false);
+
+            // Once, because it is of the project. The terminal and the web console show no standard output.
+            outcome?.Noticed(enrolled[0], left);
+        }
 
         // Every one was in its projects already, so there is no project to include it in and no roster that changed.
         if (enrolled.Count > 0 && enrolled.TrueForAll(already.ContainsKey))
@@ -1712,7 +1716,7 @@ public static class EnrollCommand
 
         var chase = unsettled > 0
             ? $"  2. {unsettled} of {started} did not register above. Open those repositories,\n"
-              + "     or re-run this — enrolling a repository twice changes nothing the second time.\n"
+              + "     or enrol each of them again: enrolling a repository twice changes nothing the second time.\n"
             : string.Empty;
 
         await output.WriteLineAsync(
