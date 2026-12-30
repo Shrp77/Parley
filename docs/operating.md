@@ -771,7 +771,7 @@ memory](#when-the-computer-is-short-of-memory)).
 
 One agent process serves every project this machine includes the agent in, so a stop or a start counts for all of them, even where
 the agent goes by another name. Another repository's agent with the same name is left alone. A project that could not be reached is named in the answer. The
-agent stays stopped as long as one of its projects says so, also a project on another computer's Parley: if you stopped it there, start it there.
+agent stays stopped as long as one of its projects says so, also a project on another computer's Parley: if you stopped it there, start it there, or take it out of that project.
 
 **An agent you opened in an editor** can be stopped too. Parley cannot end your session, so that goes on, and nothing starts the agent once you
 close it. It cannot be restarted from here. One left running by a node that is gone is ended with *Kill process* (below).

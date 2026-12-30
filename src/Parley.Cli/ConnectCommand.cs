@@ -131,6 +131,12 @@ internal sealed partial class ConnectCommand(
                 ConnectWords.TwoVersions(answer.Computer, answer.Version, BuildIdentity.Version)).ConfigureAwait(false);
         }
 
+        // Parley there refuses this by itself; one that does not would be recorded under the name of this computer.
+        if (string.Equals(answer.Computer, MachineName.Current, StringComparison.OrdinalIgnoreCase))
+        {
+            return await FailAsync(CannotCreate, ConnectWords.OneName(MachineName.Current)).ConfigureAwait(false);
+        }
+
         if (answer.Projects.Count == 0)
         {
             return await FailAsync(Unavailable, $"Parley has no project on {answer.Computer} in the account {account}. Projects belong to the account that Parley runs in there. "

@@ -66,7 +66,11 @@ internal sealed class StoppedHere
                 }
             }
 
-            _aside[(project, place)] = aside?.ToHashSet() ?? [];
+            var keptAside = aside?.ToHashSet() ?? [];
+
+            // A start declined for a word kept aside waits for that word to end, as for any other.
+            before.UnionWith(_aside.GetValueOrDefault((project, place)) ?? []);
+            _aside[(project, place)] = keptAside;
 
             // What was declined before a new stop is undone by it, as a stop undoes the starts asked before it.
             foreach (var again in now.Except(before))
@@ -76,7 +80,7 @@ internal sealed class StoppedHere
 
             _said[(project, place)] = now;
 
-            return LetGo(before.Except(now));
+            return LetGo(before.Except(now).Except(keptAside));
         }
     }
 
@@ -113,7 +117,11 @@ internal sealed class StoppedHere
                 _ = _speaking.Remove(place);
                 before.UnionWith(_said[place]);
                 _ = _said.Remove(place);
-                _ = _aside.Remove(place);
+
+                if (_aside.Remove(place, out var aside))
+                {
+                    before.UnionWith(aside);
+                }
             }
 
             return LetGo(before);
@@ -149,7 +157,7 @@ internal sealed class StoppedHere
             _ = kept.RemoveAll(one => string.Equals(one.Project, project, StringComparison.Ordinal));
             kept.Add((project, ask, until));
 
-            return !Saying(agent).Any();
+            return !Saying(agent).Any() && !_aside.Values.Any(said => said.Contains(agent));
         }
     }
 

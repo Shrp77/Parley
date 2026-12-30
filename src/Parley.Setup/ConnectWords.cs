@@ -65,6 +65,12 @@ public static class ConnectWords
         $"{address} let {account} in, but Parley there did not answer. Install Parley {version} there for {account}, or bring it up to that version, and connect again. "
         + "If Parley runs there in another account, connect as that one.";
 
+    /// <summary>Said when the two have one name, by which Parley tells computers apart.</summary>
+    /// <param name="computer">The name.</param>
+    /// <returns>The words.</returns>
+    public static string OneName(string computer) =>
+        $"Both computers are called {computer}, or they are the same one. Give one of them another name, and connect again.";
+
     /// <summary>Said when the two speak different protocols.</summary>
     /// <param name="computer">The other computer.</param>
     /// <param name="there">Parley's version there.</param>

@@ -126,6 +126,23 @@ public sealed class StoppedHereTests
     }
 
     [Fact]
+    public void A_start_declined_for_a_word_kept_aside_waits_until_that_word_ends()
+    {
+        // It was asked again every two seconds, and declined each time (review, lens 2 round 15).
+        var ct = TestContext.Current.CancellationToken;
+        _ = _here.Say("alpha", [], there: [], aside: [Orders]);
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct));
+
+        Assert.Empty(_here.Say("alpha", [], there: [], aside: [Orders]));
+        Assert.Equal([Orders], _here.Say("alpha", [], there: [Orders]));
+        Assert.NotNull(_here.TakeDeclined(Orders));
+
+        _ = _here.Say("alpha", [], there: [], aside: [Orders]);
+        Assert.False(_here.Declined(Orders, "beta", () => Task.CompletedTask, ct));
+        Assert.Equal([Orders], _here.Forget("alpha"));
+    }
+
+    [Fact]
     public void This_machines_own_project_goes_without_what_another_place_of_the_name_said()
     {
         // The loop for the address had ended while the own project was there, and its word went with it (review, lens 1 round 26).

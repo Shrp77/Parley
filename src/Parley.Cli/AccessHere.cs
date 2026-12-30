@@ -90,7 +90,7 @@ internal static class AccessHere
         if (string.Equals(from, MachineName.Current, StringComparison.OrdinalIgnoreCase))
         {
             // Agents are told apart by their computer's name.
-            problem = $"Both computers are called {MachineName.Current}, or they are the same one. Give one of them another name, and connect again.";
+            problem = ConnectWords.OneName(MachineName.Current);
         }
         else if (here.Count > 0)
         {

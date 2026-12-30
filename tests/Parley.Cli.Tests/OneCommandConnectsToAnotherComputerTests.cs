@@ -569,6 +569,8 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.False(File.Exists(Connections.KeyOf(Kept, "buildbox")) || File.Exists(Connections.KeyOf(Kept, "buildbox") + ".pub"));
         _ssh.Said = PretendSsh.Answer(Answer() with { Problem = "Open Terminal (Admin)." });
         await Refused("you@devbox", "devbox gave no access. Open Terminal (Admin).");
+        _ssh.Said = PretendSsh.Answer(Answer() with { Computer = MachineName.Current });
+        await Refused("you@devbox", $"Both computers are called {MachineName.Current}");
         _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)) with { Protocol = "0.1" });
         await Refused("you@devbox", "do not understand each other");
         _ssh.Said = PretendSsh.Answer(Answer());
