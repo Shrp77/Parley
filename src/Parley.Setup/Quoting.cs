@@ -41,7 +41,14 @@ internal static class Quoting
     /// order of what follows — a role called <c>orders</c> can be made to read as something else
     /// entirely without a single visible character being wrong.
     /// </remarks>
-    public static string Flat(string? value)
+    public static string Flat(string? value) => Printable(value, Longest);
+
+    /// <summary>What a broker said, safe to put in a line somebody reads.</summary>
+    /// <param name="said">Its own words, which may be another computer's.</param>
+    /// <returns>The same without anything that could rearrange the line, and longer than a value may be: a refusal carries advice.</returns>
+    public static string Said(string? said) => Printable(said, 1000);
+
+    private static string Printable(string? value, int longest)
     {
         if (string.IsNullOrEmpty(value))
         {
@@ -59,13 +66,13 @@ internal static class Quoting
 
             kept.Append(rune);
 
-            if (kept.Length > Longest)
+            if (kept.Length > longest)
             {
                 // The bound is counted in runes and applied in chars, and those are not the same unit. A
                 // rune outside the basic plane is two chars, so an index taken at the bound can land
                 // between the halves of one, and half a surrogate pair renders as the replacement glyph
                 // exactly when a value is being quoted in a refusal.
-                var cut = Longest - 1;
+                var cut = longest - 1;
 
                 if (char.IsLowSurrogate(kept[cut]))
                 {

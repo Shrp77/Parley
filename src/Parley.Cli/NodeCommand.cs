@@ -619,7 +619,8 @@ public static class NodeCommand
             {
                 await output.WriteLineAsync(
                     Connections.ComputerAt(catalogueFile, endpoint) is { } there
-                        ? $"Parley on {there} does not answer. Start it there with `parley broker start`, or have this node wait for it: `parley up --keep-trying`."
+                        ? $"Nothing answers from Parley on {there}. Check that {there} is on and can be reached, and that Parley runs there (`parley broker start`). "
+                            + "Or have this node wait for it: `parley up --keep-trying`."
                         : $"No broker is listening at {endpoint}. Start one with `parley serve`.")
                     .ConfigureAwait(false);
 
@@ -823,7 +824,7 @@ public static class NodeCommand
 
         await output.WriteLineAsync(string.Create(
             CultureInfo.InvariantCulture,
-            $"Node {joined.Machine} joined {endpoint}. Can start: {startable}."))
+            $"Node {Inert.Line(joined.Machine)} joined {endpoint}. Can start: {startable}."))
             .ConfigureAwait(false);
 
         // **A name two catalogued workspaces claim is started by neither, and saying so names both.** It is
@@ -865,7 +866,7 @@ public static class NodeCommand
         if (unstartable.Length > 0)
         {
             await output.WriteLineAsync(
-                $"  Registered here but not in the catalogue: {string.Join(", ", unstartable)}. " +
+                $"  Registered here but not in the catalogue: {Inert.Line(string.Join(", ", unstartable))}. " +
                 "A request to one of those waits, flagged, until somebody opens that repository.").ConfigureAwait(false);
         }
     }
@@ -1944,7 +1945,7 @@ public static class NodeCommand
         ArgumentNullException.ThrowIfNull(residents);
         ArgumentNullException.ThrowIfNull(output);
 
-        await output.WriteLineAsync($"  {kill.Agent}: {EndProcess(kill, residents)}").ConfigureAwait(false);
+        await output.WriteLineAsync($"  {Inert.Line(kill.Agent)}: {EndProcess(kill, residents)}").ConfigureAwait(false);
     }
 
     private static string EndProcess(Wire.KillProcess asked, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)

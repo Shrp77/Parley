@@ -49,6 +49,34 @@ public sealed class EnrolmentRegistersTests : IAsyncDisposable
     private static AgentName Orders => AgentName.Create($"orders@{MachineName.Current}");
 
     [Fact]
+    public async Task What_a_broker_says_of_a_refused_start_cannot_draw_on_the_screen()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        Microsoft.AspNetCore.Hosting.WebHostBuilderKestrelExtensions.ConfigureKestrel(
+            builder.WebHost,
+            options => options.Listen(
+                System.Net.IPAddress.Loopback, 0, listen => listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2));
+        await using var other = builder.Build();
+        Microsoft.AspNetCore.Builder.RunExtensions.Run(other, context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            context.Response.Headers["grpc-status"] = "7";
+            context.Response.Headers["grpc-message"] = "%1B[2Jnot today%0A  billing: written and registered. " + new string('x', 400) + " Open it.";
+
+            return Task.CompletedTask;
+        });
+        await other.StartAsync(token);
+
+        var outcome = await Registering.StartAsync(other.Urls.Single(), Orders, TimeProvider.System, token);
+
+        Assert.False(outcome.Registered);
+        Assert.Contains("not today", outcome.Says, StringComparison.Ordinal);
+        Assert.EndsWith("Open it.", outcome.Says, StringComparison.Ordinal);
+        Assert.DoesNotContain(outcome.Says, char.IsControl);
+    }
+
+    [Fact]
     public async Task An_agent_started_by_enrolment_is_seen_to_register()
     {
         // The whole feature in one test: ask, and then look. The node answers the start, the agent

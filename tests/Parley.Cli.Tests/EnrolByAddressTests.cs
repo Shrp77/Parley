@@ -95,6 +95,7 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
         Assert.True(code == 0, output + error);
         Assert.DoesNotContain("not started", output, StringComparison.Ordinal);
         var starts = output[output.IndexOf("Starting each one", StringComparison.Ordinal)..];
+        Assert.Contains("Also billing: in test on this computer already, and not registered there.", starts, StringComparison.Ordinal);
         Assert.Contains("\n  orders: ", starts, StringComparison.Ordinal);
         Assert.Contains("\n  billing: ", starts, StringComparison.Ordinal);
     }
@@ -104,14 +105,40 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     {
         Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
         ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+        var billing = Checkout("billing");
 
-        var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", null, own);
+        var (code, output, error) = await EnrollAsync(billing, "--into", "test", null, own);
 
         Assert.True(code == 0, output + error);
         Assert.Contains("Recorded, and not started: billing.", output, StringComparison.Ordinal);
         Assert.Contains("Still at another one: orders.", output, StringComparison.Ordinal);
         Assert.Contains("parley enroll <folder> --leave test", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Starting each one", output, StringComparison.Ordinal);
+
+        // As the terminal and the web console do it.
+        var outcome = new EnrolmentOutcome();
+        var complained = new StringWriter();
+        var again = await EnrollCommand.EnrolAsync(
+            [new EnrollmentEntry(billing, "billing", null, Unattended: false) { Enroll = true }], describe: false, new Resolved(Registry, ValueSource.Argument),
+            TextWriter.Null, complained, own[0], cancellationToken: Ct, outcome: outcome);
+        Assert.True(again == 0, complained.ToString());
+
+        var notice = Assert.Single(outcome.Notices).Says;
+        Assert.StartsWith("Not started: this computer runs no agent in test", notice, StringComparison.Ordinal);
+        Assert.Contains("`parley enroll <folder> --leave test` and then `parley enroll <folder> --into test`", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain(notice, char.IsControl);
+    }
+
+    [Fact]
+    public async Task One_more_at_an_address_does_not_start_another_that_the_broker_does_not_know()
+    {
+        Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
+
+        var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+        Assert.Contains("\n  billing: ", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("orders", output[output.IndexOf("Starting each one", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1005,6 +1005,12 @@ public static class EnrollCommand
 
         await output.WriteLineAsync("\nStarting each one so it registers itself:").ConfigureAwait(false);
 
+        if (waiting.Count > 0)
+        {
+            await output.WriteLineAsync(
+                $"  (Also {string.Join(", ", waiting.Select(Quoting.Flat))}: in {project.Name.Value} on this computer already, and not registered there.)").ConfigureAwait(false);
+        }
+
         var registered = 0;
 
         foreach (var role in enrolled.Concat(waiting))
@@ -1323,6 +1329,10 @@ public static class EnrollCommand
             return Config;
         }
 
+        // Whether this run ends a time at two addresses, which kept agents from being started. Only then are others started with these: at any other time an
+        // agent that the broker does not know may be one that the person purged there.
+        var apartBefore = project is not null && byAddress is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress).Count > 0;
+
         var nodeChanged = false;
         var written = 0;
 
@@ -1628,20 +1638,27 @@ public static class EnrollCommand
         if (enrolled.Count > 0 && project is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress) is { Count: > 0 } apart)
         {
             var into = $"parley enroll <folder> --into {project.Name.Value}";
-            var says = $"This computer runs no agent in {project.Name.Value} until all of them are in it at one address. "
-                + $"Still at another one: {string.Join(", ", apart)}.\n"
+            var leave = $"parley enroll <folder> --leave {project.Name.Value}";
+            var why = $"his computer runs no agent in {project.Name.Value} until all of them are in it at one address. "
+                + $"Still at another one: {string.Join(", ", apart)}.";
+            var says = $"T{why}\n"
                 + (byAddress is not null
                     ? $"Run this for each of those: {into} --broker {byAddress}"
                     : $"Run these two for each of those, and then the second once more for the others:\n"
-                      + $"  parley enroll <folder> --leave {project.Name.Value}\n  {into}");
+                      + $"  {leave}\n  {into}");
 
-            // The terminal and the web console show no standard output.
             foreach (var role in enrolled)
             {
                 outcome?.Enrolled(role);
-                outcome?.NotRegistered(role, "recorded, and not started. " + says);
+                outcome?.NotRegistered(role, "recorded, and not started.");
                 outcome?.Say(role, EnrolmentOutcome.NotYet);
             }
+
+            // The terminal and the web console show no standard output, and no line breaks, and enrol by address nowhere. Once: it is of all of them.
+            outcome?.Noticed(
+                enrolled[0],
+                $"Not started: t{why} In a terminal on this computer, run "
+                + $"`{leave}` and then `{into}` for each of those. Then run the second one again for the others.");
 
             await output.WriteLineAsync(
                 $"\nRecorded, and not started: {string.Join(", ", enrolled.Select(Quoting.Flat))}. {says}"
@@ -1654,7 +1671,7 @@ public static class EnrollCommand
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
         // The ones that an earlier run recorded and could not start, because others were at another address then, are started with it.
-        var waiting = project is not null && byAddress is not null && enrolled.Count > 0
+        var waiting = apartBefore && project is not null && byAddress is not null && enrolled.Count > 0
             ? (await Registering.MissingAsync(byAddress, AtAddress(nodePath, project.Name.Value, byAddress), cancellationToken).ConfigureAwait(false))
                 .Except(enrolled, StringComparer.Ordinal).ToList()
             : [];

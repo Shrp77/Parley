@@ -248,7 +248,7 @@ internal static class Registering
             }
             catch (RpcException failure)
             {
-                return new Registration(false, $"written, but the broker refused the start: {failure.Status.Detail}");
+                return new Registration(false, $"written, but the broker refused the start: {Quoting.Said(failure.Status.Detail)}");
             }
 
             if (clock.GetUtcNow() >= giveUp && notSetUp)
@@ -357,7 +357,7 @@ internal static class Registering
                 // The broker answered the start and has stopped answering. Reported as unknown for
                 // the same reason a timeout is: the agent may well have registered.
                 return new Registration(
-                    false, $"started, but the broker stopped answering: {failure.Status.Detail}");
+                    false, $"started, but the broker stopped answering: {Quoting.Said(failure.Status.Detail)}");
             }
 
             if (clock.GetUtcNow() >= deadline)

@@ -400,7 +400,7 @@ parley enroll ~/src/orders --into acme
 - **Two computers have a project of the same name?** `parley connect` says so, and shows the command that adds an
   agent to the one you mean. It ends with `--broker` and an address. All agents on `laptop` must be in the same one of
   the two: while some are in each, Parley on `laptop` runs none of them there. To change to the other project, run the
-  command for every agent that is in the first. Parley starts them when the last one is over.
+  command for every agent that is in the first. Parley starts them once the last one has been moved.
 - **You want `laptop` to stop connecting?** On `laptop`, run `parley connect --remove devbox`.
 
 Give `devbox` by its name on the network or its number. A short name of your own from `~/.ssh/config` is not
