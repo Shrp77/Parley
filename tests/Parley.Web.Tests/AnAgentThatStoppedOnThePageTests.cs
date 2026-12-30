@@ -122,7 +122,7 @@ public sealed partial class AnAgentThatStoppedOnThePageTests
         var notice = await NoticeAsync(client);
 
         Assert.Matches(">orders is waiting for memory since [^<]+</p>", notice);
-        Assert.Contains("2.0 GB is free and it needs 8.0 GB.", notice, StringComparison.Ordinal);
+        Assert.Contains("2.0 GB is left for new work and it needs 8.0 GB.", notice, StringComparison.Ordinal);
         Assert.Contains(">Start anyway</button>", notice, StringComparison.Ordinal);
         Assert.DoesNotContain("not working", notice, StringComparison.Ordinal);
 

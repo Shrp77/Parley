@@ -575,11 +575,12 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="identity">Its identity when the broker knows one.</param>
     /// <param name="token">What its answer gives back.</param>
     /// <param name="launchToken">The launch token of the session that asks, or empty.</param>
+    /// <param name="subAgent">Whether a sub-agent of that session asks.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
-    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token, string launchToken) =>
+    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token, string launchToken, bool subAgent) =>
         _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken },
+            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken, SubAgent = subAgent },
         });
 
     /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>

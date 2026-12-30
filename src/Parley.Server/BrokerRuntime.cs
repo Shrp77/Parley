@@ -2245,9 +2245,10 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <summary>Asks an agent's node whether it may start a heavy command (SPEC.md §11.6).</summary>
     /// <param name="agent">The agent.</param>
     /// <param name="launchToken">The launch token of the session that asks, or empty for one a person opened.</param>
+    /// <param name="subAgent">Whether a sub-agent of that session asks.</param>
     /// <param name="cancellationToken">Ends with the call.</param>
     /// <returns>The node's answer, or that it may where no node answers in time.</returns>
-    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, CancellationToken cancellationToken)
+    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, bool subAgent, CancellationToken cancellationToken)
     {
         _ = _unwanted.TryRemove(agent, out _);
 
@@ -2263,7 +2264,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         try
         {
-            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken)
+            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken, subAgent)
                 ? await answer.Task.WaitAsync(RoomPatience, cancellationToken).ConfigureAwait(false)
                 : default;
         }

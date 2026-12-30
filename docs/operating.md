@@ -817,7 +817,7 @@ still holds: stop that one instead.
 A computer that runs out of memory closes programs without asking, and Parley can be one of them. So when memory is low,
 Parley starts nothing new. It says so where you see the agent:
 
-> orders is waiting for memory since 19:20. 2.0 GB is free and it needs 8.0 GB.
+> orders is waiting for memory since 19:20. 2.0 GB is left for new work and it needs 8.0 GB.
 
 **You do not have to do anything.** What already runs keeps running and is never paused. As work finishes and memory comes back,
 Parley starts what waits, one at a time, and what you asked for goes first.
@@ -829,10 +829,10 @@ test runs ends, the fourth starts by itself.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
-  Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is. A session you
+  Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is, and keeps a place for it for ten minutes. Its helper agents cannot use that place. A session you
   opened yourself cannot be woken, so it tries again later. This needs the Parley plugin.
 - **If it waits though nothing else runs**, other programs hold the memory. Close some, or lower the amount below.
-- **On Windows, "free" is what Windows can still promise to programs**, which can be far less than the free memory that Task
+- **On Windows, what is left is what Windows can still promise to programs**, which can be far less than the free memory that Task
   Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as
   taken for up to a minute.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.

@@ -7,6 +7,7 @@ using Parley.Client;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Setup;
 using Parley.Store;
 using Xunit;
 using Wire = Parley.Transport;
@@ -147,6 +148,15 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             _ = Interlocked.Exchange(ref _free, 60 * Gibibyte);
             await UntilAsync(() => Task.FromResult(gate.Waiting.Count == 0), said);
             _ = Interlocked.Exchange(ref _free, 2 * Gibibyte);
+
+            // A sub-agent that asks first, through the tool as the hook does, leaves the place to its agent.
+            var asked = new StringWriter();
+            _ = await RoomHere.RunAsync(
+                new RepositoryAgent(Name("orders"), [new RepositoryInclusion(Project, _broker.Address)]),
+                asked,
+                _residents.Values.Single(r => r.Name.Role == "orders").IssuedToken,
+                subAgent: true);
+            Assert.StartsWith("held 1 ", asked.ToString(), StringComparison.Ordinal);
             Assert.Null((await Room("orders")).Wait);
             Assert.NotNull((await Room("orders")).Wait);
 

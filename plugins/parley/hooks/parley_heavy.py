@@ -23,6 +23,9 @@ from pathlib import Path
 
 TIMEOUT = 4
 
+# What `parley` ends with when it does not know an option.
+REFUSED_OPTION = 64
+
 SHELLS = frozenset({"Bash", "PowerShell"})
 SUBAGENTS = frozenset({"Agent", "Task"})
 
@@ -234,7 +237,7 @@ def is_heavy(tool: str, given: dict) -> bool:
 
 def reason(woken: bool, free: int, needs: int, helper: bool) -> str:
     """What the agent is told."""
-    amounts = f"{free / 2**30:.1f} GB is free and it needs {needs / 2**30:.1f} GB"
+    amounts = f"{free / 2**30:.1f} GB is left for new work and it needs {needs / 2**30:.1f} GB"
 
     if helper:
         then = "You are a sub-agent, so finish now and say that this command was held for memory; whoever started you will run it later."
@@ -271,7 +274,15 @@ def main() -> int:
     if tool is None:
         return 0
 
-    asked = subprocess.run([tool, "room"], capture_output=True, text=True, timeout=TIMEOUT, check=False, cwd=str(folder))
+    def ask(*more: str) -> subprocess.CompletedProcess:
+        return subprocess.run([tool, "room", *more], capture_output=True, text=True, timeout=TIMEOUT, check=False, cwd=str(folder))
+
+    # A sub-agent must not take the place kept for its agent. A tool older than the flag refuses it, and is asked as before.
+    helper = bool(payload.get("agent_id"))
+    asked = ask("--sub-agent") if helper else ask()
+    if helper and asked.returncode == REFUSED_OPTION:
+        asked = ask()
+
     words = asked.stdout.split()
 
     if asked.returncode != 0 or len(words) != 4 or words[0] != "held":
@@ -283,7 +294,7 @@ def main() -> int:
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
-                    "permissionDecisionReason": reason(words[1] == "1", int(words[2]), int(words[3]), bool(payload.get("agent_id"))),
+                    "permissionDecisionReason": reason(words[1] == "1", int(words[2]), int(words[3]), helper),
                 }
             }
         )

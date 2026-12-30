@@ -7,7 +7,8 @@ namespace Parley.Client.Views;
 /// <summary>What every surface says about an agent whose start or turn waits until its machine has memory for it.</summary>
 /// <remarks>
 /// One place for the words, so no surface can come to call it stopped or say there is nothing to do: it has work, and goes on by
-/// itself. The sentence is the person's own choice (feature 078).
+/// itself. "Left for new work" and not "free": on Windows it is what the system can still promise, which can be far less than what Task
+/// Manager shows as free, and what work just let through is expected to take is counted as gone.
 /// </remarks>
 public static class MemoryHolds
 {
@@ -73,18 +74,18 @@ public static class MemoryHolds
 
     /// <summary>How much there is and how much it needs.</summary>
     /// <param name="wait">The wait.</param>
-    /// <returns><c>2.0 GB is free and it needs 8.0 GB.</c></returns>
+    /// <returns><c>2.0 GB is left for new work and it needs 8.0 GB.</c></returns>
     public static string Amounts(MemoryWait wait)
     {
         ArgumentNullException.ThrowIfNull(wait);
 
-        return $"{Gigabytes(wait.FreeBytes)} GB is free and it needs {Gigabytes(wait.NeedsBytes)} GB.";
+        return $"{Gigabytes(wait.FreeBytes)} GB is left for new work and it needs {Gigabytes(wait.NeedsBytes)} GB.";
     }
 
     /// <summary>The whole sentence.</summary>
     /// <param name="agent">What the surface calls the agent.</param>
     /// <param name="wait">The wait.</param>
-    /// <returns><c>orders is waiting for memory since 19:20. 2.0 GB is free and it needs 8.0 GB.</c></returns>
+    /// <returns><c>orders is waiting for memory since 19:20. 2.0 GB is left for new work and it needs 8.0 GB.</c></returns>
     public static string Says(string agent, MemoryWait wait) => $"{agent} is {State(wait)}. {Amounts(wait)}";
 
     private static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);

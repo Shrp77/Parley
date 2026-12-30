@@ -417,7 +417,8 @@ var stray = forwarding
     : arguments.Find(a => a.StartsWith('-')
         && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "broker" && BrokerCommand.OwnOptions.Contains(a))
-        && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a)));
+        && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "room" && RoomHere.OwnOptions.Contains(a)));
 
 if (stray is not null)
 {
@@ -1744,11 +1745,11 @@ if (verb == "waiting" && rest.Length == 0)
 }
 
 // Asked by the plugin's hook before a heavy command. Silent whenever the command may run.
-if (verb == "room" && rest.Length == 0)
+if (verb == "room" && (rest.Length == 0 || rest is [RoomHere.SubAgentFlag]))
 {
     return await RoomHere.RunAsync(
         RepositoryAgent.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out _), Console.Out,
-        Environment.GetEnvironmentVariable(LaunchToken.Variable)).ConfigureAwait(false);
+        Environment.GetEnvironmentVariable(LaunchToken.Variable), subAgent: rest.Length == 1).ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`

@@ -26,6 +26,8 @@ public sealed class MarkdownTextTests
     [InlineData("exchange #3 &#x202E;abc exchange #5 `{0}` *x{0}* &#x202E;")]
     [InlineData("{0}[words{0}](javascript:1) {0}then exchange #5{0}")]
     [InlineData("a{0} ![words{0}](https://example.test/a.png) b{0} exchange #7 c{0}")]
+    [InlineData("![](https://example.test/&#x202E;cod.exe) exchange #5")]
+    [InlineData("exchange #3 [](https://example.test/&#x202E;cod.exe)")]
     public void A_character_that_reorders_a_line_never_reaches_the_page_beside_a_button_or_a_link_made_words(string text)
     {
         var html = Html(text.Replace("{0}", ((char)0x202E).ToString(), StringComparison.Ordinal));
