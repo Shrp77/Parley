@@ -394,6 +394,10 @@ parley enroll ~/src/orders --into acme
 - **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`. Its key no
   longer signs in. A connection that is open at that moment stays open until `devbox` restarts, so if you lost
   `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough.
+- **You stopped `parley connect` halfway?** Run it again. If you no longer want the connection and `parley connect --list`
+  on `devbox` names `laptop`, run `parley connect --remove laptop` there.
+- **Two computers have a project of the same name?** `parley connect` says so, and shows the command that adds an
+  agent to the one you mean. It ends with `--broker` and an address.
 - **You want `laptop` to stop connecting?** On `laptop`, run `parley connect --remove devbox`.
 
 Give `devbox` by its name on the network or its number. A short name of your own from `~/.ssh/config` is not

@@ -118,6 +118,25 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_name_that_two_computers_have_comes_with_the_command_that_says_which()
+    {
+        _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)) with { Computer = "buildbox" });
+        Assert.Equal(0, await Command().ConnectAsync("you@buildbox", Ct));
+        _ = _output.GetStringBuilder().Clear();
+        Answers("storefront", "catalogue");
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        var here = Read().Single(one => one.Computer == "devbox").Projects.Single(one => one.Name == "storefront").Address;
+        Assert.Contains(
+            $"  storefront: buildbox has a project of that name too. To add an agent here to this one: parley enroll <folder> --into storefront --broker {here}{Environment.NewLine}",
+            _output.ToString(),
+            StringComparison.Ordinal);
+        Assert.Contains($"  catalogue{Environment.NewLine}", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot join", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_port_that_a_project_of_this_computer_has_is_given_up_and_it_is_said()
     {
         Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));

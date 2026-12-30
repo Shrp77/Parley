@@ -75,7 +75,7 @@ Laptop is lost or sold. On devbox the person takes its access away, without havi
 
 - **FR-001**: `parley connect <account>@<computer>` MUST make a key of its own for that computer when there is none, give devbox its open half,
   record the connection, and check every project of devbox through it.
-- **FR-002**: It MUST ask for access once, and once more only when SSH ended the first try over the keys it offered; the password is asked for by SSH itself and by nothing else. Parley MUST NOT read, keep or log a password.
+- **FR-002**: It MUST ask for access once, and once more only when SSH ended the first try after too many tries; the password is asked for by SSH itself and by nothing else. Parley MUST NOT read, keep or log a password.
 - **FR-003**: The key MUST do nothing on devbox but reach Parley's own ports there: no command, no terminal and no other port. SSH cannot refuse one key a socket file that leads back to laptop, so the documents say so and name the server setting that does.
 - **FR-004**: devbox MUST write the key itself, by Parley's own command there, and MUST NOT need a command that is written for one system.
 - **FR-005**: The machine's node MUST keep the connections it has a record of open, and end them when it ends.

@@ -82,7 +82,7 @@ internal sealed partial class ConnectCommand(
 
         if (unmade is not null)
         {
-            return await FailAsync(CannotCreate, $"The key for {address} cannot be used: {Inert.Line(unmade)}").ConfigureAwait(false);
+            return await FailUnlessInterruptedAsync(CannotCreate, $"The key for {address} cannot be used: {Inert.Line(unmade)}", cancellationToken).ConfigureAwait(false);
         }
 
         await output.WriteLineAsync($"Asking {address} for access. It may ask for {account}'s password there, which Parley does not see.").ConfigureAwait(false);
@@ -92,8 +92,6 @@ internal sealed partial class ConnectCommand(
 
         if (!TryReadAnswer(said.Output, out var answer))
         {
-            await Task.Delay(InterruptedWithin, cancellationToken).ConfigureAwait(false);
-
             // Nobody was let in, so nothing there can hold the key. A mistyped name would leave one here each time.
             if (made && said.Code == 255)
             {
@@ -113,12 +111,13 @@ internal sealed partial class ConnectCommand(
                 }
             }
 
-            return await FailAsync(
+            return await FailUnlessInterruptedAsync(
                 said.Code == 255 ? NoHost : Unavailable,
                 said.Code == 255
                     ? SshWords.Why(said, account, address)
                     : $"{address} let {account} in, but Parley there did not answer. Install Parley {BuildIdentity.Version} there for {account}, or bring it up to that version, "
-                        + "and connect again. If Parley runs there in another account, connect as that one.").ConfigureAwait(false);
+                        + "and connect again. If Parley runs there in another account, connect as that one.",
+                cancellationToken).ConfigureAwait(false);
         }
 
         if (answer.Problem is { } problem)
@@ -148,7 +147,7 @@ internal sealed partial class ConnectCommand(
 
         if (old is not null && (!moves || !IsAs(old, account)))
         {
-            return await FailAsync(Unavailable, moves ? OtherAccount(old) : Namesake(old)).ConfigureAwait(false);
+            return await FailUnlessInterruptedAsync(Unavailable, moves ? OtherAccount(old) : Namesake(old), cancellationToken).ConfigureAwait(false);
         }
 
         var spoken = known.SelectMany(one => one.Projects).Select(project => project.Here).Concat(Connections.PortsToldOf(registry).Select(one => one.Port)).ToHashSet();
@@ -163,9 +162,7 @@ internal sealed partial class ConnectCommand(
 
         if (failed is not null)
         {
-            await Task.Delay(InterruptedWithin, cancellationToken).ConfigureAwait(false);
-
-            return await FailAsync(Unavailable, failed).ConfigureAwait(false);
+            return await FailUnlessInterruptedAsync(Unavailable, failed, cancellationToken).ConfigureAwait(false);
         }
 
         var lost = await LostAsync(Before(known), silent, cancellationToken).ConfigureAwait(false);
@@ -568,17 +565,23 @@ internal sealed partial class ConnectCommand(
         Connection connection, Connection? before, IReadOnlyList<Connection> others, IReadOnlyList<ProjectHere> there, string key,
         CancellationToken cancellationToken)
     {
+        Connection? Doubled(string name) => others.FirstOrDefault(one => one.Projects.Any(theirs => theirs.Name == name));
+
+        // A name that two connections reach is refused until an address says which.
+        string Enroll(string name) => $"parley enroll <folder> --into {name}"
+            + (Doubled(name) is null ? string.Empty : $" --broker {connection.Projects.First(one => one.Name == name).Address}");
+
         await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
 
         foreach (var project in there)
         {
-            var clash = projects().Any(one => one.Name.Value == project.Name) ? "this computer has a project of that name"
-                : others.FirstOrDefault(one => one.Projects.Any(theirs => theirs.Name == project.Name)) is { } other ? $"{other.Computer} has a project of that name too"
-                : null;
+            var clash = projects().Any(one => one.Name.Value == project.Name) ? ": agents here cannot join it, because this computer has a project of that name"
+                : Doubled(project.Name) is { } other ? $": {other.Computer} has a project of that name too. To add an agent here to this one: {Enroll(project.Name)}"
+                : string.Empty;
             var added = before is not null && !before.Projects.Any(one => one.Name == project.Name);
 
             await output.WriteLineAsync(
-                $"  {project.Name}{(added ? ", new" : string.Empty)}{(clash is null ? string.Empty : $": agents here cannot join it, because {clash}")}").ConfigureAwait(false);
+                $"  {project.Name}{(added ? ", new" : string.Empty)}{clash}").ConfigureAwait(false);
         }
 
         if (Away(before, there).Select(project => project.Name).ToList() is { Count: > 0 } away)
@@ -593,19 +596,20 @@ internal sealed partial class ConnectCommand(
             .Where(project => !projects().Any(one => one.Name.Value == project)))
         {
             await output.WriteLineAsync(
-                $"The port that led to {project} is no longer free, so it has a new one. Add each agent here that is in it again: parley enroll <folder> --into {project}")
+                $"The port that led to {project} is no longer free, so it has a new one. Add each agent here that is in it again: {Enroll(project)}")
                 .ConfigureAwait(false);
         }
 
         // One of the same name may be another computer's, so whose agents they are is the person's to say.
         foreach (var project in connection.Projects
             .Where(project => there.Any(one => one.Name == project.Name) && before?.Projects.Any(one => one.Name == project.Name && one.Here != project.Here) is not true)
-            .Where(project => !projects().Any(one => one.Name.Value == project.Name) && !others.Any(one => one.Projects.Any(theirs => theirs.Name == project.Name)))
-            .Where(project => Connections.PortsToldOf(registry).Any(one => one.Project == project.Name && one.Port != project.Here)).Select(project => project.Name))
+            .Where(project => !projects().Any(one => one.Name.Value == project.Name))
+            .Where(project => Connections.PortsToldOf(registry).Any(one => one.Project == project.Name && one.Port != project.Here
+                && !others.Any(other => other.Projects.Any(theirs => theirs.Here == one.Port)))).Select(project => project.Name))
         {
             await output.WriteLineAsync(
                 $"Agents here look for a project called {project} at another port. If this is the one they are in, add each of them again: "
-                + $"parley enroll <folder> --into {project}").ConfigureAwait(false);
+                + Enroll(project)).ConfigureAwait(false);
         }
 
         using var late = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -645,6 +649,14 @@ internal sealed partial class ConnectCommand(
         LogonEntry.None when projects().Count > 0 => "parley autostart install --hidden",
         _ => "parley autostart install --agent-only --hidden",
     };
+
+    // For what SSH or one of its programs said: the Ctrl+C that ended it is not a failure to explain.
+    private async Task<int> FailUnlessInterruptedAsync(int code, string why, CancellationToken cancellationToken)
+    {
+        await Task.Delay(InterruptedWithin, cancellationToken).ConfigureAwait(false);
+
+        return await FailAsync(code, why).ConfigureAwait(false);
+    }
 
     private async Task<int> FailAsync(int code, string why)
     {

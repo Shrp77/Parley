@@ -1296,7 +1296,7 @@ restart anyway.
 The command asks the broker itself which agents it is running and which of them are in the middle of
 something. So it also waits for an agent you retired, purged or took out of a project while it was
 working, and for one that works on this computer for a project on another machine (included with
-`parley enroll <folder> --into <project> --broker <address>`). These are not held, so a message that
+`parley enroll <folder> --into <project>`). These are not held, so a message that
 reaches one in the last moment before the broker stops can still be cut off.
 
 An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
@@ -1342,7 +1342,7 @@ For example, you have changed the permissions of two agents and want them to pic
 - **One agent, all its projects.** An agent runs once however many projects it is in, so it is listed
   once, and anything you do reaches it in all of this machine's projects.
 - **Projects on another machine's broker are named, not listed.** An agent here may also be in one
-  (added with `parley enroll <folder> --into <project> --broker <address>`). A stop made here
+  (added with `parley enroll <folder> --into <project>`). A stop made here
   keeps it from starting for them too. A stop you made on that machine ends only when you start the agent there.
 - **A stop or a restart lets the current turn finish**, however long that takes, as *Stopping and
   restarting an agent* above describes. The command returns as soon as it has asked. What the agent owes stays owed. To cut off an agent

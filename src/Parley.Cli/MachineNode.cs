@@ -184,7 +184,7 @@ public static class MachineNode
         var joinedOnce = new HashSet<string>(StringComparer.Ordinal);
         var code = 0;
 
-        var keeper = new ConnectionKeeper(Ssh.Find(), Connections.Beside(catalogueFile), output);
+        var keeper = new ConnectionKeeper(Ssh.Find(), Connections.Beside(catalogueFile), output) { NodeStops = cancellationToken };
 
         // Not with the node's own end: its agents are stopped first, and what they still send goes over these.
         using var letGo = new CancellationTokenSource();
