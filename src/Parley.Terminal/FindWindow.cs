@@ -47,6 +47,9 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
     private const string MessagesTitle = "Look for the number in the messages";
     private const string AgainTitle = "Ask again";
     private const string FurtherTitle = "Look further back";
+    /// <summary>What fits in the list when the terminal is 80 columns wide.</summary>
+    private const int LineWidth = 66;
+
     private const string Looking = "Looking…";
     private const string Keys = "Enter looks, and opens the line the cursor is on. Tab goes to the list. Escape closes.";
 
@@ -81,7 +84,8 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
         };
 
         Add(label, _field, _list, keys);
-        Draw([FindWords.Help], [null]);
+        var help = Wrapped(FindWords.Help).ToList();
+        Draw(help, [.. help.Select(_ => (FindTarget?)null)]);
     }
 
     /// <summary>Raised with what to look for.</summary>
@@ -140,6 +144,9 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
             }
         }
 
+        // The list cuts a long line off at its edge, so what must be read to its end stands on as many lines as it needs.
+        void Tell(string? text) => lines.AddRange(Wrapped(text).Select(line => (line, (FindTarget?)null)));
+
         void Group(string? heading, IEnumerable<(string Head, string About, string Words, FindTarget Target)> found)
         {
             var first = true;
@@ -167,27 +174,37 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
 
         if (FindWords.None(result) is { } none)
         {
-            Say(none.Title);
+            Tell(none.Title);
 
             foreach (var line in none.Lines)
             {
-                Say(line);
+                Tell(line);
             }
         }
 
         if (FindWords.Missing(result) is { } missing)
         {
-            Say($"! {missing.Title}. {missing.Detail} {Named(AgainTitle)}");
+            Tell($"! {missing.Title}.");
+            Tell(missing.Detail);
+            Say(Named(AgainTitle));
         }
 
         Say(FindWords.Asking(result) is { } asking ? asking + "…" : null);
 
         if (FindWords.Further(result) is not null)
         {
-            var reach = FindWords.Reach(result).Where(one => result.Unread.Any(unread => unread.Project == one.Project));
-            Say($"Read {string.Join(", ", reach.Select(one => $"{one.Project} {one.Reach}"))}. {Named(FurtherTitle)}");
+            Say("Messages were looked through this far:");
+
+            foreach (var (project, reach) in FindWords.Reach(result))
+            {
+                Say($"  {project}: {reach}");
+            }
+
+            Say(Named(FurtherTitle));
         }
 
+        Tell(FindWords.NotThere(result));
+        Tell(FindWords.More(result));
         Say(FindWords.InMessages(result.Query) is null ? null : Named(MessagesTitle));
 
         Group("Conversations, by name", result.Conversations.Select(one => (
@@ -198,7 +215,7 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
 
         Group("Agents, by name", result.Agents.Select(one => (one.Agent.Value, one.Project, string.Empty, new FindTarget(one.Project, null, 0, one.Agent))));
 
-        Group(result.Query.ByNumber ? null : "Messages, newest first", result.Hits.Select(hit => (
+        Group(result.Query.ByNumber ? null : FindWords.Messages(result), result.Hits.Select(hit => (
             string.Create(CultureInfo.InvariantCulture, $"{hit.Project}#{hit.Line.ExchangeId}")
                 + State(hit.Line.WaitsOnPerson ? FindWords.WaitingOnYou : hit.Standing.Word, hit.Line.Archived) + hit.Line.ConversationId,
             $"{FindWords.Who(hit.Line)}, {LocalTime.DayTime(hit.Line.AtUtc)}",
@@ -209,6 +226,30 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
     }
 
     private static string State(string words, bool archived) => $"  [{words}{(archived ? ", archived" : string.Empty)}]  ";
+
+    /// <summary>A text on as many lines as it needs, none wider than the list in the narrowest usual terminal.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The lines, made inert.</returns>
+    private static IEnumerable<string> Wrapped(string? text)
+    {
+        var line = string.Empty;
+
+        foreach (var word in Safe.Text(text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Length > 0 && line.Length + 1 + word.Length > LineWidth)
+            {
+                yield return line;
+                line = string.Empty;
+            }
+
+            line = line.Length == 0 ? word : $"{line} {word}";
+        }
+
+        if (line.Length > 0)
+        {
+            yield return line;
+        }
+    }
 
     private static string Named(string title) => KeyCommand.Label(Commands, title);
 
@@ -222,9 +263,14 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
             return;
         }
 
-        if (Found is not { } result || _asked is not { } asked || !string.Equals(asked.Typed, typed, StringComparison.Ordinal))
+        if (_asked is not { } asked || !string.Equals(asked.Typed, typed, StringComparison.Ordinal))
         {
             Ask(new FindAsked(typed));
+        }
+        else if (Found is not { } result)
+        {
+            // Still looking for just this: asking again would begin anew.
+            return;
         }
         else if (result.OneMarked)
         {

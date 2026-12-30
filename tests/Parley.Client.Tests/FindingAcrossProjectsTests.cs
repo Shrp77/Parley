@@ -280,6 +280,66 @@ public sealed class FindingAcrossProjectsTests
     }
 
     [Fact]
+    public async Task Looking_further_back_says_only_what_it_looked_through()
+    {
+        var brokers = new FindBrokers();
+        _ = brokers["alpha"];
+        _ = brokers["beta"];
+        var query = FindQuery.Read("voucher", Names);
+        var older = new Dictionary<string, long>(StringComparer.Ordinal) { ["alpha"] = 40, ["beta"] = 77 };
+
+        async Task<FindNone> OlderAsync()
+        {
+            using var directory = brokers.Directory();
+            FindResult? last = null;
+
+            await foreach (var result in FindReading.AskProjectsAsync(directory, query, older, cancellationToken: TestContext.Current.CancellationToken))
+            {
+                last = result;
+            }
+
+            return FindWords.None(last!)!;
+        }
+
+        Assert.Equal("All older messages in alpha and beta were looked through now.", Assert.Single((await OlderAsync()).Lines));
+
+        // beta is named beside this as missing, so nothing here may say that all was read.
+        brokers["beta"].Down = true;
+        Assert.Empty((await OlderAsync()).Lines);
+    }
+
+    [Fact]
+    public async Task Of_several_numbers_the_one_nobody_has_is_named_once_every_project_answered()
+    {
+        var brokers = Three();
+        var number = brokers["alpha"].Lines[0].ExchangeId;
+
+        Assert.Equal("No exchange #9999.", FindWords.NotThere(await Ask(brokers, $"#{number}, #9999")));
+        Assert.Null(FindWords.NotThere(await Ask(brokers, $"#{number}")));
+
+        brokers["beta"].Down = true;
+        Assert.Null(FindWords.NotThere(await Ask(brokers, $"#{number}, #9999")));
+    }
+
+    [Theory]
+    [InlineData("exchange #351.")]
+    [InlineData("#351,")]
+    [InlineData("(#351)")]
+    public void The_sign_after_a_copied_number_is_no_part_of_it(string typed) =>
+        Assert.Equal(351, Assert.Single(FindQuery.Read(typed, Names).Numbers).Exchange);
+
+    [Fact]
+    public async Task An_older_broker_is_said_to_be_older_and_makes_no_plain_no()
+    {
+        var brokers = Three();
+        brokers["beta"].TooOld = true;
+        var result = await Ask(brokers, "9351");
+
+        Assert.Equal("beta can’t be searched yet", FindWords.Missing(result)!.Title);
+        Assert.Equal("No exchange #9351 in 2 projects", FindWords.None(result)!.Title);
+    }
+
+    [Fact]
     public async Task The_named_project_says_that_it_has_none()
     {
         Assert.Equal("alpha has no exchange #9", FindWords.None(await Ask(Three(), "alpha#9"))!.Title);
@@ -303,8 +363,9 @@ public sealed class FindingAcrossProjectsTests
         ProjectFound Found(string name, FindMiss miss, params FoundLine[] lines) => new(name, miss, FindPage.Nothing with { Lines = lines }, []);
         var line = new FoundLine(351, 1, "c", AgentName.Create("orders@devbox"), AgentName.Create("billing@devbox"), default, "", ExchangeState.Open, null, null, false, false);
 
-        Assert.Equal("One match. Enter opens it.", FindWords.Status(new FindResult(query, ["alpha"], [Found("alpha", FindMiss.None, line)])));
-        Assert.Equal("One result. beta did not answer.", FindWords.Status(new FindResult(query, ["alpha", "beta"], [Found("alpha", FindMiss.None, line), Found("beta", FindMiss.NoAnswer)])));
+        Assert.Equal("One match. Enter opens it.", FindWords.Status(new FindResult(query, ["alpha"], [Found("alpha", FindMiss.None, line)]), opens: true));
+        Assert.Equal("One result. beta did not answer.", FindWords.Status(new FindResult(query, ["alpha", "beta"], [Found("alpha", FindMiss.None, line), Found("beta", FindMiss.NoAnswer)]), opens: true));
+        Assert.Equal("One match.", FindWords.Status(new FindResult(query, ["alpha"], [Found("alpha", FindMiss.None, line)]), opens: false));
     }
 
     [Theory]

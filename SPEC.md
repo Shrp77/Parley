@@ -1666,7 +1666,8 @@ age cap is removed (§9.4).
 which project. A surface therefore offers one search that asks the broker of each project it knows (`find`, §10.2) and draws the
 answers together, each naming its project. The brokers know nothing of one another: joining the answers is the surface's. It MUST name each
 project that did not answer, and say of a search by words how far back each project was read, so that a missing answer is never read as "there is none".
-One match is marked and never opened by itself. The tally above is of what agents read; what the person looks for is kept nowhere.
+One match is marked and never opened by itself; where Enter opens it, the surface says so. How far back is said where everything found is
+shown, and a short list of the best few leads there. The tally above is of what agents read; what the person looks for is kept nowhere.
 
 ## 6. Exchange state machine
 
@@ -5609,7 +5610,7 @@ its rules, and for the same reason:
   in for the old refusal.
 - **What the person searches is bounded too.** Held: `find` (§10.2) takes the same 200 characters and eight words, gives the same snippet, and
   reads a hundred messages at a time, looking at the clock between two runs: a second and a half when the person waits for it, three
-  tenths of a second while they type, since it holds the broker's gate and an agent may be waiting. A search that is given up is stopped in the store.
+  tenths of a second while they type, since it holds the broker's gate and an agent may be waiting. It goes over that by one run at most. A search that is given up is stopped in the store.
 - **A payload is given one meaning.** The store reads a payload's JSON with SQLite's functions, which take the first of a member
   name written twice, match a name as a C string, and stop reading a text at a raw NUL; the broker reads it with another parser,
   which takes the last, keeps a NUL in a name, refuses a raw NUL, and throws on text it cannot decode. A Request, Clarify or Result

@@ -33,7 +33,7 @@ public sealed class FindModel(BrokerDirectory directory) : FindAddress(directory
         // the rest. Without them it waits as long as a project is given.
         using var enough = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
         var late = BrowserClock.Known(HttpContext) ? Task.Delay(Soon, enough.Token) : Task.Delay(Timeout.Infinite, enough.Token);
-        var answers = Ask(brief: false, enough.Token).GetAsyncEnumerator(enough.Token);
+        var answers = Ask(brief: false, enough.Token, atOnce: true).GetAsyncEnumerator(enough.Token);
 
         while (true)
         {
@@ -75,12 +75,9 @@ public sealed class FindModel(BrokerDirectory directory) : FindAddress(directory
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        // Words that would be read as a number were looked for as words, and must stay so.
-        var asWords = !query.ByNumber && FindQuery.Read(query.Text, _ => null).ByNumber;
-
         return $"/Find?q={Uri.EscapeDataString(query.Text)}"
             + (query.Within is { } within ? $"&in={Uri.EscapeDataString(within)}" : string.Empty)
-            + (asWords ? $"&as={AsWords}" : string.Empty)
+            + (query.AsWords ? $"&as={AsWords}" : string.Empty)
             + (older is null ? string.Empty : $"&older={Uri.EscapeDataString(older)}");
     }
 
@@ -92,6 +89,18 @@ public sealed class FindModel(BrokerDirectory directory) : FindAddress(directory
         ArgumentNullException.ThrowIfNull(number);
 
         return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/Find?q={number.Exchange}&as={AsWords}");
+    }
+
+    /// <summary>The address that looks for the same numbers in every project.</summary>
+    /// <param name="query">What was looked for.</param>
+    /// <returns>The address.</returns>
+    public static string InAll(FindQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var numbers = query.Numbers.Select(number => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#{number.Exchange}")).Distinct();
+
+        return $"/Find?q={Uri.EscapeDataString(string.Join(' ', numbers))}";
     }
 
     /// <summary>The address that goes on with the messages that were not read.</summary>

@@ -5477,14 +5477,17 @@ dialog.gf-over { box-sizing: border-box; width: min(42rem, calc(100vw - 2rem)); 
     .gf-foot a, .gf-more a { display: inline-flex; align-items: center; min-height: 3rem; }
     .gf-page .button, .gf-page button, .gf-panel .button { min-height: 3rem; }
     .gf-ask .gf-in select { min-height: 3rem; }
-    header .gf-panel:not([hidden]) { width: min(42rem, calc(100vw - 8.5rem)); right: -9.5rem; }
+    /* Placed by the bar and not by the field, whose place depends on what else the bar says. */
+    header .gfw { position: static; }
+    header .gf-panel:not([hidden]) { width: min(42rem, calc(100vw - 2rem)); right: 1rem; }
 }
 
 @media (max-width: 37.49rem) {
     header:not(.in-conversation) .gfw { display: none; }
     header:not(.in-conversation) .gfi { display: grid; }
     header.in-conversation .gfi { display: none; }
-    header .gfw ~ .stamps { margin-left: auto; }
+    header .gfw ~ .stamps { flex: 0 1 auto; min-width: 0; margin-left: auto; }
+    header .gfw ~ .stamps > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     header:not(.in-conversation):has(.gfw) .where { flex: 0 1 auto; max-width: none; }
     .gf-hit { grid-template-columns: minmax(0, 1fr) auto; padding: 0.875rem 1rem; }
     .gf-hit .gf-mark { display: none; }

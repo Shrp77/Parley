@@ -462,7 +462,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
                 Named(line.From),
                 Named(line.To),
                 When(line.AtUtc, DateTimeStyles.RoundtripKind),
-                line.Snippet,
+                HistoryText.Neutralised(line.Snippet),
                 line.State == Wire.ExchangeState.Open ? ExchangeState.Open : ExchangeState.Closed,
                 EndedAs(line.Outcome),
                 line.SettledBy == 0 ? null : line.SettledBy,

@@ -422,13 +422,13 @@ You can type:
   once, give each its `#`: `#349, #351`.
 - **Words**, such as `checkout rounding`: from a message, a conversation's name or an agent's name. All the words must be there, in any order.
 
-What you find comes as you type. The arrow keys go through it and **Enter** opens the line you are on, at that message. When only one
+What you find comes as you type, from the third letter on (a number is looked for at once). The arrow keys go through it and **Enter** opens the line you are on, at that message. When only one
 thing matches, it is marked, and Enter opens it; it is never opened by itself. **All results**, or Enter with nothing marked, opens a page with everything found, where you can
 look in one project only.
 
 Press **/** to go to the field from anywhere on a page, or **Ctrl+K** (**Cmd+K** on a Mac) even while you are writing. If you'd rather keep / for
 something else, turn it off in **Settings**, under *Appearance*, in the *Find key* card. On a phone, tap the magnifying glass
-beside the bell; inside a conversation it is the first line under *More*.
+beside the bell; inside a conversation it is the first line under *More*, and there is a line that leads to it under the conversation's own *Find* too.
 
 A few things to know:
 

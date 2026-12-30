@@ -5,7 +5,8 @@ namespace Parley.Web.Finding;
 /// <summary>One result to draw, in the list under the field or on the page (feature 084).</summary>
 /// <param name="Result">What was found.</param>
 /// <param name="InList">Whether it is the list under the field: options of a list box, with the most useful few.</param>
-public sealed record FindShown(FindResult Result, bool InList)
+/// <param name="Older">Where each project was gone on from, as the page's address has it, or null from the newest.</param>
+public sealed record FindShown(FindResult Result, bool InList, string? Older = null)
 {
     /// <summary>The most conversations, agents and messages the list shows; the page has them all.</summary>
     public const int Conversations = 3, Agents = 2, Messages = 5;

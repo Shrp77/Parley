@@ -35,6 +35,7 @@ public static class FindReading
     /// <param name="query">What is looked for.</param>
     /// <param name="older">Where to go on in each project that has older messages, by its name; only those are asked. Null to begin.</param>
     /// <param name="brief">Whether the person is still typing.</param>
+    /// <param name="atOnce">Whether to say who is asked before anybody has answered.</param>
     /// <param name="cancellationToken">Gives up, and stops the scans.</param>
     /// <returns>The result so far after each answer, and the last one with every project answered or named as missing. At least one.</returns>
     public static async IAsyncEnumerable<FindResult> AskProjectsAsync(
@@ -42,6 +43,7 @@ public static class FindReading
         FindQuery query,
         IReadOnlyDictionary<string, long>? older = null,
         bool brief = false,
+        bool atOnce = false,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(directory);
@@ -61,7 +63,7 @@ public static class FindReading
             .Select(project => OneAsync(directory, project, query, older?[project.Name.Value] ?? 0, brief, cancellationToken))
             .ToList();
 
-        if (asking.Count == 0)
+        if (asking.Count == 0 || atOnce)
         {
             yield return new FindResult(query, names, answers, older is not null, unlisted);
         }

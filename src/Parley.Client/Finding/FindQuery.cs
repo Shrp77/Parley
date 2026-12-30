@@ -30,6 +30,9 @@ public sealed partial record FindQuery(
     /// <summary>How many characters must be typed before words are looked for while typing.</summary>
     public const int FewestTyped = 3;
 
+    /// <summary>Gets whether what was typed names an exchange and is looked for as words all the same.</summary>
+    public bool AsWords { get; private init; }
+
     /// <summary>Gets whether nothing was typed.</summary>
     public bool Empty => Numbers.Count == 0 && Words.Count == 0 && Problem is null;
 
@@ -56,7 +59,9 @@ public sealed partial record FindQuery(
                 $"That is too long. Look for at most {HistoryLimits.WordsCharacters} characters.");
         }
 
-        if (!asWords && Exchanges(text, projectNamed) is { Count: > 0 } numbers)
+        var numbers = Exchanges(text, projectNamed);
+
+        if (!asWords && numbers.Count > 0)
         {
             return numbers.Count > MostNumbers
                 ? new(text, [], [], home, $"Look for at most {MostNumbers} exchanges at a time.")
@@ -68,12 +73,13 @@ public sealed partial record FindQuery(
 
         return words.Count > FindLimits.Words
             ? new(text, [], [], home, $"Look for at most {FindLimits.Words} different words.")
-            : new(text, [], words, home, null);
+            : new(text, [], words, home, null) { AsWords = numbers.Count > 0 };
     }
 
     private static List<FindNumber> Exchanges(string text, Func<string, string?> projectNamed)
     {
-        var rest = Said().Replace(text, string.Empty, 1);
+        // The brackets, full stop or comma of the sentence it was copied from are no part of it.
+        var rest = Said().Replace(text, string.Empty, 1).TrimStart('(').TrimEnd('.', ',', ';', ':', '!', '?', ')');
         var parts = Between().Split(rest);
         var found = new List<FindNumber>();
 

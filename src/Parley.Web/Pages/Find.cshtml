@@ -24,7 +24,7 @@
     <div data-gf-results data-live="@(Model.Result is { Waiting.Count: > 0 } ? $"/Find/Live{HttpContext.Request.QueryString}&whole=true" : null)">
         @if (Model.Result is { } result)
         {
-            <partial name="_FindResult" model="new FindShown(result, false)" />
+            <partial name="_FindResult" model="new FindShown(result, false, Model.Older)" />
         }
     </div>
 </div>

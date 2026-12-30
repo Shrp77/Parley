@@ -132,6 +132,34 @@ public sealed class FindInAllProjectsTests
     }
 
     [Fact]
+    public async Task What_is_said_of_a_search_is_never_cut_off_in_a_narrow_terminal()
+    {
+        var brokers = new FindBrokers();
+        var names = new[] { "alpha", "catalogue", "storefront", "warehouse", "deliveries" };
+
+        foreach (var name in names)
+        {
+            brokers[name].NextBefore = 40;
+            brokers[name].ReadBackTo = "2026-10-03T10:00:00Z";
+        }
+
+        brokers["beta"].Down = true;
+        brokers["gamma"].Down = true;
+
+        var lines = FindWindow.Lines(await AskAsync(brokers, "rounding"));
+
+        // 80 columns, less the window's margins and its frame.
+        Assert.All(lines, line => Assert.InRange(line.Text.Length, 0, 66));
+        Assert.All(names, name => Assert.Contains(lines, line => line.Text.StartsWith($"  {name}: back to ", StringComparison.Ordinal)));
+        Assert.Contains(lines, line => line.Text.Contains("Ask again", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Text.Contains("Look further back", StringComparison.Ordinal));
+
+        using var window = new FindWindow();
+        Assert.Equal(FindWords.Help, string.Join(' ', window.Shown));
+        Assert.All(window.Shown, line => Assert.InRange(line.Length, 0, 66));
+    }
+
+    [Fact]
     public async Task Somebody_elses_text_is_drawn_inert()
     {
         var brokers = new FindBrokers();

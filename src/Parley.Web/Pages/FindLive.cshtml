@@ -13,7 +13,7 @@
 }
 @await foreach (var result in Model.Results)
 {
-    <partial name="_FindResult" model="new FindShown(result, !Model.Whole)" />
+    <partial name="_FindResult" model="new FindShown(result, !Model.Whole, Model.Older)" />
     WriteLiteral(FindShown.Ends);
     await FlushAsync();
 }

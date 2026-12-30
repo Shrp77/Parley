@@ -85,8 +85,37 @@ public sealed partial class FindInAllProjectsTests
         var page = await console.ReadAsync("/Find?q=" + Uri.EscapeDataString("alpha#97"));
 
         Assert.Contains("alpha has no exchange #97", page, StringComparison.Ordinal);
-        Assert.Contains("href=\"/Find?q=97\">Look in all projects", page, StringComparison.Ordinal);
+        Assert.Contains("href=\"/Find?q=%2397\">Look in all projects", page, StringComparison.Ordinal);
         Assert.Empty(console.Brokers["catalogue"].Asked);
+    }
+
+    [Fact]
+    public async Task Looking_in_all_projects_keeps_every_number()
+    {
+        using var console = new FindConsole();
+
+        var page = await console.ReadAsync("/Find?q=" + Uri.EscapeDataString("alpha#97, alpha#98"));
+
+        Assert.Contains("href=\"/Find?q=%2397%20%2398\">Look in all projects", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Asking_a_missing_project_again_goes_on_from_the_same_place()
+    {
+        using var console = new FindConsole();
+        console.Brokers["storefront"].Down = true;
+
+        var page = WebUtility.HtmlDecode(await console.ReadAsync("/Find?q=rounding&older=storefront%3A77"));
+
+        Assert.Contains("href=\"/Find?q=rounding&older=storefront%3A77\" data-gf-again", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task On_the_page_Enter_is_not_said_to_open_the_one_match()
+    {
+        using var console = new FindConsole();
+
+        Assert.DoesNotContain("Enter opens it", await console.ReadAsync("/Find?q=351&in=catalogue"), StringComparison.Ordinal);
     }
 
     [Fact]

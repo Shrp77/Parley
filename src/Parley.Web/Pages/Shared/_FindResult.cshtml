@@ -24,7 +24,6 @@
         FindModel.Agent(one.Project, one.Agent), one.Project, null, one.Agent.Value, "Agent", string.Empty, [], null, false, result.OneMarked, IsAgent: true)).ToList();
 
     var hits = result.Hits.Take(query.ByNumber ? int.MaxValue : Model.Most(FindShown.Messages)).Select(Exchange).ToList();
-    var more = result.Answers.Sum(answer => answer.Page.ConversationsNotShown);
 
     async Task Lines(string id, string? heading, IReadOnlyList<FindLineShown> lines)
     {
@@ -59,7 +58,7 @@
             <div class="gf-miss">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 3 20h18zM12 10v4M12 17v.01"/></svg>
                 <span><b>@missing.Title</b>@missing.Detail</span>
-                <a class="button" href="@FindModel.Address(query)" data-gf-again>@missing.Again</a>
+                <a class="button" href="@FindModel.Address(query, Model.Older)" data-gf-again>@missing.Again</a>
             </div>
         }
     }
@@ -82,7 +81,7 @@
                 @if (query.ByNumber && result.Asked.Count > 0)
                 {
                     <p class="gf-acts">
-                        @if (result.Asked.Count == 1 && FindWords.OnlyNamed(result)) {<a class="button tonal" href="/Find?q=@query.Numbers[0].Exchange">Look in all projects</a>}
+                        @if (result.Asked.Count == 1 && FindWords.OnlyNamed(result)) {<a class="button tonal" href="@FindModel.InAll(query)">Look in all projects</a>}
                         @if (!inList && FindWords.InMessages(query) is { } instead) {<a class="button tonal" href="@FindModel.InMessages(query.Numbers[0])">@instead</a>}
                     </p>
                 }
@@ -92,12 +91,12 @@
 }
 @if (inList)
 {
-    <div data-gf-status hidden>@FindWords.Status(result)</div>
+    <div data-gf-status hidden>@FindWords.Status(result, opens: true)</div>
     @if (FindWords.Heading(result) is { } heading)
     {
         <div class="gf-sum"><span>@heading</span>@if (result.Hits.Count > 1) {<small>@FindWords.Order</small>}</div>
     }
-    <div data-gf-notes>@{ Missing(); None(); }</div>
+    <div data-gf-notes>@{ Missing(); None(); }@if (FindWords.NotThere(result) is { } gone) {<p class="gf-more">@gone</p>}</div>
     <div role="listbox" id="gf-list" aria-label="Results" data-gf-list>
         @{
             await Lines("gf-g-conversations", "Conversations", conversations);
@@ -120,7 +119,7 @@
 }
 else
 {
-    <p class="visually-hidden" role="status">@FindWords.Status(result)</p>
+    <p class="visually-hidden" role="status" data-gf-answered="@result.Answers.Count">@FindWords.Status(result, opens: false)</p>
     Missing();
     Asking();
     if (none is not null)
@@ -128,13 +127,11 @@ else
         <section class="gf-box">@{ None(); }</section>
     }
     await Lines("conversations", "Conversations, by name", conversations);
-    if (more > 0)
-    {
-        <p class="gf-more">@(more == 1 ? "One more conversation has" : $"{more} more conversations have") these words in the name. Add a word to see fewer.</p>
-    }
+    if (FindWords.More(result) is { } more) {<p class="gf-more">@more</p>}
     await Lines("agents", "Agents, by name", agents);
-    await Lines("hits", query.ByNumber ? null : result.Older ? "Older messages, newest first" : "Messages, newest first", hits);
+    await Lines("hits", query.ByNumber ? null : FindWords.Messages(result), hits);
 
+    if (FindWords.NotThere(result) is { } gone) {<p class="gf-more">@gone</p>}
     if (query.ByNumber && hits.Count > 0 && FindWords.InMessages(query) is { } messages)
     {
         <p class="gf-more"><a href="@FindModel.InMessages(query.Numbers[0])">@messages</a></p>

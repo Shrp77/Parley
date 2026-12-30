@@ -56,7 +56,7 @@ public sealed record SearchSlice(IReadOnlyList<HistoryMatch> Matches, int NotSho
 public sealed class HistoryRepository(SqliteConnection connection)
 {
     /// <summary>The most words one search takes: the statement has this many slots.</summary>
-    public const int MaxWords = 8;
+    public const int MaxWords = FindLimits.Words;
 
 
     /// <summary>The most messages one read of an exchange loads before it applies the reply's character bound.</summary>

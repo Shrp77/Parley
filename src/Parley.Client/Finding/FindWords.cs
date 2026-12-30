@@ -127,6 +127,12 @@ public static class FindWords
 
         if (result.Asked.Count == 0)
         {
+            // An address somebody kept or wrote, whose projects are not here.
+            if (result.Older && result.Unlisted is null)
+            {
+                return new FindNone("There is nothing to go on with here", ["Search again from the newest."]);
+            }
+
             return result.Unlisted is null ? new FindNone(NoProjects, []) : new FindNone("No project could be asked", []);
         }
 
@@ -155,7 +161,11 @@ public static class FindWords
         {
             return new FindNone(
                 $"Nothing older found for {words}",
-                result.Unread.Count > 0 ? [$"{OlderIn(result)}, so it may still be there."] : ["Everything was looked through now."]);
+                result.Unread.Count > 0 ? [$"{OlderIn(result)}, so it may still be there."]
+
+                    // Only what this page asked: a project that was missing before is not in it, and one that is missing now is named beside this.
+                    : missing.Count > 0 ? []
+                    : [$"All older messages in {Listed(result.Asked)} were looked through now."]);
         }
 
         return result.Whole
@@ -204,10 +214,56 @@ public static class FindWords
         return query.Numbers is [var one] ? $"Look for “{Plain(one.Exchange)}” in the messages" : null;
     }
 
+    /// <summary>Which of several numbers no project has, or null when each was found or a project may still have it.</summary>
+    /// <param name="result">What was found by number.</param>
+    /// <returns><c>No exchange #9999.</c></returns>
+    public static string? NotThere(FindResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (result.Hits.Count == 0 || result.Waiting.Count > 0 || result.Missing.Count > 0 || result.Unlisted is not null)
+        {
+            return null;
+        }
+
+        var gone = result.Query.Numbers
+            .Where(number => !result.Hits.Any(hit => hit.Line.ExchangeId == number.Exchange && (number.Project is null || hit.Project == number.Project)))
+            .Select(number => $"{number.Project}#{Plain(number.Exchange)}")
+            .ToList();
+
+        return gone.Count == 0 ? null : $"No exchange {Listed(gone, "or")}.";
+    }
+
+    /// <summary>What says that more conversations have the words than are listed, or null when none do.</summary>
+    /// <param name="result">What was found by words.</param>
+    /// <returns><c>3 more conversations have these words in the name. Add a word to see fewer.</c></returns>
+    public static string? More(FindResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.Answers.Sum(answer => answer.Page.ConversationsNotShown) switch
+        {
+            0 => null,
+            1 => "One more conversation has these words in the name. Add a word to see fewer.",
+            var many => $"{many} more conversations have these words in the name. Add a word to see fewer.",
+        };
+    }
+
+    /// <summary>The heading over the messages.</summary>
+    /// <param name="result">What was found by words.</param>
+    /// <returns>The words.</returns>
+    public static string Messages(FindResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.Older ? "Older messages, newest first" : "Messages, newest first";
+    }
+
     /// <summary>What a screen reader is told once, when the answers are in.</summary>
     /// <param name="result">What was found.</param>
+    /// <param name="opens">Whether Enter opens the one match, as in the list under the field. On the page it does not.</param>
     /// <returns><c>4 results. beta did not answer.</c></returns>
-    public static string Status(FindResult result)
+    public static string Status(FindResult result, bool opens)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -216,11 +272,11 @@ public static class FindWords
             : result.Count switch
             {
                 0 => string.Empty,
-                1 => result.OneMarked ? "One match. Enter opens it." : "One result.",
+                1 => !result.OneMarked ? "One result." : opens ? "One match. Enter opens it." : "One match.",
                 var many => $"{many} results.",
             };
 
-        return string.Join(' ', new[] { found, Missing(result) is { } missing ? missing.Title + "." : null, Asking(result) is { } asking ? asking + "." : null }
+        return string.Join(' ', new[] { found, NotThere(result), Missing(result) is { } missing ? missing.Title + "." : null, Asking(result) is { } asking ? asking + "." : null }
             .Where(part => !string.IsNullOrEmpty(part)));
     }
 

@@ -48,14 +48,28 @@
         var pressed = false, waiting = null;
 
         function put() {
-            if (waiting === null || pressed || results.contains(document.activeElement)) { return; }
-            results.replaceChildren(parsed(waiting));
+            if (waiting === null || pressed) { return; }
+
+            var made = parsed(waiting);
             waiting = null;
+
+            // The answers are asked for anew, so the first of them can say less than the page does already.
+            if (answered(made) < answered(results)) { return; }
+
+            // A link that was clicked, or reached with Tab, keeps the focus across the change.
+            var on = results.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
+            results.replaceChildren(made);
+            var again = on && Array.prototype.find.call(results.querySelectorAll("a[href]"), function (one) { return one.getAttribute("href") === on; });
+            if (again) { again.focus({ preventScroll: true }); }
+        }
+
+        function answered(part) {
+            var one = part.querySelector("[data-gf-answered]");
+            return one ? Number(one.getAttribute("data-gf-answered")) : 0;
         }
 
         results.addEventListener("pointerdown", function () { pressed = true; });
         ["pointerup", "pointercancel"].forEach(function (name) { window.addEventListener(name, function () { pressed = false; setTimeout(put, 50); }); });
-        results.addEventListener("focusout", function () { setTimeout(put, 0); });
         follow(results.getAttribute("data-live"), undefined, function (html) { waiting = html; put(); }).catch(function () { });
     })();
 
@@ -97,7 +111,7 @@
     var form = wrap.querySelector("[data-gf-form]"), panel = wrap.querySelector("[data-gf-panel]"), said = wrap.querySelector("[data-gf-said]");
     var clear = wrap.querySelector("[data-gf-clear]"), back = wrap.querySelector("[data-gf-close]"), hint = wrap.querySelector("[data-gf-slash]");
     var asked = null, shown = null, abort = null, timer = 0, saying = 0;
-    var marked = null, chosen = false, onList = false, pressing = false;
+    var marked = null, chosen = false, onList = false, pressing = false, held = null;
 
     field.setAttribute("role", "combobox");
     field.setAttribute("aria-autocomplete", "list");
@@ -123,6 +137,7 @@
         asked = shown = null;
         mark(null, false);
         onList = pressing = false;
+        held = null;
         panel.hidden = true;
         panel.replaceChildren();
         said.textContent = "";
@@ -147,13 +162,17 @@
     }
 
     // Puts a new drawing in. While a line is marked by hand, or a pointer is on the list, what is there keeps its place:
-    // new lines go after the old ones, and what is said of the projects after the list.
+    // new lines go after the old ones, and what is said of the projects after the list. While a line is pressed nothing is
+    // put in at all: the press would lose the line it is on, and lead nowhere.
     function put(html, whose) {
         if (asked !== whose) { return; }
+        if (pressing) { held = [html, whose]; return; }
+
+        held = null;
 
         var made = parsed(html), list = made.querySelector("[data-gf-list]"), old = panel.querySelector("[data-gf-list]");
 
-        if (shown === whose && list && old && (chosen || onList || pressing)) {
+        if (shown === whose && list && old && (chosen || onList)) {
             var groups = [];
 
             old.querySelectorAll("[data-gf-group]").forEach(function (was) {
@@ -219,7 +238,7 @@
 
         var number = /#\s*\d+\s*$|^\s*(exchanges?\s+)?\d+\s*$/i.test(typed);
 
-        if (!number && typed.length < 3) { own("data-gf-nothing"); return; }
+        if (!number && typed.length < Number(field.getAttribute("data-gf-fewest"))) { own("data-gf-nothing"); return; }
 
         // What stands there is about other words now: Enter must not open it.
         mark(null, false);
@@ -376,7 +395,7 @@
     panel.addEventListener("pointerover", function (e) { onList = e.pointerType !== "touch" && !!e.target.closest("[data-gf-list]"); });
     panel.addEventListener("pointerleave", function () { onList = false; });
     panel.addEventListener("pointerdown", function (e) { pressing = !!e.target.closest("[data-gf-list]"); });
-    ["pointerup", "pointercancel"].forEach(function (name) { window.addEventListener(name, function () { setTimeout(function () { pressing = false; }, 50); }); });
+    ["pointerup", "pointercancel"].forEach(function (name) { window.addEventListener(name, function () { setTimeout(function () { pressing = false; if (held) { put(held[0], held[1]); } }, 50); }); });
 
     document.addEventListener("pointerdown", function (e) { if (!over && !panel.hidden && !wrap.contains(e.target)) { close(); } });
     wrap.addEventListener("focusout", function (e) {
