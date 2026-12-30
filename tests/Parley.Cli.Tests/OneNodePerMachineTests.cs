@@ -339,6 +339,71 @@ public sealed class OneNodePerMachineTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_stop_in_this_machines_own_project_goes_with_it_though_another_place_of_the_name_is_joined()
+    {
+        // The name was still reached, at the address, so nothing let go of what the own broker had said (review, lens 1 round 27).
+        using var gammaStore = ParleyDatabase.OpenInMemory();
+        await using var gamma = LoopbackOperator.Start(gammaStore);
+        _ = await CheckoutAsync(new JsonObject
+        {
+            ["alpha"] = new JsonObject(),
+            ["gamma"] = new JsonObject { ["broker"] = gamma.Address },
+        });
+        var registry = JsonNode.Parse(await File.ReadAllTextAsync(Registry, Ct))!.AsObject();
+        registry["agents"]![AgentIdentity.Mint().ToString()] =
+            Agent("orders", new JsonObject { ["alpha"] = new JsonObject { ["broker"] = _beta.Address } });
+        await ReplaceRegistryAsync(registry);
+
+        foreach (var broker in new[] { _alpha, gamma })
+        {
+            _ = await broker.Runtime.UseConnectionAsync(
+                (connection, _, token) => new AgentRepository(connection).RegisterIfAbsentAsync(
+                    new AgentRecord(
+                        Billing, "claude-code", AgentTier.Full, Path.Combine(_root, "billing"), null, null, false, AgentStatus.Active),
+                    token),
+                Ct);
+        }
+
+        var residents = new ConcurrentDictionary<AgentIdentity, ResidentAgent>();
+        IReadOnlyList<ProjectSettings> described = [Alpha];
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var node = MachineNode.RunAsync(
+            Registry, () => Volatile.Read(ref described), TextWriter.Null, residents: residents, keepTrying: true,
+            cancellationToken: stopping.Token, interval: TimeSpan.FromMilliseconds(200));
+
+        try
+        {
+            await UntilAsync(
+                () => _alpha.Runtime.Nodes.Contains(NodeCatalogue.Machine) && gamma.Runtime.Nodes.Contains(NodeCatalogue.Machine),
+                "the node did not join both brokers");
+            _ = await new BrokerClient(_alpha.Operators).StopAsync(Billing, "a test", cancellationToken: Ct);
+            await Task.Delay(500, Ct);
+
+            var asked = new BrokerClient(gamma.Operators);
+            _ = await asked.StartAsync(Billing, "a test", Ct);
+            await Task.Delay(1000, Ct);
+            Assert.Empty(residents);
+
+            Volatile.Write(ref described, []);
+            await UntilAsync(() => _beta.Runtime.Nodes.Contains(NodeCatalogue.Machine), "the one at the address was not joined");
+            await Task.Delay(500, Ct);
+
+            _ = await asked.StartAsync(Billing, "a test", Ct);
+            await UntilAsync(() => residents.Values.Any(resident => resident.IsAlive), "it was still held by a project that is gone");
+        }
+        finally
+        {
+            await stopping.CancelAsync();
+            _ = await node;
+
+            foreach (var resident in residents.Values)
+            {
+                await resident.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
     public async Task A_project_whose_file_is_being_written_is_not_taken_for_one_that_was_removed()
     {
         ProjectManifest.Write(_root, [Alpha with { Store = Path.Combine(_root, "alpha.db") }]);

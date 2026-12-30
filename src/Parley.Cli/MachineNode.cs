@@ -179,6 +179,7 @@ public static class MachineNode
         var ended = new Dictionary<string, string>(StringComparer.Ordinal);
         var said = new HashSet<string>(StringComparer.Ordinal);
         var joinedOnce = new HashSet<string>(StringComparer.Ordinal);
+        var ownOnce = new HashSet<string>(StringComparer.Ordinal);
         var code = 0;
 
         var keeper = new ConnectionKeeper(Ssh.Find(), Connections.Beside(catalogueFile), output) { NodeStops = cancellationToken };
@@ -247,6 +248,13 @@ public static class MachineNode
                     _ = joinedOnce.Remove(project);
                 }
 
+                // This machine's own one has gone, and one of the name elsewhere is joined now: what the own broker said is over too.
+                foreach (var project in ownOnce.Where(project => !own.Contains(project)).ToList())
+                {
+                    NodeCommand.ForgetProject(project, residents, ownOnly: true);
+                    _ = ownOnce.Remove(project);
+                }
+
                 foreach (var (project, endpoint) in joinable)
                 {
                     if (running.ContainsKey(project)
@@ -257,6 +265,12 @@ public static class MachineNode
 
                     ended.Remove(project);
                     _ = joinedOnce.Add(project);
+
+                    if (own.Contains(project))
+                    {
+                        _ = ownOnce.Add(project);
+                    }
+
                     running[project] = Joined.Start(
                         project, endpoint, own.Contains(project), catalogueFile, output, residents, keepTrying, cancellationToken);
                 }
