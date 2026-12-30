@@ -229,7 +229,7 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
         var page = await GetAsync(client, $"/Projects/Enrol?project=beta&agent={Network}");
 
         Assert.DoesNotContain("already in beta", page, StringComparison.Ordinal);
-        Assert.Contains("beta on another computer", page, StringComparison.Ordinal);
+        Assert.Contains("Moves from", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Those stay as they are.", page, StringComparison.Ordinal);
 
         const string Leaves = "It is in the beta of another computer now, and leaves that one. What it owes there stays there. "
@@ -240,6 +240,13 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
         var ticked = $"/Projects/IncludeMany?agent=network@{MachineName.Current}&project=";
         Assert.Contains(Leaves, await GetAsync(client, ticked + "beta"), StringComparison.Ordinal);
         Assert.DoesNotContain("another computer now", await GetAsync(client, ticked + "alpha"), StringComparison.Ordinal);
+
+        // By its folder, alone and in a list, the page knew the agent by neither its name here nor its project.
+        var folder = Uri.EscapeDataString(Workspace);
+        Assert.Contains(Leaves, await GetAsync(client, $"/Projects/Enrol?project=beta&workspace={folder}&role=network"), StringComparison.Ordinal);
+        var list = await GetAsync(client, $"/Projects/Enrol?project=beta&folder={Uri.EscapeDataString(Path.GetDirectoryName(Workspace)!)}");
+        Assert.Contains(Leaves, list, StringComparison.Ordinal);
+        Assert.Contains("already an agent", list, StringComparison.Ordinal);
     }
 
     [Fact]

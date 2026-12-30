@@ -1837,12 +1837,37 @@ public static class EnrollCommand
     {
         ArgumentNullException.ThrowIfNull(agents);
 
+        return Leaving(agents, project, alone: agents.Count == 1);
+    }
+
+    /// <summary>As <see cref="Leaving(IReadOnlyList{RegisteredAgent}, string)"/>, for repositories picked by their folders.</summary>
+    /// <param name="workspaces">The folders to enrol.</param>
+    /// <param name="registered">This machine's registry, as <see cref="Registered"/> reads it.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The sentences, or null when none of them holds an agent that leaves one.</returns>
+    /// <remarks>Which agent a folder holds is read as the enrolment reads it: by the identity in its launch configuration.</remarks>
+    public static string? LeavingFrom(IReadOnlyList<string> workspaces, IReadOnlyList<RegisteredAgent> registered, string project)
+    {
+        ArgumentNullException.ThrowIfNull(workspaces);
+        ArgumentNullException.ThrowIfNull(registered);
+
+        var held = workspaces
+            .Select(workspace => EnrollmentPlan.IdentityIn(Enrolment.ReadLaunchText(workspace)))
+            .Where(identity => identity.Known)
+            .ToHashSet();
+
+        return Leaving([.. registered.Where(agent => held.Contains(agent.Identity))], project, alone: workspaces.Count == 1);
+    }
+
+    private static string? Leaving(IReadOnlyList<RegisteredAgent> agents, string project, bool alone)
+    {
+
         var leaving = agents.Where(agent => agent.Elsewhere.Contains(project, StringComparer.Ordinal)).Select(agent => agent.Name).ToList();
 
         return leaving switch
         {
             [] => null,
-            [var one] => $"{(agents.Count == 1 ? "It" : one)} is in the {project} of another computer now, and leaves that one. "
+            [var one] => $"{(alone ? "It" : one)} is in the {project} of another computer now, and leaves that one. "
                 + $"What it owes there stays there. It cannot go back while this computer has a project of that name.",
             [.. var first, var last] => $"{string.Join(", ", first)} and {last} are in the {project} of another computer now, and leave that one. "
                 + "What they owe there stays there. They cannot go back while this computer has a project of that name.",

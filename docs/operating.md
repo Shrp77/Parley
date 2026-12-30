@@ -1343,8 +1343,8 @@ For example, you have changed the permissions of two agents and want them to pic
   once, and anything you do reaches it in all of this machine's projects.
 - **Projects on another machine's broker are named, not listed.** An agent here may also be in one
   (added with `parley enroll <folder> --into <project>`). A stop made here
-  keeps it from starting for them too. A stop you made on that machine ends only when you start the agent there,
-  or move it to this computer's own project of that name.
+  keeps it from starting for them too. A stop you made on that machine ends when you start the agent there,
+  take it out of that project, or move it to another project of that name.
 - **A stop or a restart lets the current turn finish**, however long that takes, as *Stopping and
   restarting an agent* above describes. The command returns as soon as it has asked. What the agent owes stays owed. To cut off an agent
   that is stuck, use the terminal or the web console, and turn off *Let agents finish first*.

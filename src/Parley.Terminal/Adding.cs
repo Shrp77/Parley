@@ -168,6 +168,13 @@ internal static class Adding
         + "it when a question arrives for it there"
         + $"{Environment.NewLine}{Environment.NewLine}{Starts}";
 
+    /// <summary>That the agent a folder holds leaves another computer's project of this name, or nothing.</summary>
+    /// <remarks>Said before <see cref="Describe"/>, since a description too long for the screen loses its end.</remarks>
+    internal static string Leaves(string workspace, string catalogueFile, string project) =>
+        EnrollCommand.LeavingFrom([workspace], EnrollCommand.Registered(catalogueFile), project) is { } leaving
+            ? $"{Safe.Text(leaving)}{Environment.NewLine}{Environment.NewLine}"
+            : string.Empty;
+
     /// <summary>The file in a repository that tells its agent how to work.</summary>
     /// <param name="workspace">The repository.</param>
     /// <returns><c>CLAUDE.md</c>, or <c>AGENTS.md</c> where only that one is there (SPEC.md §4.1.2).</returns>
@@ -587,7 +594,8 @@ internal static class Adding
 
         var asking = Prompting.Choose(
             ConfirmTitle,
-            Describe(workspace, catalogue.Required(), project.Name.Value)
+            Leaves(workspace, catalogue.Required(), project.Name.Value)
+            + Describe(workspace, catalogue.Required(), project.Name.Value)
             + Environment.NewLine
             + Environment.NewLine
             + (catalogue.Exists()

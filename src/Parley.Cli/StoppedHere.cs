@@ -23,6 +23,10 @@ internal sealed class StoppedHere
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<(string Project, string Place), HashSet<AgentIdentity>> _said = [];
+
+    // Of agents that were in the project nowhere when they were named: these count once the agent is in it, which the start that asks
+    // finds out from the registry (In), and touch nothing that another project's start waits for.
+    private readonly Dictionary<(string Project, string Place), HashSet<AgentIdentity>> _aside = [];
     private readonly Dictionary<(string Project, string Place), CancellationToken> _speaking = [];
     private readonly Dictionary<AgentIdentity, List<(string? Project, Func<Task> Ask, CancellationToken Until)>> _declined = [];
 
@@ -31,9 +35,14 @@ internal sealed class StoppedHere
     /// <param name="stopped">Whom it says the person has stopped.</param>
     /// <param name="place">The address it is joined at, or empty for this machine's own project.</param>
     /// <param name="there">The agents that are in the project at that place, or null where that is not known.</param>
+    /// <param name="aside">Whom else it says the person has stopped, who are in the project nowhere on this machine.</param>
     /// <returns>Those that no broker says are stopped any more, and that a start or a turn was declined for meanwhile.</returns>
     public IReadOnlyList<AgentIdentity> Say(
-        string project, IEnumerable<AgentIdentity> stopped, string place = "", IEnumerable<AgentIdentity>? there = null)
+        string project,
+        IEnumerable<AgentIdentity> stopped,
+        string place = "",
+        IEnumerable<AgentIdentity>? there = null,
+        IEnumerable<AgentIdentity>? aside = null)
     {
         lock (_lock)
         {
@@ -50,7 +59,14 @@ internal sealed class StoppedHere
                         _ = before.Add(agent);
                     }
                 }
+
+                foreach (var (_, elsewhere) in _aside.Where(said => said.Key.Project == project && said.Key.Place != place))
+                {
+                    _ = elsewhere.Remove(agent);
+                }
             }
+
+            _aside[(project, place)] = aside?.ToHashSet() ?? [];
 
             // What was declined before a new stop is undone by it, as a stop undoes the starts asked before it.
             foreach (var again in now.Except(before))
@@ -97,6 +113,7 @@ internal sealed class StoppedHere
                 _ = _speaking.Remove(place);
                 before.UnionWith(_said[place]);
                 _ = _said.Remove(place);
+                _ = _aside.Remove(place);
             }
 
             return LetGo(before);
@@ -110,7 +127,7 @@ internal sealed class StoppedHere
     {
         lock (_lock)
         {
-            return [.. Saying(agent).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+            return [.. Saying(agent).Concat(_aside.Where(said => said.Value.Contains(agent)).Select(static said => said.Key.Project)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         }
     }
 

@@ -108,6 +108,24 @@ public sealed class StoppedHereTests
     }
 
     [Fact]
+    public void A_word_of_an_agent_that_is_in_the_project_nowhere_is_kept_and_touches_no_other_projects_start()
+    {
+        // It undid what another project had asked, or left it waiting for a word that counts for nothing (review, lens 2 round 14).
+        const string Devbox = "http://127.0.0.1:19999";
+        _ = _here.Say("beta", [Orders]);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+
+        _ = _here.Say("zeta", [], Devbox, there: [], aside: [Orders]);
+        Assert.Equal(["beta", "zeta"], _here.In(Orders));
+        Assert.Equal([Orders], _here.Say("beta", []));
+        Assert.NotNull(_here.TakeDeclined(Orders));
+
+        // Its own place's word takes its place, as it does of any other.
+        _ = _here.Say("zeta", [], there: [Orders]);
+        Assert.Empty(_here.In(Orders));
+    }
+
+    [Fact]
     public void This_machines_own_project_goes_without_what_another_place_of_the_name_said()
     {
         // The loop for the address had ended while the own project was there, and its word went with it (review, lens 1 round 26).

@@ -6,6 +6,7 @@ using Parley.Configuration;
 using Parley.Core;
 using Parley.Store;
 using System.Text.Json.Nodes;
+using Parley.Setup;
 using Xunit;
 
 namespace Parley.Terminal.Tests;
@@ -205,6 +206,15 @@ public sealed class PickingFromTheRegistryTests : IAsyncDisposable
 
         driving.Row(asking.Choices, Adding.NotNow);
         await driving.PressThenSettleAsync(Key.Enter, () => shell.Settled);
+
+        // By its folder it says so too, alone and in a list (review, lens 3 round 16).
+        Assert.StartsWith("It is in the acme of another computer now", Adding.Leaves(Workspace, RegistryPath, "acme"), StringComparison.Ordinal);
+        Assert.Empty(Adding.Leaves(Workspace, RegistryPath, "beta"));
+
+        ProjectSettings acme = new(ProjectName.Create("acme"), "acme.db", "http://127.0.0.1:1", null);
+        EnrollmentEntry[] ticked = [new(Workspace, "network", null, Unattended: false), new(Path.GetTempPath(), "orders", null, Unattended: false)];
+        Assert.Contains("network is in the acme of another computer now", Onboarding.Asked(ticked, acme, RegistryPath), StringComparison.Ordinal);
+        Assert.DoesNotContain("another computer", Onboarding.Asked(ticked[1..], acme, RegistryPath), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -346,7 +346,7 @@ public static class NodeCommand
                                 Stops.GetOrCreateValue(residents).Speaks(
                                     project ?? string.Empty, cancellationToken, PlaceOf(onlyAt, ownAddress));
                                 TakeStopped(
-                                    command.Joined.Stopped, await ReadWholeAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
+                                    command.Joined.Stopped, catalogue, project, residents, onlyAt, ownAddress, await ReadWholeAsync().ConfigureAwait(false));
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
                                     atAddress: onlyAt is not null && project is not null && !string.Equals(onlyAt, ownAddress, StringComparison.Ordinal))
@@ -471,7 +471,7 @@ public static class NodeCommand
 
                             case Wire.NodeCommand.CommandOneofCase.Stopped:
                                 TakeStopped(
-                                    command.Stopped, await ReadWholeAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
+                                    command.Stopped, catalogue, project, residents, onlyAt, ownAddress, await ReadWholeAsync().ConfigureAwait(false));
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.CarryOn:
@@ -2397,46 +2397,49 @@ public static class NodeCommand
     /// an agent that is in the project at another place.
     /// </param>
     /// <param name="ownAddress">Where this machine's own project of that name is, or null.</param>
+    /// <param name="now">This machine's registry as it is now, or null when it could not be read.</param>
     internal static void TakeStopped(
         Wire.StoppedAgents? stopped,
         NodeCatalogue catalogue,
         string? project,
         ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
         string? onlyAt = null,
-        string? ownAddress = null)
+        string? ownAddress = null,
+        NodeCatalogue? now = null)
     {
         IReadOnlyList<AgentIdentity>? there = null;
         IReadOnlyList<AgentIdentity> elsewhere = [];
 
         if (onlyAt is not null && project is not null)
         {
-            var whole = catalogue.StartableIn(project);
-
-            catalogue = catalogue.OnlyAt(project, onlyAt, ownAddress);
+            catalogue = (now ?? catalogue).OnlyAt(project, onlyAt, ownAddress);
             there = catalogue.StartableIn(project);
-            elsewhere = [.. whole.Except(there)];
+            elsewhere = [.. (now?.StartableIn(project) ?? []).Except(there)];
         }
 
         var named = new List<AgentIdentity>();
+        var aside = new List<AgentIdentity>();
 
         foreach (var entry in stopped?.Agents ?? [])
         {
             if (AgentIdentity.TryRead(entry.Identity, out var said)
                 || (AgentName.TryCreate(entry.Agent, out var agent) && Resolve(catalogue, project, agent, string.Empty, out said, out _)))
             {
-                // One that is in the project nowhere is kept: it may be taken out and put back before this node looks again.
-                if (elsewhere.Contains(said))
+                if (there?.Contains(said) != false)
                 {
-                    continue;
+                    named.Add(said);
                 }
-
-                named.Add(said);
+                else if (now is not null && !elsewhere.Contains(said))
+                {
+                    // In the project nowhere: it may be put back before this node looks again.
+                    aside.Add(said);
+                }
             }
         }
 
         var here = Stops.GetOrCreateValue(residents);
 
-        foreach (var identity in here.Say(project ?? string.Empty, named, PlaceOf(onlyAt, ownAddress), there))
+        foreach (var identity in here.Say(project ?? string.Empty, named, PlaceOf(onlyAt, ownAddress), there, aside))
         {
             _ = Observed(AgainAsync(here, identity));
         }
