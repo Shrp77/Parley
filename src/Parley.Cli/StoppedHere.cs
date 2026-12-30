@@ -78,15 +78,16 @@ internal sealed class StoppedHere
 
     /// <summary>Drops the word of a project that is no longer on this machine, unless a loop still brings it.</summary>
     /// <param name="project">The project.</param>
+    /// <param name="ownOnly">Whether only this machine's own project has gone, so that what another place of the name said stands.</param>
     /// <returns>As <see cref="Say"/>.</returns>
     /// <remarks>A project moved to another broker under its own name may be joined there before the old loop is seen to have ended.</remarks>
-    public IReadOnlyList<AgentIdentity> Forget(string project)
+    public IReadOnlyList<AgentIdentity> Forget(string project, bool ownOnly = false)
     {
         lock (_lock)
         {
             var before = new HashSet<AgentIdentity>();
 
-            foreach (var place in _said.Keys.Where(said => said.Project == project).ToList())
+            foreach (var place in _said.Keys.Where(said => said.Project == project && (!ownOnly || said.Place.Length == 0)).ToList())
             {
                 if (_speaking.TryGetValue(place, out var loop) && !loop.IsCancellationRequested)
                 {

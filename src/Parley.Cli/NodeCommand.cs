@@ -306,8 +306,10 @@ public static class NodeCommand
                 // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
                 // after an earlier move it still has the folder the agent was in then, which would end a move that stands. For a bounded
                 // time, as at a start (SPEC.md §11.6): this loop waits for it, and every agent's starts and stops wait for this loop.
+                async Task<NodeCatalogue?> ReadWholeAsync() => await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false);
+
                 async Task<NodeCatalogue?> ReadNowAsync() =>
-                    await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false) is not { } read ? null
+                    await ReadWholeAsync().ConfigureAwait(false) is not { } read ? null
                     : onlyAt is not null && project is not null ? read.OnlyAt(project, onlyAt, ownAddress)
                     : read;
 
@@ -344,7 +346,7 @@ public static class NodeCommand
                                 Stops.GetOrCreateValue(residents).Speaks(
                                     project ?? string.Empty, cancellationToken, PlaceOf(onlyAt, ownAddress));
                                 TakeStopped(
-                                    command.Joined.Stopped, await ReadNowAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
+                                    command.Joined.Stopped, await ReadWholeAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
                                     atAddress: onlyAt is not null && project is not null && !string.Equals(onlyAt, ownAddress, StringComparison.Ordinal))
@@ -469,7 +471,7 @@ public static class NodeCommand
 
                             case Wire.NodeCommand.CommandOneofCase.Stopped:
                                 TakeStopped(
-                                    command.Stopped, await ReadNowAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
+                                    command.Stopped, await ReadWholeAsync().ConfigureAwait(false) ?? catalogue, project, residents, onlyAt, ownAddress);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.CarryOn:
@@ -2391,8 +2393,8 @@ public static class NodeCommand
     /// <param name="project">The project that broker serves, or null for a node that serves whatever it is asked.</param>
     /// <param name="residents">The agents running here.</param>
     /// <param name="onlyAt">
-    /// The address the project is joined at, to which <paramref name="catalogue"/> is already narrowed, or null for a node that offers
-    /// every agent of it. Given, the broker's word counts for the agents that are in the project there and for no other.
+    /// The address the project is joined at, or null for a node that offers every agent of it. Given, the broker's word does not count for
+    /// an agent that is in the project at another place.
     /// </param>
     /// <param name="ownAddress">Where this machine's own project of that name is, or null.</param>
     internal static void TakeStopped(
@@ -2403,7 +2405,18 @@ public static class NodeCommand
         string? onlyAt = null,
         string? ownAddress = null)
     {
-        var there = onlyAt is null || project is null ? null : catalogue.StartableIn(project);
+        IReadOnlyList<AgentIdentity>? there = null;
+        IReadOnlyList<AgentIdentity> elsewhere = [];
+
+        if (onlyAt is not null && project is not null)
+        {
+            var whole = catalogue.StartableIn(project);
+
+            catalogue = catalogue.OnlyAt(project, onlyAt, ownAddress);
+            there = catalogue.StartableIn(project);
+            elsewhere = [.. whole.Except(there)];
+        }
+
         var named = new List<AgentIdentity>();
 
         foreach (var entry in stopped?.Agents ?? [])
@@ -2411,7 +2424,8 @@ public static class NodeCommand
             if (AgentIdentity.TryRead(entry.Identity, out var said)
                 || (AgentName.TryCreate(entry.Agent, out var agent) && Resolve(catalogue, project, agent, string.Empty, out said, out _)))
             {
-                if (there?.Contains(said) == false)
+                // One that is in the project nowhere is kept: it may be taken out and put back before this node looks again.
+                if (elsewhere.Contains(said))
                 {
                     continue;
                 }
@@ -2438,12 +2452,14 @@ public static class NodeCommand
     /// <summary>Lets go of what a project said of whom the person has stopped, once it is no longer on this machine (SPEC.md §11.1).</summary>
     /// <param name="project">The project, whose loop has ended.</param>
     /// <param name="residents">The agents running here.</param>
+    /// <param name="ownOnly">Whether only this machine's own project of that name has gone.</param>
     /// <remarks>Never for one that is only away: a stop ends by a word, and never by silence.</remarks>
-    internal static void ForgetProject(string project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+    internal static void ForgetProject(
+        string project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, bool ownOnly = false)
     {
         if (Stops.TryGetValue(residents, out var here))
         {
-            foreach (var identity in here.Forget(project))
+            foreach (var identity in here.Forget(project, ownOnly))
             {
                 _ = Observed(AgainAsync(here, identity));
             }

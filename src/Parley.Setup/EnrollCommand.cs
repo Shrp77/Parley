@@ -1546,10 +1546,13 @@ public static class EnrollCommand
                     "    tracked file shared with the checkout it belongs to.").ConfigureAwait(false);
             }
 
+            var moves = false;
+
             if (project is not null && byAddress is null
-                && MovesHere(listed, plan.Identity, project.Name, project.Endpoint, write) is { } moves)
+                && MovesHere(listed, plan.Identity, project.Name, project.Endpoint, write) is { } moving)
             {
-                said = [.. said, moves];
+                moves = true;
+                said = [.. said, moving];
             }
 
             foreach (var note in plan.Notes.Concat(said))
@@ -1560,7 +1563,7 @@ public static class EnrollCommand
             if (project is not null)
             {
                 await output.WriteLineAsync(
-                    $"  node.json: {(InProject(listed, plan.Identity, project.Name) ? "already in" : "include in")} "
+                    $"  node.json: {(moves ? "move to this computer's own" : InProject(listed, plan.Identity, project.Name) ? "already in" : "include in")} "
                     + $"{Quoting.Quoted(project.Name.Value)}").ConfigureAwait(false);
             }
 
@@ -1825,6 +1828,26 @@ public static class EnrollCommand
         && agents[identity.ToString()] is JsonObject agent
         && agent["projects"] is JsonObject projects
         && projects.ContainsKey(project.Value);
+
+    /// <summary>What a surface says, before it includes agents in this computer's own project, of those that leave another computer's one.</summary>
+    /// <param name="agents">The agents to include.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The sentences, or null when none of them leaves one.</returns>
+    public static string? Leaving(IReadOnlyList<RegisteredAgent> agents, string project)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        var leaving = agents.Where(agent => agent.Elsewhere.Contains(project, StringComparer.Ordinal)).Select(agent => agent.Name).ToList();
+
+        return leaving switch
+        {
+            [] => null,
+            [var one] => $"{(agents.Count == 1 ? "It" : one)} is in the {project} of another computer now, and leaves that one. "
+                + $"What it owes there stays there. It cannot go back while this computer has a project of that name.",
+            [.. var first, var last] => $"{string.Join(", ", first)} and {last} are in the {project} of another computer now, and leave that one. "
+                + "What they owe there stays there. They cannot go back while this computer has a project of that name.",
+        };
+    }
 
     /// <summary>That an agent leaves another computer's project for this computer's own one of the same name.</summary>
     /// <param name="agents">The registry's agents, before the change.</param>

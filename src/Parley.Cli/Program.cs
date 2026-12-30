@@ -1305,7 +1305,7 @@ if (verb == "serve" && rest.Length == 0)
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
             running: () => NodeCommand.Hosted(residents),
-            gone: project => NodeCommand.ForgetProject(project, residents),
+            gone: project => NodeCommand.ForgetProject(project, residents, ownOnly: true),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }

@@ -134,10 +134,10 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
                 <dt>Already in</dt>
                 <dd>@string.Join(", ", others)<span class="why">Those stay as they are.</span></dd>
             }
-            @if (picked.Elsewhere.Contains(Model.Project))
+            @if (EnrollCommand.Leaving([picked], Model.Project!) is { } leaving)
             {
                 <dt>Moves from</dt>
-                <dd>@Model.Project on another computer<span class="why">An agent is in one project of a name. It leaves that one for this computer's own.</span></dd>
+                <dd>@Model.Project on another computer<span class="why">@leaving</span></dd>
             }
         </dl>
 

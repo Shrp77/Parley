@@ -148,11 +148,26 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
         Assert.Empty(EnrollCommand.Offered(EnrollCommand.Registered(Registry), "test"));
         Assert.Contains($"It was in the test at {Elsewhere}. It moves to this computer's own project of that name.", output, StringComparison.Ordinal);
         Assert.Contains("What it owes there stays there. It cannot go back while", output, StringComparison.Ordinal);
+        Assert.Contains("node.json: move to this computer's own", output, StringComparison.Ordinal);
         Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
         Assert.Null(registry.ProjectsOf(Assert.Single(registry.Identities))["test"].Broker);
 
         // As it was told: not back, while this machine has one of that name.
         Assert.NotEqual(0, (await EnrollAsync(checkout, "--into", "test", Elsewhere, own)).Code);
+    }
+
+    [Fact]
+    public void Only_those_that_leave_another_computers_project_are_said_to()
+    {
+        static RegisteredAgent Agent(string name, params string[] elsewhere) =>
+            new(null, AgentIdentity.Mint(), name, ["test"], null) { Elsewhere = elsewhere };
+
+        Assert.Null(EnrollCommand.Leaving([Agent("orders"), Agent("billing", "other")], "test"));
+        Assert.StartsWith("billing is in the test of", EnrollCommand.Leaving([Agent("orders"), Agent("billing", "test")], "test"), StringComparison.Ordinal);
+        Assert.StartsWith(
+            "orders, billing and inventory are in the test of another computer now, and leave that one.",
+            EnrollCommand.Leaving([Agent("orders", "test"), Agent("billing", "test"), Agent("inventory", "test")], "test"),
+            StringComparison.Ordinal);
     }
 
     [Fact]

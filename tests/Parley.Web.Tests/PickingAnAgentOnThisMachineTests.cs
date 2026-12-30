@@ -231,6 +231,15 @@ public sealed class PickingAnAgentOnThisMachineTests : IDisposable
         Assert.DoesNotContain("already in beta", page, StringComparison.Ordinal);
         Assert.Contains("beta on another computer", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Those stay as they are.", page, StringComparison.Ordinal);
+
+        const string Leaves = "It is in the beta of another computer now, and leaves that one. What it owes there stays there. "
+            + "It cannot go back while this computer has a project of that name.";
+        Assert.Contains(Leaves, page, StringComparison.Ordinal);
+
+        // The usual way in: the Register dialog's ticks and All Agents lead to this page, which said it only after the move.
+        var ticked = $"/Projects/IncludeMany?agent=network@{MachineName.Current}&project=";
+        Assert.Contains(Leaves, await GetAsync(client, ticked + "beta"), StringComparison.Ordinal);
+        Assert.DoesNotContain("another computer now", await GetAsync(client, ticked + "alpha"), StringComparison.Ordinal);
     }
 
     [Fact]

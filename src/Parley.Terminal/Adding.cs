@@ -388,6 +388,7 @@ internal static class Adding
 
         return $"'{Safe.Text(agent.Name)}' joins '{Safe.Text(project)}' under the name it has on this machine, and runs in "
             + $"{Safe.Text(agent.Row?.Workspace)}.{Environment.NewLine}{Environment.NewLine}"
+            + (EnrollCommand.Leaving([agent], project) is { } leaving ? $"{Safe.Text(leaving)}{Environment.NewLine}{Environment.NewLine}" : string.Empty)
             + $"{Safe.Text(registryFile)}{Environment.NewLine}"
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
             + $"for it there{Environment.NewLine}{Environment.NewLine}Nothing else in the repository changes, except that "

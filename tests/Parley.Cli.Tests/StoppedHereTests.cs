@@ -107,6 +107,21 @@ public sealed class StoppedHereTests
         Assert.Equal(["alpha"], _here.In(Billing));
     }
 
+    [Fact]
+    public void This_machines_own_project_goes_without_what_another_place_of_the_name_said()
+    {
+        // The loop for the address had ended while the own project was there, and its word went with it (review, lens 1 round 26).
+        _ = _here.Say("alpha", [Orders], there: [Orders]);
+        _ = _here.Say("alpha", [Billing], "http://127.0.0.1:19999", [Billing]);
+
+        _ = _here.Forget("alpha", ownOnly: true);
+        Assert.Empty(_here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+
+        _ = _here.Forget("alpha");
+        Assert.Empty(_here.In(Billing));
+    }
+
     [Theory]
     [InlineData("alpha", false, true)]
     [InlineData("beta", false, false)] // retired in beta alone: what alpha asked for is still wanted
