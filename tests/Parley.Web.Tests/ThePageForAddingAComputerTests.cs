@@ -161,6 +161,12 @@ public sealed class ThePageForAddingAComputerTests
         Assert.DoesNotContain("name=\"again\"", first, StringComparison.Ordinal);
         Assert.DoesNotContain("name=\"had\"", first, StringComparison.Ordinal);
         Assert.Contains("name=\"had\"", await PageAsync(console, $"/Computers/Add?step=1&{Chosen}&had=devbox"), StringComparison.Ordinal);
+
+        // Also by the row of steps, which names no computer (review, round 3 lens 1 on f292d0ff).
+        console.Rows["inventory@laptop"] = Startable;
+        first = await PageAsync(console, $"/Computers/Add?step=1&{Chosen}&had=devbox&folder=C%3A%5Csrc%5Corders");
+        Assert.DoesNotContain("name=\"had\"", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"folder\"", first, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -184,6 +190,14 @@ public sealed class ThePageForAddingAComputerTests
         Assert.Contains("The file <code>parley-node.log</code> on laptop has the kind of tool it tried", stopped, StringComparison.Ordinal);
         Assert.Matches("<form method=\"post\" action=\"/Projects/ActMany\\?handler=Start\"><input type=\"hidden\" name=\"agent\" value=\"inventory@laptop\"", stopped);
         Assert.Contains("name=\"back\" value=\"/Computers/Add?step=7", stopped, StringComparison.Ordinal);
+
+        // Its process stays for the next work: it had a green tick then, and a start did nothing (review, round 3 lens 3 on f292d0ff).
+        console.Rows["inventory@laptop"] = row => (row.Presence, row.TurnsReported, row.LastTurnPermissionDenials) = (Wire.AgentPresence.Running, true, 2);
+        var runs = WebUtility.HtmlDecode(await PageAsync(console, address));
+        Assert.Contains("laptop is connected, but inventory stopped", runs, StringComparison.Ordinal);
+        Assert.Contains("/Projects/ActMany?act=restart&agent=inventory@laptop&within=catalogue", runs, StringComparison.Ordinal);
+        Assert.Contains("then restart the agent.", runs, StringComparison.Ordinal);
+        Assert.DoesNotContain("Start inventory again", runs, StringComparison.Ordinal);
 
         console.Rows["inventory@laptop"] = row => (row.Presence, row.TurnsReported, row.SetupProblem) = (
             Wire.AgentPresence.Startable, true, new Wire.SetupProblem { Kind = Wire.SetupProblemKind.RunnerSettingsUnreadable, Path = "settings.json" });

@@ -353,7 +353,7 @@ public sealed record AutostartPlan(
         : Setup.Supervisor.Unsupported;
 
     /// <summary>Where anybody on the computer may make a folder.</summary>
-    private static readonly string[] Temporary = ["/tmp", "/var/tmp", "/dev/shm", "/private/tmp", "/private/var/tmp"];
+    private static readonly string[] Temporary = ["/tmp", "/var/tmp", "/dev/shm", "/run/shm", "/private/tmp", "/private/var/tmp"];
 
     /// <summary>The folders an entry on Linux or macOS looks for programs in.</summary>
     /// <param name="path">The <c>PATH</c> of the terminal the entry is made in.</param>
@@ -383,8 +383,14 @@ public sealed record AutostartPlan(
     /// <remarks>A .NET unpacked in the person's own folder is found by this alone. Without it the entry's program ends at once, each time.</remarks>
     public static string? DotnetFolder(string? root) => root is not null && Lasts(root) ? root : null;
 
-    private static bool Lasts(string folder) =>
-        folder.StartsWith('/') && !folder.Any(char.IsControl) && !Temporary.Any(at => folder == at || folder.StartsWith(at + '/', StringComparison.Ordinal));
+    private static bool Lasts(string folder)
+    {
+        // One folder can be written in many ways, and a Mac does not tell large letters from small ones.
+        string[] parts = [.. folder.Split('/').Where(static part => part is not ("" or "."))];
+        var plain = '/' + string.Join('/', parts) + '/';
+
+        return folder.StartsWith('/') && !folder.Any(char.IsControl) && !parts.Contains("..") && !Temporary.Any(at => plain.StartsWith(at + '/', StringComparison.OrdinalIgnoreCase));
+    }
 
     private static List<(string Name, string Value)> Given(string? folders, string? dotnet) =>
         [.. folders is null ? Array.Empty<(string, string)>() : [("PATH", folders)], .. dotnet is null ? Array.Empty<(string, string)>() : [("DOTNET_ROOT", dotnet)]];

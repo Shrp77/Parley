@@ -87,7 +87,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                 "Turn on SSH", [why, $"On {here.Name}, open **System Settings**, **General**, **Sharing**, and turn on **Remote Login**."], [new SshIs(state)]),
             _ => new Part(
                 "Turn on SSH",
-                [why, $"On {here.Name}, open a terminal. Paste this and press Enter. It is for Debian and Ubuntu; on another Linux, install its OpenSSH server."],
+                [why, $"On {here.Name}, open a terminal. Paste this and press Enter. It is for Debian and Ubuntu; on another Linux, install its OpenSSH server.", "It asks for your password, and whether to continue: type **Y** and press Enter."],
                 [new Typed(true, "Terminal", "turn on SSH", ["sudo apt install openssh-server && sudo systemctl enable --now ssh"]), new SshIs(state)]),
         };
 
@@ -117,7 +117,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             ComputerSystem.Mac => [new Says($"On {here.Name}, open **System Settings**, **General**, **Sharing**, and turn off **Remote Login**.")],
             _ =>
             [
-                new Says($"On {here.Name}, open a terminal and paste this. It is for Debian and Ubuntu."),
+                new Says($"On {here.Name}, open a terminal and paste this. It is for Debian and Ubuntu. It may say that ssh.socket is still active. That one is turned off as well."),
                 new Typed(true, "Terminal", "turn SSH off", ["sudo systemctl disable --now ssh.socket ssh.service"]),
             ],
         },
@@ -432,13 +432,14 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
 
     /// <summary>What to do about an agent that stopped at something it may not do. The broker keeps how often, and the node’s log the kind of tool.</summary>
     /// <param name="computer">The computer it is on.</param>
+    /// <param name="runs">Whether its process still runs, and waits for work.</param>
     /// <returns>The words.</returns>
-    public string WhatItTried(string computer) =>
+    public string WhatItTried(string computer, bool runs) =>
         $"The file `parley-node.log` on {computer} has the kind of tool it tried, in brackets after the word **refused**, and not the command itself. "
         + (choices.System == ComputerSystem.Windows
             ? "Paste `%APPDATA%\\Parley` into File Explorer’s address bar there to find the file."
             : $"The file is in `{(choices.System == ComputerSystem.Mac ? "~/Library/Application Support/Parley" : "~/.config/Parley")}`.")
-        + $" Allow what it needs in {Or([.. choices.Agents.Select(type => type.Name)])}’s settings on {computer}, then start the agent again.";
+        + $" Allow what it needs in {Or([.. choices.Agents.Select(type => type.Name)])}’s settings on {computer}, then {(runs ? "restart the agent" : "start the agent again")}.";
 
     /// <summary>What to do about a command that Antigravity did not allow.</summary>
     /// <returns>The words.</returns>

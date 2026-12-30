@@ -40,14 +40,15 @@ public static partial class AntigravityRules
     {
         "powershell", "pwsh", "cmd", "call", "bash", "sh", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "busybox", "wsl", "sudo", "su", "doas", "runas", "start", "start-process",
         "saps", "ssh", "iex", "invoke-expression", "icm", "invoke-command", "eval", "exec", "command", "env", "xargs", "nohup", "nice", "time", "timeout", "watch", "mshta",
-        "rundll32", "wscript", "cscript", "conhost", "forfiles", "wmic", "setsid",
+        "rundll32", "wscript", "cscript", "conhost", "forfiles", "wmic", "setsid", "schtasks", "regsvr32", "explorer", "powershell_ise",
+        "start-job", "invoke-item", "ii",
     };
 
     /// <summary>Programs whose name alone allows all they can do.</summary>
     private static readonly HashSet<string> NeedAnotherWord = new(StringComparer.OrdinalIgnoreCase)
     {
         "git", "npm", "npx", "pnpm", "yarn", "node", "deno", "bun", "python", "py", "ruby", "perl", "php", "java", "dotnet", "go", "cargo", "mvn",
-        "gradle", "docker",
+        "gradle", "docker", "podman", "docker-compose", "uv",
     };
 
     /// <summary>Words that make the program before them run any script of the repository, or any image, until the next word names one.</summary>
@@ -162,7 +163,7 @@ public static partial class AntigravityRules
         // python3.12 is python, as bash.exe is bash, and Windows leaves out a dot at the end.
         var program = Version().Replace(Extension().Replace(words[0][(words[0].LastIndexOfAny(['/', '\\']) + 1)..].TrimEnd('.'), string.Empty), string.Empty);
 
-        if (RunAnything.Contains(program) || (program.Equals("docker", StringComparison.OrdinalIgnoreCase) && words.Length > 1 && RunANamed.Contains(words[1])))
+        if (RunAnything.Contains(program) || (program.ToLowerInvariant() is "docker" or "podman" or "docker-compose" && words.Length > 1 && RunANamed.Contains(words[1])))
         {
             return $"This can’t be used: {shown}. It can run any other program. Name the command itself.";
         }
@@ -191,7 +192,8 @@ public static partial class AntigravityRules
     private static string Example(string program) => program.ToLowerInvariant() switch
     {
         "git" => "git diff",
-        "node" or "deno" or "bun" or "ruby" or "perl" or "php" or "java" or "docker" => "make test",
+        "node" or "deno" or "bun" or "ruby" or "perl" or "php" or "java" or "docker" or "podman" or "docker-compose" => "make test",
+        "uv" => "uv run pytest",
         "python" or "py" => $"{program.ToLowerInvariant()} -m pytest",
         "npx" => "npx jest",
         _ => $"{program.ToLowerInvariant()} test",

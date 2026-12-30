@@ -68,12 +68,13 @@ internal sealed class Ssh : ISsh
 {
     /// <summary>What the other computer runs.</summary>
     /// <remarks>
-    /// <b>Two lines, because that is what every shell reads</b>: PowerShell before 7 has no <c>||</c>, and <c>cmd</c> stops at the end of the first.
-    /// The second is for a sign-in on Linux or macOS that does not know the folder of .NET's tools: SSH starts in the account's own folder. Where the
-    /// first was found, nothing is left for the second to read, and <c>--accept</c> then says nothing. That one was not found goes with the
+    /// <b>A line for each way, because that is what every shell reads</b>: PowerShell before 7 has no <c>||</c>, and <c>cmd</c> stops at the end of the first.
+    /// The second is for a sign-in on Linux or macOS that does not know the folder of .NET's tools: SSH starts in the account's own folder. The
+    /// third is for one that does not know .NET itself, where that is in the folder Microsoft's own script puts it. Where one of them
+    /// was found, nothing is left for the next to read, and <c>--accept</c> then says nothing. That one was not found goes with the
     /// answer, where nobody is shown it.
     /// </remarks>
-    internal const string Accepts = "parley connect --accept 2>&1\n.dotnet/tools/parley connect --accept 2>&1";
+    internal const string Accepts = "parley connect --accept 2>&1\n.dotnet/tools/parley connect --accept 2>&1\nDOTNET_ROOT=$HOME/.dotnet .dotnet/tools/parley connect --accept 2>&1";
 
     /// <summary>The most of an answer that is read.</summary>
     internal const int MostRead = 64 * 1024;

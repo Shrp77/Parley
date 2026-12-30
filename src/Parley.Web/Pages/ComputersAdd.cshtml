@@ -236,7 +236,7 @@
         case AddChoices.Choose:
             <form method="get" action="@AddChoices.Path">
                 @* Whoever has added a computer and comes back here begins with the next one. *@
-                @{ Hidden(AddChoices.Types, ["os", AddChoices.ProjectField, .. chosen.Again is null ? Array.Empty<string>() : ["again", "had", "away", "missed"]]); }
+                @{ Hidden(AddChoices.Types, ["os", AddChoices.ProjectField, .. Model.Added ? ["again", "had", "away", "missed", "folder", "tool", "other"] : Array.Empty<string>()]); }
                 <div class="mem-card">
                     <p class="mem-soft ap-lead">Parley runs on the computer @here. Agents on another computer can work in your projects too. Have both computers at hand, on the same network. You paste some commands on each.</p>
                     <fieldset>
@@ -353,11 +353,11 @@
                             }
                             else if (one.Stopped is { } stopped)
                             {
-                                <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div><form method="post" asp-page="/Projects/ActMany" asp-page-handler="Start"><input type="hidden" name="agent" value="@stopped.Agent.Name.Value" /><input type="hidden" name="within" value="@stopped.Project" /><input type="hidden" name="back" value="@chosen.Address(chosen.Step)" /><button class="button">Start @stopped.Agent.Name.Role again</button></form></div>
-                                <p class="mem-soft">@Marked.Html(words.WhatItTried(computer.Name)) <a href="@AgentPage(stopped)">See @stopped.Agent.Name.Role</a></p>
+                                <div class="ap-wait">@AddIcons.Warning<div><h2>@computer.Name is connected, but @stopped.Agent.Name.Role stopped</h2><p class="mem-soft">It tried something you have not allowed, and stopped without an answer.</p></div>@* Its process waits for the next work after a turn, and a start does nothing to one that runs. *@@if (stopped.Agent.Presence == Parley.Core.AgentPresence.Running) {<a class="button" href="@Parley.Web.Pages.Projects.ActManyModel.Ask(Parley.Client.Views.AgentAct.Restart, [stopped.Agent.Name.Value], chosen.Address(chosen.Step), stopped.Project)" data-act-ask>Restart @stopped.Agent.Name.Role</a>} else {<form method="post" asp-page="/Projects/ActMany" asp-page-handler="Start"><input type="hidden" name="agent" value="@stopped.Agent.Name.Value" /><input type="hidden" name="within" value="@stopped.Project" /><input type="hidden" name="back" value="@chosen.Address(chosen.Step)" /><button class="button">Start @stopped.Agent.Name.Role again</button></form>}</div>
+                                <p class="mem-soft">@Marked.Html(words.WhatItTried(computer.Name, stopped.Agent.Presence == Parley.Core.AgentPresence.Running)) <a href="@AgentPage(stopped)">See @stopped.Agent.Name.Role</a></p>
                                 @if (chosen.Seven)
                                 {
-                                    <p class="mem-soft">If it runs on Antigravity, look at its settings file first. What the agent was asked to do is kept.</p>
+                                    <p class="mem-soft">@(chosen.Agents.Count > 1 ? "If it runs on Antigravity, look at its settings file first." : "Look at Antigravity’s settings file first.") What the agent was asked to do is kept.</p>
                                     <ul class="ap-causes">
                                         @{ await Cause(1, "Antigravity does not allow Parley’s tools", $"This is the most common one at a first start. Look for `mcp(parley/*)` in the settings file. If it is not there, do step {words.Shown(AddChoices.SetUp)}, part 4 again.", [], AddChoices.SetUp); }
                                         @{ await Cause(2, "It tried a command you have not allowed", words.CommandNotAllowed(), [], AddChoices.SetUp); }

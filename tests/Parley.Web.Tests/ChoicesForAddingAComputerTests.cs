@@ -155,8 +155,8 @@ public sealed class ChoicesForAddingAComputerTests
     {
         var words = new StepWords(Read($"?step=7&os={system}&into=storefront&had=devbox&agent=agy"), new MemoryConsole.PretendComputer(), "0.89.0");
 
-        Assert.Contains($"`{folder}`", words.WhatItTried("laptop"), StringComparison.Ordinal);
-        Assert.Contains("Allow what it needs in Antigravity’s settings on laptop", words.WhatItTried("laptop"), StringComparison.Ordinal);
+        Assert.Contains($"`{folder}`", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
+        Assert.Contains("Allow what it needs in Antigravity’s settings on laptop", words.WhatItTried("laptop", runs: false), StringComparison.Ordinal);
         Assert.Contains(command, words.CommandNotAllowed(), StringComparison.Ordinal);
     }
 
@@ -204,11 +204,17 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("windows", @"C:\Program Files (x86)\x", null)]
     [InlineData("windows", @"C:\Program Files Work\orders", @"C:\Program Files Work\orders")]
     [InlineData("windows", @"C:\Users\you\.ssh", null)]
+    [InlineData("windows", @"C:\Users\you\AppData\Roaming\x", null)]
+    [InlineData("windows", @"C:\PROGRA~1\x", null)]
+    [InlineData("windows", @"C:\src\~orders", @"C:\src\~orders")]
     [InlineData("windows", @"C:\Users\you\src\.orders", @"C:\Users\you\src\.orders")]
     [InlineData("linux", "/etc/ssh", null)]
     [InlineData("linux", "/usr/lib", null)]
     [InlineData("linux", "/home/you/.ssh", null)]
     [InlineData("linux", "/mnt/c/Users/you", null)]
+    [InlineData("linux", "/mnt/c/Users/you/.ssh", null)]
+    [InlineData("linux", "/mnt/c/Users/you/src/orders", "/mnt/c/Users/you/src/orders")]
+    [InlineData("linux", "/mnt/c/Windows/System32", null)]
     [InlineData("linux", "/mnt/c", null)]
     [InlineData("linux", "/mnt/c/src/orders", "/mnt/c/src/orders")]
     [InlineData("linux", "/usr/local/src/orders", "/usr/local/src/orders")]
@@ -217,6 +223,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("mac", "/Users/you/src/orders", "/Users/you/src/orders")]
     [InlineData("mac", "/Users/you", null)]
     [InlineData("mac", "/users/you", null)]
+    [InlineData("mac", "/Users/you/Library/LaunchAgents", null)]
     [InlineData("mac", "/private/etc", null)]
     [InlineData("mac", "/Applications/Orders.app/Contents", null)]
     [InlineData("mac", "/Applications/MAMP/htdocs/orders", "/Applications/MAMP/htdocs/orders")]
@@ -243,6 +250,7 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("npm run lint", "npm run lint")]
     [InlineData("./gradlew test", "./gradlew test")]
     [InlineData("tox", "tox")]
+    [InlineData("uv run pytest", "uv run pytest")]
     public void A_plain_command_is_taken(string typed, string command)
     {
         Assert.True(AntigravityRules.TryRead(typed, out var commands, out var problem));
@@ -266,6 +274,8 @@ public sealed class ChoicesForAddingAComputerTests
     [InlineData("wsl make", "It can run any other program")]
     [InlineData("nohup make", "It can run any other program")]
     [InlineData("docker run x", "It can run any other program")]
+    [InlineData("podman run x", "It can run any other program")]
+    [InlineData("uv run", "such as uv run pytest")]
     [InlineData("npm run", "such as npm test")]
     [InlineData("python3.12 -c x", "such as python -m pytest")]
     [InlineData("npm", "such as npm test")]

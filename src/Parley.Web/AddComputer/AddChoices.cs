@@ -322,11 +322,11 @@ public sealed partial record AddChoices
             return null;
         }
 
-        // Windows leaves out the dots and spaces at the end of a name, so that one of dots alone is the folder above it.
+        // Windows leaves out the dots and spaces at the end of a name, so that one of dots alone is the folder above it. PROGRA~1 is its short name for another.
         if (!(windows ? WindowsFolder() : UnixFolder()).IsMatch(folder)
-            || folder.Split(windows ? '\\' : '/').Any(part => part is "." or ".." || (windows && part.Length > 0 && part[^1] is '.' or ' ')))
+            || folder.Split(windows ? '\\' : '/').Any(part => part is "." or ".." || (windows && part.Length > 0 && (part[^1] is '.' or ' ' || ShortName().IsMatch(part)))))
         {
-            problem = windows ? @"Give the full path, such as C:\src\orders, without quotes or brackets." : "Give the full path, such as /home/you/src/orders, without quotes or brackets.";
+            problem = $"Give the full path, such as {(windows ? @"C:\src\orders" : system == ComputerSystem.Mac ? "/Users/you/src/orders" : "/home/you/src/orders")}, without quotes or brackets.";
 
             return null;
         }
@@ -344,6 +344,9 @@ public sealed partial record AddChoices
     [GeneratedRegex(@"\A(?:/" + FolderName + @"){1,40}\z", RegexOptions.CultureInvariant)]
     private static partial Regex UnixFolder();
 
+    [GeneratedRegex(@"~[0-9]+(?:\.[^.]*)?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ShortName();
+
     [GeneratedRegex(@"\A[A-Za-z]:\z", RegexOptions.CultureInvariant)]
     private static partial Regex Drive();
 
@@ -351,11 +354,11 @@ public sealed partial record AddChoices
     private static partial Regex WindowsHome();
 
     // The folders of the system, and all in them: no repository is there, and what is changed there changes the computer. So it is with the
-    // folders beginning with a dot in somebody's own, such as .ssh. A Mac does not tell large letters from small ones.
-    [GeneratedRegex(@"\A[A-Za-z]:\\+(?:(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:\\|\z)|Users\\+[^\\]+\\+\.)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // folders beginning with a dot in somebody's own, such as .ssh, and with those that programs keep there. A Mac does not tell large letters from small ones.
+    [GeneratedRegex(@"\A[A-Za-z]:\\+(?:(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:\\|\z)|Users\\+[^\\]+\\+(?:\.|AppData(?:\\|\z)))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex WindowsSystem();
 
-    [GeneratedRegex(@"\A/+(?:(?:etc|private/+etc|bin|sbin|lib|lib64|boot|dev|proc|sys|System|Library(?!/+WebServer/+Documents/)|Applications/+[^/]*\.app)(?:/|\z)|(?:usr(?:/+(?:bin|sbin|lib|lib64))?|private|var|opt|mnt/+[A-Za-z]|var/+root|Applications(?:/+[^/]*)?)\z|(?:root|(?:home|Users)/+[^/]+)/+\.)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\A/+(?:(?:etc|private/+etc|bin|sbin|lib|lib64|boot|dev|proc|sys|System|Library(?!/+WebServer/+Documents/)|Applications/+[^/]*\.app)(?:/|\z)|(?:usr(?:/+(?:bin|sbin|lib|lib64))?|private|var|opt|mnt/+[A-Za-z]|var/+root|Applications(?:/+[^/]*)?)\z|mnt/+[A-Za-z]/+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:/|\z)|(?:root|(?:mnt/+[A-Za-z]/+)?(?:home|Users)/+[^/]+)/+(?:\.|(?:Library|AppData)(?:/|\z)))", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex UnixSystem();
 
     [GeneratedRegex(@"\A/+(?:root|(?:home|Users|mnt/+[A-Za-z]/+Users)(?:/+[^/]*)?)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]

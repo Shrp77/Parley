@@ -23,7 +23,7 @@ where a text can ask nothing. Beside `Parley.Web`, `ConnectWords` and the sign-i
 - **D6 `ConnectWords`**, in `Parley.Setup`, holds the sentences of `parley connect` that both the command and the page say.
 - **D7** Two parts of the page look again every 5 seconds and are changed in place: SSH in step 3, the arrival in step 7. After two minutes
   the page asks for the same address with `late=1`.
-- **D8** On Linux and macOS `parley autostart install` writes the terminal's `PATH` into the entry, with `~/.local/bin` and `~/.dotnet/tools`.
+- **D8** On Linux and macOS `parley autostart install` writes the terminal's `PATH` and `DOTNET_ROOT` into the entry, with `~/.local/bin` and `~/.dotnet/tools`.
 
 ## Differences from the drawings
 

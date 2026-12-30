@@ -57,6 +57,9 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
     /// <summary>Whether the page opens at its heading: after a step, and not where a field needs the person first.</summary>
     public bool HeadFirst => Request.Query.ContainsKey("step") && Choices is { Problem: null, FolderProblem: null, OtherProblem: null };
 
+    /// <summary>Whether a computer was added since the person began, so that the first step begins with the next one.</summary>
+    public bool Added { get; private set; }
+
     /// <summary>Whether the steps can be saved: not while the command in one of them lacks a name.</summary>
     public bool CanSave => Choices.Step == AddChoices.Prepare || Choices.Account.Length > 0;
 
@@ -71,6 +74,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
         Unread = reached.Unread;
         Choices = AddChoices.Read(Request.Query, [.. Projects.Select(project => project.Name.Value)], here, reached);
         Words = new StepWords(Choices, here, WebBuild.Version);
+        Added = Choices.Again is not null || reached.Connected.Any(computer => Choices.Came(computer) && !Choices.MayBeOld(computer));
 
         if (Choices.Step == AddChoices.Prepare)
         {
@@ -93,7 +97,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
                 Arrived = [.. came[false].Select(Arrives)];
                 Woke = [.. came[true]];
                 Standing = string.Join(';', (Arrived.Count == 0 ? [Choices.Late ? "late" : "waiting"]
-                    : Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}")).Concat(Woke.Select(computer => computer.Name)));
+                    : Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}{one.Stopped?.Agent.Presence}")).Concat(Woke.Select(computer => computer.Name)));
                 break;
         }
 
@@ -110,7 +114,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
             computer,
             held.Problem is { } problem ? SetupHolds.Of(held.There.Agent.Name, problem, owes: 0) : null,
             held.There,
-            computer.Agents.FirstOrDefault(there => there.Agent is { Held: false, Presence: not AgentPresence.Running, Turns.LastPermissionDenials: > 0 }));
+            computer.Agents.FirstOrDefault(there => there.Agent is { Held: false, Turns: { RunningSince: null, LastPermissionDenials: > 0 } }));
     }
 
     private StepText TextOf(int step, bool saved = false) => step switch
