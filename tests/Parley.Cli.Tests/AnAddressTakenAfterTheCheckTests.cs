@@ -59,6 +59,18 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
     [Fact]
     public async Task A_web_ui_whose_address_another_program_takes_before_it_binds_is_not_announced()
     {
+        // The line this listens on comes through the broker. On a loaded machine the web UI can fail to bind, and the broker
+        // look for whoever holds the address, before the line is here: nothing answers yet, so the broker rightly names the
+        // exit code instead. The case under test never happened then, so it is set up again.
+        for (var attempt = 1; !await IsNotAnnouncedAsync(); attempt++)
+        {
+            Assert.True(attempt < 3, "the address was taken too late three times, so nothing was tested.");
+        }
+    }
+
+    // False when the address was taken only after the broker had looked for whoever holds it.
+    private async Task<bool> IsNotAnnouncedAsync()
+    {
         var ct = TestContext.Current.CancellationToken;
         using var held = Reserved(_webUiPort);
         var said = new StringBuilder();
@@ -102,12 +114,20 @@ public sealed class AnAddressTakenAfterTheCheckTests : IDisposable
 
             Assert.True(taken, "the web UI never said where it would listen, so the address was never taken: " + output);
             Assert.Contains("Web UI:   did not start", output, StringComparison.Ordinal);
+
+            if (output.Contains("did not start (parley-web-ui exited with code ", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
             Assert.Contains("already in use by another program", output, StringComparison.Ordinal);
             Assert.Contains("this broker's web UI is not running", output, StringComparison.Ordinal);
             Assert.Contains("The broker is still serving.", output, StringComparison.Ordinal);
             Assert.Contains("Stop that program, or give the web UI another address: for the logon task, `parley autostart install --web-ui <address>`; by hand, `parley serve --with-web-ui --web-ui <address>`.", output, StringComparison.Ordinal);
             Assert.DoesNotContain("Open that one in a browser", output, StringComparison.Ordinal);
             Assert.False(broker.HasExited, "the broker exited because its web UI could not bind.");
+
+            return true;
         }
         finally
         {
