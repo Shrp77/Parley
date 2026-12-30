@@ -156,18 +156,15 @@ public sealed class NodeCatalogueWatchTests : IDisposable
             await File.WriteAllTextAsync(CataloguePath, "{ \"agents\": ", ct);
 
             Assert.True(
+                // The loop's own words: the machine's node says that the file could not be read too, and may say it first.
                 await log.UntilAsync(
-                    l => l.Said("could not be read"), TimeSpan.FromSeconds(20), ct),
+                    l => l.Said("Keeping the roles already announced"), TimeSpan.FromSeconds(20), ct),
                 $"an unreadable catalogue was never reported:{Environment.NewLine}{log}");
         }
         finally
         {
             Stop(process);
         }
-
-        Assert.True(
-            log.Said("Keeping the roles already announced"),
-            $"an unreadable catalogue was not reported as kept:{Environment.NewLine}{log}");
 
         Assert.False(
             log.Said("Rejoining with:"),

@@ -49,6 +49,34 @@ public sealed class EnrolmentRegistersTests : IAsyncDisposable
     private static AgentName Orders => AgentName.Create($"orders@{MachineName.Current}");
 
     [Fact]
+    public async Task What_a_broker_says_of_a_refused_start_cannot_draw_on_the_screen()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        Microsoft.AspNetCore.Hosting.WebHostBuilderKestrelExtensions.ConfigureKestrel(
+            builder.WebHost,
+            options => options.Listen(
+                System.Net.IPAddress.Loopback, 0, listen => listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2));
+        await using var other = builder.Build();
+        Microsoft.AspNetCore.Builder.RunExtensions.Run(other, context =>
+        {
+            context.Response.ContentType = "application/grpc";
+            context.Response.Headers["grpc-status"] = "7";
+            context.Response.Headers["grpc-message"] = "%1B[2Jnot today%0A  billing: written and registered. " + new string('x', 400) + " Open it.";
+
+            return Task.CompletedTask;
+        });
+        await other.StartAsync(token);
+
+        var outcome = await Registering.StartAsync(other.Urls.Single(), Orders, TimeProvider.System, token);
+
+        Assert.False(outcome.Registered);
+        Assert.Contains("not today", outcome.Says, StringComparison.Ordinal);
+        Assert.EndsWith("Open it.", outcome.Says, StringComparison.Ordinal);
+        Assert.DoesNotContain(outcome.Says, char.IsControl);
+    }
+
+    [Fact]
     public async Task An_agent_started_by_enrolment_is_seen_to_register()
     {
         // The whole feature in one test: ask, and then look. The node answers the start, the agent
@@ -74,6 +102,20 @@ public sealed class EnrolmentRegistersTests : IAsyncDisposable
 
         Assert.True(outcome.Registered, outcome.Says);
         Assert.Contains("registered", outcome.Says, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task One_that_runs_already_is_registered_and_is_not_said_to_be_left_by_a_node_that_is_gone()
+    {
+        // It attached to its new project before the node had joined it, and the person was told to end it (review, lens 1 round 25).
+        var token = TestContext.Current.CancellationToken;
+        await using var attached = await AttachedStub.AttachAsync(_broker.Address, Orders, token);
+        await using var node = await NodeStub.JoinAsync(_broker.Address, ["orders"], token);
+
+        var outcome = await Registering.StartAsync(_broker.Address, Orders, TimeProvider.System, token);
+
+        Assert.True(outcome.Registered, outcome.Says);
+        Assert.Equal("written and registered.", outcome.Says);
     }
 
     [Fact]

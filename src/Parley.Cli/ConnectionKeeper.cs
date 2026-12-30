@@ -24,6 +24,12 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     /// <summary>How long after an end it is opened again at first, which doubles each time.</summary>
     internal TimeSpan FirstWait { get; init; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>Set once this machine's node is asked to stop, which is before its connections are let go: its agents finish what they are doing first.</summary>
+    internal CancellationToken NodeStops { get; init; }
+
+    /// <summary>How long that has to arrive before a connection that ended is spoken of (<see cref="Interruption"/>).</summary>
+    internal TimeSpan SaysAfter { get; init; } = Interruption.Late;
+
     /// <summary>The longest wait.</summary>
     internal static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(30);
 
@@ -170,7 +176,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
             }
 
             // Once for each reason, or a computer that is off would fill the log.
-            if (why != said)
+            if (why != said && !await StopsAsync(cancellationToken).ConfigureAwait(false))
             {
                 said = why;
                 await output.WriteLineAsync($"{to.Computer} is not connected. Parley goes on trying. {why}").ConfigureAwait(false);
@@ -193,9 +199,15 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
         if (mine is not null)
         {
             // Stopped before it opened one of its own, it still holds what another node left.
-            EndLeftBehind(key);
-            Forget(key);
+            _ = EndAndForget(key);
         }
+    }
+
+    private async Task<bool> StopsAsync(CancellationToken cancellationToken)
+    {
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, NodeStops);
+
+        return await Interruption.ArrivesAsync(SaysAfter, either.Token).ConfigureAwait(false);
     }
 
     // Held until the connection is let go. Null when it was cancelled, or when no file can be held here, which must not keep it from being opened.
@@ -235,7 +247,7 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
         try
         {
-            _ = Directory.CreateDirectory(Path.GetDirectoryName(key)!);
+            Ssh.MakeFolderOf(key);
             held = new FileStream(key + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
             return true;
@@ -305,16 +317,21 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
 
         using (held)
         {
-            EndLeftBehind(key);
-
-            // One that may not be ended here, as when an administrator started it, stays noted for whoever may.
-            if (IsHeld(key))
-            {
-                return false;
-            }
-
-            Forget(key);
+            return EndAndForget(key);
         }
+    }
+
+    // Whether it is gone. One that may not be ended here, as when an administrator started it, stays noted for whoever may.
+    private static bool EndAndForget(string key)
+    {
+        EndLeftBehind(key);
+
+        if (IsHeld(key))
+        {
+            return false;
+        }
+
+        Forget(key);
 
         return true;
     }
@@ -470,6 +487,8 @@ internal sealed class ConnectionKeeper(ISsh? ssh, string file, TextWriter output
     {
         try
         {
+            // Never through a link that stands there.
+            File.Delete(key + ".noting");
             File.WriteAllText(key + ".noting", string.Create(CultureInfo.InvariantCulture, $"{what} {Seconds(started)}"));
             File.Move(key + ".noting", key + ".running", overwrite: true);
         }

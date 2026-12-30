@@ -931,7 +931,7 @@ if (verb == "serve" && rest.Length == 0)
             // restarted the entry. A deliberate stop cancels `stopping`, which every retry checks first.
             return await NodeCommand.RunAsync(
                 channel, addresses[0], from, reporting, project.Name.Value, residents, stopping,
-                keepTrying: true)
+                keepTrying: true, onlyAt: addresses[0], ownAddress: addresses[0])
                 .ConfigureAwait(false);
         }
 
@@ -1305,7 +1305,7 @@ if (verb == "serve" && rest.Length == 0)
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
             running: () => NodeCommand.Hosted(residents),
-            gone: project => NodeCommand.ForgetProject(project, residents),
+            gone: project => NodeCommand.ForgetProject(project, residents, ownOnly: true),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -2111,7 +2111,8 @@ async Task<int> UpAsync()
             // Narrowed whenever a person names a project and gives an address, described here or not (SPEC.md §4.1.2;
             // review, round 4, PR #122). An inclusion recording no address is reached at this machine's own address for
             // the project, when it describes one.
-            onlyAt: addressGiven && !string.IsNullOrWhiteSpace(namedForUp) ? endpoint : null,
+            // Its own project, named without an address, is offered only the agents in it here, as every node does (§4.1.3).
+            onlyAt: string.IsNullOrWhiteSpace(namedForUp) ? null : addressGiven ? endpoint : OwnAddress(project),
             ownAddress: OwnAddress(project))).ConfigureAwait(false);
 }
 

@@ -60,6 +60,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         EntryHere = () => LogonEntry.None,
         OpensWithin = TimeSpan.FromSeconds(5),
         KeptWithin = TimeSpan.FromMilliseconds(100),
+        InterruptedWithin = TimeSpan.Zero,
     };
 
     private IReadOnlyList<Connection> Read()
@@ -114,6 +115,39 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.NotEqual(_one, Read()[0].Projects[0].Here);
         Assert.Contains("agents here cannot join it, because this computer has a project of that name", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_name_that_two_computers_have_comes_with_the_command_that_says_which()
+    {
+        _ssh.Said = PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)) with { Computer = "buildbox" });
+        Assert.Equal(0, await Command().ConnectAsync("you@buildbox", Ct));
+        _ = _output.GetStringBuilder().Clear();
+        Answers("storefront", "catalogue");
+
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+
+        var here = Read().Single(one => one.Computer == "devbox").Projects.Single(one => one.Name == "storefront").Address;
+        Assert.Contains(
+            $"  storefront: buildbox has a project of that name too. Agents here can be in one of the two, not in both. To add one to this one: parley enroll <folder> --into storefront --broker {here}{Environment.NewLine}",
+            _output.ToString(),
+            StringComparison.Ordinal);
+        Assert.Contains($"  catalogue{Environment.NewLine}", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot join", _output.ToString(), StringComparison.Ordinal);
+
+        // With one here in the other's, the node would join neither.
+        var theirs = Read().Single(one => one.Computer == "buildbox").Projects[0].Address;
+        await File.WriteAllTextAsync(
+            Registry,
+            """{"agents": {"9f2c1a77-3b41-4e0e-8a6f-7c4b2d9e5011": {"name": "orders", "command": "claude", "projects": {"storefront": {"broker": "ADDRESS"}}}}}"""
+                .Replace("ADDRESS", theirs, StringComparison.Ordinal),
+            Ct);
+        Assert.Equal(0, await Command().ConnectAsync("you@devbox", Ct));
+        Assert.Contains(
+            "agents here are in the project of that name on buildbox, and all agents of this computer must be in the same one of the two. "
+                + $"To move them to this one, run this for each of them: parley enroll <folder> --into storefront --broker {here}{Environment.NewLine}",
+            _output.ToString(),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -374,6 +408,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         // Without it SSH adds and removes the other computer's keys in known_hosts by itself, with nobody there.
         Assert.Contains("UpdateHostKeys=no", Ssh.ToOpen(Read()[0], "key"));
+        Assert.Contains("IdentityFile=none", Ssh.ToOpen(Read()[0], "key"));
     }
 
     [Fact]
@@ -499,6 +534,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         Assert.True(SshWords.HadTooManyKeys(said));
         Assert.Contains("Take those that are not for devbox out of the agent", SshWords.Why(said, "you", "devbox"), StringComparison.Ordinal);
+        Assert.Contains("did not accept you with that password", SshWords.Why(said with { WithKeys = false }, "you", "devbox"), StringComparison.Ordinal);
         Assert.Contains("PubkeyAuthentication=no", Ssh.ToAsk("you", "devbox", withKeys: false));
         Assert.DoesNotContain("PubkeyAuthentication=no", Ssh.ToAsk("you", "devbox"));
     }
@@ -582,6 +618,33 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.Equal(Connections.KeyOf(Kept, "acme"), Connections.KeyOf(Kept, "ACME"));
         Assert.All(files, file => Assert.Matches("^to-[0-9a-f]{64}$", Path.GetFileName(file)));
         Assert.Equal(files.Length, files.Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_was_interrupted_is_not_explained_as_a_failure(bool asked)
+    {
+        // SSH gets the same Ctrl+C, and here it ends before this command has heard of it.
+        using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _ssh.Said = asked ? new SshSaid(130, string.Empty, string.Empty) : PretendSsh.Answer(Answer(new ProjectHere("storefront", _one)));
+        _ssh.Refuses = asked ? null : new SshSaid(255, string.Empty, string.Empty);
+        void Later() => interrupted.CancelAfter(TimeSpan.FromMilliseconds(200));
+        _ssh.Meanwhile = () =>
+        {
+            if (asked)
+            {
+                Later();
+            }
+
+            return Task.CompletedTask;
+        };
+        _ssh.Opening = Later;
+        var connect = new ConnectCommand(_ssh, Registry, () => [], _output, _error) { EntryHere = () => LogonEntry.None, InterruptedWithin = TimeSpan.FromSeconds(30) };
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connect.ConnectAsync("you@devbox", interrupted.Token));
+
+        Assert.Equal(string.Empty, _error.ToString());
     }
 
     [Fact]

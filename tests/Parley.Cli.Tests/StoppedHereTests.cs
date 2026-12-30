@@ -76,6 +76,70 @@ public sealed class StoppedHereTests
         Assert.Empty(_here.In(Orders));
     }
 
+    [Fact]
+    public void An_agent_that_moved_answers_to_the_place_it_is_at_and_one_left_behind_is_still_stopped()
+    {
+        const string Devbox = "http://127.0.0.1:19999";
+        _ = _here.Say("alpha", [Orders, Billing], Devbox, [Orders, Billing]);
+        _ = _here.Declined(Orders, "beta", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+
+        // This machine's own alpha, which orders moved to, has stopped nobody.
+        Assert.Equal([Orders], _here.Say("alpha", [], there: [Orders]));
+
+        Assert.Empty(_here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+    }
+
+    [Fact]
+    public async Task Each_place_of_a_project_goes_with_its_own_loop()
+    {
+        const string Devbox = "http://127.0.0.1:19999";
+        using var own = new CancellationTokenSource();
+        _here.Speaks("alpha", own.Token);
+        _here.Speaks("alpha", TestContext.Current.CancellationToken, Devbox);
+        _ = _here.Say("alpha", [Orders], there: [Orders]);
+        _ = _here.Say("alpha", [Billing], Devbox, [Billing]);
+        await own.CancelAsync();
+
+        _ = _here.Forget("alpha");
+
+        Assert.Empty(_here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+    }
+
+    [Fact]
+    public void A_word_of_an_agent_that_is_in_the_project_nowhere_is_kept_and_touches_no_other_projects_start()
+    {
+        // It undid what another project had asked, or left it waiting for a word that counts for nothing (review, lens 2 round 14).
+        const string Devbox = "http://127.0.0.1:19999";
+        _ = _here.Say("beta", [Orders]);
+        _ = _here.Declined(Orders, "alpha", () => Task.CompletedTask, TestContext.Current.CancellationToken);
+
+        _ = _here.Say("zeta", [], Devbox, there: [], aside: [Orders]);
+        Assert.Equal(["beta", "zeta"], _here.In(Orders));
+        Assert.Equal([Orders], _here.Say("beta", []));
+        Assert.NotNull(_here.TakeDeclined(Orders));
+
+        // Its own place's word takes its place, as it does of any other.
+        _ = _here.Say("zeta", [], there: [Orders]);
+        Assert.Empty(_here.In(Orders));
+    }
+
+    [Fact]
+    public void This_machines_own_project_goes_without_what_another_place_of_the_name_said()
+    {
+        // The loop for the address had ended while the own project was there, and its word went with it (review, lens 1 round 26).
+        _ = _here.Say("alpha", [Orders], there: [Orders]);
+        _ = _here.Say("alpha", [Billing], "http://127.0.0.1:19999", [Billing]);
+
+        _ = _here.Forget("alpha", ownOnly: true);
+        Assert.Empty(_here.In(Orders));
+        Assert.Equal(["alpha"], _here.In(Billing));
+
+        _ = _here.Forget("alpha");
+        Assert.Empty(_here.In(Billing));
+    }
+
     [Theory]
     [InlineData("alpha", false, true)]
     [InlineData("beta", false, false)] // retired in beta alone: what alpha asked for is still wanted

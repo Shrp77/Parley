@@ -121,7 +121,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             // reach while that agent flips its folder to a link to a share (review, lens 2 round 15).
             var there = Here(Folder!.Trim());
 
-            Entries = there ? WithinTheLimit(EnrollCommand.Find(Folder.Trim())) : [];
+            Entries = there ? WithinTheLimit(EnrollCommand.Find(Folder.Trim(), Catalogue.Length > 0 ? Catalogue : null)) : [];
 
             if (!there)
             {
@@ -179,7 +179,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
             // the folder, never from the browser.
             wanted =
             [
-                .. (Here(Folder!.Trim()) ? WithinTheLimit(EnrollCommand.Find(Folder.Trim())) : [])
+                .. (Here(Folder!.Trim()) ? WithinTheLimit(EnrollCommand.Find(Folder.Trim(), Catalogue.Length > 0 ? Catalogue : null)) : [])
                     .Where(entry => ticked.Contains(Normal(entry.Workspace)))
                     .Select(entry => entry with { Enroll = true })
             ];
@@ -420,6 +420,16 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         return true;
     }
 
+    private IReadOnlyList<RegisteredAgent>? _registered;
+
+    /// <summary>That the agent a folder holds leaves another computer's project of this name, or null when it does not.</summary>
+    /// <param name="workspace">The folder.</param>
+    /// <returns>The sentence, said before anything is written.</returns>
+    public string? Leaves(string workspace) =>
+        Catalogue.Length > 0 && Found is { } project
+            ? EnrollCommand.LeavingFrom([workspace], _registered ??= EnrollCommand.Registered(Catalogue), project.Name.Value)
+            : null;
+
     /// <summary>Finds the project and the catalogue file; false when the project is not one this machine knows.</summary>
     private bool Prepare()
     {
@@ -491,7 +501,7 @@ public sealed class EnrolModel(BrokerDirectory directory, EnrolmentRuns runs) : 
         {
             null => ["This machine has no such agent in its registry."],
             { Problem: { } problem } => [$"This machine cannot use that agent's entry: {problem}"],
-            _ when Picked.Projects.Contains(Found!.Name.Value, StringComparer.Ordinal) =>
+            _ when Picked.IsInOwn(Found!.Name.Value) =>
                 [$"{Picked.Name} is already in {Found.Name.Value} on this machine."],
             _ => [],
         };

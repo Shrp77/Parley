@@ -168,6 +168,13 @@ internal static class Adding
         + "it when a question arrives for it there"
         + $"{Environment.NewLine}{Environment.NewLine}{Starts}";
 
+    /// <summary>That the agent a folder holds leaves another computer's project of this name, or nothing.</summary>
+    /// <remarks>Said before <see cref="Describe"/>, since a description too long for the screen loses its end.</remarks>
+    internal static string Leaves(string workspace, string catalogueFile, string project) =>
+        EnrollCommand.LeavingFrom([workspace], EnrollCommand.Registered(catalogueFile), project) is { } leaving
+            ? $"{Safe.Text(leaving)}{Environment.NewLine}{Environment.NewLine}"
+            : string.Empty;
+
     /// <summary>The file in a repository that tells its agent how to work.</summary>
     /// <param name="workspace">The repository.</param>
     /// <returns><c>CLAUDE.md</c>, or <c>AGENTS.md</c> where only that one is there (SPEC.md §4.1.2).</returns>
@@ -388,6 +395,7 @@ internal static class Adding
 
         return $"'{Safe.Text(agent.Name)}' joins '{Safe.Text(project)}' under the name it has on this machine, and runs in "
             + $"{Safe.Text(agent.Row?.Workspace)}.{Environment.NewLine}{Environment.NewLine}"
+            + (EnrollCommand.Leaving([agent], project) is { } leaving ? $"{Safe.Text(leaving)}{Environment.NewLine}{Environment.NewLine}" : string.Empty)
             + $"{Safe.Text(registryFile)}{Environment.NewLine}"
             + $"    a line saying it is in '{Safe.Text(project)}', so this machine may start it when a question arrives "
             + $"for it there{Environment.NewLine}{Environment.NewLine}Nothing else in the repository changes, except that "
@@ -586,7 +594,8 @@ internal static class Adding
 
         var asking = Prompting.Choose(
             ConfirmTitle,
-            Describe(workspace, catalogue.Required(), project.Name.Value)
+            Leaves(workspace, catalogue.Required(), project.Name.Value)
+            + Describe(workspace, catalogue.Required(), project.Name.Value)
             + Environment.NewLine
             + Environment.NewLine
             + (catalogue.Exists()

@@ -77,6 +77,126 @@ public sealed class EnrolByAddressTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task One_that_leaves_agents_here_at_two_addresses_says_so_until_all_are_at_one()
+    {
+        Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
+        const string Elsewhere = "http://127.0.0.1:19999";
+        await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace(_broker.Address, Elsewhere, StringComparison.Ordinal), Ct);
+
+        var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+        Assert.Contains("Recorded, and not started: billing. This computer runs no agent in test until all of them are in it at one address. Still at another one: orders.", output, StringComparison.Ordinal);
+        Assert.Contains($"Run this for each of those: parley enroll <folder> --into test --broker {_broker.Address}", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Starting each one", output, StringComparison.Ordinal);
+
+        (code, output, error) = await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+        Assert.DoesNotContain("not started", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("not started now", output, StringComparison.Ordinal);
+        var starts = output[output.IndexOf("Starting each one", StringComparison.Ordinal)..];
+        Assert.Contains("Also billing: in test on this computer already, and not registered there.", starts, StringComparison.Ordinal);
+        Assert.Contains("\n  orders: ", starts, StringComparison.Ordinal);
+        Assert.Contains("\n  billing: ", starts, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_into_this_machines_own_project_starts_and_says_who_is_left_at_another_address()
+    {
+        Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
+        ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+        var billing = Checkout("billing");
+
+        var (code, output, error) = await EnrollAsync(billing, "--into", "test", null, own);
+
+        Assert.True(code == 0, output + error);
+        Assert.DoesNotContain("not started", output, StringComparison.Ordinal);
+        Assert.Contains("\n  billing: ", output, StringComparison.Ordinal);
+        Assert.Contains("no longer runs these in the test at another address: orders.", output, StringComparison.Ordinal);
+
+        // As the terminal and the web console do it.
+        var outcome = new EnrolmentOutcome();
+        var complained = new StringWriter();
+        var again = await EnrollCommand.EnrolAsync(
+            [new EnrollmentEntry(billing, "billing", null, Unattended: false) { Enroll = true }], describe: false, new Resolved(Registry, ValueSource.Argument),
+            TextWriter.Null, complained, own[0], cancellationToken: Ct, outcome: outcome);
+        Assert.True(again == 0, complained.ToString());
+
+        var notice = Assert.Single(outcome.Notices).Says;
+        Assert.StartsWith("This computer has a project called test of its own", notice, StringComparison.Ordinal);
+        Assert.Contains("`parley enroll <folder> --into test`", notice, StringComparison.Ordinal);
+        Assert.DoesNotContain(notice, char.IsControl);
+    }
+
+    [Fact]
+    public async Task One_at_an_address_moves_to_this_machines_own_project_when_it_is_enrolled_there()
+    {
+        var checkout = Checkout("orders");
+        Assert.Equal(0, (await EnrollAsync(checkout, "--into", "test", _broker.Address)).Code);
+        const string Elsewhere = "http://127.0.0.1:19999";
+        await File.WriteAllTextAsync(Registry, (await File.ReadAllTextAsync(Registry, Ct)).Replace(_broker.Address, Elsewhere, StringComparison.Ordinal), Ct);
+        ProjectSettings[] own = [new(ProjectName.Create("test"), Path.Combine(_root, "test.db"), _broker.Address, null)];
+
+        // The terminal and the web console offer it, though it is in one of that name.
+        Assert.Equal("orders", Assert.Single(EnrollCommand.Offered(EnrollCommand.Registered(Registry), "test")).Agent.Name);
+        Assert.Null(IncludePick.Of($"orders@{MachineName.Current}", EnrollCommand.Registered(Registry), "test").Why);
+
+        var (code, output, error) = await EnrollAsync(checkout, "--into", "test", null, own);
+
+        Assert.True(code == 0, output + error);
+        Assert.Empty(EnrollCommand.Offered(EnrollCommand.Registered(Registry), "test"));
+        Assert.Contains($"It was in the test at {Elsewhere}. It moves to this computer's own project of that name.", output, StringComparison.Ordinal);
+        Assert.Contains("What it owes there stays there. It cannot go back while", output, StringComparison.Ordinal);
+        Assert.Contains("node.json: move to this computer's own", output, StringComparison.Ordinal);
+        Assert.True(NodeCatalogue.TryReadFrom(Registry, out var registry, out var problem), problem);
+        Assert.Null(registry.ProjectsOf(Assert.Single(registry.Identities))["test"].Broker);
+
+        // As it was told: not back, while this machine has one of that name.
+        Assert.NotEqual(0, (await EnrollAsync(checkout, "--into", "test", Elsewhere, own)).Code);
+    }
+
+    [Fact]
+    public void Only_those_that_leave_another_computers_project_are_said_to()
+    {
+        static RegisteredAgent Agent(string name, params string[] elsewhere) =>
+            new(null, AgentIdentity.Mint(), name, ["test"], null) { Elsewhere = elsewhere };
+
+        Assert.Null(EnrollCommand.Leaving([Agent("orders"), Agent("billing", "other")], "test"));
+        Assert.StartsWith("billing is in the test of", EnrollCommand.Leaving([Agent("orders"), Agent("billing", "test")], "test"), StringComparison.Ordinal);
+        Assert.StartsWith(
+            "orders, billing and inventory are in the test of another computer now, and leave that one.",
+            EnrollCommand.Leaving([Agent("orders", "test"), Agent("billing", "test"), Agent("inventory", "test")], "test"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task One_that_the_terminal_adds_by_its_folder_is_said_to_move_too()
+    {
+        var checkout = Checkout("orders");
+        Assert.Equal(0, (await EnrollAsync(checkout, "--into", "test", _broker.Address)).Code);
+
+        Task<Enrolment.Outcome> AddAsync() => Enrolment.AddAsync(
+            new EnrollmentEntry(checkout, "orders", null, Unattended: true) { Enroll = true }, "test", Registry, Path.Combine(checkout, "CLAUDE.md"), Ct);
+
+        Assert.Contains((await AddAsync()).Notes, note => note.StartsWith($"It was in the test at {_broker.Address}. It moves", StringComparison.Ordinal));
+        Assert.DoesNotContain((await AddAsync()).Notes, note => note.Contains("It moves", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task One_more_at_an_address_names_another_that_the_broker_does_not_know_and_does_not_start_it()
+    {
+        Assert.Equal(0, (await EnrollAsync(Checkout("orders"), "--into", "test", _broker.Address)).Code);
+
+        var (code, output, error) = await EnrollAsync(Checkout("billing"), "--into", "test", _broker.Address);
+
+        Assert.True(code == 0, output + error);
+        Assert.Contains("\n  billing: ", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n  orders: ", output, StringComparison.Ordinal);
+        Assert.Contains("Not registered in test, and not started now: orders.", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_project_of_a_connection_needs_no_address_and_two_of_one_name_are_not_chosen_between()
     {
         var port = new Uri(_broker.Address).Port;

@@ -9,7 +9,8 @@ namespace Parley.Cli;
 /// <param name="Code">Its exit code: 255 when SSH itself failed, otherwise the other computer's.</param>
 /// <param name="Output">What the other computer printed.</param>
 /// <param name="Error">The last of what was printed as an error.</param>
-internal sealed record SshSaid(int Code, string Output, string Error);
+/// <param name="WithKeys">Whether SSH offered the other computer any key, so that too many tries can have been the keys'.</param>
+internal sealed record SshSaid(int Code, string Output, string Error, bool WithKeys = true);
 
 /// <summary>A connection that is open, or is being opened.</summary>
 internal interface ITunnel : IAsyncDisposable
@@ -109,12 +110,12 @@ internal sealed class Ssh : ISsh
         ["-T", "-F", "none", .. ByNameAlone, .. withKeys ? Array.Empty<string>() : ["-o", "PubkeyAuthentication=no"], "-o", "ConnectTimeout=15", "-l", account, "--", address, Accepts];
 
     /// <summary>The arguments that keep a connection open.</summary>
-    /// <remarks>Only its own key, no question, and only a computer whose fingerprint was accepted. It runs with
+    /// <remarks>Only its own key, which "none" beside it says: SSH would offer the person's own ones if the file were gone. No question, and only a computer whose fingerprint was accepted. It runs with
     /// nobody there, so it leaves the person's list of fingerprints as it is, which SSH would otherwise rewrite. It ends when a port cannot be opened, and
     /// about a minute after the other computer went silent.</remarks>
     internal static string[] ToOpen(Connection to, string key) =>
     [
-        "-N", "-T", "-F", "none", "-i", key,
+        "-N", "-T", "-F", "none", "-i", key, "-o", "IdentityFile=none",
         "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
         "-o", "UpdateHostKeys=no", .. ByNameAlone,
         "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ConnectTimeout=15",
@@ -125,14 +126,21 @@ internal sealed class Ssh : ISsh
         "-l", to.Account, "--", to.Address,
     ];
 
-    /// <inheritdoc/>
-    public async Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
+    /// <summary>Makes the folder that a key goes in, for this account alone.</summary>
+    /// <param name="key">The file of the key.</param>
+    internal static void MakeFolderOf(string key)
     {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(file))!;
+        var folder = Path.GetDirectoryName(Path.GetFullPath(key))!;
 
         _ = OperatingSystem.IsWindows()
             ? Directory.CreateDirectory(folder)
             : Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    /// <inheritdoc/>
+    public async Task<string?> MakeKeyAsync(string file, CancellationToken cancellationToken)
+    {
+        MakeFolderOf(file);
 
         using var made = Start(_keygen, ["-q", "-t", "ed25519", "-N", string.Empty, "-C", "connection", "-f", file]);
         made.StandardInput.Close();
@@ -155,7 +163,7 @@ internal sealed class Ssh : ISsh
         // An agent that holds many keys uses up every try before a password is asked for.
         var again = await AskOnceAsync(ToAsk(account, address, withKeys: false), input, error, cancellationToken).ConfigureAwait(false);
 
-        return again.Code == 255 && SshWords.TakesOnlyKeys(again.Error) ? said : again;
+        return again.Code == 255 && SshWords.TakesOnlyKeys(again.Error) ? said : again with { WithKeys = false };
     }
 
     private async Task<SshSaid> AskOnceAsync(string[] arguments, string input, TextWriter error, CancellationToken cancellationToken)

@@ -4,12 +4,12 @@ using Parley.Core;
 namespace Parley.Setup;
 
 /// <summary>
-/// Putting a value read out of a file into a line a person reads.
+/// Putting a value from a file, or from a broker, into a line a person reads.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Every value this quotes came out of a file somebody edited</b> — a catalogue's role, a
-/// manifest's path, a line of a repository's README — and every line it
+/// <b>Every value this quotes came out of a file somebody edited, or from a broker, which may be another computer's</b>: a catalogue's role, a
+/// manifest's path, a line of a repository's README, a refusal. And every line it
 /// builds is read in a terminal. A value able to move the cursor or reverse the reading direction can
 /// imitate the lines around it, which is worth more here than anywhere: the lines around it are
 /// refusals, and a refusal is what somebody reads before deciding a file is safe to point a tool at.
@@ -41,7 +41,14 @@ internal static class Quoting
     /// order of what follows — a role called <c>orders</c> can be made to read as something else
     /// entirely without a single visible character being wrong.
     /// </remarks>
-    public static string Flat(string? value)
+    public static string Flat(string? value) => Printable(value, Longest);
+
+    /// <summary>What a broker said, safe to put in a line somebody reads.</summary>
+    /// <param name="said">Its own words, which may be another computer's.</param>
+    /// <returns>The same without anything that could rearrange the line, and longer than a value may be: a refusal carries advice.</returns>
+    public static string Said(string? said) => Printable(said, 1000);
+
+    private static string Printable(string? value, int longest)
     {
         if (string.IsNullOrEmpty(value))
         {
@@ -59,13 +66,13 @@ internal static class Quoting
 
             kept.Append(rune);
 
-            if (kept.Length > Longest)
+            if (kept.Length > longest)
             {
                 // The bound is counted in runes and applied in chars, and those are not the same unit. A
                 // rune outside the basic plane is two chars, so an index taken at the bound can land
                 // between the halves of one, and half a surrogate pair renders as the replacement glyph
                 // exactly when a value is being quoted in a refusal.
-                var cut = Longest - 1;
+                var cut = longest - 1;
 
                 if (char.IsLowSurrogate(kept[cut]))
                 {

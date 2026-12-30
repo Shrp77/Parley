@@ -129,10 +129,15 @@ else if (Model.AgentMode && Model.Picked is { Row: { } row } picked)
             <dd><span class="path">@row.Workspace</span><span class="why">Nothing in it changes, except that <code>.parley/peers.md</code> and <code>.parley/files/.gitignore</code> are written if they are missing, a line pointing to <code>.parley/peers.md</code> is added to <code>@System.IO.Path.GetFileName(EnrollCommand.InstructionsFile(row.Workspace))</code> if it has no Peers section, and a <code>parley</code> entry edited by hand to start more than the plain adapter is put back to the plain one.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Gains a line saying it is in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
-            @if (picked.Projects.Count > 0)
+            @if (picked.Projects.Where(project => project != Model.Project).ToList() is { Count: > 0 } others)
             {
                 <dt>Already in</dt>
-                <dd>@string.Join(", ", picked.Projects)<span class="why">Those stay as they are.</span></dd>
+                <dd>@string.Join(", ", others)<span class="why">Those stay as they are.</span></dd>
+            }
+            @if (EnrollCommand.Leaving([picked], Model.Project!) is { } leaving)
+            {
+                <dt>Moves from</dt>
+                <dd>@leaving</dd>
             }
         </dl>
 
@@ -178,7 +183,13 @@ else if (Model.FolderMode)
                             }
                         </td>
                         <td class="path">@entry.Workspace</td>
-                        <td>@entry.Note</td>
+                        <td>
+                            @entry.Note
+                            @if (Model.Leaves(entry.Workspace) is { } leaving)
+                            {
+                                <p>@leaving</p>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
@@ -234,6 +245,11 @@ else
             <dd><span class="path">@ParleyFolder.IgnoreOf(Model.Workspace!.Trim())</span><span class="why">Keeps the files a fetch puts in <code>.parley/files</code> out of git, if it is not there already.</span></dd>
             <dt>This machine</dt>
             <dd><span class="path">@Model.CatalogueShown</span><span class="why">Records it as <code>@Model.Role</code>, in @Model.Project, so this machine may start it when a question arrives there.</span></dd>
+            @if (Model.Leaves(Model.Workspace!.Trim()) is { } leaving)
+            {
+                <dt>Moves from</dt>
+                <dd>@leaving</dd>
+            }
         </dl>
 
         <p>It is then started once to register. That runs the repository's own server on this machine and may take up to a minute.</p>

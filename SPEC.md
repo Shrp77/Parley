@@ -677,7 +677,7 @@ connection made with that key alone.
   Taking it back refuses the next sign-in; a connection that is open then lasts until that machine restarts, and the person is told so.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
-- **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second at first and at most every 30 seconds,
+- **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second or two at first and at most every 30 seconds,
   and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. What a node that was ended by force left open is ended by the next one, also when its connection was removed. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
   for each project its port there and the port that leads to it here. The two are the same number only where it is free and one of those Parley gives its own projects:
   the other machine never chooses what answers on this one at an address that is known as something else. The second stays the same when it is connected again, because inclusions hold it. Only one that
@@ -686,7 +686,11 @@ connection made with that key alone.
 - **A machine has one node (§4.1.2), so the person is told to start the one it has**: the broker's where the broker starts at logon, or where
   nothing does and the machine has projects of its own; the node's alone otherwise. The entry that starts the node alone is not installed where the broker's is.
 - **`enroll --into` finds a project of a connection by its name.** A project this machine describes itself comes first, and a name that two connections reach is
-  refused until an address says which.
+  refused until an address says which. A node joins a project name of other machines at one address, so all agents of a machine are in the same one of the two; an
+  enrolment by address that leaves them at two says so and starts none, and the one that brings the last of them to an address starts those that are not registered
+  there yet. Any other enrolment by address only names them, because one of them may have been purged there. A node joins a project this machine describes itself
+  before one of that name elsewhere, and offers it only the agents that are in it here; those at the other address are then not run there, which the enrolment says.
+  An enrolment into this machine's own project takes the agent out of the one elsewhere.
 - Two machines of one name are not connected, because agents are told apart by it (§4.1.1). Nor are two whose protocols differ. For the same reason
   one machine does not connect to two that give the same name. One that is reached at a new address and shows the fingerprint that was accepted for the
   old one is the same machine: its connection moves, and its ports here stay.
@@ -4701,7 +4705,9 @@ node drops it if the turn still runs. Whether it is made or dropped is decided u
 **A stopped agent stays stopped until the person starts it** (§14), in every project. One process serves all of them and no broker sees
 another's store, so the node keeps the stop: each broker tells it whom the person has stopped, when it joins and at each
 change, and it makes no start and gives no turn, for any project, while one of them says so. What a broker last said stands
-while that broker is away, for as long as the node runs: a stop ends by a word, never by silence. A node that has just started knows
+while that broker is away, for as long as the node runs: a stop ends by a word, never by silence. For an agent that moved from
+one place of a project's name to another, this machine's own or an address (§4.1.3), the word is that of the broker it is at now; one that did
+not move is still stopped where it is. A node that has just started knows
 only what the brokers it has reached say, so work from one of those can start an agent that was stopped in a project whose broker does not answer yet.
 A project that is no longer on this machine, or that the agent has been taken out of here, does not count, because nothing there could end
 the stop, and a broker names no agent that is retired there, for the same reason; one that is reinstated is stopped again. The last start or turn

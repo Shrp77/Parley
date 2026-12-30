@@ -8,6 +8,7 @@ using Parley.Client.Views;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Setup;
 using Wire = Parley.Transport;
 
 namespace Parley.Cli;
@@ -102,8 +103,8 @@ public static class NodeCommand
     /// </param>
     /// <param name="onlyAt">
     /// The broker address this node joins <paramref name="project"/> at, when a person gave both (`up --project`
-    /// with `--broker`): only agents whose inclusion there records that address are announced, and the others are named.
-    /// Null for every other node.
+    /// with `--broker`), or when it is this machine's own project: only agents that are in it at that address are announced,
+    /// and the others are named. Null for every other node.
     /// </param>
     /// <param name="ownAddress">
     /// Where this machine's own description of <paramref name="project"/> says its broker is, which an inclusion recording
@@ -305,8 +306,10 @@ public static class NodeCommand
                 // **Read for each telling, never the registry this loop joined with**: that one is kept until the names change, so
                 // after an earlier move it still has the folder the agent was in then, which would end a move that stands. For a bounded
                 // time, as at a start (SPEC.md §11.6): this loop waits for it, and every agent's starts and stops wait for this loop.
+                async Task<NodeCatalogue?> ReadWholeAsync() => await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false);
+
                 async Task<NodeCatalogue?> ReadNowAsync() =>
-                    await SetupsOf(residents).RegistryAsync(catalogueFile).ConfigureAwait(false) is not { } read ? null
+                    await ReadWholeAsync().ConfigureAwait(false) is not { } read ? null
                     : onlyAt is not null && project is not null ? read.OnlyAt(project, onlyAt, ownAddress)
                     : read;
 
@@ -340,11 +343,13 @@ public static class NodeCommand
                                 refusals = 0;
 
                                 // Before anything it asks for, and before a start another project's loop makes meanwhile.
-                                Stops.GetOrCreateValue(residents).Speaks(project ?? string.Empty, cancellationToken);
-                                TakeStopped(command.Joined.Stopped, catalogue, project, residents);
+                                Stops.GetOrCreateValue(residents).Speaks(
+                                    project ?? string.Empty, cancellationToken, PlaceOf(onlyAt, ownAddress));
+                                TakeStopped(
+                                    command.Joined.Stopped, catalogue, project, residents, onlyAt, ownAddress, await ReadWholeAsync().ConfigureAwait(false));
                                 await ReportJoinedAsync(
                                     command.Joined, catalogue, project, catalogueFile, endpoint, output,
-                                    atAddress: onlyAt is not null && project is not null)
+                                    atAddress: onlyAt is not null && project is not null && !string.Equals(onlyAt, ownAddress, StringComparison.Ordinal))
                                     .ConfigureAwait(false);
 
                                 // Before any command: a broker that restarted must know these are Parley's when they
@@ -465,7 +470,8 @@ public static class NodeCommand
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.Stopped:
-                                TakeStopped(command.Stopped, catalogue, project, residents);
+                                TakeStopped(
+                                    command.Stopped, catalogue, project, residents, onlyAt, ownAddress, await ReadWholeAsync().ConfigureAwait(false));
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.CarryOn:
@@ -605,19 +611,26 @@ public static class NodeCommand
         {
             // Ctrl+C, which is how this command is meant to end.
         }
-        catch (RpcException failure) when (failure.StatusCode == StatusCode.Cancelled && cancellationToken.IsCancellationRequested)
+        catch (RpcException failure) when (IsAnOutage(failure) && cancellationToken.IsCancellationRequested)
         {
             // **Ctrl+C, SIGTERM or SIGHUP, arriving as the node's stream ending.** The stream is cancelled from this side,
             // which gRPC reports as an RpcException rather than an OperationCanceledException: told as "the broker refused
             // that" and exit 74, a `systemctl stop` of `parley up` read as a failed stop (review, lens 1 run A on 6561e9ea).
+            // A broker reached through a connection to another computer goes with it: the same signal ends its SSH.
         }
         catch (RpcException failure) when (failure.StatusCode == StatusCode.Unavailable)
         {
-            await output.WriteLineAsync(
-                $"No broker is listening at {endpoint}. Start one with `parley serve`.")
-                .ConfigureAwait(false);
+            if (!await Interruption.ArrivesAsync(Interruption.Late, cancellationToken).ConfigureAwait(false))
+            {
+                await output.WriteLineAsync(
+                    Connections.ComputerAt(catalogueFile, endpoint) is { } there
+                        ? $"Nothing answers from Parley on {there}. Check that {there} is on and can be reached, and that Parley runs there (`parley broker start`). "
+                            + "Or have this node wait for it: `parley up --keep-trying`."
+                        : $"No broker is listening at {endpoint}. Start one with `parley serve`.")
+                    .ConfigureAwait(false);
 
-            return Unavailable;
+                return Unavailable;
+            }
         }
         catch (RpcException failure) when (failure.StatusCode is StatusCode.AlreadyExists or StatusCode.FailedPrecondition)
         {
@@ -811,12 +824,12 @@ public static class NodeCommand
         var startable = announceable.Names.Count == 0
             ? atAddress
                 ? "nothing reached at this address"
-                : string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile})")
+                : string.Create(CultureInfo.InvariantCulture, $"nothing (no agents in {catalogueFile}{(project is null ? string.Empty : " are in this project here")})")
             : Inert.Line(string.Join(", ", announceable.Names));
 
         await output.WriteLineAsync(string.Create(
             CultureInfo.InvariantCulture,
-            $"Node {joined.Machine} joined {endpoint}. Can start: {startable}."))
+            $"Node {Inert.Line(joined.Machine)} joined {endpoint}. Can start: {startable}."))
             .ConfigureAwait(false);
 
         // **A name two catalogued workspaces claim is started by neither, and saying so names both.** It is
@@ -858,7 +871,7 @@ public static class NodeCommand
         if (unstartable.Length > 0)
         {
             await output.WriteLineAsync(
-                $"  Registered here but not in the catalogue: {string.Join(", ", unstartable)}. " +
+                $"  Registered here but not in the catalogue: {Inert.Line(string.Join(", ", unstartable))}. " +
                 "A request to one of those waits, flagged, until somebody opens that repository.").ConfigureAwait(false);
         }
     }
@@ -1937,7 +1950,7 @@ public static class NodeCommand
         ArgumentNullException.ThrowIfNull(residents);
         ArgumentNullException.ThrowIfNull(output);
 
-        await output.WriteLineAsync($"  {kill.Agent}: {EndProcess(kill, residents)}").ConfigureAwait(false);
+        await output.WriteLineAsync($"  {Inert.Line(kill.Agent)}: {EndProcess(kill, residents)}").ConfigureAwait(false);
     }
 
     private static string EndProcess(Wire.KillProcess asked, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
@@ -2379,40 +2392,77 @@ public static class NodeCommand
     /// <param name="catalogue">What this machine can start, which is what resolves a name.</param>
     /// <param name="project">The project that broker serves, or null for a node that serves whatever it is asked.</param>
     /// <param name="residents">The agents running here.</param>
+    /// <param name="onlyAt">
+    /// The address the project is joined at, or null for a node that offers every agent of it. Given, the broker's word does not count for
+    /// an agent that is in the project at another place.
+    /// </param>
+    /// <param name="ownAddress">Where this machine's own project of that name is, or null.</param>
+    /// <param name="now">This machine's registry as it is now, or null when it could not be read.</param>
     internal static void TakeStopped(
         Wire.StoppedAgents? stopped,
         NodeCatalogue catalogue,
         string? project,
-        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+        ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
+        string? onlyAt = null,
+        string? ownAddress = null,
+        NodeCatalogue? now = null)
     {
+        IReadOnlyList<AgentIdentity>? there = null;
+        IReadOnlyList<AgentIdentity> elsewhere = [];
+
+        if (onlyAt is not null && project is not null)
+        {
+            catalogue = (now ?? catalogue).OnlyAt(project, onlyAt, ownAddress);
+            there = catalogue.StartableIn(project);
+            elsewhere = [.. (now?.StartableIn(project) ?? []).Except(there)];
+        }
+
         var named = new List<AgentIdentity>();
+        var aside = new List<AgentIdentity>();
 
         foreach (var entry in stopped?.Agents ?? [])
         {
             if (AgentIdentity.TryRead(entry.Identity, out var said)
                 || (AgentName.TryCreate(entry.Agent, out var agent) && Resolve(catalogue, project, agent, string.Empty, out said, out _)))
             {
-                named.Add(said);
+                if (there?.Contains(said) != false)
+                {
+                    named.Add(said);
+                }
+                else if (now is not null && !elsewhere.Contains(said))
+                {
+                    // In the project nowhere: it may be put back before this node looks again.
+                    aside.Add(said);
+                }
             }
         }
 
         var here = Stops.GetOrCreateValue(residents);
 
-        foreach (var identity in here.Say(project ?? string.Empty, named))
+        foreach (var identity in here.Say(project ?? string.Empty, named, PlaceOf(onlyAt, ownAddress), there, aside))
         {
             _ = Observed(AgainAsync(here, identity));
         }
     }
 
+    /// <summary>Which of a project's places a loop joins, as <see cref="StoppedHere"/> keeps them.</summary>
+    /// <param name="onlyAt">The address it is joined at, or null.</param>
+    /// <param name="ownAddress">Where this machine's own project is, or null.</param>
+    /// <returns>The address, or empty for this machine's own project, which is one place whatever its address becomes.</returns>
+    private static string PlaceOf(string? onlyAt, string? ownAddress) =>
+        onlyAt is null || string.Equals(onlyAt, ownAddress, StringComparison.Ordinal) ? string.Empty : onlyAt;
+
     /// <summary>Lets go of what a project said of whom the person has stopped, once it is no longer on this machine (SPEC.md §11.1).</summary>
     /// <param name="project">The project, whose loop has ended.</param>
     /// <param name="residents">The agents running here.</param>
+    /// <param name="ownOnly">Whether only this machine's own project of that name has gone.</param>
     /// <remarks>Never for one that is only away: a stop ends by a word, and never by silence.</remarks>
-    internal static void ForgetProject(string project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents)
+    internal static void ForgetProject(
+        string project, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, bool ownOnly = false)
     {
         if (Stops.TryGetValue(residents, out var here))
         {
-            foreach (var identity in here.Forget(project))
+            foreach (var identity in here.Forget(project, ownOnly))
             {
                 _ = Observed(AgainAsync(here, identity));
             }
