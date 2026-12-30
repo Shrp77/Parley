@@ -33,7 +33,7 @@ public sealed class FindInAllProjectsTests
         using var directory = brokers.Directory();
         FindResult? last = null;
 
-        await foreach (var result in FindReading.AskAsync(directory, FindQuery.Read(typed, directory.NamesForOneMessage()), cancellationToken: Ct))
+        await foreach (var result in FindReading.AskProjectsAsync(directory, FindQuery.Read(typed, directory.NamesForOneMessage()), cancellationToken: Ct))
         {
             last = result;
         }

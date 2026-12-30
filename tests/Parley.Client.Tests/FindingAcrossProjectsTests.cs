@@ -30,7 +30,7 @@ public sealed class FindingAcrossProjectsTests
     {
         using var directory = brokers.Directory();
 
-        return await FindReading.AskAsync(directory, FindQuery.Read(typed, directory.NamesForOneMessage(), within, asWords), cancellationToken: Ct).LastAsync(Ct);
+        return await FindReading.AskProjectsAsync(directory, FindQuery.Read(typed, directory.NamesForOneMessage(), within, asWords), cancellationToken: Ct).LastAsync(Ct);
     }
 
     // ---- what was typed
@@ -156,7 +156,7 @@ public sealed class FindingAcrossProjectsTests
 
         var seen = new List<FindResult>();
 
-        await foreach (var result in FindReading.AskAsync(directory, FindQuery.Read("351", Names), cancellationToken: Ct))
+        await foreach (var result in FindReading.AskProjectsAsync(directory, FindQuery.Read("351", Names), cancellationToken: Ct))
         {
             seen.Add(result);
 
@@ -182,7 +182,7 @@ public sealed class FindingAcrossProjectsTests
         gone.CancelAfter(200);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await FindReading.AskAsync(directory, FindQuery.Read("351", Names), cancellationToken: gone.Token).LastAsync(gone.Token));
+            await FindReading.AskProjectsAsync(directory, FindQuery.Read("351", Names), cancellationToken: gone.Token).LastAsync(gone.Token));
     }
 
     // ---- words
@@ -212,14 +212,14 @@ public sealed class FindingAcrossProjectsTests
         using var directory = brokers.Directory();
         var query = FindQuery.Read("words", Names);
 
-        var first = await FindReading.AskAsync(directory, query, cancellationToken: Ct).LastAsync(Ct);
+        var first = await FindReading.AskProjectsAsync(directory, query, cancellationToken: Ct).LastAsync(Ct);
 
         Assert.Equal("Look further back in beta", FindWords.Further(first));
         Assert.Contains(("beta", "back to Nov 12, 2026"), FindWords.Reach(first, Clocks.LosAngeles));
         Assert.Contains(("alpha", "all messages"), FindWords.Reach(first, Clocks.LosAngeles));
         Assert.False(first.Whole);
 
-        var second = await FindReading.AskAsync(directory, query, new Dictionary<string, long> { ["beta"] = 77 }, cancellationToken: Ct).LastAsync(Ct);
+        var second = await FindReading.AskProjectsAsync(directory, query, new Dictionary<string, long> { ["beta"] = 77 }, cancellationToken: Ct).LastAsync(Ct);
 
         Assert.Equal(3, Assert.Single(second.Hits).Line.ExchangeId);
         Assert.Equal(["beta"], second.Asked);

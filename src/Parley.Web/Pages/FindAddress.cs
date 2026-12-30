@@ -48,7 +48,7 @@ public abstract class FindAddress(BrokerDirectory directory) : PageModel
     /// <param name="cancellationToken">Gives up.</param>
     /// <returns>The result after each answer.</returns>
     protected IAsyncEnumerable<FindResult> Ask(bool brief, CancellationToken cancellationToken) =>
-        FindReading.AskAsync(directory, Query, Query.ByNumber ? null : Cursors(Older), brief, cancellationToken);
+        FindReading.AskProjectsAsync(directory, Query, Query.ByNumber ? null : Cursors(Older), brief, cancellationToken);
 
     private static Dictionary<string, long>? Cursors(string? older)
     {

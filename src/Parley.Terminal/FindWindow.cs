@@ -36,13 +36,13 @@ internal sealed record FindTarget(string Project, string? Conversation, long Mes
 internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow>
 {
     /// <summary>The key that looks for a number in the messages, with Alt.</summary>
-    internal const char MessagesKey = 'm';
+    private const char MessagesKey = 'm';
 
     /// <summary>The key that asks again, with Alt.</summary>
-    internal const char AgainKey = 'a';
+    private const char AgainKey = 'a';
 
     /// <summary>The key that goes on with older messages, with Alt.</summary>
-    internal const char FurtherKey = 'o';
+    private const char FurtherKey = 'o';
 
     private const string MessagesTitle = "Look for the number in the messages";
     private const string AgainTitle = "Ask again";

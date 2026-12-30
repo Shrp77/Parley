@@ -37,7 +37,7 @@ public static class FindReading
     /// <param name="brief">Whether the person is still typing.</param>
     /// <param name="cancellationToken">Gives up, and stops the scans.</param>
     /// <returns>The result so far after each answer, and the last one with every project answered or named as missing. At least one.</returns>
-    public static async IAsyncEnumerable<FindResult> AskAsync(
+    public static async IAsyncEnumerable<FindResult> AskProjectsAsync(
         BrokerDirectory directory,
         FindQuery query,
         IReadOnlyDictionary<string, long>? older = null,

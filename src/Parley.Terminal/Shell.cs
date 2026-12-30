@@ -5641,9 +5641,6 @@ internal sealed partial class Shell : Window
     /// <summary>The window that finds in all projects, once opened.</summary>
     internal FindWindow? FindShown { get; private set; }
 
-    /// <summary>Its session, so a test can close it as a person would.</summary>
-    internal SessionToken? FindSession { get; private set; }
-
     /// <summary>Opens <i>Find in all projects</i> (feature 084).</summary>
     /// <returns>When it is open.</returns>
     /// <remarks>Only operator reads: nothing the person looks for or finds is marked as read, and no search is recorded.</remarks>
@@ -5657,7 +5654,7 @@ internal sealed partial class Shell : Window
         var (view, session) = FindWindow.Open(app);
         CancellationTokenSource? asking = null;
 
-        (FindShown, FindSession) = (view, session);
+        FindShown = view;
 
         // A search still under way gives up when another begins or the window closes: it holds up the brokers it asks, and
         // every other read of this surface waits behind it.
@@ -5687,7 +5684,7 @@ internal sealed partial class Shell : Window
                 {
                     var query = FindQuery.Read(asked.Typed, _directory.NamesForOneMessage(), asWords: asked.AsWords);
 
-                    await foreach (var result in FindReading.AskAsync(_directory, query, asked.Older, cancellationToken: either.Token).ConfigureAwait(false))
+                    await foreach (var result in FindReading.AskProjectsAsync(_directory, query, asked.Older, cancellationToken: either.Token).ConfigureAwait(false))
                     {
                         view.Show(asked, result);
                     }

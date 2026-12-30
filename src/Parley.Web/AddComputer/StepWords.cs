@@ -449,7 +449,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             .. saved ? [new Says($"That was the last step. The page on {here.Name} then says that the new computer is connected.")] : Array.Empty<Block>(),
             new Folded("It does not work", [
                 new Trouble(
-                    $"No project named '{first}': this machine has none of its own.",
+                    $"No project named '{first}'",
                     "It does not know the project",
                     $"Then the new computer is not connected, or {first} was made on {here.Name} after that. Connect again in step {Shown(AddChoices.Connect)}. It adds what is new.",
                     AddChoices.Connect),
