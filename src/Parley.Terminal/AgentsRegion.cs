@@ -152,6 +152,18 @@ internal sealed class AgentsRegion : FrameView
     /// what may be done to it is decided from all of them (SPEC.md §14).</remarks>
     internal IReadOnlyList<AgentEverywhere> Everywhere { get; set; } = [];
 
+    /// <summary>Puts the cursor on an agent, if it is listed.</summary>
+    /// <param name="name">The agent's whole name.</param>
+    internal void Pick(string name)
+    {
+        var at = _at.FindIndex(row => string.Equals(row?.Name, name, StringComparison.Ordinal));
+
+        if (at >= 0)
+        {
+            _list.SelectedItem = at;
+        }
+    }
+
     /// <summary>The agents that are ticked, in the order drawn.</summary>
     internal IReadOnlyList<AgentEverywhere> Ticked => [.. _rows.Where(row => _ticks.Contains(row.Name)).Select(Of).OfType<AgentEverywhere>()];
 

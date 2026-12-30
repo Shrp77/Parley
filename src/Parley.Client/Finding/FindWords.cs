@@ -34,6 +34,9 @@ public static class FindWords
     /// <summary>Said when this machine has no project.</summary>
     public const string NoProjects = "There is no project yet.";
 
+    /// <summary>The state of an exchange whose next word is the person's.</summary>
+    public const string WaitingOnYou = "Waiting on you";
+
     /// <summary>The order of the exchanges.</summary>
     public const string Order = "Waiting on you first, then open, then newest";
 
@@ -92,6 +95,16 @@ public static class FindWords
         }
     }
 
+    /// <summary>Whether only a project the person named was asked, so that the others may have what this one has not.</summary>
+    /// <param name="result">What was found by number.</param>
+    /// <returns>True for <c>alpha#351</c>, and while one project is looked in.</returns>
+    public static bool OnlyNamed(FindResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.Query.Within is not null || result.Query.Numbers.All(number => number.Project is not null);
+    }
+
     /// <summary>What is said when nothing was found, or null while something was or a project is still asked.</summary>
     /// <param name="result">What was found.</param>
     /// <returns>The words.</returns>
@@ -124,8 +137,7 @@ public static class FindWords
 
         if (result.Query.ByNumber)
         {
-            // A name that was typed, or the one project that is looked in.
-            if (result.Asked is [var only] && (result.Query.Within is not null || result.Query.Numbers.All(number => number.Project is not null)))
+            if (result.Asked is [var only] && OnlyNamed(result))
             {
                 return new FindNone($"{only} has no exchange {Number(result.Query)}", [Deleted]);
             }
@@ -210,6 +222,45 @@ public static class FindWords
 
         return string.Join(' ', new[] { found, Missing(result) is { } missing ? missing.Title + "." : null, Asking(result) is { } asking ? asking + "." : null }
             .Where(part => !string.IsNullOrEmpty(part)));
+    }
+
+    /// <summary>Takes a text apart where the words occur, so that a surface can mark them.</summary>
+    /// <param name="text">The text, already neutralised.</param>
+    /// <param name="words">The words, lower-cased as the search has them.</param>
+    /// <returns>The pieces, in order, which together are the text; and whether each is a match.</returns>
+    /// <remarks>Pieces and never a replace in what was drawn, so no word can become markup.</remarks>
+    public static IReadOnlyList<(string Text, bool Match)> Pieces(string text, IReadOnlyList<string> words)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(words);
+
+        var folded = HistoryText.AsciiLower(text);
+        var marked = new bool[text.Length];
+
+        foreach (var word in words.Where(word => word.Length > 0))
+        {
+            for (var at = folded.IndexOf(word, StringComparison.Ordinal); at >= 0; at = folded.IndexOf(word, at + 1, StringComparison.Ordinal))
+            {
+                Array.Fill(marked, true, at, word.Length);
+            }
+        }
+
+        var pieces = new List<(string, bool)>();
+
+        for (var start = 0; start < text.Length;)
+        {
+            var end = start + 1;
+
+            while (end < text.Length && marked[end] == marked[start])
+            {
+                end++;
+            }
+
+            pieces.Add((text[start..end], marked[start]));
+            start = end;
+        }
+
+        return pieces;
     }
 
     /// <summary>Who wrote to whom, by their short names.</summary>

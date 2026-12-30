@@ -115,6 +115,8 @@ The broker provides two participants in every project, neither with a machine:
 - **The list asks the store the same few questions however long it is** (`OperatorConsole.DescribeWorkAsync`): no query per row.
 - **Agents read the exchange history** with `read_exchange` and `search_history`. A read is a bounded, framed record that
   changes nothing, and the person is shown each reader (SPEC.md §5.8).
+- **The person's `find`** (`FindRepository`, SPEC.md §10.2, `specs/084-find/`) shares `HistoryRepository.HasEveryWord` with the agents' search, so a word means the same
+  in both. It reads 100 messages at a time and looks at the clock between, holds the gate for at most 1.5 seconds (0.3 while the person types), and records nothing.
 
 ## To-dos, the coordinator and roadmaps
 

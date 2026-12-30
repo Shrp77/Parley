@@ -106,6 +106,9 @@ internal enum KeyContext
     /// <summary>A dialog: the exchanges a message names, read-only.</summary>
     ExchangeDialog,
 
+    /// <summary>The window that finds in all projects.</summary>
+    FindDialog,
+
     /// <summary>A dialog: every background task an agent has running, by name, read-only.</summary>
     BackgroundWorkDialog,
 

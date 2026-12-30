@@ -186,6 +186,21 @@ public sealed class FindingForThePersonTests : IDisposable
     }
 
     [Fact]
+    public async Task A_snippet_says_with_dots_that_the_text_goes_on_and_stays_within_its_bound()
+    {
+        await OpenAsync(new string('a', 400) + " voucher " + new string('b', 400));
+
+        var middle = Assert.Single((await Words("voucher")).Lines).Snippet;
+        var first = Assert.Single((await Words("aaaa")).Lines).Snippet;
+
+        Assert.StartsWith("… a", middle, StringComparison.Ordinal);
+        Assert.EndsWith("b …", middle, StringComparison.Ordinal);
+        Assert.Contains("voucher", middle, StringComparison.Ordinal);
+        Assert.StartsWith("aaa", first, StringComparison.Ordinal);
+        Assert.All([middle, first], text => Assert.InRange(text.Length, 200, HistoryLimits.SnippetCharacters));
+    }
+
+    [Fact]
     public async Task Words_are_never_operators()
     {
         await OpenAsync("fifty percent");

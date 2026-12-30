@@ -1,0 +1,388 @@
+@* The search's script (feature 084). It decides nothing about what was typed or found: every line, the order and every sentence are
+   drawn by the console, and this puts them in place, moves the mark, and keeps a line from moving under a press. *@
+<script data-find-script>
+(function () {
+    var ends = "\u001e";
+
+    // Reads the answer that goes on until every project has answered, and hands over each drawing as it is whole.
+    function follow(address, signal, draw) {
+        return fetch(address, { signal: signal, credentials: "same-origin" }).then(function (answer) {
+            if (!answer.ok || answer.redirected || !answer.body) { throw new Error("no answer"); }
+
+            var reader = answer.body.getReader(), decoder = new TextDecoder(), text = "";
+
+            return (function more() {
+                return reader.read().then(function (part) {
+                    text += part.done ? decoder.decode() : decoder.decode(part.value, { stream: true });
+                    var at = text.lastIndexOf(ends);
+
+                    if (at >= 0) {
+                        // Only the newest one that is whole: each says everything the one before it said.
+                        draw(text.slice(text.lastIndexOf(ends, at - 1) + 1, at));
+                        text = text.slice(at + 1);
+                    }
+
+                    if (!part.done) { return more(); }
+                    if (text.trim()) { draw(text); }
+                });
+            })();
+        });
+    }
+
+    function parsed(html) {
+        var made = document.createElement("template");
+        made.innerHTML = html;
+        return made.content;
+    }
+
+    var root = document.documentElement;
+    var field = document.querySelector("[data-gf-field]");
+    var wrap = document.querySelector("[data-find]");
+
+    // The page Find: a project that was too slow for the first drawing is put in as it answers, but never under a finger.
+    (function () {
+        var results = document.querySelector("[data-gf-results][data-live]");
+
+        if (!results || !results.getAttribute("data-live")) { return; }
+
+        var pressed = false, waiting = null;
+
+        function put() {
+            if (waiting === null || pressed || results.contains(document.activeElement)) { return; }
+            results.replaceChildren(parsed(waiting));
+            waiting = null;
+        }
+
+        results.addEventListener("pointerdown", function () { pressed = true; });
+        ["pointerup", "pointercancel"].forEach(function (name) { window.addEventListener(name, function () { pressed = false; setTimeout(put, 50); }); });
+        results.addEventListener("focusout", function () { setTimeout(put, 0); });
+        follow(results.getAttribute("data-live"), undefined, function (html) { waiting = html; put(); }).catch(function () { });
+    })();
+
+    if (!field) { return; }
+
+    var openers = document.querySelectorAll("[data-gf-open]");
+    var over = null, came = null;
+
+    function drawnOnScreen(e) { return e.getClientRects().length > 0; }
+
+    function toField() {
+        if (!field.contains(document.activeElement)) { came = document.activeElement; }
+
+        if (wrap && !over && !drawnOnScreen(wrap)) { lift(); return; }
+
+        field.focus();
+        field.select();
+    }
+
+    // "/" and Ctrl+K go to the field. Not while a dialog is open; and "/" not where it can be typed.
+    document.addEventListener("keydown", function (e) {
+        if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) { return; }
+
+        var slash = e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && root.getAttribute("data-slash") !== "off";
+        var k = (e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+
+        if (!slash && !k) { return; }
+
+        var on = e.target;
+
+        if (slash && on && on.closest && (on.isContentEditable || on.closest("textarea, select, [role=listbox], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])"))) { return; }
+
+        e.preventDefault();
+        toField();
+    });
+
+    if (!wrap) { return; }
+
+    var form = wrap.querySelector("[data-gf-form]"), panel = wrap.querySelector("[data-gf-panel]"), said = wrap.querySelector("[data-gf-said]");
+    var clear = wrap.querySelector("[data-gf-clear]"), back = wrap.querySelector("[data-gf-close]"), hint = wrap.querySelector("[data-gf-slash]");
+    var asked = null, shown = null, abort = null, timer = 0, saying = 0;
+    var marked = null, chosen = false, onList = false, pressing = false;
+
+    field.setAttribute("role", "combobox");
+    field.setAttribute("aria-autocomplete", "list");
+    field.setAttribute("aria-expanded", "false");
+    field.setAttribute("aria-controls", "gf-list");
+    hint.hidden = root.getAttribute("data-slash") === "off";
+    field.placeholder = matchMedia("(max-width: 37.49rem)").matches ? field.getAttribute("data-gf-narrow") : field.placeholder;
+
+    function lines() { return Array.prototype.slice.call(panel.querySelectorAll("[role=option]")); }
+
+    function hold() { wrap.classList.toggle("on", !panel.hidden || wrap.contains(document.activeElement)); }
+
+    function open() {
+        panel.hidden = false;
+        field.setAttribute("aria-expanded", panel.querySelector("[role=option]") ? "true" : "false");
+        hold();
+    }
+
+    function close() {
+        clearTimeout(timer);
+        clearTimeout(saying);
+        if (abort) { abort.abort(); abort = null; }
+        asked = shown = null;
+        mark(null, false);
+        onList = pressing = false;
+        panel.hidden = true;
+        panel.replaceChildren();
+        said.textContent = "";
+        field.setAttribute("aria-expanded", "false");
+        hold();
+    }
+
+    function mark(line, byHand) {
+        lines().forEach(function (one) { one.setAttribute("aria-selected", one === line ? "true" : "false"); });
+        marked = line ? line.getAttribute("href") : null;
+        chosen = !!line && byHand;
+
+        if (line) {
+            field.setAttribute("aria-activedescendant", line.id);
+            if (byHand) { line.scrollIntoView({ block: "nearest" }); }
+        } else {
+            field.removeAttribute("aria-activedescendant");
+        }
+
+        var does = panel.querySelector("[data-gf-enter]");
+        if (does) { does.textContent = line ? "open" : "all results"; }
+    }
+
+    // Puts a new drawing in. While a line is marked by hand, or a pointer is on the list, what is there keeps its place:
+    // new lines go after the old ones, and what is said of the projects after the list.
+    function put(html, whose) {
+        if (asked !== whose) { return; }
+
+        var made = parsed(html), list = made.querySelector("[data-gf-list]"), old = panel.querySelector("[data-gf-list]");
+
+        if (shown === whose && list && old && (chosen || onList || pressing)) {
+            var groups = [];
+
+            old.querySelectorAll("[data-gf-group]").forEach(function (was) {
+                var id = was.getAttribute("data-gf-group"), now = list.querySelector('[data-gf-group="' + id + '"]');
+                var fresh = now ? Array.prototype.slice.call(now.querySelectorAll("[role=option]")) : [];
+                var group = was.cloneNode(true);
+
+                group.querySelectorAll("[role=option]").forEach(function (line) {
+                    var at = fresh.findIndex(function (one) { return one.getAttribute("href") === line.getAttribute("href"); });
+                    if (at >= 0) { line.replaceWith(fresh.splice(at, 1)[0]); }
+                });
+                fresh.forEach(function (line) { group.appendChild(line); });
+                if (now) { now.remove(); }
+                groups.push(group);
+            });
+
+            list.prepend.apply(list, groups);
+
+            var notes = made.querySelector("[data-gf-notes]");
+            if (notes) { list.after(notes); }
+        }
+
+        var top = panel.scrollTop, was = marked, byHand = chosen;
+
+        panel.replaceChildren(made);
+        panel.scrollTop = shown === whose ? top : 0;
+        lines().forEach(function (line, at) { line.id = "gf-o" + at; });
+        shown = whose;
+
+        var again = was && lines().find(function (line) { return line.getAttribute("href") === was; });
+        mark(again || panel.querySelector(".gf-only"), !!again && byHand);
+        open();
+
+        // Said once, when the answers are in or have stopped coming for a moment, and not at every key.
+        clearTimeout(saying);
+        saying = setTimeout(function () {
+            var status = panel.querySelector("[data-gf-status]");
+            said.textContent = status ? status.textContent : "";
+        }, panel.querySelector(".gf-wait") ? 1500 : 500);
+    }
+
+    function own(name) {
+        shown = null;
+        panel.replaceChildren(wrap.querySelector("template[" + name + "]").content.cloneNode(true));
+        mark(null, false);
+        said.textContent = "";
+        open();
+    }
+
+    // How long to wait before asking: a number is cheap to look for, words read messages. What it is, the console says.
+    function ask(again) {
+        var typed = field.value.trim();
+        clear.hidden = field.value === "";
+        hint.hidden = root.getAttribute("data-slash") === "off" || !clear.hidden;
+
+        if (!again && typed === asked && !panel.hidden) { return; }
+
+        clearTimeout(timer);
+        if (abort) { abort.abort(); abort = null; }
+        asked = typed;
+
+        if (!typed) { own("data-gf-nothing"); return; }
+
+        var number = /#\s*\d+\s*$|^\s*(exchanges?\s+)?\d+\s*$/i.test(typed);
+
+        if (!number && typed.length < 3) { own("data-gf-nothing"); return; }
+
+        // What stands there is about other words now: Enter must not open it.
+        mark(null, false);
+        shown = null;
+
+        timer = setTimeout(function () {
+            var mine = abort = new AbortController();
+
+            follow("/Find/Live?q=" + encodeURIComponent(typed), mine.signal, function (html) { put(html, typed); }).catch(function (e) {
+                if (!mine.signal.aborted && e.name !== "AbortError") { own("data-gf-failed"); }
+            });
+        }, again ? 0 : number ? 100 : 400);
+    }
+
+    // Where a phone has no room for the field it comes up over the page, as a dialog, so the page behind it is out of reach and
+    // the browser puts it above everything. It has an entry in the history: a phone's Back closes it.
+    function lift() {
+        var place = document.createComment("find");
+
+        if (typeof HTMLDialogElement !== "function") { location.assign("/Find"); return; }
+
+        over = document.createElement("dialog");
+        over.className = "gf-over";
+        over.setAttribute("aria-label", field.getAttribute("aria-label"));
+        over.place = place;
+        over.addEventListener("close", drop);
+        over.addEventListener("click", function (e) { if (e.target === over) { leave(); } });
+        over.addEventListener("cancel", function (e) { e.preventDefault(); leave(); });
+        wrap.replaceWith(place);
+        over.appendChild(wrap);
+        document.body.appendChild(over);
+        back.hidden = false;
+        over.showModal();
+        field.focus();
+        ask(true);
+        try { history.pushState({ parleyFind: true }, ""); } catch (e) { }
+    }
+
+    function entered() { return !!(history.state && history.state.parleyFind); }
+
+    function leave() {
+        if (entered()) { history.back(); } else if (over) { over.close(); }
+    }
+
+    function drop() {
+        if (!over) { return; }
+
+        var gone = over;
+        over = null;
+        close();
+        field.value = "";
+        clear.hidden = back.hidden = true;
+        gone.place.replaceWith(wrap);
+        gone.remove();
+        if (came && came.isConnected && came.focus) { came.focus(); }
+        came = null;
+    }
+
+    window.addEventListener("popstate", function () { if (over && !entered()) { over.close(); } });
+    back.addEventListener("click", leave);
+
+    openers.forEach(function (opener) {
+        opener.addEventListener("click", function (e) {
+            if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+
+            e.preventDefault();
+
+            var menu = opener.closest("details[open]");
+            if (menu) { menu.open = false; }
+            came = menu ? menu.querySelector("summary") : opener;
+            lift();
+        });
+    });
+
+    // Leaving from over the page takes the place of its entry, so Back goes to the page and not to an empty search.
+    function go(address) {
+        if (over) {
+            var gone = over;
+            came = null;
+            location.replace(address);
+            gone.close();
+        } else {
+            close();
+            location.assign(address);
+        }
+    }
+
+    function all() { return "/Find?q=" + encodeURIComponent(field.value.trim()); }
+
+    form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (field.value.trim()) { go(all()); }
+    });
+
+    field.addEventListener("input", function () { ask(false); });
+    field.addEventListener("focus", function () { hold(); if (panel.hidden) { ask(true); } });
+    field.addEventListener("click", function () { if (panel.hidden) { ask(true); } });
+    clear.addEventListener("click", function () { field.value = ""; field.focus(); ask(false); });
+
+    field.addEventListener("keydown", function (e) {
+        if (e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey) { return; }
+
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+
+            if (panel.hidden) { ask(true); return; }
+
+            var all = lines(), at = all.findIndex(function (line) { return line.getAttribute("aria-selected") === "true"; });
+
+            if (!all.length) { return; }
+
+            // Past either end is the field again, with nothing marked.
+            var next = e.key === "ArrowDown" ? at + 1 : (at < 0 ? all.length : at) - 1;
+            mark(all[next] || null, true);
+        } else if (e.key === "Enter" && !e.shiftKey) {
+            var line = marked && lines().find(function (one) { return one.getAttribute("aria-selected") === "true"; });
+
+            if (line && !panel.hidden) { e.preventDefault(); line.click(); }
+        }
+    });
+
+    wrap.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape" || e.isComposing) { return; }
+
+        // This key is the search's own: the page has others that listen for it.
+        e.stopPropagation();
+
+        if (over) { return; }
+
+        e.preventDefault();
+
+        if (!panel.hidden) { field.focus(); close(); return; }
+
+        field.value = "";
+        clear.hidden = true;
+        hint.hidden = root.getAttribute("data-slash") === "off";
+
+        if (came && came.isConnected && came !== document.body && came.focus) { came.focus(); } else { field.blur(); }
+        came = null;
+    });
+
+    panel.addEventListener("click", function (e) {
+        var link = e.target.closest ? e.target.closest("a[href]") : null;
+
+        if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey) { return; }
+
+        e.preventDefault();
+
+        if (link.hasAttribute("data-gf-again")) { field.focus(); ask(true); return; }
+
+        go(link.href);
+    });
+
+    panel.addEventListener("pointerover", function (e) { onList = e.pointerType !== "touch" && !!e.target.closest("[data-gf-list]"); });
+    panel.addEventListener("pointerleave", function () { onList = false; });
+    panel.addEventListener("pointerdown", function (e) { pressing = !!e.target.closest("[data-gf-list]"); });
+    ["pointerup", "pointercancel"].forEach(function (name) { window.addEventListener(name, function () { setTimeout(function () { pressing = false; }, 50); }); });
+
+    document.addEventListener("pointerdown", function (e) { if (!over && !panel.hidden && !wrap.contains(e.target)) { close(); } });
+    wrap.addEventListener("focusout", function (e) {
+        if (!over && e.relatedTarget && !wrap.contains(e.relatedTarget)) { close(); }
+        setTimeout(hold, 0);
+    });
+    window.addEventListener("pageshow", function (e) { if (e.persisted && !over) { close(); field.value = ""; clear.hidden = true; } });
+})();
+</script>

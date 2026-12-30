@@ -55,9 +55,28 @@ public sealed class FindRepository(SqliteConnection connection)
                 new { Exchange = exchangeId, Person = PersonPrefix },
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return row?.ToDomain(HistoryText.Cut(
-            HistoryText.Neutralised(HistoryText.Cut(PayloadShape.Spoken(row.PayloadJson), HistoryLimits.SnippetCharacters)),
-            HistoryLimits.SnippetCharacters));
+        if (row is null)
+        {
+            return null;
+        }
+
+        var said = PayloadShape.Spoken(row.PayloadJson);
+
+        return row.ToDomain(Within(HistoryText.Neutralised(HistoryText.Cut(said, HistoryLimits.SnippetCharacters)), said));
+    }
+
+    /// <summary>A snippet with dots where the text goes on, still within its bound.</summary>
+    /// <param name="snippet">A neutralised part of the text.</param>
+    /// <param name="whole">The text it was cut from.</param>
+    /// <returns>For example <c>… the rounding of the discount …</c>.</returns>
+    private static string Within(string snippet, string? whole)
+    {
+        var all = HistoryText.Neutralised(whole ?? string.Empty);
+        var before = all.StartsWith(snippet, StringComparison.Ordinal) ? string.Empty : "… ";
+        var after = all.EndsWith(snippet, StringComparison.Ordinal) ? string.Empty : " …";
+
+        // What was looked for is in the middle, so the few characters the dots need come off the end.
+        return before + HistoryText.Cut(snippet, HistoryLimits.SnippetCharacters - before.Length - after.Length) + after;
     }
 
     /// <summary>Finds conversations whose name has every word.</summary>
@@ -128,7 +147,7 @@ public sealed class FindRepository(SqliteConnection connection)
             var room = FindLimits.PageLines - found.Count;
             var rows = await RunAsync(words, end?.Id ?? 0, from, room, cancellationToken).ConfigureAwait(false);
 
-            found.AddRange(rows.Select(row => row.ToDomain(HistoryRepository.Snippet(row.MatchedText, words[0]))));
+            found.AddRange(rows.Select(row => row.ToDomain(Within(HistoryRepository.Snippet(row.MatchedText, words[0]), row.MatchedText))));
 
             if (rows.Count == room)
             {

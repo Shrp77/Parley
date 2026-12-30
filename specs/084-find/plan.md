@@ -18,8 +18,9 @@ same time, puts the answers in order and has every sentence. The console's page 
 - **D4 `Parley.Client/Finding`**: `FindQuery` reads the text, with the reader of `alpha#351` that messages use. `FindReading` asks the projects.
   `FindOrder` sorts and says which line is marked. `FindWords` has the sentences. No surface writes one of its own.
 - **D5 `ExchangeStanding`** has the state's words and is moved out of the conversation's page model. The chip on a message uses it too.
-- **D6 `/Find`** is a GET. Its handler `Project` gives one project's lines, for the script; the script asks at most four at once. Order and sentences come from
-  the server: the script gives it what it has, by asking handler `Panel` for the whole list again, so no rule is written twice.
+- **D6 `/Find`** is a GET. `/Find/Live` is another, and streams: after each project's answer it writes the whole list drawn again, ended by a character no page
+  holds (U+001E), and the script shows the newest. Order and sentences come from the server, so no rule is written twice. `/Find` itself waits 700 ms for the answers
+  when the browser has scripts, then draws what it has and lets the stream fill in the rest; without scripts it waits for every answer.
 - **D7 The field** is a form that leads to `/Find`, so it works without scripts. The script makes it a combobox. On a phone the icon opens the same over the whole screen.
 - **D8 The terminal's window** (F9) asks on Enter only.
 
