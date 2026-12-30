@@ -317,10 +317,14 @@ internal sealed class TranscriptRegion : FrameView
         Redraw();
     }
 
-    /// <summary>Says under each open Request who is at work on it, or takes it back (SPEC.md §11.6).</summary>
+    /// <summary>In place of a message's number: under the last message, whatever is folded away. No message has it.</summary>
+    internal const long AtTheEnd = 0;
+
+    /// <summary>Says under each Request who is at work on it or stopped, or takes it back (SPEC.md §11.6).</summary>
     /// <param name="conversationId">The conversation it was read for.</param>
     /// <param name="project">The project that conversation is in.</param>
-    /// <param name="work">Each line, with the message of the Request it goes under, in the order they are drawn.</param>
+    /// <param name="work">Each line, with the message of the Request it goes under or <see cref="AtTheEnd"/>, in the order they are
+    /// drawn.</param>
     /// <remarks>Nothing is drawn when the reader has opened something else since: message numbers repeat between projects.</remarks>
     internal void SayAtWork(string conversationId, string project, IReadOnlyList<(long Request, string Text)> work)
     {
@@ -901,7 +905,7 @@ internal sealed class TranscriptRegion : FrameView
 
         SayWork();
 
-        foreach (var (text, colour) in _under)
+        foreach (var (text, colour) in atWork[AtTheEnd].Select(said => (Safe.Text(said), (Color?)Colours.Transcript)).Concat(_under))
         {
             var pieces = Wrap(text, room);
 

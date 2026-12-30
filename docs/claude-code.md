@@ -143,8 +143,8 @@ mail is waiting, it says so in one line. When the agent is about to finish with 
 it asks it once to call `parley_inbox` first, so the session does not go idle carrying it; that
 costs one more model turn, once per turn. And when the agent is about to finish while an exchange
 still waits on its next word, the hook asks it once to carry on: answer, say it is blocked, or ask
-whoever can give it what it needs. An agent that is waiting on somebody else's answer says so in one
-line and finishes. Work in a conversation where it is waiting on an agent you have stopped is left
+whoever can give it what it needs. An agent that is waiting on somebody else's answer, or on a
+helper or a command of its own that still runs, says so in one line and finishes. Work in a conversation where it is waiting on an agent you have stopped is left
 out, since nothing can answer it until you start that agent. Without that, an agent could stop half way through and wait for you to
 notice: nothing gives it another turn until something new arrives, and for a session you opened
 yourself Parley cannot even see that it stopped. It

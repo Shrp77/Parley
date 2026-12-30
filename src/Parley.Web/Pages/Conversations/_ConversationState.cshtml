@@ -1,0 +1,9 @@
+@model Parley.Web.Pages.Conversations.DetailModel
+@* The state beside the conversation's name in the top bar, in the words of the list's tags, and a following page draws it again.
+   Written with no space in it when there is none, because an empty one takes no room (components.css).
+
+   On a phone the bar above the message box is not drawn, so the name and the state are what does its Show: the link lies over them,
+   is there when the bar would offer Show, and goes away while only those requests are shown, as the bar does. *@
+<span class="where-state" id="conversation-state">@foreach (var tag in Model.Tags)
+{<partial name="_StateTag" model="tag" />}@if (Model.HasStrips && Model.AtWork.Count + Model.AtRest.Count > 0)
+{<a class="where-show" data-work-bar="all" data-work-show="true" href="@Model.ShowPath(working: true)" hidden="@Model.Working"><span class="visually-hidden">Show only the requests being worked on or stopped</span></a>}</span>

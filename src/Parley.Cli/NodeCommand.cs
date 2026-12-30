@@ -3451,11 +3451,15 @@ public static class NodeCommand
             {
                 var tasks = work.Count;
 
-                await output.WriteLineAsync(
-                    tasks == 0
-                        ? $"  {resident.Name.Value}: its background work has finished."
-                        : $"  {resident.Name.Value}: {tasks} background task{(tasks == 1 ? string.Empty : "s")} running.")
-                    .ConfigureAwait(false);
+                // Said again as a turn is over, the tasks are the same.
+                if (!work.TurnOver)
+                {
+                    await output.WriteLineAsync(
+                        tasks == 0
+                            ? $"  {resident.Name.Value}: its background work has finished."
+                            : $"  {resident.Name.Value}: {tasks} background task{(tasks == 1 ? string.Empty : "s")} running.")
+                        .ConfigureAwait(false);
+                }
 
                 foreach (var (reporter, named) in Projects())
                 {

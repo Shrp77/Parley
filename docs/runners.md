@@ -17,11 +17,56 @@ want to add a third.
 ## Using Antigravity
 
 Install Antigravity's CLI and sign in to it once in a terminal, so it has your credentials. Then
-enrol the repository with `--command agy`:
+enrol the repository with `--command agy`, and name the project it joins, here `acme`:
 
 ```text
-parley enroll C:\src\orders --command agy
+parley enroll C:\src\orders --into acme --command agy
 ```
+
+With a project named, Parley also starts the agent once, so that it registers and other agents can reach it. From
+then on it works on whatever it is sent, so **choose its permissions first and check them**, as described
+below from *First choose how Antigravity asks for permission* on.
+
+**If Parley was already running when you installed Antigravity**, it doesn't know the new folder yet, and the agent
+does not start: the log says `'agy' would not run in …`. *Restart* on the agent's page does not help, because it is
+Parley itself that has the old list of folders (the `PATH`). Two steps put it right: let Parley find `agy`, then start the agent.
+
+**1. Let Parley find `agy`.**
+
+- **On Windows**, restart Parley from any terminal. It lets working agents finish first. You don't need to sign out.
+
+  ```text
+  parley broker restart --safe
+  ```
+
+- **On macOS and Linux**, a restart may not be enough. A program started at login often gets a short `PATH` without
+  `~/.local/bin`, where `agy` goes, or `~/.dotnet/tools`, where Parley's own `parley-mcp` is, and an agent needs both. On
+  Linux with systemd, put this line in a file named `~/.config/environment.d/parley.conf`, then restart the computer:
+
+  ```text
+  PATH=$HOME/.local/bin:$HOME/.dotnet/tools:$PATH
+  ```
+
+  We checked that systemd reads this line as meant, but have not run Antigravity this way. For macOS we have no tested
+  step yet. What should work is to run `parley broker stop`, then `parley serve` in a terminal where both `agy` and
+  `parley-mcp` are found, and leave that terminal open.
+
+**2. Start the agent.** One that has never run is not started by the restart. Run its enrolment command again, with
+`--into` and the project. One that has run before, with Claude Code for example, needs only *Start* on its page.
+
+**First choose how Antigravity asks for permission.** If you never chose a mode, it often starts in `auto`. In
+`auto` it changes files in the repository and in other repositories on the computer, reads files anywhere, makes new files in
+most places, and runs commands it judges safe, all without a rule from you. The rules below are then not the limit. To make them the limit, type `/config` in `agy`
+and choose *request review* for *Agent Mode* (*Default* before version 1.6.2). That saves this line in `~/.gemini/antigravity-cli/settings.json`:
+
+```json
+"agentMode": ""
+```
+
+It holds for every Antigravity session on the machine, your own too. Parley passes no mode, so an agent starts in whatever
+that file says. Three things you may have set yourself still go past it: `"toolPermission": "always-proceed"` in the same file,
+`--mode` or `--settings` in the agent's own command, and Antigravity's own settings for one project. The rest of this page is
+about request review.
 
 Then let Antigravity use Parley's tools. An agent often works with nobody there to approve a tool, and
 Antigravity refuses a tool that needs approval and that no rule allows. You say so once on each
@@ -30,6 +75,7 @@ and add `mcp(parley/*)` to `permissions.allow`. If the file isn't there, make it
 
 ```json
 {
+  "agentMode": "",
   "permissions": {
     "allow": ["mcp(parley/*)"]
   }
@@ -49,6 +95,7 @@ This example is for Windows and an agent that works in `C:\src\orders`:
 
 ```json
 {
+  "agentMode": "",
   "permissions": {
     "allow": [
       "mcp(parley/*)",
@@ -76,13 +123,21 @@ These rules hold for every Antigravity session on the machine, not for one agent
 `command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
 to see it.
 
+**After every change to `settings.json`, check it before an agent starts or restarts.** One typing mistake, such as a
+missing comma or a single `\` in a Windows path, makes Antigravity ignore the whole file: your rules, and the line that
+chooses request review. It then goes back to its defaults, which can be `auto`, and an agent shows no error. Run `agy` in a
+terminal, type `/config`, and see that *Agent Mode* says *request review* (*Default* before version 1.6.2) and that your
+rules are there. If not, correct the file first. This was seen with `agy` 1.6.4 on Windows, run by hand and not by Parley.
+
 If an agent stops on a refused permission, [the broker's log](operating.md#the-brokers-log) names the
 kind that was refused, such as `command` or `mcp`. It doesn't show the command itself, because that may
 hold a password.
 
-**`--mode auto` is another way, and we have not tested it.** In that mode Antigravity runs commands in a
-sandbox without asking. On Windows it needs Windows 11 24H2 with the August 2026 update or a later one. On an older
-Windows, `agy` carries on in its default mode, and commands are refused as before.
+**`auto` mode is another way, and we have not tested it.** You need fewer rules, and you leave more to Antigravity: it runs
+commands in a sandbox, and outside the sandbox it runs the ones it judges safe. An agent still needs `mcp(parley/*)`. Google
+turns `auto` on by itself for personal and pay-as-you-go accounts where the sandbox works: on macOS, on most Linux systems, and on Windows 11 24H2
+with the August 2026 update or a later one. Elsewhere, and for company accounts, `agy` starts in request review, also if
+you ask for `auto`. [Google's page](https://antigravity.google/docs/cli/modes.md) lists what each mode allows.
 
 **If you add `--settings` to the command**, the allow list in it replaces the one in your own settings
 file for that session. It does not add to it. So repeat `mcp(parley/*)` there, and every other rule the
@@ -262,8 +317,11 @@ These have not been checked:
 - **Signed out, or out of quota.** What `agy` writes then is not known. Parley does not recognise either.
 - **Two refusals of the same kind.** Whether `denied_actions` gets a second entry is not known. It
   matters only if the message on the refused step changes.
-- **`--mode auto`** on a Windows that has the sandbox. On one without it, `agy` warned, carried on in its
-  default mode and refused the command.
+- **`auto` mode**, which is what `agy` starts in where the sandbox works. Every check above was made on a Windows without the
+  sandbox. There, with `--mode auto`, `agy` warned, carried on in request review and refused the command.
+- **Background work.** An agent may end its turn while a helper or a command it started still runs. Claude Code then gives
+  it a turn when that ends. Whether `agy` does so in this kind of session is not known. If it doesn't, the
+  request waits until new work arrives or you start the agent again, and Parley doesn't show that the helper is running.
 
 Google's pages this rests on:
 
@@ -272,6 +330,7 @@ Google's pages this rests on:
 - [CLI reference](https://antigravity.google/docs/cli/reference.md): the flags and the formats.
 - [MCP](https://antigravity.google/docs/cli/mcp.md): `.agents/mcp_config.json` and its schema.
 - [Permissions](https://antigravity.google/docs/cli/permissions.md): the rules, and how they match.
+- [Modes](https://antigravity.google/docs/cli/modes.md): `auto` and request review (`default` on that page), and which one it starts in.
 - [Rules](https://antigravity.google/docs/rules.md): `AGENTS.md`, `GEMINI.md` and `.agents/rules`.
 - [Install](https://antigravity.google/docs/cli/install.md): the command is `agy`; on Windows it is
   `agy.exe`.

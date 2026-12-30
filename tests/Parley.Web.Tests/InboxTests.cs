@@ -207,14 +207,14 @@ public sealed class InboxTests
     [Fact]
     public void The_count_in_the_frame_leads_to_the_messages_it_counts()
     {
-        // It led to the seat page, which says where you are sitting and not what is waiting.
         // A number that promises something and goes somewhere else is worse than no number.
         var layout = File.ReadAllText(
             RepositoryPath("src/Parley.Web/Pages/Shared/_Layout.cshtml"));
 
-        var chip = layout[layout.IndexOf("class=\"seat-who\"", StringComparison.Ordinal)..];
-
-        Assert.Contains("href=\"/Inbox\"", chip[..200], StringComparison.Ordinal);
+        // Both counts, the one drawn with the page and the one filled in after, are the Inbox item's, and it goes to the Inbox.
+        Assert.Contains("item.Label == \"Inbox\" && waiting is { Certain: true, Waiting: > 0 }", layout, StringComparison.Ordinal);
+        Assert.Contains("item.Label == \"Inbox\" && deferred", layout, StringComparison.Ordinal);
+        Assert.Matches("\"/Inbox\", \"Inbox\"", layout);
     }
 
     /// <summary>Finds a path in the repository from wherever the tests run.</summary>

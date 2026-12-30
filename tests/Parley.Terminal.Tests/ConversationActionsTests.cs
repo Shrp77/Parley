@@ -143,7 +143,7 @@ public sealed class ConversationActionsTests
             var width = shell.Conversations.List.Viewport.Width;
 
             Assert.Equal(
-                "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open. In this list: Show agent-to-agent (Alt+a) Show archived (Alt+v)",
+                "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 of them are open. In this list: Show agent-to-agent (Alt+a) Show archived (Alt+v)",
                 System.Text.RegularExpressions.Regex.Replace(string.Join(' ', rows.Skip(2)), " +", " "));
             Assert.True(width > 0, "the list was not laid out");
             Assert.All(rows.Skip(1), row => Assert.True(row.Length <= width, $"'{row}' is wider than {width}"));

@@ -56,6 +56,39 @@ public static class TurnsElsewhere
             : rows;
     }
 
+    /// <summary>The agents another project says are in a turn, to tell this project's broker, which cannot know it.</summary>
+    /// <param name="directory">The projects and their brokers.</param>
+    /// <param name="here">The project asked about.</param>
+    /// <param name="registry">Reads its rows; it is not caught when it throws.</param>
+    /// <param name="cancellationToken">Cancels the reads.</param>
+    /// <returns>Their names, for <see cref="ArchiveChoice.WorkingElsewhere"/> and a listing.</returns>
+    public static async Task<IReadOnlyList<AgentName>> NamesAsync(
+        BrokerDirectory directory,
+        ProjectSettings here,
+        Func<CancellationToken, Task<IReadOnlyList<AgentRecord>>> registry,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+
+        var rows = await registry(cancellationToken).ConfigureAwait(false);
+
+        return Names(rows, await AddAsync(directory, here, rows, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>The agents whose turn came from another project.</summary>
+    /// <param name="read">The rows as this project's broker gave them.</param>
+    /// <param name="added">The same rows from <see cref="Merge"/>.</param>
+    /// <returns>Their names.</returns>
+    public static IReadOnlyList<AgentName> Names(IReadOnlyList<AgentRecord> read, IReadOnlyList<AgentRecord> added)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(added);
+
+        var here = read.Where(row => row.Turns?.RunningSince is not null).Select(row => row.Name).ToHashSet();
+
+        return [.. added.Where(row => row.Turns?.RunningSince is not null && !here.Contains(row.Name)).Select(row => row.Name)];
+    }
+
     /// <summary>The same, keeping what each project said, for a surface that must know more of an agent than its turn.</summary>
     /// <param name="directory">The projects and their brokers.</param>
     /// <param name="here">The project the rows are from.</param>
@@ -110,8 +143,8 @@ public static class TurnsElsewhere
 
         return
         [
-            .. rows.Select(row => Sought(row) && running.TryGetValue(WorkNow.Key(row), out var since)
-                ? row with { Turns = (row.Turns ?? TurnStanding.Unreported) with { Reported = true, RunningSince = since } }
+            .. rows.Select(row => running.TryGetValue(WorkNow.Key(row), out var since) && since is { } began
+                ? AgentAtWork.WithTurnElsewhere(row, began)
                 : row),
         ];
     }
@@ -121,8 +154,7 @@ public static class TurnsElsewhere
     /// Attached here, because a process that has not joined this project cannot answer it in the turn it has: it reads as its
     /// own presence says, on every surface alike.
     /// </remarks>
-    private static bool Sought(AgentRecord row) =>
-        !PersonSeat.Is(row.Name) && !row.OpenOutside && row.Presence == AgentPresence.Running && row.Turns?.RunningSince is null;
+    private static bool Sought(AgentRecord row) => AgentAtWork.MayTurnElsewhere(row);
 
     /// <summary>One project's registry, or nothing when it did not answer in time.</summary>
     private static async Task<ProjectRows> RegistryOfAsync(

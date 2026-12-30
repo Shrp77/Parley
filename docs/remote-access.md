@@ -159,7 +159,9 @@ https://devbox.tail1234.ts.net
 
 The first visit can take a few seconds while Tailscale fetches the certificate. Then you see the
 same console as on the computer: your projects, your agents, and your Inbox with anything waiting
-for you. A green dot beside **human-user** at the top means you have taken your seat.
+for you. If the top of the page says **Not connected**, the console could not reach Parley: check that Parley is
+running on the computer, then reload the page.
+
 
 Add it to your home screen, and next time it is one tap.
 

@@ -80,12 +80,12 @@ public sealed class ConversationsViewTests
     [Theory]
     [InlineData(2, 0, 0, "2 archived conversations are not shown.")]
     [InlineData(1, 0, 0, "1 archived conversation is not shown.")]
-    [InlineData(11, 0, 2, "11 archived conversations are not shown, 2 with work still open.")]
-    [InlineData(1, 0, 1, "1 archived conversation is not shown, and it has work still open.")]
-    [InlineData(0, 12, 2, "12 agent-to-agent conversations are not shown, 2 with work still open.")]
-    [InlineData(0, 1, 1, "1 agent-to-agent conversation is not shown, and it has work still open.")]
-    [InlineData(6, 12, 3, "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 have work still open.")]
-    [InlineData(1, 1, 1, "2 conversations are not shown: 1 agent-to-agent, 1 archived. 1 has work still open.")]
+    [InlineData(11, 0, 2, "11 archived conversations are not shown, 2 of them open.")]
+    [InlineData(1, 0, 1, "1 archived conversation is not shown, and it is open.")]
+    [InlineData(0, 12, 2, "12 agent-to-agent conversations are not shown, 2 of them open.")]
+    [InlineData(0, 1, 1, "1 agent-to-agent conversation is not shown, and it is open.")]
+    [InlineData(6, 12, 3, "18 conversations are not shown: 12 agent-to-agent, 6 archived. 3 of them are open.")]
+    [InlineData(1, 1, 1, "2 conversations are not shown: 1 agent-to-agent, 1 archived. 1 of them is open.")]
     [InlineData(6, 12, 0, "18 conversations are not shown: 12 agent-to-agent, 6 archived.")]
     public void The_hidden_line_says_how_many_of_which_kind_and_how_many_hold_work(int archived, int agentOnly, int open, string says) =>
         Assert.Equal(says, ConversationsView.Hidden(new ConversationsOmitted(archived, agentOnly, open)));
@@ -96,7 +96,7 @@ public sealed class ConversationsViewTests
         var billing = AgentName.Create("billing@devbox");
 
         Assert.Equal(
-            "9 conversations with billing@devbox are not shown: 7 agent-to-agent, 2 archived. 2 have work still open.",
+            "9 conversations with billing@devbox are not shown: 7 agent-to-agent, 2 archived. 2 of them are open.",
             ConversationsView.Hidden(new ConversationsOmitted(2, 7, 2), billing));
         Assert.Equal(
             "7 agent-to-agent conversations with billing@devbox are not shown.",
@@ -110,14 +110,14 @@ public sealed class ConversationsViewTests
             [
                 "18 conversations are here, but not shown",
                 "12 are agent-to-agent: agents talking to each other, without you. 6 are archived.",
-                "3 have work still open.",
+                "3 of them are open.",
             ],
             ConversationsView.AllHidden(new ConversationsOmitted(6, 12, 3)));
         Assert.Equal(
             ["12 conversations are here, but not shown", "They are agent-to-agent: agents talking to each other, without you."],
             ConversationsView.AllHidden(new ConversationsOmitted(0, 12, 0)));
         Assert.Equal(
-            ["1 conversation is here, but not shown", "It is archived.", "It has work still open."],
+            ["1 conversation is here, but not shown", "It is archived.", "It is open."],
             ConversationsView.AllHidden(new ConversationsOmitted(1, 0, 1)));
         Assert.Empty(ConversationsView.AllHidden(ConversationsOmitted.None));
     }

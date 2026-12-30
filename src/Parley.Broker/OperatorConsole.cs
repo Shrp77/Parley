@@ -637,6 +637,7 @@ public sealed class OperatorConsole
     /// <param name="beforeId">The identifier at that resume point, breaking ties on the instant.</param>
     /// <param name="includeArchived">Whether to list archived conversations as well.</param>
     /// <param name="omitAgentOnly">Whether to leave out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
+    /// <param name="among">Restrict to these conversations, or null for all.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>One page of summaries.</returns>
     public async Task<IReadOnlyList<ConversationSummary>> ListConversationsAsync(
@@ -648,10 +649,11 @@ public sealed class OperatorConsole
         string? beforeId = null,
         bool includeArchived = false,
         bool omitAgentOnly = false,
+        IReadOnlyCollection<string>? among = null,
         CancellationToken cancellationToken = default) =>
         await _conversations.ListAsync(
             participant, sinceUtc, untilUtc, limit, beforeLastActivityUtc, beforeId, includeArchived,
-            omitAgentOnly, cancellationToken).ConfigureAwait(false);
+            omitAgentOnly, among, cancellationToken).ConfigureAwait(false);
 
     /// <summary>Counts what a listing with the same filters left out, over every page of it.</summary>
     /// <param name="participant">Restrict to conversations this participant is party to, or null for all.</param>
@@ -659,17 +661,84 @@ public sealed class OperatorConsole
     /// <param name="untilUtc">Only those last active at or before this instant, if given.</param>
     /// <param name="includeArchived">Whether the listing showed archived conversations.</param>
     /// <param name="omitAgentOnly">Whether the listing left out the conversations the person is not in (<see cref="ConversationSummary.AgentOnly"/>).</param>
+    /// <param name="among">Restrict to these conversations, or null for all.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>How many were left out, of which kind, and how many of them hold work still open.</returns>
+    /// <returns>How many were left out, of which kind, and how many of them hold an open exchange.</returns>
     public async Task<ConversationsOmitted> CountOmittedConversationsAsync(
         AgentName? participant = null,
         DateTimeOffset? sinceUtc = null,
         DateTimeOffset? untilUtc = null,
         bool includeArchived = false,
         bool omitAgentOnly = false,
+        IReadOnlyCollection<string>? among = null,
         CancellationToken cancellationToken = default) =>
-        await _conversations.CountOmittedAsync(participant, sinceUtc, untilUtc, includeArchived, omitAgentOnly, cancellationToken)
-            .ConfigureAwait(false);
+        await _conversations.CountOmittedAsync(
+            participant, sinceUtc, untilUtc, includeArchived, omitAgentOnly, among, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Says which conversations agents are at work on, and which wait on the person (SPEC.md §11.6).</summary>
+    /// <param name="agents">Every agent of the project, as the broker knows it now.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>Both, over every conversation, archived ones too.</returns>
+    /// <remarks>Two reads, however many conversations there are: the open exchanges, and where the exchanges that links name are.</remarks>
+    public async Task<ConversationsAtWork> DescribeWorkAsync(
+        IReadOnlyList<AgentAtWork> agents, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        var open = await _exchanges.GetOpenWorkAsync(cancellationToken).ConfigureAwait(false);
+        var named = agents.SelectMany(agent => agent.Links).Select(ConversationWork.ExchangeOf).OfType<long>().Distinct().ToList();
+        var where = await _exchanges.GetConversationsOfAsync(named, cancellationToken).ConfigureAwait(false);
+
+        return new ConversationsAtWork(
+            ConversationWork.Of(agents, HeldRequest.Of(open), number => where.GetValueOrDefault(number))
+                .GroupBy(place => place.Conversation, StringComparer.Ordinal)
+                .ToDictionary(
+                    places => places.Key,
+                    IReadOnlyList<AgentName> (places) =>
+                        [.. places.Select(place => place.Agent).Distinct().OrderBy(agent => agent.Value, StringComparer.Ordinal)],
+                    StringComparer.Ordinal),
+            open.Where(work => PersonSeat.Is(work.OwedBy)).Select(work => work.Conversation).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>Archives conversations, leaving those an agent is at work on (§10.2's <c>archive</c>).</summary>
+    /// <param name="named">The conversations, or null for every listed one that holds no open exchange.</param>
+    /// <param name="agents">Every agent of the project, as the broker knows it now.</param>
+    /// <param name="nowUtc">The current instant.</param>
+    /// <param name="cancellationToken">Cancels the write.</param>
+    /// <returns>What it came to.</returns>
+    /// <remarks>
+    /// Decided here, as it archives, and never from what a surface last showed. An agent whose turns nobody reports, such as one opened
+    /// outside Parley, is no evidence of work and holds nothing back.
+    /// </remarks>
+    public async Task<ArchiveOutcome> ArchiveConversationsAsync(
+        IReadOnlyCollection<string>? named,
+        IReadOnlyList<AgentAtWork> agents,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var asked = named?.ToHashSet(StringComparer.Ordinal);
+        var work = await DescribeWorkAsync(agents, cancellationToken).ConfigureAwait(false);
+        var found = await _conversations.GetToArchiveAsync(asked, cancellationToken).ConfigureAwait(false);
+
+        var left = new List<ConversationLeft>();
+        var go = new List<(string Id, bool AgentOnly)>();
+
+        foreach (var conversation in found)
+        {
+            if (work.Working.TryGetValue(conversation.Id, out var working))
+            {
+                left.Add(new ConversationLeft(conversation.Id, working));
+            }
+            else
+            {
+                go.Add(conversation);
+            }
+        }
+
+        var archived = await _conversations.ArchiveAsync([.. go.Select(c => c.Id)], nowUtc, cancellationToken).ConfigureAwait(false);
+
+        return new ArchiveOutcome(archived, go.Count(c => c.AgentOnly), (asked?.Count ?? found.Count) - found.Count, left);
+    }
 
     /// <summary>Puts a conversation out of the ordinary listing, or brings it back (§10.2).</summary>
     /// <param name="conversationId">The conversation.</param>

@@ -368,13 +368,13 @@ public sealed class ExchangeChipTests
         var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
         var paint = ScriptSource.Body(ScriptSource.Code(page, "function paint("), "paint");
 
-        // The walker is told to skip every text inside the details, the move box and the strip that says who is at work, and
-        // nothing else.
+        // The walker is told to skip every text inside the details, the move box, the strip that says who is at work and the
+        // line that says who stopped, and nothing else.
         var skip = Regex.Match(paint, "closest\\(\"(?<selectors>[^\"]+)\"\\)", RegexOptions.None, TimeSpan.FromSeconds(2));
 
         Assert.True(skip.Success, "Find searches inside the closed details and the move box");
         Assert.Equal(
-            new[] { ".work-strip", "details.msg-info", "label.move-pick" },
+            new[] { ".stopped-line", ".work-strip", "details.msg-info", "label.move-pick" },
             skip.Groups["selectors"].Value.Split(',', StringSplitOptions.TrimEntries).Order(StringComparer.Ordinal));
         ScriptSource.Once(paint, "NodeFilter.FILTER_REJECT", "a text inside the details is no longer skipped");
 
@@ -641,16 +641,16 @@ public sealed class ExchangeChipTests
             "the follow no longer records a turn's open details by its data-turn");
         ScriptSource.Once(
             ScriptSource.Body(follow, "opened"),
-            "agents: [].map.call(region.querySelectorAll(\"[data-work] > details[open]\"), function (d) { return d.parentNode.getAttribute(\"data-work\"); })",
-            "the follow no longer records an open list of helpers by its agent");
+            "agents: [].map.call(region.querySelectorAll(\"[data-work] > details[open]\"), function (d) { return d.parentNode.id; })",
+            "the follow no longer records an open list of helpers by its row, which is one agent on one Request");
         ScriptSource.Once(
             ScriptSource.Body(follow, "reopen"),
             "if (were.turns.indexOf(d.getAttribute(\"data-turn\")) >= 0) { d.open = true; }",
             "the follow no longer reopens a turn's details by its data-turn");
         ScriptSource.Once(
             ScriptSource.Body(follow, "reopen"),
-            "if (were.agents.indexOf(d.parentNode.getAttribute(\"data-work\")) >= 0) { d.open = true; }",
-            "the follow no longer reopens a list of helpers by its agent");
+            "if (were.agents.indexOf(d.parentNode.id) >= 0) { d.open = true; }",
+            "the follow no longer reopens a list of helpers by its row");
 
         // Picking closes every open header, and only when it starts.
         var picker = ScriptSource.Code(page, "function picking(");

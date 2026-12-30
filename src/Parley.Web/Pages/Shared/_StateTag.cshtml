@@ -1,0 +1,16 @@
+@model Parley.Client.Views.StateTag
+@using Parley.Client.Views
+@* One tag of the state a conversation is in (SPEC.md §11.6), the same on the list and in a conversation's top bar. The words say it;
+   the dots and the icon only help the eye, so they are not read out. Its title has the whole of it where it is cut. *@
+<span class="state-tag @(Model.Kind switch { StateKind.Working => "busy", StateKind.WaitingOnYou => "you", _ => "open" })" title="@Model.Words">@switch (Model.Kind)
+{
+    case StateKind.Working:
+        <span class="busy-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        break;
+    case StateKind.WaitingOnYou:
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h16v12h-9l-4 4v-4H4z"/><path d="M10 8.6a2 2 0 1 1 2.6 1.9c-.4.2-.6.4-.6.9"/><path d="M12 13.4v.01"/></svg>
+        break;
+    default:
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        break;
+}<span>@Model.Words</span></span>

@@ -153,6 +153,7 @@ public sealed class ServerInstructionsTests : IDisposable
         var said = string.Join(' ', ParleyInstructions.Text.Split((char[])[' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Contains("Do not end your turn while an exchange waits on your next word", said, StringComparison.Ordinal);
+        Assert.Contains("on that answer or on background work", said, StringComparison.Ordinal);
         Assert.Contains("Answering the newest message is not the end of the work", said, StringComparison.Ordinal);
         Assert.Contains("say so in one line before you finish", said, StringComparison.Ordinal);
     }
@@ -212,6 +213,7 @@ public sealed class ServerInstructionsTests : IDisposable
 
     [Theory]
     [InlineData("and send a parley_result")]
+    [InlineData("It closes the request: send it once the work is done")]
     [InlineData("Call parley_inbox when you start work")]
     [InlineData("it carries only counts")]
     [InlineData("so stopping silently strands the work.")]

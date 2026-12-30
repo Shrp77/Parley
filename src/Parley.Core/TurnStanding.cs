@@ -29,6 +29,10 @@ namespace Parley.Core;
 /// the same as nothing being wrong.
 /// </param>
 /// <param name="Memory">The start or turn its node holds until the machine has memory for it, or null when none waits.</param>
+/// <param name="Linked">
+/// The background work the agent linked to an exchange or a conversation and that has ended: what its next turn is still to read, and
+/// what it stopped working on. Null when nothing is known.
+/// </param>
 /// <remarks>
 /// <para>
 /// <b>Why it exists</b>: an agent that tried a command nobody was there to approve ends its turn without a
@@ -51,10 +55,14 @@ public sealed record TurnStanding(
     RunnerProblem? Problem = null,
     SetupProblem? Setup = null,
     bool SetupRight = false,
-    MemoryWait? Memory = null)
+    MemoryWait? Memory = null,
+    IReadOnlyList<LinkedWork>? Linked = null)
 {
     /// <summary>Each running task by name; empty when none is listed.</summary>
     public IReadOnlyList<BackgroundTask> Named => Tasks ?? [];
+
+    /// <summary>The linked work that ended; empty when none is known.</summary>
+    public IReadOnlyList<LinkedWork> Ended => Linked ?? [];
 
     /// <summary>Nobody reports this agent's turns.</summary>
     public static TurnStanding Unreported { get; } = new(false, null, null, false, 0);

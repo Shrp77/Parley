@@ -585,7 +585,7 @@ public sealed class PlansTests : IAsyncDisposable
 
         driving.App.LayoutAndDraw(true);
 
-        Assert.Contains("rm1-1  [item 1 of #1 Billing export]", driving.Text(), StringComparison.Ordinal);
+        Assert.Contains("rm1-1  [Open]  [item 1 of #1 Billing export]", driving.Text(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -627,7 +627,7 @@ public sealed class PlansTests : IAsyncDisposable
         await Walking.GoAsync(shell, Viewing.Project);
         await shell.Settled;
         driving.App.LayoutAndDraw(true);
-        Assert.Contains("rm1-2  [formerly item 2 of #1 Billing export]", driving.Text(), StringComparison.Ordinal);
+        Assert.Contains("rm1-2  [Open]  [formerly item 2 of #1 Billing export]", driving.Text(), StringComparison.Ordinal);
 
         await Walking.GoAsync(shell, Viewing.Conversation, "rm1-2");
         await shell.Settled;

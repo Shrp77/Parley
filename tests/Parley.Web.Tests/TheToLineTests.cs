@@ -340,8 +340,8 @@ public sealed partial class TheToLineTests
     {
         // A second row of names pushed the newest message's buttons behind the box.
         ScriptSource.Once(
-            ScriptSource.Body(ScriptSource.Code(Detail, "parley:compose"), "measure"),
-            "if (grew > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= grew + 24) { window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: \"instant\" }); }",
+            ScriptSource.Body(ScriptSource.Code(Detail, "parley:compose"), "keepPlace"),
+            "if (covered > 0 && root.scrollHeight - was.y - now.room <= covered + 24) { to = root.scrollHeight; }",
             "the box grows over the message a reader at the end is reading");
     }
 

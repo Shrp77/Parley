@@ -75,7 +75,7 @@ public sealed class BlankIdentifierTests
             StatusCode.InvalidArgument,
             await RefusedAsync(
                 (client, id, token) => client.ArchiveAsync(
-                    new Wire.ConversationRequest { ConversationId = id }, cancellationToken: token).ResponseAsync,
+                    new Wire.ArchiveRequest { ConversationIds = { id } },cancellationToken: token).ResponseAsync,
                 identifier,
                 TestContext.Current.CancellationToken));
 

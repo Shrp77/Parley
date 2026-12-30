@@ -29,7 +29,7 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [GeneratedRegex("""<div class="work-agent[^>]*id="work-orders@test".*?</li>""", RegexOptions.Singleline)]
+    [GeneratedRegex("""<div class="work-agent[^>]*id="work-orders@test-\d+".*?</li>""", RegexOptions.Singleline)]
     private static partial Regex WorkingRow();
 
     [Fact]
@@ -182,8 +182,8 @@ public sealed partial class ASendOutlivesAnUpdateOfTheConsoleTests
     public void What_the_page_adds_is_put_back_before_it_decides_where_to_scroll()
     {
         var page = ScriptSource.Page("src/Parley.Web/Pages/Conversations/Detail.cshtml");
-        var follow = ScriptSource.Code(page, "function apply(fresh, freshSide, freshWork)");
-        var apply = ScriptSource.Once(follow, "function apply(fresh, freshSide, freshWork)", "the follow no longer has an apply");
+        var follow = ScriptSource.Code(page, "function apply(fresh, freshSide, freshWork, freshState)");
+        var apply = ScriptSource.Once(follow, "function apply(fresh, freshSide, freshWork, freshState)", "the follow no longer has an apply");
         var back = follow.IndexOf("new CustomEvent(\"parley:followed\")", apply, StringComparison.Ordinal);
 
         Assert.True(back > 0, "nothing says the transcript was replaced");

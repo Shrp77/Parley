@@ -1013,6 +1013,10 @@ message BackgroundWork {
   // less than that announcement's number. Nothing orders a node's sends, so the broker keeps the highest from that node
   // and drops a report older than the one it holds.
   int64 sequence = 3;
+  // No turn runs that is still to read the results of tasks that ended before this report: the turn that read them has just
+  // ended, or none began. A turn is told only to the project that asked for it, and one that never begins to nobody, so the
+  // node says it to every project the agent is in.
+  bool turn_over = 4;
 }
 
 message RunningTask {
@@ -1275,8 +1279,9 @@ service Operators {
   // Which conversation an exchange is in now, so a surface can open one a message names (section 5.6). Read only.
   rpc LocateExchange(LocateExchangeRequest) returns (LocateExchangeReply);
 
-  // Filing, not muting: delivery is unchanged and no participant is told.
-  rpc Archive(ConversationRequest) returns (DidItReply);
+  // Filing, not muting: delivery is unchanged and no participant is told. A conversation an agent is at work on is left, and
+  // the broker decides that as it archives.
+  rpc Archive(ArchiveRequest) returns (ArchiveReply);
   rpc Unarchive(ConversationRequest) returns (DidItReply);
 
   // Deletes a conversation for every participant. An open exchange inside it ceases to exist, so
@@ -1542,6 +1547,25 @@ message ConversationRequest {
   string conversation_id = 1;
 }
 
+message ArchiveRequest {
+  repeated string conversation_ids = 1; // at most 500; empty with all_closed
+  bool all_closed = 2;                  // every one that holds no open exchange, whatever listing the caller shows
+  // Agents another project's broker says are in a turn (section 11.6). The caller finds them: a broker knows only its own project.
+  repeated string working_elsewhere = 3;
+}
+
+message ArchiveReply {
+  int32 archived = 1;
+  int32 agent_only = 2;                 // how many of those are between agents only
+  int32 unchanged = 3;                  // named, and not there or archived already
+  repeated ConversationLeft left = 4;   // not archived, because of who is at work
+}
+
+message ConversationLeft {
+  string conversation_id = 1;
+  repeated string agents = 2;
+}
+
 message DestroyReply {
   DestroyVerdict verdict = 1;
   repeated PurgeToll destroyed = 2;
@@ -1659,6 +1683,16 @@ message RegistryRow {
 
   // How many messages to it here it has not collected, so a surface can say what waits for a stopped agent (section 14).
   int32 messages_waiting = 30;
+
+  // Background work the agent linked to an exchange or a conversation, and that has ended (section 11.6). At most 50 whose result
+  // it has not finished reading, and 20 it stopped working on.
+  repeated LinkedWork linked_work = 31;
+}
+
+message LinkedWork {
+  string link = 1;                 // as BackgroundTaskRow.link: only an exchange or a conversation
+  string began_utc = 2;            // when the broker first heard of it
+  string stopped_utc = 3;          // when the agent stopped working on it; empty while its turn is still to read the result
 }
 
 // Why nothing may start an agent (section 14).
@@ -1883,6 +1917,9 @@ message ListConversationsRequest {
   // True omits every conversation that has participants and none of them the person, and says how many. False
   // lists them, so a caller that does not know the field loses nothing.
   bool omit_agent_only = 7;
+
+  bool only_worked_on = 8;            // only those an agent is at work on (section 11.6), across every page
+  repeated string working_elsewhere = 9; // as ArchiveRequest.working_elsewhere
 }
 
 message ListConversationsReply {
@@ -1909,6 +1946,8 @@ message ConversationSummary {
   string parent = 9;                  // section 5.0: empty when it has none
   bool closed = 10;
   string last_closed_utc = 11;        // when an exchange in it last closed; empty when none has
+  repeated string working = 12;       // the agents at work on it (section 11.6)
+  bool waits_on_person = 13;          // the person has the next word on an open exchange in it
 }
 
 message LocateExchangeRequest {

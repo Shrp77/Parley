@@ -61,6 +61,14 @@ public sealed record BackgroundSnapshot(int Count, IReadOnlyList<BackgroundTask>
     /// </remarks>
     public long Sequence { get; init; }
 
+    /// <summary>Whether it is said again because no turn is still to read the results of the tasks that ended: the one that read them has
+    /// just ended, or none began.</summary>
+    /// <remarks>
+    /// A turn is told only to the project that asked for it, and one that never begins to nobody, so this is how every project the agent
+    /// is in knows (SPEC.md §11.6). Not part of equality, like <see cref="Sequence"/>.
+    /// </remarks>
+    public bool TurnOver { get; init; }
+
     private static long s_lastSequence;
 
     /// <summary>The next sequence number, higher than any this process gave before.</summary>

@@ -251,9 +251,12 @@ public sealed class RoadmapOnThePageTests
             new Uri($"/Projects/Agents?project={RoadmapConsole.Project}&showAgentOnly=true", UriKind.Relative),
             TestContext.Current.CancellationToken);
 
-        Assert.Contains("<span class=\"tag\">item 1 of #1 Billing export</span>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"tag\">formerly item 2 of #1 Billing export</span>", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"state-tag plain item\" title=\"item 1 of #1 Billing export\"><span>item 1 of #1 Billing export</span></span>", page, StringComparison.Ordinal);
+        Assert.Contains("<span>formerly item 2 of #1 Billing export</span></span>", page, StringComparison.Ordinal);
         Assert.Equal(2, page.Split("of #1 Billing export</span>").Length - 1);
+
+        // A row has no room for it on a phone, so the opened row says it whole.
+        Assert.Contains("<p class=\"between\">The work on item 1 of #1 Billing export.</p>", page, StringComparison.Ordinal);
     }
 
     private static Wire.ConversationSummary Summary(string id, Wire.RoadmapItemRef? item)

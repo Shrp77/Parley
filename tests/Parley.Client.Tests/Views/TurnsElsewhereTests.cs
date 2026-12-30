@@ -40,9 +40,13 @@ public sealed class TurnsElsewhereTests
         var rows = TurnsElsewhere.Merge(
             [Row("billing@here", Idle, Identity)], [Row("billing@here", Busy, Identity)]);
 
-        var working = Assert.Single(WorkHere.Of(Open, PersonWaitsOnBilling, Activities.Of(Open, PersonWaitsOnBilling, rows), []));
+        var working = Assert.Single(WorkHere.Of("refunds", Open, PersonWaitsOnBilling, Activities.Of(Open, PersonWaitsOnBilling, rows), [], rows));
 
         Assert.Equal((Billing, Noon), (working.Agent, working.Busy?.Since));
+
+        // And this project's broker is told so, which cannot know it; never of an agent it already knows to be in a turn.
+        Assert.Equal([Billing], TurnsElsewhere.Names([Row("billing@here", Idle, Identity)], rows));
+        Assert.Empty(TurnsElsewhere.Names([Row("billing@here", Busy, Identity)], rows));
     }
 
     [Fact]

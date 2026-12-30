@@ -174,6 +174,7 @@ public sealed class NodesService : Wire.Nodes.NodesBase
                     request.Background.Tasks,
                     request.Background.Running.Select(task => new BackgroundTask(task.Id, Conversions.In(task.Kind), task.Label)),
                     request.Background.Sequence,
+                    request.Background.TurnOver,
                     context.CancellationToken).ConfigureAwait(false);
                 break;
 

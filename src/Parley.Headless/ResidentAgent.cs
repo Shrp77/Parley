@@ -71,6 +71,8 @@ public sealed class ResidentAgent : IAsyncDisposable
     private readonly Lock _ownLock = new();
     // The count and the list together, replaced whole, so a reader never sees one without the other.
     private volatile BackgroundSnapshot _background = BackgroundSnapshot.None;
+    // Whether a task left the list since the last result, under _ownLock: the turn that ends next is the one that read it.
+    private bool _taskEndedSinceResult;
     // When the count last fell to none, by the clock's timestamp; 0 when it never did.
     private long _backgroundEnded;
     private volatile bool _answeredOnce;
@@ -1034,15 +1036,24 @@ public sealed class ResidentAgent : IAsyncDisposable
             // Told when the count or what names the tasks changes, and not when the runner says the same again.
             if (now != _background)
             {
-                now = now with { Sequence = BackgroundSnapshot.NextSequence() };
+                lock (_ownLock)
+                {
+                    now = now with { Sequence = BackgroundSnapshot.NextSequence() };
+
+                    if (now.Count == 0)
+                    {
+                        Volatile.Write(ref _backgroundEnded, _clock.GetTimestamp());
+                    }
+
+                    _taskEndedSinceResult |= _background.Listed.Select(task => task.Id).Except(now.Listed.Select(task => task.Id)).Any();
+                    _background = now;
+                    Notify(w => w.BackgroundChanged(now));
+                }
 
                 if (now.Count == 0)
                 {
-                    Volatile.Write(ref _backgroundEnded, _clock.GetTimestamp());
+                    _ = SayIdleUnlessTakenUpAsync(now.Sequence);
                 }
-
-                _background = now;
-                Notify(w => w.BackgroundChanged(now));
             }
 
             return;
@@ -1106,6 +1117,46 @@ public sealed class ResidentAgent : IAsyncDisposable
 
             Pair(evt);
             _answeredOnce = true;
+
+            lock (_ownLock)
+            {
+                SayTurnOver();
+            }
+        }
+    }
+
+    /// <summary>Says that the results of the tasks that ended are read, or that no turn is to read them. Called under <c>_ownLock</c>.</summary>
+    private void SayTurnOver()
+    {
+        if (!_taskEndedSinceResult)
+        {
+            return;
+        }
+
+        _taskEndedSinceResult = false;
+
+        var over = _background with { Sequence = BackgroundSnapshot.NextSequence(), TurnOver = true };
+
+        Notify(w => w.BackgroundChanged(over));
+    }
+
+    /// <summary>Says that the agent is idle once its last task has ended and it began no turn to take it up.</summary>
+    /// <param name="ended">The number of the snapshot in which nothing ran any more.</param>
+    /// <returns>A task that completes when it has looked.</returns>
+    /// <remarks>
+    /// A node reports only what changes, and a turn that never begins changes nothing: without this, a conversation whose helper ended
+    /// would read as worked on for as long as the agent rests (SPEC.md §11.6). A turn that runs then says it as it ends.
+    /// </remarks>
+    private async Task SayIdleUnlessTakenUpAsync(long ended)
+    {
+        await Task.Delay(TakesItUpWithin, _clock).ConfigureAwait(false);
+
+        lock (_ownLock)
+        {
+            if (_background.Sequence == ended && !RunnerInATurn)
+            {
+                SayTurnOver();
+            }
         }
     }
 

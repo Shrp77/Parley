@@ -1994,7 +1994,7 @@ public sealed class SpinningOffAndMovingTests : IAsyncDisposable
             Assert.True((await seat.RequestAsync(shell.Held!.Seat.Name, Orders, "model-a", $$"""{"ask":"work {{i}}"}""", T0.AddMinutes(i), $"work-{i}", Ct)).Succeeded);
         }
 
-        Assert.True(await Client.ArchiveAsync("work-1", Ct));
+        Assert.Equal(1, (await Client.ArchiveAsync(ArchiveChoice.One("work-1"), Ct)).Archived);
         Assert.True(await Client.ForceConcludeAsync("work-2", null, Ct));
         Assert.Null(await Client.SpinOffAsync("work-3", "child-of-three", Ct));
         Assert.True((await seat.RequestAsync(shell.Held!.Seat.Name, Orders, "model-a", """{"ask":"child"}""", T0, "child-of-three", Ct)).Succeeded);
@@ -2011,7 +2011,7 @@ public sealed class SpinningOffAndMovingTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_terminal_says_how_many_archived_conversations_hold_work_still_open()
+    public async Task The_terminal_says_how_many_archived_conversations_are_open()
     {
         // Work two agents start in an archived conversation reaches nobody's Inbox but theirs; the terminal's line under
         // the list counts it, as the web console's does.
@@ -2022,7 +2022,7 @@ public sealed class SpinningOffAndMovingTests : IAsyncDisposable
 
         await seat.StartAsync(shell.Held!.Seat.Name, T0, Ct);
         Assert.True((await seat.RequestAsync(shell.Held!.Seat.Name, Orders, "model-a", """{"ask":"filed but busy"}""", T0, "filed-busy", Ct)).Succeeded);
-        Assert.True(await Client.ArchiveAsync("filed-busy", Ct));
+        Assert.Equal(1, (await Client.ArchiveAsync(ArchiveChoice.One("filed-busy"), Ct)).Archived);
 
         await Walking.GoAsync(shell, Viewing.Project);
         await shell.RefreshAsync(Ct);
@@ -2030,7 +2030,7 @@ public sealed class SpinningOffAndMovingTests : IAsyncDisposable
 
         var rows = shell.Conversations.List.Source!.ToList().Cast<string>().ToList();
 
-        Assert.Contains("1 archived conversation is not shown, and it has work still open.", rows);
+        Assert.Contains("1 archived conversation is not shown, and it is open.", rows);
     }
 
     [Fact]

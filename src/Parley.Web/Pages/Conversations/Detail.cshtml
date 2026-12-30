@@ -16,8 +16,6 @@
     // The bar above the message box says who is stopped here, and what a start of them did.
     ViewData["StopsSaid"] = true;
     ViewData["ActSaidHere"] = true;
-    // On a phone Find is a magnifier in the top bar, which turns into the search field (feature 070).
-    ViewData["TopBarFind"] = true;
 }
 
 @{
@@ -28,7 +26,9 @@
     var unread = Model.Problem is { Length: > 0 };
     var gone = Model.Destroyed is not null;
     var waitingHere = gone ? 0 : Model.WaitingOnYou.Sum(on => on.Questions.Count);
-    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> waitingIcon = @<span class="icon" aria-hidden="true">inbox</span>;
+    var waitingCount = waitingHere > 0 ? waitingHere.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+    @* A question to the person. Never the Inbox's tray, which is every conversation's. *@
+    Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> waitingIcon = @<svg class="strip-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h16v12h-9l-4 4v-4H4z"/><path d="M10 8.6a2 2 0 1 1 2.6 1.9c-.4.2-.6.4-.6.9"/><path d="M12 13.4v.01"/></svg>;
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> elsewhereIcon = @<svg class="strip-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M15 4v7H5.17L4 12.17V4h11m1-2H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1V3c0-.55-.45-1-1-1zm5 4h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1z"/></svg>;
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> aboutIcon = @<span class="icon" aria-hidden="true">info</span>;
     @* Drawn, the same as the top bar's magnifier and the recipients filter's. *@
@@ -36,7 +36,7 @@
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> filterIcon = @<span class="icon" aria-hidden="true">tune</span>;
     var parts = new List<ConvoButton>
     {
-        new("waiting", "#part-waiting", waitingIcon(null), "Waiting on you", "Waiting", "strip-count", waitingHere > 0 ? waitingHere.ToString(System.Globalization.CultureInfo.InvariantCulture) : "", Off: gone),
+        new("waiting", "#part-waiting", waitingIcon(null), "Waiting on you", "Waiting", "strip-count", waitingCount, Off: gone),
         new("elsewhere", Url.Page("/Inbox", new { project = Model.Project })!, elsewhereIcon(null), "Other conversations", "Elsewhere", "elsewhere-count"),
         new("about", "#part-about", aboutIcon(null), "Details", "Details"),
         new("find", "#find", findIcon(null), "Find", "Find", Off: gone),
@@ -65,7 +65,7 @@
        panel is drawn so a closed panel does not flash open. Every window starts with it closed: its boxes are this page's
        commands, reached where every page's are (features 042, 050), and the panel is a column a person chooses to
        keep open. The width is the page script's `narrow` too. A phone never opens it, whatever is remembered: its boxes are
-       the sheets the buttons above the message box bring up (feature 070). *@
+       the sheets the top bar's buttons bring up. *@
     <script>
         try {
             (function () {
@@ -239,8 +239,9 @@
     {
         <partial name="_FollowedSide" model="Model" />
     }
-    @* The foot of a phone's Details sheet: which build this is, in Settings' words (feature 070). *@
-    <p class="sheet-foot">parley-web-ui @Parley.Web.WebBuild.Version, speaking protocol @Parley.Core.ProtocolVersion.Current</p>
+    @* The foot of a phone's Details sheet: when the page was read, which a phone's top bar has no room for, and which build this
+       is, in Settings' words. *@
+    <p class="sheet-foot">Read at @LocalTime.Clock(Model.AsOf). @if (!Parley.Web.BrowserClock.Known(ViewContext.HttpContext)) {<text>@PersonClock.Here.Note() </text>}parley-web-ui @Parley.Web.WebBuild.Version, speaking protocol @Parley.Core.ProtocolVersion.Current</p>
     </div>
 </aside>
 
@@ -263,18 +264,24 @@ else
     <partial name="_Followed" model="Model" />
 }
 
-@* A phone's way into the panel (feature 070): two buttons just above the message box, by the thumb, each bringing up its
-   part of the panel as a sheet. They are the panel's pops, worked by the one script that works the side menu's. Shown by that
-   script, and by the stylesheet only on a phone: with no script a phone has the panel's sections under the transcript.
-   Their counts are drawn here and kept by the script as the page follows the conversation. A destroyed conversation has
-   nothing left to wait on the person. *@
-<div class="phone-dock" id="phone-dock" role="group" aria-label="This conversation" hidden>
+@section State {
+    <partial name="_ConversationState" model="Model" />
+}
+
+@section TopBar {
+    @* A phone's way into the panel (feature 080): three buttons in the top bar. Waiting on you and Details each bring up their
+       part of the panel as a sheet, and Find turns the bar into the search field, so the keyboard never covers it. They are the
+       panel's pops, worked by the one script that works the side menu's, which also shows them: with no script a phone has the
+       panel's sections under the transcript. The stylesheet draws them only on a phone. Each says its full name; the word drawn
+       is short. The count is kept by the script as the page follows the conversation. A destroyed conversation has nothing left
+       to wait on the person. *@
     @if (Model.Destroyed is null)
     {
-        <button type="button" class="dock-button" data-pop="waiting" data-sheet-title="Waiting on you" aria-controls="panel-body" aria-expanded="false"><span class="icon" aria-hidden="true">inbox</span><span class="dock-label">Waiting<span class="dock-more"> on you</span></span><span class="dock-count" id="dock-waiting-count">@(waitingHere > 0 ? waitingHere.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")</span></button>
+        <button type="button" class="top-button" data-pop="waiting" data-pop-topbar data-sheet-title="Waiting on you" aria-controls="panel-body" aria-expanded="false" aria-label="Waiting on you@(waitingHere > 0 ? $", {waitingCount}" : null)" title="Waiting on you" hidden>@waitingIcon(null)<span class="top-word">Waiting</span><span class="top-count" id="top-waiting-count">@waitingCount</span></button>
     }
-    <button type="button" class="dock-button" data-pop="about" data-sheet-title="Details" aria-controls="panel-body" aria-expanded="false"><span class="icon" aria-hidden="true">info</span><span class="dock-label">Details</span></button>
-</div>
+    <button type="button" class="top-button" data-pop="about" data-pop-topbar data-sheet-title="Details" aria-controls="panel-body" aria-expanded="false" title="Details" hidden>@aboutIcon(null)<span class="top-word">Details</span></button>
+    <button type="button" class="top-button" data-pop="find" data-pop-topbar aria-controls="panel-body" aria-expanded="false" aria-label="Find in this conversation" title="Find in this conversation" hidden>@findIcon(null)<span class="top-word">Find</span></button>
+}
 
 @* Pinned to the bottom, so it is reachable from anywhere in a long transcript.
 
@@ -290,7 +297,8 @@ else
       data-keep-open="@(Model.SendProblem is { Length: > 0 } || (Model.Sent.Count > 0 && !Model.SentAsAsked) || Model.ReplyTo is not null || !string.IsNullOrEmpty(Model.Says) ? "true" : "false")"
       aria-label="Send to agents in this conversation">
     @* Hidden or not is remembered in this browser, and set before the form is drawn so a hidden one does not flash open.
-       The outcome of a send and words still to be sent are never hidden by an earlier choice. *@
+       The outcome of a send and words still to be sent are never hidden by an earlier choice. On a phone the box is one row
+       that is always there, so the stylesheet hides nothing of it for this choice. *@
     <script>
         try {
             if (document.getElementById("composer").getAttribute("data-keep-open") !== "true"
@@ -585,6 +593,23 @@ else
                 say(sentTo().map(function (name) { return says[name]; }));
 
                 if (focused) { focusChip(focused); }
+
+                document.dispatchEvent(new CustomEvent("parley:addressed"));
+            }
+
+            // Who the words go to, in a few words: what the message box on a phone says while it is empty, since the line that
+            // names them is drawn there only while it is being written in.
+            function invites() {
+                if (replying()) { return document.getElementById("replying-text").textContent; }
+
+                var names = sentTo().map(function (name) {
+                    var box = boxes().filter(function (b) { return b.value === name; })[0];
+
+                    return (box && box.getAttribute("data-name")) || name;
+                });
+
+                return !names.length ? "Choose who to write to"
+                    : "Write to " + (names.length > 2 ? names.length + " agents" : names.join(" and "));
             }
 
             // Who the words go to: everybody chosen but the person, whose own box the send leaves out.
@@ -674,9 +699,12 @@ else
 
                 refresh();
 
-                if (!nextName || !focusChip(nextName)) {
-                    (document.querySelector("#composer textarea[name=Says]") || document.body).focus();
-                }
+                var words = document.querySelector("#composer textarea[name=Says]");
+
+                // Tapped while the person writes: the box keeps the keyboard (see the message box on a phone, below).
+                if (words && document.activeElement === words) { return; }
+
+                if (!nextName || !focusChip(nextName)) { (words || document.body).focus(); }
             }
 
             if (line) {
@@ -760,7 +788,7 @@ else
 
             refresh();
 
-            return { snapshot: snapshot, restore: restore, refresh: refresh };
+            return { snapshot: snapshot, restore: restore, refresh: refresh, invites: invites };
         })();
     </script>
 
@@ -780,7 +808,12 @@ else
             // Why the last press from this page did not reach the console, by agent: the conversation read next cannot know it.
             var trouble = {};
 
-            function rowOf(agent) { return document.getElementById("work-" + agent); }
+            // An agent can have a row on several requests. The one that says it is not working comes first: its button is there.
+            function rowOf(agent) {
+                var rows = [].filter.call(region.querySelectorAll("[data-work]"), function (row) { return row.getAttribute("data-work") === agent; });
+
+                return rows.filter(function (row) { return row.querySelector(".nw-head"); })[0] || rows[0] || null;
+            }
 
             function agentOf(button) { return button.closest("[data-work]").getAttribute("data-work"); }
 
@@ -800,8 +833,9 @@ else
 
                 region.querySelectorAll("[data-work]").forEach(function (row) {
                     var head = row.querySelector(".nw-head");
+                    var agent = row.getAttribute("data-work");
 
-                    states[row.getAttribute("data-work")] = head ? head.textContent + " " + row.querySelector(".nw-why").textContent : "";
+                    states[agent] = head ? head.textContent + " " + row.querySelector(".nw-why").textContent : states[agent] || "";
                 });
 
                 return states;
@@ -996,6 +1030,7 @@ else
             var region = document.getElementById("followed");
             var side = document.getElementById("followed-side");
             var work = document.getElementById("followed-work");
+            var state = document.getElementById("conversation-state");
             var uncertain = document.getElementById("uncertain");
             var between = document.getElementById("between");
 
@@ -1084,12 +1119,12 @@ else
 
             // **What the reader opened stays open across a read**: a message's details (specs/071-exchange-chip) and an agent's
             // list of helpers (feature 076). The region is replaced whole, so a <details> the reader opened would close at
-            // every change; which were open is kept by the turn or the agent they belong to, and the open attribute is no part
+            // every change; which were open is kept by the turn or the agent's row they belong to, and the open attribute is no part
             // of the digest, which the server computes over what it rendered.
             function opened() {
                 return {
                     turns: [].map.call(region.querySelectorAll("details.msg-info[open]"), function (d) { return d.getAttribute("data-turn"); }),
-                    agents: [].map.call(region.querySelectorAll("[data-work] > details[open]"), function (d) { return d.parentNode.getAttribute("data-work"); })
+                    agents: [].map.call(region.querySelectorAll("[data-work] > details[open]"), function (d) { return d.parentNode.id; })
                 };
             }
 
@@ -1098,7 +1133,7 @@ else
                     if (were.turns.indexOf(d.getAttribute("data-turn")) >= 0) { d.open = true; }
                 });
                 region.querySelectorAll("[data-work] > details").forEach(function (d) {
-                    if (were.agents.indexOf(d.parentNode.getAttribute("data-work")) >= 0) { d.open = true; }
+                    if (were.agents.indexOf(d.parentNode.id) >= 0) { d.open = true; }
                 });
             }
 
@@ -1114,6 +1149,15 @@ else
                 var entry = at && at.closest ? at.closest("li.turn[id]") : null;
 
                 if (work && work.contains(at)) { return besideTheBox; }
+
+                // On a phone the name in the top bar shows what is worked on, and is drawn again too.
+                if (state && state.contains(at)) {
+                    return function () {
+                        var show = state.querySelector("a.where-show");
+
+                        return show && show.offsetParent ? show : besideTheBox();
+                    };
+                }
 
                 // The entry itself, when it took the focus at an earlier read.
                 if (!entry || !region.contains(entry) || (!row && at !== entry)) { return null; }
@@ -1136,7 +1180,7 @@ else
                 };
             }
 
-            function apply(fresh, freshSide, freshWork) {
+            function apply(fresh, freshSide, freshWork, freshState) {
                 var bottom = atBottom();
                 var end = pageEnd();
                 var held = window.parleyReading.entries();
@@ -1152,6 +1196,7 @@ else
 
                 if (side && freshSide) { side.replaceChildren.apply(side, moved(freshSide)); }
                 if (work && freshWork) { work.replaceChildren.apply(work, moved(freshWork)); }
+                if (state && freshState) { state.replaceChildren.apply(state, moved(freshState)); }
 
                 region.setAttribute("data-seen", fresh.getAttribute("data-seen") || "");
 
@@ -1276,7 +1321,8 @@ else
                             // Pressed while this was on its way: read again once the page is still, not kept, so it is not old by then.
                             if (holding()) { hold(chained); return; }
 
-                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"));
+                            apply(fresh, parsed.getElementById("followed-side"), parsed.getElementById("followed-work"),
+                                parsed.getElementById("conversation-state"));
                         }
                     })
                     .catch(function () {
@@ -1936,7 +1982,7 @@ else
             function paint(el, needle, hidden) {
                 var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
                     acceptNode: function (node) {
-                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick, .work-strip") || hidden.has(node)
+                        return !node.parentElement || node.parentElement.closest("details.msg-info, label.move-pick, .work-strip, .stopped-line") || hidden.has(node)
                             ? NodeFilter.FILTER_REJECT
                             : NodeFilter.FILTER_ACCEPT;
                     }
@@ -2763,27 +2809,155 @@ else
                 if (closed()) { set(false); }
             });
 
-            // What else on the page keeps clear of it reads this: the minimap, and the new message button.
-            var tall = form.offsetHeight;
-
-            function measure() {
-                var grew = form.offsetHeight - tall;
-
-                tall = form.offsetHeight;
-                document.documentElement.style.setProperty("--composer-h", tall + "px");
-
-                // A second row of names, or words on more lines, would cover the newest message for a reader at the very end:
-                // what the box grew by is then exactly how far from the end they are.
-                if (grew > 0 && document.documentElement.scrollHeight - window.scrollY - window.innerHeight <= grew + 24) {
-                    window.scrollTo({ top: document.documentElement.scrollHeight, left: 0, behavior: "instant" });
-                }
-            }
-
-            if (window.ResizeObserver) { new ResizeObserver(measure).observe(form); }
-            measure();
-
             toggle.hidden = false;
             draw();
+        })();
+
+        // The message box on a phone (feature 080): one row that is always there, which grows when it is tapped. While it is
+        // written in, `data-typing` on the root has the stylesheet draw who the words go to and hide the bar of pages and the
+        // timeline; Find, whose field is in the top bar, hides the bar of pages alone. The words on the box, while it is empty,
+        // say who they go to.
+        (function () {
+            var form = document.getElementById("composer");
+            var box = form && form.querySelector("textarea[name=Says]");
+            var root = document.documentElement;
+            var phone = window.matchMedia("(max-width: 37.49rem)");
+
+            if (!box) { return; }
+
+            var example = box.placeholder;
+
+            // The focus is in what is written with: not on the box as a whole, which takes it when a button beside it went away,
+            // and not in the bar above it.
+            function typing() {
+                var at = document.activeElement;
+
+                if (at && at.id === "find") { return "find"; }
+
+                return at && at !== form && form.contains(at) && !at.closest(".followed-work") ? "box" : null;
+            }
+
+            function draw() {
+                var now = typing();
+
+                if (now) { root.setAttribute("data-typing", now); } else { root.removeAttribute("data-typing"); }
+
+                // Put away, a draft shows its first line.
+                if (phone.matches && now !== "box") { box.scrollTop = 0; }
+                grow();
+                document.dispatchEvent(new CustomEvent("parley:typing"));
+            }
+
+            // Left a moment after the focus is, never as it is: a tap takes the focus before it presses, and the button under
+            // the finger would have moved. A phone's own file picker, or another app, takes the keyboard but not the focus.
+            var leaving = 0;
+
+            document.addEventListener("focusin", function () {
+                if (!typing()) { return; }
+
+                window.clearTimeout(leaving);
+                draw();
+            });
+            document.addEventListener("focusout", function () {
+                window.clearTimeout(leaving);
+                leaving = window.setTimeout(draw, 250);
+            });
+
+            // Send, the paper clip and a name's X are pressed with the keyboard up, and it stays up.
+            form.addEventListener("mousedown", function (e) {
+                if (phone.matches && e.target.closest && e.target.closest("button, summary")) { e.preventDefault(); }
+            });
+
+            // Send with nothing to send is the way into the box.
+            form.addEventListener("click", function (e) {
+                if (!phone.matches || !e.target.closest || !e.target.closest(".composer-send button")) { return; }
+                if (box.value.trim() !== "" || form.querySelector(".attachment") || document.getElementById("reply-to").value) { return; }
+
+                e.preventDefault();
+                box.focus({ preventScroll: true });
+            });
+
+            // As tall as its words, up to the stylesheet's most, where the browser cannot do that by itself.
+            var grows = window.CSS && CSS.supports && CSS.supports("field-sizing", "content");
+
+            function grow() {
+                if (grows) { return; }
+
+                box.style.height = "";
+                if (phone.matches && typing() === "box") { box.style.height = box.scrollHeight + box.offsetHeight - box.clientHeight + "px"; }
+            }
+
+            box.addEventListener("input", grow);
+            form.addEventListener("submit", function () { window.setTimeout(grow, 0); });
+
+            function invite() { box.placeholder = phone.matches ? window.parleyTree.invites() : example; }
+
+            document.addEventListener("parley:addressed", invite);
+            if (phone.addEventListener) { phone.addEventListener("change", function () { invite(); grow(); }); }
+            invite();
+            draw();
+        })();
+
+        // The message box, a phone's keyboard and its bar of pages come and go under the reader. What else on the page keeps clear
+        // of the box reads how tall it is: the timeline, and the new message button.
+        (function () {
+            var form = document.getElementById("composer");
+            var root = document.documentElement;
+            var phone = window.matchMedia("(max-width: 37.49rem)");
+
+            if (!form) { return; }
+
+            // Where the page stands, the window's size, and where the conversation stops being seen: the box's top, worked out
+            // and not read off, because it is pinned.
+            function look() {
+                var under = parseFloat(getComputedStyle(form).bottom) || 0;
+
+                return { y: window.scrollY, wide: window.innerWidth, room: window.innerHeight, foot: window.innerHeight - under - form.offsetHeight };
+            }
+
+            var was = look();
+            // Our own scroll, which is no sign that the page is on its way somewhere.
+            var put = -1;
+            var movedAt = -1000;
+
+            window.addEventListener("scroll", function () {
+                if (Math.abs(window.scrollY - put) > 1) { movedAt = performance.now(); }
+                put = -1;
+                was.y = window.scrollY;
+            }, { passive: true });
+
+            function keepPlace() {
+                var now = look();
+                var covered = was.foot - now.foot;
+                var room = now.room - was.room;
+                // A small change of the window alone is the browser's own address bar, which moves the page by itself.
+                var shift = covered + (Math.abs(room) > 120 ? 0 : room);
+                var to = null;
+
+                root.style.setProperty("--composer-h", form.offsetHeight + "px");
+
+                if (covered > 0 && root.scrollHeight - was.y - now.room <= covered + 24) {
+                    // A reader at the very end stays there, or the newest message would be covered: what was covered is then
+                    // exactly how far from the end they are.
+                    to = root.scrollHeight;
+                } else if (shift !== 0 && phone.matches && now.wide === was.wide && performance.now() - movedAt > 100) {
+                    // On a phone what stands just above the box stays just above it, as the box and the keyboard rise and go,
+                    // so the message being answered is still in view. A page on its way somewhere is left to get there.
+                    to = was.y + shift;
+                }
+
+                if (to !== null && Math.abs(to - window.scrollY) > 1) { window.scrollTo({ top: to, left: 0, behavior: "instant" }); }
+
+                // Ours, or the page's own when it grew shorter.
+                if (window.scrollY !== was.y) { put = window.scrollY; }
+
+                was = look();
+            }
+
+            if (window.ResizeObserver) { new ResizeObserver(keepPlace).observe(form); }
+            window.addEventListener("resize", keepPlace);
+            document.addEventListener("parley:typing", keepPlace);
+            keepPlace();
         })();
 
         // Closing the panel, and going through what is waiting on the person. The links are in `#followed-side` and are
@@ -2802,8 +2976,7 @@ else
             // window has not asked for it open on a large one. Both start closed. The width is the inline script's.
             var narrow = window.matchMedia("(max-width: 90rem)");
             // A phone never has the panel open, and never writes what a wider window remembers (feature 070). Its pops are
-            // sheets from the bottom, opened from the buttons above the message box and the top bar's Find, which a framed
-            // page, inside a roadmap, does not have.
+            // sheets from the bottom, opened from the top bar's buttons, which a framed page, inside a roadmap, does not have.
             var phone = window.matchMedia("(max-width: 37.49rem)");
             var sheets = !document.body.classList.contains("embed");
 
@@ -2838,23 +3011,31 @@ else
             }
 
             // The button pressed goes away with what it closed, so focus moves to the button of the part it was in.
-            closer.addEventListener("click", function () { setClosed(true); if (from || strip[0]) { (from || strip[0]).focus({ preventScroll: true }); } });
+            closer.addEventListener("click", function () { setClosed(true); if (home() || strip[0]) { (home() || strip[0]).focus({ preventScroll: true }); } });
             opener.addEventListener("click", function () { setClosed(false); closer.focus({ preventScroll: true }); });
             if (narrow.addEventListener) { narrow.addEventListener("change", apply); }
-            if (phone.addEventListener) { phone.addEventListener("change", function () { putAway(); apply(); }); }
+            if (phone.addEventListener) {
+                phone.addEventListener("change", function () {
+                    var inside = body && body.contains(document.activeElement);
+
+                    putAway();
+                    apply();
+                    if (inside && home()) { home().focus({ preventScroll: true }); }
+                });
+            }
 
             // The side menu's buttons each bring out one part of a closed panel, beside the button. A press brings it out, and
             // the same press again, Escape or a press elsewhere puts it away. With the panel kept open its parts are already
             // there, so a press goes to the part.
             //
-            // A phone's buttons above the message box and its top bar's Find are the same pops (feature 070). What it
-            // brings out has an entry in the history, so the phone's Back closes it and leaves the page where it is; a
-            // button's is a sheet, a dialog over the dimmed page, while Find's is its bar and dims nothing. Focus goes into
-            // it, and back to the button that opened it.
+            // The buttons in a phone's top bar are the same pops: one panel, and two places for its button, one of them drawn.
+            // What a phone's brings out has an entry in the history, so the phone's Back closes it and leaves the page where it
+            // is; a button's is a sheet, a dialog over the dimmed page, while Find's is its bar and dims nothing. Focus goes
+            // into it, and back to the button that opened it.
             var body = document.getElementById("panel-body");
             var strip = [].slice.call(document.querySelectorAll(".convo-buttons [data-pop]"));
-            var pops = strip.concat([].slice.call(document.querySelectorAll(".phone-dock [data-pop], [data-pop-topbar]")));
-            var dock = document.getElementById("phone-dock");
+            var topBar = [].slice.call(document.querySelectorAll("[data-pop-topbar]"));
+            var pops = strip.concat(topBar);
             var title = document.getElementById("sheet-title");
             var from = null;
             var entry = false;
@@ -2863,16 +3044,25 @@ else
             var landed = null;
             var jumping = false;
 
-            if (sheets && dock) { dock.hidden = false; }
+            // Find's waits until there is something to search (offer, below).
+            topBar.forEach(function (button) { button.hidden = button.getAttribute("data-pop") === "find"; });
 
             function popped() { return page.getAttribute("data-pop"); }
 
-            // The side menu's buttons on a wider window, or a framed page's own; the dock's and the top bar's on a phone.
+            // The side menu's buttons on a wider window, or a framed page's own; the top bar's on a phone.
             function mine(button) { return (strip.indexOf(button) < 0) === sheetMode(); }
+
+            // Where the focus goes back to: the button pressed, or the same one in its other place when the window has become a
+            // phone's, or stopped being one, since.
+            function home() {
+                return !from || mine(from) ? from : pops.filter(function (button) {
+                    return mine(button) && !button.hidden && button.getAttribute("data-pop") === from.getAttribute("data-pop");
+                })[0] || from;
+            }
 
             // The sheet's name is its button's, and Waiting on you says how many, as the button does.
             function named(name) {
-                var button = document.querySelector('.phone-dock [data-pop="' + name + '"]');
+                var button = topBar.filter(function (b) { return b.getAttribute("data-pop") === name; })[0];
                 var count = name === "waiting" ? document.getElementById("waiting-where") : null;
 
                 if (!title) { return; }
@@ -3214,7 +3404,7 @@ else
 
             // Closed by its X, the dimmed page, Escape or a swipe: focus goes back to the button that opened it.
             function close() {
-                var back = from;
+                var back = home();
 
                 putAway();
                 if (back) { back.focus({ preventScroll: true }); }
@@ -3375,16 +3565,16 @@ else
 
             // A phone's find bar stays while the person reads and taps in the transcript; it has its own way back.
             document.addEventListener("click", function (e) {
-                if (popped() && !(sheetMode() && popped() === "find") && !e.target.closest(".convo-panel, .convo-buttons, .phone-dock, [data-pop-topbar]")) { putAway(); }
+                if (popped() && !(sheetMode() && popped() === "find") && !e.target.closest(".convo-panel, .convo-buttons, [data-pop-topbar]")) { putAway(); }
             });
 
-            // The five in the side menu are always there, and so are a phone's two. Its top bar offers Find in a page that has
-            // sheets and something to search.
+            // The five in the side menu are always there, and so are Waiting on you and Details in a phone's top bar. It offers
+            // Find in a page that has something to search.
             function offer() {
                 var here = function (selector) { return !!document.querySelector("#panel-body " + selector); };
 
-                pops.forEach(function (button) {
-                    if (strip.indexOf(button) < 0 && button.getAttribute("data-pop") === "find") { button.hidden = !here(".find") || !sheets; }
+                topBar.forEach(function (button) {
+                    if (button.getAttribute("data-pop") === "find") { button.hidden = !here(".find"); }
                 });
 
                 if (popped()) {
@@ -3452,10 +3642,15 @@ else
                 var lines = marks();
 
                 // Empty rather than 0, which shows no badge.
-                ["strip-count", "dock-waiting-count"].forEach(function (id) {
+                ["strip-count", "top-waiting-count"].forEach(function (id) {
                     var badge = document.getElementById(id);
 
                     if (badge) { badge.textContent = lines > 0 ? String(lines) : ""; }
+                });
+
+                // The top bar draws a short word, so its button says its whole name, with the count.
+                topBar.forEach(function (button) {
+                    if (button.getAttribute("data-pop") === "waiting") { button.setAttribute("aria-label", "Waiting on you" + (lines > 0 ? ", " + lines : "")); }
                 });
 
                 if (sheetMode() && popped() === "waiting") { named("waiting"); }
