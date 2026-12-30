@@ -604,7 +604,7 @@ request.*
   the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
 - **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
   room. *Start anyway* does not wait.
-- **A permission was refused.** Allow it first, in that repository's Claude Code settings, or for an agent that runs on
+- **A permission was refused.** Allow it first, [in Claude Code](claude-code.md#what-an-agent-may-do-by-itself), or for an agent that runs on
   Antigravity in [Antigravity's settings](runners.md#using-antigravity). Then press *Start it*. Otherwise it is likely to stop
   at the same place.
 - **You stopped it.** The notice says *billing is stopped, so this waits*, and the line above the message box has *Start billing*. Press it
@@ -677,8 +677,8 @@ Parley does not record which conversation a turn is for. The conversation's page
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past
-it, by allowing the command and starting the agent again. Allow it in that repository's Claude Code
-permission settings or, for an agent that runs on Antigravity, in
+it, by allowing the command and starting the agent again. Allow it [in Claude Code](claude-code.md#what-an-agent-may-do-by-itself)
+or, for an agent that runs on Antigravity, in
 [Antigravity's settings](runners.md#using-antigravity).
 
 **When an agent's setup is wrong, every page says why.** Say *billing* owes you five answers, and somebody

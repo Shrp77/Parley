@@ -174,6 +174,9 @@ public sealed class ChoicesForAddingAComputerTests
         Assert.Contains(part.Do.OfType<Typed>(), typed => typed is { Program: "Claude Code", Here: false } && typed.Lines.SequenceEqual(["mcp__parley__*"]));
         Assert.Contains("mcp__parley__*", Everything($"?step=4&os={system}&into=storefront&had=devbox&agent=claude"), StringComparison.Ordinal);
 
+        // The next lines are typed after this part, and Claude Code would take them as a message (review, round 6 lens 3 on 4187be36).
+        Assert.Contains("type **/exit** and press Enter", Assert.IsType<Says>(part.Do[^1]).Text, StringComparison.Ordinal);
+
         // The card names the same part, at the step that has it.
         var why = words.WhyRefused();
         Assert.Equal(["Claude Code does not allow Parley’s tools", "Claude Code does not allow a command, or a change to a file"], why.Select(one => one.Title));

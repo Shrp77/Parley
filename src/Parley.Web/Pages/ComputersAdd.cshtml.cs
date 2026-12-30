@@ -97,7 +97,7 @@ public sealed class ComputersAddModel(BrokerDirectory directory, ThisComputer he
                 Arrived = [.. came[false].Select(Arrives)];
                 Woke = [.. came[true]];
                 Standing = string.Join(';', (Arrived.Count == 0 ? [Choices.Late ? "late" : "waiting"]
-                    : Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}{one.Stopped?.Agent.Presence}")).Concat(Woke.Select(computer => computer.Name)));
+                    : Arrived.Select(one => $"{one.Computer.Name},{one.Computer.Agents.Count},{one.Setup?.Kind},{one.Stopped?.Agent.Name}{one.Stopped?.Agent.Presence}")).Concat(Woke.Select(computer => computer.Name)).Concat(Unread.Select(project => $"?{project}")));
                 break;
         }
 
