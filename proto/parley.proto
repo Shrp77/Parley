@@ -1388,6 +1388,8 @@ service Operators {
   rpc DescribeWaiting(Empty) returns (WaitingReply);
   // Which conversation an exchange is in now, so a surface can open one a message names (section 5.6). Read only.
   rpc LocateExchange(LocateExchangeRequest) returns (LocateExchangeReply);
+  // An exchange by its number, or conversations and messages by words, for the person. Read only, and recorded nowhere.
+  rpc Find(FindRequest) returns (FindReply);
 
   // Filing, not muting: delivery is unchanged and no participant is told. A conversation an agent is at work on is left, and
   // the broker decides that as it archives.
@@ -2074,6 +2076,45 @@ message LocateExchangeRequest {
 
 message LocateExchangeReply {
   string conversation_id = 1;   // empty when there is no such exchange in this store
+}
+
+message FindRequest {
+  int64 exchange_id = 1;              // 0 when words are looked for
+  repeated string words = 2;          // each must occur; one to eight, of ordinary text
+  int64 before = 3;                   // only messages with a smaller id, to go on; 0 from the newest
+  bool brief = 4;                     // the person is still typing: the read may only take a moment
+}
+
+message FindReply {
+  repeated FoundLine lines = 1;       // the exchange, or messages, newest first
+  repeated FoundConversation conversations = 2; // by their name; none for a number or when going on
+  int32 conversations_not_shown = 3;
+  int64 next_before = 4;              // what to send as before to go on; 0 when every message was read
+  string read_back_to_utc = 5;        // the oldest message looked at; empty when every one was
+}
+
+message FoundLine {
+  int64 exchange_id = 1;
+  int64 message_id = 2;               // 0 when none of its messages is kept
+  string conversation_id = 3;
+  string from = 4;
+  string to = 5;
+  string at_utc = 6;                  // the message's; for a number, the exchange's last message's
+  string snippet = 7;                 // one line, neutralised, at most 240 characters
+  ExchangeState state = 8;
+  ExchangeOutcome outcome = 9;        // UNSPECIFIED while it is open
+  int64 settled_by = 10;              // 0 unless the outcome is SETTLED
+  bool waits_on_person = 11;
+  bool archived = 12;
+}
+
+message FoundConversation {
+  string conversation_id = 1;
+  repeated string participants = 2;
+  string at_utc = 3;
+  bool waits_on_person = 4;
+  bool has_open_exchange = 5;
+  bool archived = 6;
 }
 
 message WaitingReply {

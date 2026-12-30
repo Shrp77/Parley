@@ -1,3 +1,5 @@
+using Parley.Client.Rendering;
+
 namespace Parley.Web.Pages.Conversations;
 
 /// <summary>How an exchange stands, as a message's chip shows it (specs/071-exchange-chip).</summary>
@@ -37,6 +39,23 @@ public enum ChipKind
 /// </remarks>
 public sealed record ExchangeChip(long Exchange, ChipKind Kind, string Word, string? Icon)
 {
+    /// <summary>The chip of a standing, which has the words (feature 084): this adds the icon.</summary>
+    /// <param name="exchange">The exchange's number.</param>
+    /// <param name="standing">How it stands.</param>
+    /// <returns>The chip.</returns>
+    /// <remarks>
+    /// A request its agent took back has the neutral colour of settled, since nobody answered it, and the tick, since nothing is
+    /// owed on it any more.
+    /// </remarks>
+    public static ExchangeChip Of(long exchange, ExchangeStanding standing) => standing.Kind switch
+    {
+        StandingKind.Open => new(exchange, ChipKind.Open, standing.Word, ChipIcons.Open),
+        StandingKind.Done => new(exchange, ChipKind.Done, standing.Word, TodoIcons.Done),
+        StandingKind.Blocked => new(exchange, ChipKind.Blocked, standing.Word, ChipIcons.Blocked),
+        StandingKind.Closed => new(exchange, ChipKind.Closed, standing.Word, TodoIcons.Closed),
+        _ => new(exchange, ChipKind.Settled, standing.Word, standing.Word == ExchangeStanding.Withdrawn ? TodoIcons.Done : ChipIcons.Settled),
+    };
+
     /// <summary>The class the stylesheet colours the chip by.</summary>
     public string Css => Kind switch
     {

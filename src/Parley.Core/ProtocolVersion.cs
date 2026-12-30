@@ -50,6 +50,7 @@ namespace Parley.Core;
 /// says when no turn is still to read what an agent's background work came to.
 /// A question whether a heavy command may start says when a sub-agent asks, which never takes the place kept for its agent, and what kind of command it is.
 /// A person may ask how a machine's memory stands, and have it forget what it learnt of a kind of command.
+/// A person may find an exchange by its number, or conversations and messages by words.
 /// A node says when the settings a person keeps for an agent's runner cannot be read, which the runner would drop.
 /// </para>
 /// <para>
@@ -60,5 +61,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.41";
+    public const string Current = "0.42";
 }

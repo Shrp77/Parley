@@ -38,6 +38,7 @@ public sealed class OperatorConsole
     private readonly FlagRepository _flags;
     private readonly RoadmapRepository _roadmaps;
     private readonly HistoryRepository _history;
+    private readonly FindRepository _find;
     private readonly ConversationMoveRepository _moves;
     private readonly CoordinatorRepository _coordinators;
     private readonly RoadmapCheckRepository _checks;
@@ -67,6 +68,7 @@ public sealed class OperatorConsole
         _flags = new FlagRepository(connection);
         _roadmaps = new RoadmapRepository(connection);
         _history = new HistoryRepository(connection);
+        _find = new FindRepository(connection);
         _coordinators = new CoordinatorRepository(connection);
         _checks = new RoadmapCheckRepository(connection);
     }
@@ -437,6 +439,46 @@ public sealed class OperatorConsole
     /// </remarks>
     public async Task<string?> LocateExchangeAsync(long exchangeId, CancellationToken cancellationToken = default) =>
         await _exchanges.GetConversationOfAsync(exchangeId, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Finds an exchange by its number, or conversations and messages by words (§10.2's <c>find()</c>).</summary>
+    /// <param name="ask">What is looked for.</param>
+    /// <param name="cancellationToken">Cancels the read, and stops the scan.</param>
+    /// <returns>What there is, where to go on, and how far back was read.</returns>
+    /// <exception cref="ArgumentException">Neither a number nor one to eight ordinary words.</exception>
+    /// <remarks>
+    /// Changes nothing and is recorded nowhere: the record in §5.8 is of what agents read. The time it takes is bounded
+    /// (<see cref="FindLimits"/>), because it holds the broker while it reads.
+    /// </remarks>
+    public async Task<FindPage> FindAsync(FindAsk ask, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+
+        if (ask.ExchangeId is { } number)
+        {
+            return await _find.ExchangeAsync(number, cancellationToken).ConfigureAwait(false) is { } line
+                ? FindPage.Nothing with { Lines = [line] }
+                : FindPage.Nothing;
+        }
+
+        var words = ask.Words.Select(HistoryText.AsciiLower).Distinct(StringComparer.Ordinal).ToList();
+
+        if (words.Count is 0 or > FindLimits.Words
+            || words.Sum(word => word.Length) > HistoryLimits.WordsCharacters
+            || words.Any(word => word.Length == 0 || HistoryText.Unprintable(word)))
+        {
+            throw new ArgumentException("Ask for an exchange, or for one to eight words of ordinary text.", nameof(ask));
+        }
+
+        // The names are read with the first page alone: going on is about older messages.
+        var (conversations, more) = ask.Before > 0
+            ? ([], 0)
+            : await _find.ConversationsAsync(words, cancellationToken).ConfigureAwait(false);
+
+        var (lines, next, back) = await _find.MessagesAsync(
+            words, Math.Max(0, ask.Before), ask.Brief ? FindLimits.BriefTime : FindLimits.Time, cancellationToken).ConfigureAwait(false);
+
+        return new FindPage(lines, conversations, more, next, back);
+    }
 
     /// <summary>Emits every message in a conversation and the state of its exchanges (§10.2's <c>export()</c>).</summary>
     /// <param name="conversationId">The conversation.</param>
