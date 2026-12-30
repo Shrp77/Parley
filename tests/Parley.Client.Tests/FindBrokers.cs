@@ -35,6 +35,9 @@ internal sealed class FindBrokers : HttpMessageHandler
         /// <summary>Holds its answer until this ends.</summary>
         public Task Until { get; set; } = Task.CompletedTask;
 
+        /// <summary>Holds every other answer too, as a computer that takes a call and says nothing.</summary>
+        public Task Silent { get; set; } = Task.CompletedTask;
+
         public bool Down { get; set; }
 
         public bool TooOld { get; set; }
@@ -93,6 +96,8 @@ internal sealed class FindBrokers : HttpMessageHandler
         {
             throw new HttpRequestException("Nothing listens there.", new System.Net.Sockets.SocketException(10061));
         }
+
+        await project.Silent.WaitAsync(cancellationToken);
 
         IMessage? reply = path switch
         {

@@ -263,6 +263,8 @@ Read this before adding or changing a page, a box or a handler in the web consol
   shows what the server drew: it sorts nothing and writes no sentence of its own.
 - **One match is marked (`gf-only`), never opened.** Only a click or Enter goes anywhere.
 - **`/Find` and `/Find/Live` are GETs that change nothing**, and a search is not recorded, by the broker or here.
+- **`/Find` sets `ViewData["Deferred"]`**, as the home page does, so its frame waits for no broker. `_DeferredFrame` asks for what the frame left out: the banners,
+  the count on the Inbox entry and *Not connected*.
 - `_FindScript` is drawn at the end of the body, because it needs the page's `<main>`. While its panel is open the page is not reloaded for news.
 
 ## Somebody else's text

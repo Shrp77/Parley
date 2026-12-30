@@ -5693,6 +5693,11 @@ internal sealed partial class Shell : Window
                 {
                     // The person looked for something else, or left.
                 }
+                catch
+                {
+                    view.Failed(asked);
+                    throw;
+                }
             });
         };
 

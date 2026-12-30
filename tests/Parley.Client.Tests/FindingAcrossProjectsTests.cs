@@ -325,8 +325,38 @@ public sealed class FindingAcrossProjectsTests
     [InlineData("exchange #351.")]
     [InlineData("#351,")]
     [InlineData("(#351)")]
+    [InlineData("(exchange #351).")]
     public void The_sign_after_a_copied_number_is_no_part_of_it(string typed) =>
         Assert.Equal(351, Assert.Single(FindQuery.Read(typed, Names).Numbers).Exchange);
+
+    [Theory]
+    [InlineData("the rounding is wrong", "the rounding is wrong")]
+    [InlineData("I looked at three of the orders, and it is the Rounding of the discount", "… orders, and it is the Rounding of the discount")]
+    [InlineData("https://example.com/a-long-address-without-a-single-space/rounding/here", "… rounding/here")]
+    [InlineData("nothing of the kind is said anywhere in this one", "nothing of the kind is said anywhere in this one")]
+    public void One_line_of_a_message_begins_just_before_the_match(string snippet, string shown) =>
+        Assert.Equal(shown, FindWords.Near(snippet, ["rounding"]));
+
+    [Fact]
+    public void What_was_refused_ends_in_one_full_stop() =>
+        Assert.DoesNotContain("..", FindWords.Status(new FindResult(FindQuery.Read("a1 b1 c1 d1 e1 f1 g1 h1 i1 j1", Names), [], []), opens: false), StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Two_named_projects_without_the_numbers_are_named()
+    {
+        var none = FindWords.None(await Ask(Three(), "alpha#9, beta#8"))!;
+
+        Assert.Equal("alpha and beta were asked.", none.Lines[0]);
+    }
+
+    [Fact]
+    public void A_project_that_could_not_be_listed_makes_no_plain_no()
+    {
+        var none = FindWords.None(new FindResult(FindQuery.Read("9351", Names), ["alpha"], [new ProjectFound("alpha", FindMiss.None, FindPage.Nothing, [])], unlisted: "A file could not be read."))!;
+
+        Assert.Equal("No exchange #9351 in 1 project", none.Title);
+        Assert.Equal("Some projects could not be asked, so it may be there.", Assert.Single(none.Lines));
+    }
 
     [Fact]
     public async Task An_older_broker_is_said_to_be_older_and_makes_no_plain_no()

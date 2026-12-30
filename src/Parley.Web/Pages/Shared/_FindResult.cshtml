@@ -13,7 +13,7 @@
 
     FindLineShown Exchange(FindHit hit) => new(
         FindModel.To(hit), hit.Project, hit.Line.ExchangeId, hit.Line.ConversationId, $"{FindWords.Who(hit.Line)} · {LocalTime.DayTime(hit.Line.AtUtc)}",
-        hit.Line.Snippet, query.Words, FindChip.Of(hit), hit.Line.Archived, result.OneMarked);
+        inList ? FindWords.Near(hit.Line.Snippet, query.Words) : hit.Line.Snippet, query.Words, FindChip.Of(hit), hit.Line.Archived, result.OneMarked);
 
     var conversations = result.Conversations.Take(Model.Most(FindShown.Conversations)).Select(one => new FindLineShown(
         FindModel.Conversation(one.Project, one.Found.Id), one.Project, null, one.Found.Id,
@@ -82,7 +82,7 @@
                 {
                     <p class="gf-acts">
                         @if (result.Asked.Count == 1 && FindWords.OnlyNamed(result)) {<a class="button tonal" href="@FindModel.InAll(query)">Look in all projects</a>}
-                        @if (!inList && FindWords.InMessages(query) is { } instead) {<a class="button tonal" href="@FindModel.InMessages(query.Numbers[0])">@instead</a>}
+                        @if (!inList && FindWords.InMessages(query) is { } instead) {<a class="button tonal" href="@FindModel.InMessages(query)">@instead</a>}
                     </p>
                 }
             </div>
@@ -108,7 +108,7 @@
     <div class="gf-foot">
         @if (query.ByNumber)
         {
-            if (FindWords.InMessages(query) is { } instead) {<a href="@FindModel.InMessages(query.Numbers[0])">@instead</a>} else {<a href="@FindModel.Address(query)">All results</a>}
+            if (FindWords.InMessages(query) is { } instead) {<a href="@FindModel.InMessages(query)">@instead</a>} else {<a href="@FindModel.Address(query)">All results</a>}
         }
         else if (query.Problem is null)
         {
@@ -134,7 +134,7 @@ else
     if (FindWords.NotThere(result) is { } gone) {<p class="gf-more">@gone</p>}
     if (query.ByNumber && hits.Count > 0 && FindWords.InMessages(query) is { } messages)
     {
-        <p class="gf-more"><a href="@FindModel.InMessages(query.Numbers[0])">@messages</a></p>
+        <p class="gf-more"><a href="@FindModel.InMessages(query)">@messages</a></p>
     }
 
     if (FindWords.Reach(result) is { Count: > 0 } reach)

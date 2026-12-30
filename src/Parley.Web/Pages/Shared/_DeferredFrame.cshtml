@@ -1,0 +1,47 @@
+@model string
+@* What the frame of a page that sets `Deferred` leaves out rather than wait for a broker, asked for once the page is on the screen:
+   the banners, the count on the Inbox entry and whether the console is connected. The answers are the home page's (Index), asked with
+   this page's own address when that is the page, since the agents list says itself who is stopped, or at the address in the model when that is not empty. *@
+<script>
+    (function () {
+        var elsewhere = @Json.Serialize(Model);
+
+        function ask(handler) {
+            var q = new URLSearchParams(elsewhere ? '' : location.search);
+            // A page that reloaded itself is a timer and not the person.
+            if (new URLSearchParams(location.search).has('@PersonSeats.Reloaded')) { q.set('@PersonSeats.Reloaded', '1'); }
+            q.set('handler', handler);
+            return fetch((elsewhere || location.pathname) + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
+                .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r; });
+        }
+
+        // Where Claude cannot take turns: the frame drew what was last read, so it is asked for now and while the page stays
+        // open. Replaced only when it changed, so an open dialog's banner is not drawn again under it.
+        var banners = document.querySelector('[data-runner-banners]');
+        // Compared with the last markup taken, never with innerHTML, which the browser writes back in its own encoding.
+        var last = null;
+        function refresh() {
+            if (!banners) { return; }
+            ask('RunnerBanners').then(function (r) { return r.text(); }).then(function (text) {
+                var fresh = text.trim();
+                if (last === null && fresh === '' && banners.children.length === 0) { last = fresh; return; }
+                if (fresh !== last) { last = fresh; banners.innerHTML = fresh; }
+            }).catch(function () { });
+        }
+        refresh();
+        setInterval(refresh, 30000);
+
+        // The count on the Inbox entry. This also takes the person's seat.
+        var badge = document.querySelector('[data-inbox-badge]');
+        ask('Presence').then(function (r) { return r.json(); }).then(function (said) {
+            if (badge && said.certain && said.waiting > 0) {
+                badge.textContent = said.waiting;
+                badge.title = said.waiting + ' in your inbox';
+                badge.hidden = false;
+            }
+
+            var off = document.querySelector('[data-not-connected] > span');
+            if (off) { off.hidden = said.connected; }
+        }).catch(function () { });
+    })();
+</script>

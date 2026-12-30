@@ -1,6 +1,7 @@
 using Parley.Client.Finding;
 using Parley.Tests;
 using Terminal.Gui.Input;
+using Terminal.Gui.Views;
 using Xunit;
 
 namespace Parley.Terminal.Tests;
@@ -160,6 +161,17 @@ public sealed class FindInAllProjectsTests
     }
 
     [Fact]
+    public async Task The_word_that_was_looked_for_is_in_sight_in_a_narrow_terminal()
+    {
+        var brokers = new FindBrokers();
+        brokers["alpha"].Lines.Add(FindBrokers.Line(12, "spring-prices", "2026-12-28T15:48:00Z", "I looked at three of the orders from last week, and in each of them it is the rounding that is wrong"));
+
+        var line = Assert.Single(FindWindow.Lines(await AskAsync(brokers, "rounding")), one => one.Text.Contains("rounding", StringComparison.Ordinal));
+
+        Assert.InRange(line.Text.IndexOf("rounding", StringComparison.Ordinal), 0, 58);
+    }
+
+    [Fact]
     public async Task Somebody_elses_text_is_drawn_inert()
     {
         var brokers = new FindBrokers();
@@ -169,6 +181,24 @@ public sealed class FindInAllProjectsTests
 
         Assert.Contains(lines, line => line.Text.Contains("rounding", StringComparison.Ordinal) && line.Text.Contains("here", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, line => line.Text.Any(char.IsControl));
+    }
+
+    [Fact]
+    public void After_a_search_that_failed_nothing_is_said_to_be_under_way()
+    {
+        using var window = new FindWindow();
+        FindAsked? asked = null;
+        window.Asking += (_, one) => asked = one;
+        var field = window.SubViews.OfType<TextField>().Single();
+        field.Text = "rounding";
+        field.InvokeCommand(Command.Accept);
+
+        window.Failed(asked!);
+
+        Assert.Empty(window.Shown);
+        var first = asked;
+        field.InvokeCommand(Command.Accept);
+        Assert.NotSame(first, asked);
     }
 
     [Fact]

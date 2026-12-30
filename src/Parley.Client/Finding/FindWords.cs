@@ -148,11 +148,14 @@ public static class FindWords
                 return new FindNone($"{only} has no exchange {Number(result.Query)}", [Deleted]);
             }
 
-            return missing.Count > 0
-                ? new FindNone(
-                    $"No exchange {Number(result.Query)} in {Projects(asked)}",
-                    [$"{Listed(missing)} could not be asked, so it may be there."])
-                : new FindNone($"No exchange {Number(result.Query)}", [$"{All(asked)} asked.", Deleted]);
+            if (missing.Count > 0 || result.Unlisted is not null)
+            {
+                IReadOnlyList<string> unasked = result.Unlisted is null ? missing : [.. missing, missing.Count > 0 ? "other projects" : "Some projects"];
+
+                return new FindNone($"No exchange {Number(result.Query)} in {Projects(asked)}", [$"{Listed(unasked)} could not be asked, so it may be there."]);
+            }
+
+            return new FindNone($"No exchange {Number(result.Query)}", [OnlyNamed(result) ? $"{Listed(result.Asked)} were asked." : $"{All(asked)} asked.", Deleted]);
         }
 
         var words = $"“{result.Query.Text}”";
@@ -268,7 +271,7 @@ public static class FindWords
         ArgumentNullException.ThrowIfNull(result);
 
         var found = result.Query.Empty ? string.Empty
-            : None(result) is { } none ? none.Title + "."
+            : None(result) is { } none ? none.Title.TrimEnd('.') + "."
             : result.Count switch
             {
                 0 => string.Empty,
@@ -278,6 +281,28 @@ public static class FindWords
 
         return string.Join(' ', new[] { found, NotThere(result), Missing(result) is { } missing ? missing.Title + "." : null, Asking(result) is { } asking ? asking + "." : null }
             .Where(part => !string.IsNullOrEmpty(part)));
+    }
+
+    /// <summary>A message's words from just before the match, for a place that shows only one line of them.</summary>
+    /// <param name="snippet">The words the broker gave, with the match in the middle.</param>
+    /// <param name="words">The words looked for; the snippet was cut round the first.</param>
+    /// <returns>The words, so that the match is in sight; all of them when it is near the beginning, or nothing was looked for by words.</returns>
+    public static string Near(string snippet, IReadOnlyList<string> words)
+    {
+        ArgumentNullException.ThrowIfNull(snippet);
+        ArgumentNullException.ThrowIfNull(words);
+
+        const int Before = 24;
+        var at = words.Count == 0 ? -1 : HistoryText.AsciiLower(snippet).IndexOf(words[0], StringComparison.Ordinal);
+
+        if (at <= Before)
+        {
+            return snippet;
+        }
+
+        var space = snippet.IndexOf(' ', at - Before, Before);
+
+        return "… " + snippet[(space < 0 ? at : space + 1)..];
     }
 
     /// <summary>Takes a text apart where the words occur, so that a surface can mark them.</summary>

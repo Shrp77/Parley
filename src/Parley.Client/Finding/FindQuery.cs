@@ -79,7 +79,7 @@ public sealed partial record FindQuery(
     private static List<FindNumber> Exchanges(string text, Func<string, string?> projectNamed)
     {
         // The brackets, full stop or comma of the sentence it was copied from are no part of it.
-        var rest = Said().Replace(text, string.Empty, 1).TrimStart('(').TrimEnd('.', ',', ';', ':', '!', '?', ')');
+        var rest = Said().Replace(text.TrimStart('('), string.Empty, 1).TrimStart('(').TrimEnd('.', ',', ';', ':', '!', '?', ')');
         var parts = Between().Split(rest);
         var found = new List<FindNumber>();
 

@@ -127,6 +127,17 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
         Draw([.. lines.Select(line => line.Text)], [.. lines.Select(line => line.Target)]);
     }
 
+    /// <summary>Lets what was asked be asked again, after a search that ended in an error the surface says itself.</summary>
+    /// <param name="asked">What was asked. Another search begun since is left alone.</param>
+    internal void Failed(FindAsked asked)
+    {
+        if (ReferenceEquals(asked, _asked))
+        {
+            _asked = null;
+            Draw([], []);
+        }
+    }
+
     /// <summary>The lines for a result: what is said of it, then three for each thing found.</summary>
     /// <param name="result">The result.</param>
     /// <returns>Each line, made inert, and where it leads, or null where it leads nowhere.</returns>
@@ -219,7 +230,7 @@ internal sealed class FindWindow : TableDialog<FindWindow>, IKeyTable<FindWindow
             string.Create(CultureInfo.InvariantCulture, $"{hit.Project}#{hit.Line.ExchangeId}")
                 + State(hit.Line.WaitsOnPerson ? FindWords.WaitingOnYou : hit.Standing.Word, hit.Line.Archived) + hit.Line.ConversationId,
             $"{FindWords.Who(hit.Line)}, {LocalTime.DayTime(hit.Line.AtUtc)}",
-            hit.Line.Snippet,
+            FindWords.Near(hit.Line.Snippet, result.Query.Words),
             new FindTarget(hit.Project, hit.Line.ConversationId, hit.Line.MessageId, null))));
 
         return lines;

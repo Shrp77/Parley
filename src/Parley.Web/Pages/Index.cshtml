@@ -352,6 +352,8 @@
     }
 </div>
 
+<partial name="_DeferredFrame" model="@string.Empty" />
+
 @* The page above is drawn from the manifest and holds its places; this asks each project's broker and fills them in as
    the answers come, all at once, so one project that is down delays only its own place. With no script the rows stay as
    drawn, which says "Checking…" and not a status nobody has checked. *@
@@ -380,42 +382,6 @@
             t.innerHTML = text.trim();
             return t.content;
         }
-
-        // Where Claude cannot take turns: the frame drew what was last read, without waiting, so it is asked for now and
-        // while the page stays open. Replaced only when it changed, so an open dialog's banner is not drawn again under it.
-        var runnerBanners = document.querySelector('[data-runner-banners]');
-        // Compared with the last markup taken, never with innerHTML, which the browser writes back in its own encoding.
-        var runnerLast = null;
-        function runnerRefresh() {
-            if (!runnerBanners) { return; }
-            // With which view this is, since the agents list says itself who is stopped.
-            var q = new URLSearchParams(location.search);
-            q.set('handler', 'RunnerBanners');
-            fetch(location.pathname + '?' + q.toString(), { cache: 'no-store', credentials: 'same-origin' })
-                .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
-                .then(function (text) {
-                    var fresh = text.trim();
-                    if (runnerLast === null && fresh === '' && runnerBanners.children.length === 0) { runnerLast = fresh; return; }
-                    if (fresh !== runnerLast) { runnerLast = fresh; runnerBanners.innerHTML = fresh; }
-                }).catch(function () { });
-        }
-        runnerRefresh();
-        setInterval(runnerRefresh, 30000);
-
-        // The count on the Inbox entry, which the frame leaves for this page to ask for. This also takes the person's seat.
-        var badge = document.querySelector('[data-inbox-badge]');
-        var presence = new URLSearchParams(location.search);
-        presence.set('handler', 'Presence');
-        fetch(location.pathname + '?' + presence.toString()).then(function (r) { return r.json(); }).then(function (said) {
-            if (badge && said.certain && said.waiting > 0) {
-                badge.textContent = said.waiting;
-                badge.title = said.waiting + ' in your inbox';
-                badge.hidden = false;
-            }
-
-            var off = document.querySelector('[data-not-connected] > span');
-            if (off) { off.hidden = said.connected; }
-        }).catch(function () { });
 
         if (kind === 'projects') {
             // A status filter hides a row until its answer is known: showing it meanwhile would claim it passed.

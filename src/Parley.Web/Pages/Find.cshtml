@@ -6,6 +6,9 @@
     ViewData["Title"] = Model.Query.Empty ? FindWords.Title : $"{Model.Query.Text} – {FindWords.Title}";
     // The page has the field itself, so the top bar has none.
     ViewData["Finds"] = true;
+    // The page is there at once with what has answered, so its frame does not wait for a project either: a script asks afterwards.
+    // Without scripts nothing would, so the frame waits as on every page, but not for a project that has not answered already.
+    ViewData["Deferred"] = Parley.Web.BrowserClock.Known(HttpContext) || Model.Result is { } drawn && (drawn.Waiting.Count > 0 || drawn.Missing.Count > 0);
 }
 <div class="gf-page">
     <h1>@FindWords.Title</h1>
@@ -28,3 +31,4 @@
         }
     </div>
 </div>
+<partial name="_DeferredFrame" model="@("/")" />

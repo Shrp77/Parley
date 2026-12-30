@@ -90,6 +90,18 @@ public sealed partial class FindInAllProjectsTests
     }
 
     [Fact]
+    public async Task The_list_begins_a_long_message_just_before_the_match_and_the_page_shows_all_of_it()
+    {
+        using var console = new FindConsole();
+        console.Brokers["alpha"].Lines.Add(FindBrokers.Line(12, "spring-prices", "2026-12-28T15:48:00Z", "I looked at three of the orders from last week, and in each it is the voucher that is wrong"));
+
+        Assert.Contains("I looked at three", await console.ReadAsync("/Find?q=voucher"), StringComparison.Ordinal);
+        var list = await console.ReadAsync("/Find/Live?q=voucher");
+        Assert.DoesNotContain("I looked at three", list, StringComparison.Ordinal);
+        Assert.Contains("<mark>voucher</mark>", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Looking_in_all_projects_keeps_every_number()
     {
         using var console = new FindConsole();
@@ -179,6 +191,24 @@ public sealed partial class FindInAllProjectsTests
         Assert.Contains("Still asking beta", page, StringComparison.Ordinal);
         Assert.Contains("data-live=\"/Find/Live?q=351&amp;in=&amp;whole=true\"", page, StringComparison.Ordinal);
         late.SetResult();
+    }
+
+    [Theory]
+    [InlineData("/Find?q=351")]
+    [InlineData("/Find")]
+    public async Task A_project_that_says_nothing_at_all_does_not_hold_the_page(string address)
+    {
+        using var console = new FindConsole();
+        var never = new TaskCompletionSource();
+        console.Brokers["beta"].Silent = never.Task;
+        using var client = console.CreateClient();
+        client.DefaultRequestHeaders.Add("Cookie", $"{BrowserClock.Cookie}={Uri.EscapeDataString(BrowserClockTests.LosAngeles)}");
+
+        // The frame, too, would ask every broker, and wait half a minute for this one.
+        var page = await client.GetStringAsync(new Uri(address, UriKind.Relative), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(12), TestContext.Current.CancellationToken);
+
+        Assert.Contains("data-not-connected", page, StringComparison.Ordinal);
+        never.SetResult();
     }
 
     [Fact]

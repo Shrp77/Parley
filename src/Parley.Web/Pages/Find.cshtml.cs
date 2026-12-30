@@ -81,14 +81,16 @@ public sealed class FindModel(BrokerDirectory directory) : FindAddress(directory
             + (older is null ? string.Empty : $"&older={Uri.EscapeDataString(older)}");
     }
 
-    /// <summary>The address that looks for a number in the messages of every project.</summary>
-    /// <param name="number">The number.</param>
+    /// <summary>The address that looks for a number in the messages, where the number itself was looked for.</summary>
+    /// <param name="query">What was looked for: one number.</param>
     /// <returns>The address.</returns>
-    public static string InMessages(FindNumber number)
+    public static string InMessages(FindQuery query)
     {
-        ArgumentNullException.ThrowIfNull(number);
+        ArgumentNullException.ThrowIfNull(query);
 
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/Find?q={number.Exchange}&as={AsWords}");
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/Find?q={query.Numbers[0].Exchange}")
+            + (query.Within is { } within ? $"&in={Uri.EscapeDataString(within)}" : string.Empty)
+            + $"&as={AsWords}";
     }
 
     /// <summary>The address that looks for the same numbers in every project.</summary>
