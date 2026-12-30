@@ -990,6 +990,8 @@ timezone, sortable either way.
   working. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
   it.
+  **Archiving doesn't keep a conversation.** The messages of one with no open work are deleted after three quiet days,
+  archived or not. [Retention](configuration.md#retention) says how to keep them longer.
 - **Several at once**, in the web console's conversation list. Tick the rows you mean, then:
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
   - *Archive all closed* files every conversation in the project with no tag that
