@@ -438,7 +438,9 @@ public sealed class AnAgentThatIsNotSetUpIsNotStartedTests : IDisposable
                 catalogue, "alpha", residents, said, Ct, null, Registry);
             await Task.Delay(1000, Ct);
 
-            Assert.Contains("not restarted, and left running: its setup is out of date", said.ToString(), StringComparison.Ordinal);
+            Assert.True(
+                said.ToString().Contains("not restarted, and left running: its setup is out of date", StringComparison.Ordinal),
+                $"the node said: {said}; the file: {await File.ReadAllTextAsync(File_, Ct)}");
             Assert.Same(working, Assert.Single(residents).Value);
             Assert.True(working.IsAlive);
         }

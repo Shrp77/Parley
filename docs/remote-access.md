@@ -112,7 +112,8 @@ The file is in Parley's own folder:
 | On | The file |
 |---|---|
 | Windows | `%APPDATA%\Parley\settings.json`. Paste `%APPDATA%\Parley` into File Explorer's address bar to open the folder. |
-| macOS and Linux | `~/.config/Parley/settings.json` |
+| macOS | `~/Library/Application Support/Parley/settings.json` |
+| Linux | `~/.config/Parley/settings.json` |
 
 If there is no `settings.json` yet, create one. Open it in a plain text editor such as Notepad or
 TextEdit, and make it say this, with your own name in place of the example:

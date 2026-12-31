@@ -77,7 +77,8 @@ This example is for Windows and an agent that works in `C:\src\orders`:
 }
 ```
 
-- `write_file` lets the agent read and change every file in that folder, and in the folders inside it.
+- `write_file` lets the agent read and change every file in that folder, and in the folders inside it. On Windows Antigravity
+  leaves out the letter of the drive, so `D:\src\orders` is open to it too, if there is one.
 - The `command` rule allows the two commands it names, with ordinary arguments. It allows no
   `;`, `|`, `&`, `<`, `>`, `$`, parenthesis or backtick, and no second line. So another command can't be
   added behind an allowed one. Keep that part when you change the names.
@@ -113,9 +114,7 @@ On macOS and Linux, the same rules could look like this. We wrote it from Google
       "mcp(parley/*)",
       "write_file(/home/me/src/orders)",
       "command(git status)",
-      "command(ls)",
-      "command(dotnet build)",
-      "command(dotnet test)"
+      "command(ls)"
     ]
   }
 }
@@ -123,6 +122,7 @@ On macOS and Linux, the same rules could look like this. We wrote it from Google
 
 There a `command` rule without `regex:` matches the start of a command, word by word, so `command(git status)` also allows
 `git status --short`. It also still matches when the command writes its output to a file.
+Add the commands that build and test your repository as rules of their own, such as `command(npm test)`.
 
 These rules hold for every Antigravity session on the machine, not for one agent. Don't use
 `command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
@@ -207,17 +207,11 @@ Parley doesn't know the new folder yet, and the agent does not start: the log sa
   parley broker restart --safe
   ```
 
-- **On macOS and Linux**, a restart may not be enough. A program started at login often gets a short `PATH` without
-  `~/.local/bin`, where `agy` goes, or `~/.dotnet/tools`, where Parley's own `parley-mcp` is, and an agent needs both. On
-  Linux with systemd, put this line in a file named `~/.config/environment.d/parley.conf`, then restart the computer:
-
-  ```text
-  PATH=$HOME/.local/bin:$HOME/.dotnet/tools:$PATH
-  ```
-
-  We checked that systemd reads this line as meant, but have not run Antigravity this way. For macOS we have no tested
-  step yet. What should work is to run `parley broker stop`, then `parley serve` in a terminal where both `agy` and
-  `parley-mcp` are found, and leave that terminal open.
+- **On macOS and Linux**, a restart is not enough. `parley autostart install` writes the folders that its terminal knows into
+  the entry that starts Parley, with `~/.local/bin`, where `agy` goes, and `~/.dotnet/tools`. An entry made by a version
+  before 0.89.0 has none of them. So open a terminal in which `agy --version` works, run the `parley autostart install` command
+  again as you gave it before, and restart the computer. We tried this on
+  Linux with a stand-in for `agy`, and not on macOS.
 
 **2. Start the agent.** One that has never run is not started by the restart. Run its enrolment command again, with
 `--into` and the project. One that has run before, with Claude Code for example, needs only *Start* on its page.

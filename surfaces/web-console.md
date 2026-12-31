@@ -211,6 +211,12 @@ Read this before adding or changing a page, a box or a handler in the web consol
   changed in place every ten seconds, a `data-live` part at a time, so focus, scroll and what is open stay; nothing in such a part may hold a token, so
   *Forget* names a form outside them. The graph is laid out in percentages by `MemoryChart` and its readout reads the table under it. Windows' memory is
   never called free.
+- **Adding a computer (`/Computers/Add`, `specs/083-add-computer/`) shows commands and runs none.** Every choice is in the address, so there is nothing
+  to store and Back works; `AddChoices` reads and checks each one, and only what it passed reaches a command, because a link can be made by anybody.
+  The project field is `into`, not `project`, which the frame takes for being inside a project. A step's words are in `StepWords`, and the saved
+  file (`as=file`) is made from the same blocks; what a text cannot ask or show goes by `saved`. What `parley connect` prints is in `ConnectWords`, for the
+  command and the page. The lines for Antigravity come from `AntigravityRules` and are never written to its file. `ThisComputer` says the name, the account and
+  whether SSH answers here: a test gives its own, because the real one looks at the machine it runs on.
 - **An agent that is not set up is a second kind of hold on the same banner** (`WorkHold`, with `RunnerHold` and `SetupHold`;
   `specs/065-says-why-not-set-up/`). Its words are `SetupHolds`', for every surface, and none is written in a page. It is said of
   an agent that is not attached, where a runner's hold is said of one that is (`SetupHolds.HeldAcross`: attached in any project, it

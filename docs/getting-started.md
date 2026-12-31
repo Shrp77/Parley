@@ -105,6 +105,10 @@ repository, enrolling:
 Adding a repository to a project means a peer's request there can start it with nobody watching.
 That costs whatever the agent costs to run, which is why nothing starts out ticked.
 
+**With nobody watching, nobody can say yes either.** Claude Code then refuses what you have not allowed, Parley's own tools
+too, so allow those once on this computer before you enroll:
+[What an agent may do by itself](claude-code.md#what-an-agent-may-do-by-itself) shows how.
+
 If you already have a Claude Code session open in one of those repositories, restart it. A session
 reads its configuration once, when it starts.
 

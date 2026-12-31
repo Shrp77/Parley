@@ -20,6 +20,9 @@
             setTimeout(function () { line.textContent = words; }, 50);
         }
 
+        // A block of a message has its button inside it. A command of a page that shows one for each computer has it in the bar above.
+        function blockOf(button) { return button.closest("pre, figure"); }
+
         function byHandLine(block) {
             var next = block.nextElementSibling;
             return next && next.hasAttribute("data-code-by-hand") ? next : null;
@@ -32,7 +35,7 @@
             var icon = before ? before.icon : path.getAttribute("d");
             path.setAttribute("d", tick);
             button.classList.add("is-copied");
-            var line = byHandLine(button.closest("pre"));
+            var line = byHandLine(blockOf(button));
             if (line) { line.remove(); }
             announce(button, "Copied");
             waiting.set(button, {
@@ -75,7 +78,7 @@
                 return;
             }
 
-            var block = button.closest("pre");
+            var block = blockOf(button);
             var line = byHandLine(block);
             if (!line) {
                 line = document.createElement("p");
@@ -93,7 +96,7 @@
 
         document.addEventListener("click", function (e) {
             var button = e.target instanceof Element ? e.target.closest("button.code-copy") : null;
-            var code = button && button.parentNode.querySelector("code");
+            var code = button && blockOf(button) && blockOf(button).querySelector("code");
             if (!code) { return; }
 
             // The code's own text, without the line break that ends its last line: pasted into a terminal, that would run it.

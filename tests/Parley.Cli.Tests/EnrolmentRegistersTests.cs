@@ -203,7 +203,13 @@ public sealed class EnrolmentRegistersTests : IAsyncDisposable
 
         await using var after = joined;
 
-        var command = await after.NextAsync(TimeSpan.FromSeconds(10));
+        var asking = after.NextAsync(TimeSpan.FromSeconds(10));
+        _ = await Task.WhenAny(asking, starting);
+
+        // What it came to, where it gave up: without this only the wait that nothing answered is known.
+        Assert.False(starting.IsCompleted, starting.IsCompletedSuccessfully ? (await starting).Says : $"{starting.Exception}");
+
+        var command = await asking;
 
         Assert.Equal(Wire.NodeCommand.CommandOneofCase.Start, command.CommandCase);
         Assert.Equal(Orders.Value, command.Start.Agent);

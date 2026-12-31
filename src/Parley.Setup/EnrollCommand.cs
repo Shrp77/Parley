@@ -1861,7 +1861,6 @@ public static class EnrollCommand
 
     private static string? Leaving(IReadOnlyList<RegisteredAgent> agents, string project, bool alone)
     {
-
         var leaving = agents.Where(agent => agent.Elsewhere.Contains(project, StringComparer.Ordinal)).Select(agent => agent.Name).ToList();
 
         return leaving switch

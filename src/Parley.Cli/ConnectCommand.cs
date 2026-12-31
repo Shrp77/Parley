@@ -115,8 +115,7 @@ internal sealed partial class ConnectCommand(
                 said.Code == 255 ? NoHost : Unavailable,
                 said.Code == 255
                     ? SshWords.Why(said, account, address)
-                    : $"{address} let {account} in, but Parley there did not answer. Install Parley {BuildIdentity.Version} there for {account}, or bring it up to that version, "
-                        + "and connect again. If Parley runs there in another account, connect as that one.",
+                    : ConnectWords.NoAnswer(address, account, BuildIdentity.Version),
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -129,8 +128,13 @@ internal sealed partial class ConnectCommand(
         {
             return await FailAsync(
                 Unavailable,
-                $"Parley on {answer.Computer} is {answer.Version} and here it is {BuildIdentity.Version}, and those two do not understand each other. Bring the older one "
-                + "up to date, and connect again.").ConfigureAwait(false);
+                ConnectWords.TwoVersions(answer.Computer, answer.Version, BuildIdentity.Version)).ConfigureAwait(false);
+        }
+
+        // Parley there refuses this by itself; one that does not would be recorded under the name of this computer.
+        if (string.Equals(answer.Computer, MachineName.Current, StringComparison.OrdinalIgnoreCase))
+        {
+            return await FailAsync(CannotCreate, ConnectWords.OneName(MachineName.Current)).ConfigureAwait(false);
         }
 
         if (answer.Projects.Count == 0)
@@ -581,7 +585,7 @@ internal sealed partial class ConnectCommand(
                     ? $": {other.Computer} has a project of that name too. Agents here can be in one of the two, not in both. To add one to this one: {Enroll(name)}"
                     : string.Empty;
 
-        await output.WriteLineAsync($"Connected to {connection.Computer}. This computer can reach:").ConfigureAwait(false);
+        await output.WriteLineAsync(ConnectWords.Connected(connection.Computer)).ConfigureAwait(false);
 
         foreach (var project in there)
         {
@@ -631,10 +635,8 @@ internal sealed partial class ConnectCommand(
                 await Task.Delay(200, late.Token).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync(EntryHere() is not LogonEntry.None
-                ? "Parley keeps this open, also after a restart."
-                : "Parley keeps this open while it runs, but it does not start by itself on this computer. To start it at every sign-in: "
-                    + ToStart(LogonEntry.None)).ConfigureAwait(false);
+            await output.WriteLineAsync(EntryHere() is not LogonEntry.None ? ConnectWords.Kept : ConnectWords.KeptWhileItRuns(ToStart(LogonEntry.None)))
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && ConnectionKeeper.IsKept(key))
         {
@@ -642,9 +644,7 @@ internal sealed partial class ConnectCommand(
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            await output.WriteLineAsync(
-                $"Parley is not running on this computer yet, and it is what keeps this open. Start it now and at every sign-in: {ToStart(EntryHere())}")
-                .ConfigureAwait(false);
+            await output.WriteLineAsync(ConnectWords.NotKept(ToStart(EntryHere()))).ConfigureAwait(false);
         }
     }
 
@@ -656,7 +656,7 @@ internal sealed partial class ConnectCommand(
     {
         LogonEntry.Broker => "parley broker start",
         LogonEntry.None when projects().Count > 0 => "parley autostart install --hidden",
-        _ => "parley autostart install --agent-only --hidden",
+        _ => ConnectWords.KeepCommand,
     };
 
     // For what SSH or one of its programs said: the Ctrl+C that ended it is not a failure to explain.

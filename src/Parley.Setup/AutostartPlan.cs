@@ -352,9 +352,67 @@ public sealed record AutostartPlan(
         : OperatingSystem.IsLinux() ? Setup.Supervisor.SystemdUser
         : Setup.Supervisor.Unsupported;
 
+    /// <summary>Where anybody on the computer may make a folder.</summary>
+    private static readonly string[] Temporary = ["/tmp", "/var/tmp", "/dev/shm", "/run/shm", "/private/tmp", "/private/var/tmp"];
+
+    /// <summary>The folders an entry on Linux or macOS looks for programs in.</summary>
+    /// <param name="path">The <c>PATH</c> of the terminal the entry is made in.</param>
+    /// <param name="home">The person's home folder.</param>
+    /// <returns>The value for the entry.</returns>
+    /// <remarks>
+    /// <b>A program started at sign-in there gets a short <c>PATH</c></b>, without the folders that agents and .NET tools are installed to, so an
+    /// agent that ran in the person's terminal never started from Parley. Those two are added when the terminal lacks them. A folder that is
+    /// not named in full would mean another one for each agent, and is left out, as is one with a sign that could end the line it is written on, and
+    /// a temporary one: it is gone after a restart, and somebody else could then make it.
+    /// </remarks>
+    public static string ProgramFolders(string? path, string home)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+
+        var own = home.TrimEnd('/');
+
+        return string.Join(':', (path ?? string.Empty).Split(':')
+            .Concat([$"{own}/.local/bin", $"{own}/.dotnet/tools", "/usr/local/bin", "/usr/bin", "/bin"])
+            .Where(Lasts)
+            .Distinct(StringComparer.Ordinal));
+    }
+
+    /// <summary>The folder .NET is in, when only the terminal knows it.</summary>
+    /// <param name="root">The <c>DOTNET_ROOT</c> of the terminal the entry is made in.</param>
+    /// <returns>The value for the entry, or null.</returns>
+    /// <remarks>A .NET unpacked in the person's own folder is found by this alone. Without it the entry's program ends at once, each time.</remarks>
+    public static string? DotnetFolder(string? root) => root is not null && Lasts(root) ? root : null;
+
+    private static bool Lasts(string folder)
+    {
+        // One folder can be written in many ways, and a Mac does not tell large letters from small ones.
+        List<string> parts = [];
+
+        foreach (var part in folder.Split('/').Where(static part => part is not ("" or ".")))
+        {
+            if (part != "..")
+            {
+                parts.Add(part);
+            }
+            else if (parts.Count > 0)
+            {
+                parts.RemoveAt(parts.Count - 1);
+            }
+        }
+
+        var plain = '/' + string.Join('/', parts) + '/';
+
+        return folder.StartsWith('/') && !folder.Any(char.IsControl) && !Temporary.Any(at => plain.StartsWith(at + '/', StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static List<(string Name, string Value)> Given(string? folders, string? dotnet) =>
+        [.. folders is null ? Array.Empty<(string, string)>() : [("PATH", folders)], .. dotnet is null ? Array.Empty<(string, string)>() : [("DOTNET_ROOT", dotnet)]];
+
     /// <summary>
     /// The systemd unit that runs this broker.
     /// </summary>
+    /// <param name="folders">What <see cref="ProgramFolders"/> gave, or null to leave them to systemd.</param>
+    /// <param name="dotnet">What <see cref="DotnetFolder"/> gave, or null.</param>
     /// <returns>The unit file's content.</returns>
     /// <remarks>
     /// <para>
@@ -374,7 +432,7 @@ public sealed record AutostartPlan(
     /// same reason, as it cannot name an exit status.
     /// </para>
     /// </remarks>
-    public string SystemdUnit() =>
+    public string SystemdUnit(string? folders = null, string? dotnet = null) =>
         $"""
         [Unit]
         Description={(IsNode ? "Parley node: starts this machine's agents" : "Parley broker: the one process that owns the store")}
@@ -382,7 +440,7 @@ public sealed record AutostartPlan(
 
         [Service]
         Type=simple
-        ExecStart={Executable} {Arguments}
+        ExecStart={Executable} {Arguments}{string.Concat(Given(folders, dotnet).Select(one => $"\nEnvironment=\"{one.Name}={InUnit(one.Value)}\""))}
         Restart=on-failure
         RestartSec=5{(IsNode ? "\nRestartPreventExitStatus=78" : string.Empty)}
         StandardOutput=append:{LogPath}
@@ -396,12 +454,14 @@ public sealed record AutostartPlan(
     /// <summary>
     /// The launchd property list that runs this broker.
     /// </summary>
+    /// <param name="folders">As for <see cref="SystemdUnit"/>.</param>
+    /// <param name="dotnet">As for <see cref="SystemdUnit"/>.</param>
     /// <returns>The plist's content.</returns>
     /// <remarks>
     /// <c>RunAtLoad</c> with <c>KeepAlive</c> restricted to a failed exit, matching the systemd
     /// unit: a broker somebody stopped stays stopped.
     /// </remarks>
-    public string LaunchAgentPlist() =>
+    public string LaunchAgentPlist(string? folders = null, string? dotnet = null) =>
         $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -412,7 +472,7 @@ public sealed record AutostartPlan(
             <key>ProgramArguments</key>
             <array>
         {ProgramArguments()}
-            </array>
+            </array>{(Given(folders, dotnet) is { Count: > 0 } given ? $"\n    <key>EnvironmentVariables</key><dict>{string.Concat(given.Select(one => $"<key>{one.Name}</key><string>{Escape(one.Value)}</string>"))}</dict>" : string.Empty)}
             <key>RunAtLoad</key>
             <true/>
             {(IsNode ? string.Empty : "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>")}
@@ -513,6 +573,12 @@ public sealed record AutostartPlan(
     /// <returns>The value, quoted or not.</returns>
     public static string Quote(string value) =>
         value.Contains(' ', StringComparison.Ordinal) ? $"\"{value}\"" : value;
+
+    // systemd reads % as the start of a name of its own, and \ and " as in a quoted text.
+    private static string InUnit(string value) => value
+        .Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("\"", "\\\"", StringComparison.Ordinal)
+        .Replace("%", "%%", StringComparison.Ordinal);
 
     /// <summary>Escapes a value for XML content.</summary>
     /// <param name="value">The value.</param>

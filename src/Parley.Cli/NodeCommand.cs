@@ -986,7 +986,7 @@ public static class NodeCommand
         if (await StoppedInAsync(identity, catalogueFile, residents).ConfigureAwait(false) is { } stoppedIn)
         {
             await output.WriteLineAsync($"  {agent.Value}: not started, because the person stopped it{In(stoppedIn)}.").ConfigureAwait(false);
-            await DeclineAsync(identity, asker, residents, start.Because).ConfigureAwait(false);
+            await DeclineAsync(identity, asker, residents, start.Because, stoppedIn).ConfigureAwait(false);
 
             return;
         }
@@ -1242,7 +1242,7 @@ public static class NodeCommand
                         ? $"  {agent.Value}: restarted ({Inert.Line(start.Because)}) — the previous process had gone."
                         : $"  {agent.Value}: started ({Inert.Line(start.Because)}).").ConfigureAwait(false);
 
-                DispatchTurn(resident, identity, residents, asker);
+                await GiveFirstTurnAsync(resident, identity, residents, asker, start.Because).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -1362,7 +1362,7 @@ public static class NodeCommand
         if (await StoppedInAsync(identity, catalogueFile, residents).ConfigureAwait(false) is { } stoppedIn)
         {
             await output.WriteLineAsync($"  {agent.Value}: given no turn, because the person stopped it{In(stoppedIn)}.").ConfigureAwait(false);
-            await DeclineAsync(identity, asker, residents, turn.Because).ConfigureAwait(false);
+            await DeclineAsync(identity, asker, residents, turn.Because, stoppedIn).ConfigureAwait(false);
 
             return;
         }
@@ -2505,6 +2505,34 @@ public static class NodeCommand
             || registry.StartableIn(project).Contains(identity));
     }
 
+    /// <summary>Gives a process just launched its first turn, or ends it where the person stopped the agent while it was being launched.</summary>
+    /// <param name="launched">The process, in the table already.</param>
+    /// <param name="identity">The checkout.</param>
+    /// <param name="residents">The agents running here.</param>
+    /// <param name="asker">Who asked for the start.</param>
+    /// <param name="because">Why it was asked for.</param>
+    /// <returns>A task that completes when the turn has been given, or the ending handed off.</returns>
+    /// <remarks>
+    /// <b>Called under <see cref="Residency"/>, once every project has been told of the launch.</b> A stop is looked for before the
+    /// launch, and one whose word came after that look was missed: its own broker had seen no process to ask an ending of.
+    /// </remarks>
+    private static async Task GiveFirstTurnAsync(
+        ResidentAgent launched, AgentIdentity identity, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, Asker asker, string because)
+    {
+        if (await StoppedInAsync(identity, asker.CatalogueFile, residents).ConfigureAwait(false) is not { } stoppedIn)
+        {
+            DispatchTurn(launched, identity, residents, asker);
+
+            return;
+        }
+
+        await asker.Output.WriteLineAsync(
+            $"  {asker.Agent.Value}: given no turn and stopped again, because the person stopped it{In(stoppedIn)} meanwhile.").ConfigureAwait(false);
+        await DeclineAsync(identity, asker, residents, because, stoppedIn).ConfigureAwait(false);
+        EndingsAsked.Add(launched, new EndingAsked(Ending.Stop, asker));
+        _ = Observed(EndWhenIdleAsync(identity, launched, Ending.Stop, asker, residents));
+    }
+
     private static string In(string project) => project.Length == 0 ? string.Empty : $" in {project}";
 
     /// <summary>Keeps a start that is not made because its agent is stopped, and tells the broker that asked that none is coming.</summary>
@@ -2512,9 +2540,10 @@ public static class NodeCommand
     /// <param name="asker">Who asked.</param>
     /// <param name="residents">The agents running here.</param>
     /// <param name="because">Why it is started once it is stopped nowhere any more, for the log.</param>
+    /// <param name="stoppedIn">The project it is stopped in.</param>
     /// <returns>A task that completes when the broker has been told.</returns>
     private static async Task DeclineAsync(
-        AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because)
+        AgentIdentity identity, Asker asker, ConcurrentDictionary<AgentIdentity, ResidentAgent> residents, string because, string stoppedIn)
     {
         // Through the queue for memory like any start (SPEC.md §11.6): asked straight, it came up while the person was told that it waits.
         var here = Stops.GetOrCreateValue(residents);
@@ -2524,7 +2553,7 @@ public static class NodeCommand
                 new Wire.StartAgent { Agent = asker.Agent.Value, Identity = identity.ToString(), Because = because },
                 asker.Catalogue, asker.Project, residents, asker.Output, asker.Token, asker.Reporter, asker.CatalogueFile),
             (wait, sequence) => asker.Reporter?.MemoryAsync(asker.Agent.Value, wait, sequence) ?? Task.CompletedTask,
-            asker.Output, asker.Token), asker.Token);
+            asker.Output, asker.Token), asker.Token, stoppedIn);
 
         // The last stop ended between the look at it and this, and found nothing kept to ask for again.
         if (letGo)
@@ -3044,7 +3073,7 @@ public static class NodeCommand
             {
                 await output.WriteLineAsync(
                     $"  {agent.Value}: stopped, and not started again, because the person stopped it{In(stoppedIn)}.").ConfigureAwait(false);
-                await DeclineAsync(identity, asker, residents, "a start was asked for while it was stopped").ConfigureAwait(false);
+                await DeclineAsync(identity, asker, residents, "a start was asked for while it was stopped", stoppedIn).ConfigureAwait(false);
 
                 return;
             }
@@ -3160,7 +3189,7 @@ public static class NodeCommand
             // **And given a turn, as a fresh start is** (StartAsync). A turn asked for while the old process was stopping
             // queued on it and came back died, and the broker's wake stays claimed until a drain — so without this the
             // restarted agent would sit on mail nothing asks it to read.
-            DispatchTurn(restarted, identity, residents, asker);
+            await GiveFirstTurnAsync(restarted, identity, residents, asker, "a start was asked for while it was stopped").ConfigureAwait(false);
         }
         finally
         {

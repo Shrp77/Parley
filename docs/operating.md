@@ -190,7 +190,10 @@ script, the commands stay in the side menu.
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
 - **Computers** shows how the memory of each computer stands and what waits for it. See
-  [When the computer is short of memory](#when-the-computer-is-short-of-memory).
+  [When the computer is short of memory](#when-the-computer-is-short-of-memory). *Add a computer* there takes you through setting up
+  another computer, so that its agents can work in your projects. Each step says on which computer you type. If you read the page
+  somewhere else, save the steps as a file and open it on the new computer. The last step says when the new computer
+  is connected. [Reaching a broker from another machine](configuration.md#reaching-a-broker-from-another-machine) has the same commands.
 - **All Agents** lists every agent in every project, one line each. Its *Held-up work* view
   lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
   ago. Some work may no longer matter, so each piece offers its conversation, moving it, or
@@ -566,7 +569,7 @@ request.*
   the button reads *Start it again*. If it stops once more, send it a message saying what you want next.
 - **It is waiting for memory.** Its computer is short of memory. You do not have to do anything: Parley starts it when there is
   room. *Start anyway* does not wait.
-- **A permission was refused.** Allow it first, in that repository's Claude Code settings, or for an agent that runs on
+- **A permission was refused.** Allow it first, [in Claude Code](claude-code.md#what-an-agent-may-do-by-itself), or for an agent that runs on
   Antigravity in [Antigravity's settings](runners.md#using-antigravity). Then press *Start it*. Otherwise it is likely to stop
   at the same place.
 - **You stopped it.** The notice says *billing is stopped, so this waits*, and the line above the message box has *Start billing*. Press it
@@ -639,8 +642,8 @@ Parley does not record which conversation a turn is for. The conversation's page
 
 **A stop caused by a refused permission is flagged at once,** in Health (`Alt+y`) and on the
 console's health page, instead of after the usual four hours. Only a person can get the agent past
-it, by allowing the command and starting the agent again. Allow it in that repository's Claude Code
-permission settings or, for an agent that runs on Antigravity, in
+it, by allowing the command and starting the agent again. Allow it [in Claude Code](claude-code.md#what-an-agent-may-do-by-itself)
+or, for an agent that runs on Antigravity, in
 [Antigravity's settings](runners.md#using-antigravity).
 
 **When an agent's setup is wrong, every page says why.** Say *billing* owes you five answers, and somebody
@@ -768,7 +771,7 @@ memory](#when-the-computer-is-short-of-memory)).
 
 One agent process serves every project this machine includes the agent in, so a stop or a start counts for all of them, even where
 the agent goes by another name. Another repository's agent with the same name is left alone. A project that could not be reached is named in the answer. The
-agent stays stopped as long as one of its projects says so, also a project on another computer's Parley: if you stopped it there, start it there.
+agent stays stopped as long as one of its projects says so, also a project on another computer's Parley: if you stopped it there, start it there, or take it out of that project.
 
 **An agent you opened in an editor** can be stopped too. Parley cannot end your session, so that goes on, and nothing starts the agent once you
 close it. It cannot be restarted from here. One left running by a node that is gone is ended with *Kill process* (below).
@@ -836,6 +839,9 @@ test runs ends, the fourth starts by itself.
   what each kind of work usually takes. If one has changed a lot, such as a test suite you split in two, press **Forget** beside it and
   Parley measures it again. In the terminal, press Enter on the agent's row and choose *See memory* for the amounts and what waits. Its
   *What work usually takes* lists the kinds, and choosing one forgets it.
+  **On a computer that has joined your projects from elsewhere**, this shows every repository measured there, also those of projects you
+  have no part in, and the file names of the ten programs that have reserved the most. So whoever opens *Computers* on the computer
+  you connect yours to sees the same of yours, while they look. No agent is told what was learnt.
 - **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
@@ -1460,6 +1466,9 @@ when the file reads. `--node-config <path>` reads a different Agents registry, a
 `parley autostart install --agent-only` starts that node when you log in, as `parley up
 --keep-trying`. `parley autostart remove --agent-only` takes that entry away, and `parley
 autostart remove --all` takes away the broker's entry and the node's.
+
+On Linux and macOS an entry finds the programs that the terminal it was made in finds, and .NET where its `DOTNET_ROOT` says. If you install an agent's
+program to a new folder later, run the same `parley autostart install` again and restart the computer.
 
 ### How much is waiting
 

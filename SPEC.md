@@ -695,6 +695,9 @@ connection made with that key alone.
   one machine does not connect to two that give the same name. One that is reached at a new address and shows the fingerprint that was accepted for the
   old one is the same machine: its connection moves, and its ports here stay.
 
+- **A surface may show the steps for this and does none of them.** It gives the commands to type and on which machine, asks for no password, and
+  runs nothing on either machine. What it was given in its address is checked before it becomes part of a command.
+
 Every broker goes on binding loopback alone (§16).
 
 ### 4.2 Nothing waits

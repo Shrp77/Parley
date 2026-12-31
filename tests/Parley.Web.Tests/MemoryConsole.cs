@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Parley.Client;
 using Parley.Core;
+using Parley.Web.AddComputer;
 using Wire = Parley.Transport;
 
 namespace Parley.Web.Tests;
@@ -67,6 +68,12 @@ public sealed class MemoryConsole : WebApplicationFactory<Program>
         [Catalogue] = ["billing@devbox", "inventory@buildbox", "inventory@laptop"],
     };
 
+    /// <summary>Changes the row of an agent, such as that its node is there.</summary>
+    public Dictionary<string, Action<Wire.RegistryRow>> Rows { get; } = [];
+
+    /// <summary>The computer the console runs on.</summary>
+    public PretendComputer Computer { get; } = new();
+
     /// <summary>What was forgotten.</summary>
     public List<Wire.ForgetMemoryRequest> Forgot { get; } = [];
 
@@ -85,6 +92,8 @@ public sealed class MemoryConsole : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
+            services.RemoveAll<ThisComputer>();
+            services.AddSingleton<ThisComputer>(Computer);
             services.RemoveAll<BrokerDirectory>();
             services.AddSingleton(_ => new BrokerDirectory(
                 [
@@ -165,6 +174,37 @@ public sealed class MemoryConsole : WebApplicationFactory<Program>
         return report;
     }
 
+    /// <summary>A computer that says what a test wants.</summary>
+    public sealed class PretendComputer : ThisComputer
+    {
+        /// <summary>Its system.</summary>
+        public ComputerSystem Is { get; set; } = ComputerSystem.Windows;
+
+        /// <summary>The account.</summary>
+        public string Who { get; set; } = "you";
+
+        /// <summary>Whether SSH is on.</summary>
+        public SshState Ssh { get; set; } = SshState.Off;
+
+        /// <inheritdoc/>
+        public override string Name => "devbox";
+
+        /// <inheritdoc/>
+        public override string Host => "devbox";
+
+        /// <inheritdoc/>
+        public override string Account => Who;
+
+        /// <inheritdoc/>
+        public override ComputerSystem System => Is;
+
+        /// <inheritdoc/>
+        public override bool KeysNeedAdministrator => Is == ComputerSystem.Windows;
+
+        /// <inheritdoc/>
+        public override Task<SshState> LookForSshAsync(CancellationToken cancellationToken) => Task.FromResult(Ssh);
+    }
+
     private sealed class Script(MemoryConsole console) : HttpMessageHandler
     {
         private readonly Lock _lock = new();
@@ -209,12 +249,19 @@ public sealed class MemoryConsole : WebApplicationFactory<Program>
                 {
                     case "/parley.v1.Operators/DescribeRegistry":
                         var rows = new Wire.RegistryReply();
-                        rows.Rows.AddRange(console.Agents[port].Select(name => new Wire.RegistryRow
+                        rows.Rows.AddRange(console.Agents[port].Select(name =>
                         {
-                            Name = name,
-                            Adapter = "claude",
-                            Tier = Wire.AgentTier.Full,
-                            Status = Wire.AgentStatus.Active,
+                            var row = new Wire.RegistryRow
+                            {
+                                Name = name,
+                                Adapter = "claude",
+                                Tier = Wire.AgentTier.Full,
+                                Status = Wire.AgentStatus.Active,
+                            };
+
+                            console.Rows.GetValueOrDefault(name)?.Invoke(row);
+
+                            return row;
                         }));
 
                         return rows;

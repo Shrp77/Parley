@@ -42,7 +42,7 @@
 }
 
 <div class="mem" data-computers>
-    <div class="mem-top"><h1>Computers</h1><span class="mem-soft" data-mem-as-of>As of @LocalTime.Clock(Model.AsOf).</span></div>
+    <div class="mem-top view-title"><h1>Computers</h1><p class="as-of mem-soft" data-mem-as-of>As of @LocalTime.Clock(Model.AsOf).</p></div>
     @if (Model.Did is { Length: > 0 } did)
     {
         <p role="status">@did</p>
@@ -303,6 +303,10 @@
         </form>
     }
 </div>
+
+@section Actions {
+    <a class="rail-link tonal" href="@Parley.Web.AddComputer.AddChoices.Path" title="Add a computer"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg><span class="rail-label">Add a computer</span></a>
+}
 
 @section Scripts {
 <script>

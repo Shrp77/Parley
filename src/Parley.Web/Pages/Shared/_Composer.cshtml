@@ -32,8 +32,9 @@
     {
         <label for="@Model.Id">@label</label>
     }
-    <textarea data-composer id="@Model.Id" name="@Model.Name" rows="@Model.Rows" required="@Model.Required"
-              maxlength="@Model.MaxLength" placeholder="@Model.Placeholder" data-draft="@Model.Draft" data-one-line="@(Model.OneLine ? "true" : "false")"
+    <textarea data-composer id="@Model.Id" name="@Model.Name" form="@Model.Form" rows="@Model.Rows" required="@Model.Required"
+              maxlength="@Model.MaxLength" placeholder="@Model.Placeholder" aria-describedby="@Model.DescribedBy"
+              aria-invalid="@(Model.Refused ? "true" : null)" autofocus="@Model.Refused" data-draft="@Model.Draft" data-one-line="@(Model.OneLine ? "true" : "false")"
               data-mentions="@(Model.Mentions is { } mentions ? string.Join(' ', mentions) : null)">@Model.Value</textarea>
     @if (Model.Attach)
     {

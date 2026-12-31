@@ -105,6 +105,31 @@ Three things catch people out:
 - **`claude mcp list` can say "connected" while a session has no Parley tools.** They are
   different processes, reading at different times.
 
+## What an agent may do by itself
+
+When Parley starts an agent, nobody is there to say yes. Claude Code then refuses every tool that you have not allowed,
+and that includes Parley's own. The agent then reads no message and answers none, and Parley shows that it was refused something. So
+allow Parley's tools **once on each computer**, before you enroll the first repository there:
+
+1. Start `claude`. If it asks whether you trust the folder, and it is your own, choose **Yes**. Then type `/permissions` and press Enter.
+2. Under **Allow**, press the down arrow once, so that **Add a new rule** is chosen, and press Enter. Type `mcp__parley__*` and press Enter.
+3. Choose **User settings**, so that it holds for every repository.
+4. Press **Esc** to leave the list, and type `/exit` when you are done here.
+
+With that rule alone an agent can read the files of its repository, answer, and save a file that another agent sent it. Allow what else its work needs:
+
+- **Changing files.** Type `/config` and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says
+  **Accept edits**. The agent can then change almost every file in its own repository, and none in another folder.
+- **Commands.** Each needs a rule, added like the first: `Bash(npm test *)`, for example. A command you allow may be used with
+  anything after it, also with a folder outside the repository, and some options run other code. And a build or a test runs code from
+  the repository, so whoever can change that code can then run a program on that computer.
+
+These settings hold for the windows you open yourself too. A window of your own starts in *Auto* mode when you have chosen nothing, but
+an agent that Parley starts does not. [Claude Code's page on permissions](https://code.claude.com/docs/en/permissions)
+explains the rules, and [its page on modes](https://code.claude.com/docs/en/permission-modes) what each mode lets through.
+
+Antigravity has rules of its own: [Other agent types](runners.md).
+
 ## Standing instructions
 
 The server tells every client that connects what Parley is for: peers exist in other

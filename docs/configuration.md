@@ -363,7 +363,13 @@ where you see the cost; `parley up` prints a turn that failed.
 ## Reaching a broker from another machine
 
 Say Parley and your projects are on `devbox`, and you want agents on `laptop` as well. You need Parley
-on both, in the same version, and SSH turned on on `devbox`. Then, on `laptop`:
+on both, in the same version, and SSH turned on on `devbox`.
+
+**The web console on `devbox` takes you through it**: open *Computers* and press *Add a computer*. You say what kind of computer
+`laptop` is and which agent types will work there, and each step gives the commands to paste and says on which computer.
+The page itself changes nothing on either computer.
+
+Without the page, on `laptop`:
 
 ```bash
 parley connect you@devbox
@@ -373,6 +379,23 @@ parley connect you@devbox
 password of that account; Parley does not see it. After that `laptop` reaches every project of
 `devbox`, and the command names them.
 
+Before you answer *yes* to the fingerprint, compare it with those `devbox` shows, one for each kind of key. One of
+them must be the same. In PowerShell on Windows:
+
+```powershell
+Get-ChildItem $env:ProgramData\ssh\ssh_host_*_key.pub | ForEach-Object { ssh-keygen -lf $_.FullName }
+```
+
+and on a Mac or Linux:
+
+```bash
+for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done
+```
+
+If nothing answers for SSH although it is on, and `devbox` runs Windows, look at its network: Windows may let other computers in
+only on a private one. Open **Settings**, **Network & internet**, choose the network, and set it to **Private network**. Do that only
+at home or at work.
+
 Parley on `laptop` keeps the connection open, so it must run there. The last line that `connect` prints says
 whether it does. If it does not, that line has the command to start it, now and at every sign-in. On a
 computer that only runs agents, with no broker of its own, it is:
@@ -380,6 +403,10 @@ computer that only runs agents, with no broker of its own, it is:
 ```bash
 parley autostart install --agent-only --hidden
 ```
+
+An agent that Parley starts can only use what you allowed on `laptop` beforehand, and Parley's own tools need that too:
+[What an agent may do by itself](claude-code.md#what-an-agent-may-do-by-itself) for Claude Code, and [Other agent types](runners.md)
+for Antigravity.
 
 Then add a repository on `laptop` to a project of `devbox`, by the project's name:
 
@@ -393,7 +420,8 @@ parley enroll ~/src/orders --into acme
 - **You want to see who is connected?** `parley connect --list`, on either computer.
 - **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`. Its key no
   longer signs in. A connection that is open at that moment stays open until `devbox` restarts, so if you lost
-  `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough.
+  `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough. If a Mac or Linux says that `parley` is not
+  found, type `~/.dotnet/tools/parley` in its place.
 - **You stopped `parley connect` halfway?** Run it again. If you no longer want the connection, run `parley connect --list` on
   both. Where `devbox` names `laptop`, run `parley connect --remove laptop` there. Where `laptop` names `devbox`, run
   `parley connect --remove devbox` there.

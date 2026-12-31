@@ -233,7 +233,8 @@ approve the `parley` server if it asks, and allow its tools again as `mcp__parle
 
 A machine that only runs agents, with its projects on another one, installs with
 `-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own. Then `parley connect you@devbox` connects it to
-the computer called `devbox`, over SSH, and Parley keeps that open.
+the computer called `devbox`, over SSH, and Parley keeps that open. *Add a computer* on the console's *Computers* page gives every
+command for this, step by step.
 
 ## Read more
 
