@@ -103,8 +103,15 @@ public sealed class ARealNodeHoldsStartsForMemoryTests : IAsyncDisposable
             // The person takes back what was learnt of one kind, and another stays.
             gate.Learnt.Ran("dotnet test", "orders", Gibibyte);
             gate.Learnt.Ran("dotnet build", "orders", Gibibyte);
+            gate.Learnt.Ran("dotnet test", "elsewhere", Gibibyte);
             var learnt = (await person.DescribeMemoryAsync(Name("orders").Machine, TimeSpan.FromHours(1), Ct))!.Kinds;
             var test = Assert.Single(learnt, kind => kind.Kind == "dotnet test");
+
+            // One of a repository that is not in this project is neither shown nor forgotten.
+            Assert.DoesNotContain(learnt, kind => kind.Repository == "elsewhere");
+            Assert.False(await person.ForgetMemoryAsync(Name("orders").Machine, test with { Repository = "elsewhere" }, Ct));
+            Assert.True(gate.Learnt.Forget("dotnet test", "elsewhere"));
+
             Assert.True(await person.ForgetMemoryAsync(Name("orders").Machine, test, Ct));
             Assert.False(await person.ForgetMemoryAsync(Name("orders").Machine, test, Ct));
             Assert.Null(await person.ForgetMemoryAsync("nowhere", test, Ct));

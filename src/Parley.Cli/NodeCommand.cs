@@ -276,6 +276,9 @@ public static class NodeCommand
                 // Where this project's agents are and which run, told again only when that changes (SPEC.md §14).
                 var places = new PlacesTold(new TurnReporter(nodes, request.Machine, output), project);
 
+                // The repositories this broker has a part in, which are all it is told of (SPEC.md §11.6).
+                HashSet<string> Included() => catalogue.NamesIn(project).Values.ToHashSet(StringComparer.Ordinal);
+
                 async Task AskRoomAsync(Wire.AskRoom asked)
                 {
                     var reporter = new TurnReporter(nodes, request.Machine, output);
@@ -412,13 +415,14 @@ public static class NodeCommand
                                         MemoryGate.For(residents).Report(
                                             TimeSpan.FromMinutes(asks.Minutes),
                                             [.. residents.Values.Where(agent => agent.IsAlive).Select(agent => agent.ProcessId)],
-                                            project)),
+                                            project,
+                                            Included())),
                                     cancellationToken);
                                 break;
 
                             case Wire.NodeCommand.CommandOneofCase.ForgetMemory:
                                 var drops = command.ForgetMemory;
-                                var forgot = MemoryGate.For(residents).Learnt.Forget(drops.Kind, drops.Repository);
+                                var forgot = MemoryGate.For(residents).Forget(drops.Kind, drops.Repository, Included());
                                 _ = Task.Run(
                                     () => new TurnReporter(nodes, request.Machine, output).AnswerForgetAsync(drops.Token, forgot),
                                     cancellationToken);

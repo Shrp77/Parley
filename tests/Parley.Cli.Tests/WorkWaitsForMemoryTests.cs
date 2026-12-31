@@ -65,7 +65,7 @@ public sealed class WorkWaitsForMemoryTests
         Assert.NotNull(await _gate.AskRoomAsync(
             "billing@devbox", "beta", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: "go test"));
 
-        var report = _gate.Report(TimeSpan.FromHours(1), [], "beta");
+        var report = _gate.Report(TimeSpan.FromHours(1), [], "beta", Shared);
 
         Assert.Equal((64 * Gibibyte, 2 * Gibibyte, 0L), (report.LimitBytes, report.LeftBytes, report.SetAsideBytes));
         Assert.Equal(MemoryLimits.For(64 * Gibibyte).HoldBelow, report.HoldBelowBytes);
@@ -74,7 +74,7 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Equal(
             [("", "", false, false), ("billing@devbox", "go test", true, true)],
             report.Waiting.Select(one => (one.Agent, one.Kind, one.Learnt, one.Command)));
-        Assert.Equal(["orders@devbox", ""], _gate.Report(TimeSpan.FromHours(1), [], "alpha").Waiting.Select(one => one.Agent));
+        Assert.Equal(["orders@devbox", ""], _gate.Report(TimeSpan.FromHours(1), [], "alpha", Shared).Waiting.Select(one => one.Agent));
 
         // A known small command waits for less than what nobody measured, and says what it takes.
         Assert.True(report.Waiting[1].NeedsBytes < report.Waiting[0].NeedsBytes);
@@ -82,6 +82,21 @@ public sealed class WorkWaitsForMemoryTests
 
         Assert.Equal([("go test", "billing", 3, true), ("npm test", "orders", 1, false)], report.Kinds.Select(one => (one.Kind, one.Repository, one.Runs, one.Known)));
         Assert.Equal(report.GuessBytes, report.Kinds[1].SetsAsideBytes);
+    }
+
+    private static readonly HashSet<string> Shared = ["orders", "billing"];
+
+    [Fact]
+    public void A_broker_is_told_only_what_was_learnt_in_the_repositories_of_its_project_and_forgets_no_other()
+    {
+        _gate.Learnt.Ran("npm test", "orders", Gibibyte);
+        _gate.Learnt.Ran("npm test", "inventory", Gibibyte);
+
+        Assert.Equal("orders", Assert.Single(_gate.Report(TimeSpan.FromHours(1), [], "alpha", Shared).Kinds).Repository);
+        Assert.False(_gate.Forget("npm test", "inventory", Shared));
+        Assert.Equal(2, _gate.Learnt.Kinds.Count);
+        Assert.True(_gate.Forget("npm test", "orders", Shared));
+        Assert.Equal("inventory", Assert.Single(_gate.Learnt.Kinds).Repository);
     }
 
     [Fact]
@@ -94,7 +109,7 @@ public sealed class WorkWaitsForMemoryTests
         _gate.Remember();
         _gate.Remember();
 
-        Assert.Equal([true, false], _gate.Report(TimeSpan.FromHours(1), [], null).Points.Select(point => point.Held));
+        Assert.Equal([true, false], _gate.Report(TimeSpan.FromHours(1), [], null, Shared).Points.Select(point => point.Held));
     }
 
     [Fact]
@@ -103,7 +118,7 @@ public sealed class WorkWaitsForMemoryTests
         _gate.Read = () => null;
         _gate.Remember();
 
-        var report = _gate.Report(TimeSpan.FromHours(1), [], null);
+        var report = _gate.Report(TimeSpan.FromHours(1), [], null, Shared);
 
         Assert.Equal(MemoryCount.NotRead, report.Count);
         Assert.Empty(report.Points);
@@ -287,7 +302,7 @@ public sealed class WorkWaitsForMemoryTests
         {
             _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
             Assert.Null(await Asks("go test"));
-            Assert.True(_gate.Report(TimeSpan.FromHours(1), [], "alpha").LeftBytes < 40 * Gibibyte);
+            Assert.True(_gate.Report(TimeSpan.FromHours(1), [], "alpha", Shared).LeftBytes < 40 * Gibibyte);
             await UntilAsync(() => _gate.Learnt.Kinds is [var kind] && kind.Runs.Count == run);
         }
 
@@ -384,7 +399,7 @@ public sealed class WorkWaitsForMemoryTests
     {
         _gate.Read = () => new MachineMemory(Interlocked.Add(ref _free, -Gibibyte / 4), 64 * Gibibyte);
 
-        Assert.Equal(0, _gate.Report(TimeSpan.FromHours(1), [], null).SetAsideBytes);
+        Assert.Equal(0, _gate.Report(TimeSpan.FromHours(1), [], null, Shared).SetAsideBytes);
     }
 
     // A stop during a turn, a crash and a restart all end the process that was told to wait.

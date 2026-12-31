@@ -54,7 +54,7 @@ public static class Computers
     /// <param name="over">How far back the readings go.</param>
     /// <param name="cancellationToken">Cancels the calls.</param>
     /// <returns>The computers by name, and the projects that could not be read.</returns>
-    /// <remarks>Several projects may reach one computer. Its node tells each the same, but whose work waits only of that project's own.</remarks>
+    /// <remarks>Several projects may reach one computer. Its node tells each the same, but whose work waits and what a repository's work takes only of that project's own.</remarks>
     public static async Task<(IReadOnlyList<Computer> All, IReadOnlyList<string> Unread)> ReadMemoryAsync(
         BrokerDirectory directory, TimeSpan over, CancellationToken cancellationToken)
     {
@@ -101,25 +101,31 @@ public static class Computers
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(kind);
 
-        bool? forgot = null;
+        var (forgot, denied, silent) = (false, false, false);
 
-        // Every project that reaches the computer reaches the same node, so the first that answers is enough.
+        // Every project that reaches the computer reaches the same node, which forgets only what is of the project that asks.
         foreach (var project in directory.Projects)
         {
             var read = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(project))
                 .ForgetMemoryAsync(computer, kind, cancellationToken)).ConfigureAwait(false);
 
-            if ((forgot = read.Value) is not null)
+            if (forgot = read.Value is true)
             {
                 break;
             }
+
+            denied |= read.Value is false;
+            silent |= read.Value is null;
         }
 
-        return forgot switch
+        return (forgot, denied, silent) switch
         {
-            true => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
-            false => $"{computer} had already forgotten that.",
-            null => $"{computer} did not answer. If the kind is still listed, try again when Parley runs there.",
+            (true, _, _) => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
+            (_, true, false) => $"{computer} had already forgotten that.",
+
+            // The one that said no may not have the repository, and the one that has it may be silent.
+            (_, true, true) => $"{computer} forgot nothing. It may have forgotten that already, or the project of {kind.Repository} did not answer. If the kind is still listed, try again.",
+            _ => $"{computer} did not answer. If the kind is still listed, try again when Parley runs there.",
         };
     }
 
@@ -142,7 +148,20 @@ public static class Computers
 
     private static Computer Together(IGrouping<string, Said> of)
     {
-        var latest = of.Where(said => said.Report is not null).MaxBy(said => said.Report!.At)?.Report;
+        var reports = of.Select(said => said.Report).OfType<MemoryReport>().OrderByDescending(report => report.At).ToList();
+
+        // Each project is told only of its own repositories, and one repository may be in several.
+        var latest = reports.Count == 0 ? null : reports[0] with
+        {
+            Kinds =
+            [
+                .. reports.SelectMany(report => report.Kinds)
+                    .DistinctBy(kind => (kind.Kind, kind.Repository))
+                    .OrderByDescending(kind => kind.Known)
+                    .ThenByDescending(kind => kind.SetsAsideBytes)
+                    .ThenBy(kind => kind.Kind, StringComparer.Ordinal),
+            ],
+        };
         var whose = of
             .SelectMany(said => said.Report?.Waiting.Select(waiter => (said.Project, Waiter: waiter)) ?? [])
             .Where(said => said.Waiter.Agent.Length > 0)
