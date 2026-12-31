@@ -474,8 +474,7 @@
 
                 // A broker that does not answer for a moment, or was started again before the computer's node is back, takes no
                 // computer away that was here.
-                var there = function (part) { return part.getAttribute("data-standing").split(";").map(function (one) { return one.split(",")[0]; }); };
-                if (live.getAttribute("data-arrived") === "True" && there(live).some(function (one) { return one[0] !== "?" && there(fresh).indexOf(one) < 0; })) { return; }
+                if (live.getAttribute("data-arrived") === "True" && fresh.getAttribute("data-arrived") !== "True") { return; }
 
                 var had = live.contains(document.activeElement);
                 fresh = document.importNode(fresh, true);

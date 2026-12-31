@@ -261,6 +261,7 @@ public sealed class KeysTakenBeforeTheTableTests
             Dialog<StillOpenView>(KeyContext.StillOpenDialog),
             Dialog<InboxWindow>(KeyContext.InboxDialog),
             Dialog<ExchangeView>(KeyContext.ExchangeDialog),
+            Dialog<FindWindow>(KeyContext.FindDialog),
             Dialog<BackgroundWorkView>(KeyContext.BackgroundWorkDialog),
             Dialog<RunnerHelpView>(KeyContext.RunnerHelpDialog),
             Dialog<MoveView>(KeyContext.MoveDialog),

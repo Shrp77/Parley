@@ -1,0 +1,17 @@
+@using Parley.Client.Finding
+@* Find in all projects, in the top bar of every page (feature 084): the field, and the list its script opens under it. A plain form
+   to /Find, so with no script Enter gives the page. On a phone, and on a tablet in a conversation, the bar has no room for it: an icon
+   beside the bell stands there, a link to the page, and the script brings this same field up over the page (_FindScript). *@
+<div class="gfw" data-find>
+    <form class="gf" role="search" action="/Find" method="get" data-gf-form>
+        <button type="button" class="gf-back" data-gf-close aria-label="Close" title="Close" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
+        <svg class="gf-glass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+        <input type="search" name="q" placeholder="@FindWords.Title" data-gf-narrow="@FindWords.Hint" aria-label="@FindWords.Title" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" data-gf-field data-gf-fewest="@FindQuery.FewestTyped" />
+        <kbd aria-hidden="true" data-gf-slash hidden>/</kbd>
+        <button type="button" class="gf-clear" data-gf-clear aria-label="Clear" title="Clear" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </form>
+    <div class="gf-panel" data-gf-panel hidden></div>
+    <p class="visually-hidden" role="status" data-gf-said></p>
+    <template data-gf-nothing><partial name="_FindHelp" /></template>
+    <template data-gf-failed><div class="gf-none"><p><b>The console did not answer.</b> Press Enter to try again.</p></div></template>
+</div>

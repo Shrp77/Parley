@@ -175,6 +175,9 @@ public sealed class SurfaceBoundaryTests
             // exchange in the store, whoever is on it: an agent could learn that exchanges it was never on exist and where.
             nameof(OperatorConsole.LocateExchangeAsync),
 
+            // The person's own search, over every pair and recorded nowhere. An agent has search_history, which is.
+            nameof(OperatorConsole.FindAsync),
+
             // Filing a conversation away, and how many are filed. An operator operation because
             // it is a decision about an operator's own view of a deployment, and because an agent
             // able to archive a conversation it is in would be deciding for every operator at

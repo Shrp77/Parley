@@ -1,0 +1,32 @@
+@model (Parley.Web.Finding.FindLineShown Line, bool InList)
+@using Parley.Client.Finding
+@* One line of the results (feature 084). In the list it is an option, in the page a link in a list. Everything somebody else wrote is
+   text, encoded piece by piece. *@
+@{
+    var line = Model.Line;
+}
+<a class="gf-hit@(line.Marked ? " gf-only" : null)" href="@line.Href" role="@(Model.InList ? "option" : null)" aria-selected="@(Model.InList ? "false" : null)" tabindex="@(Model.InList ? "-1" : null)">
+    <span class="gf-mark" aria-hidden="true">@if (line.Exchange is not null) {@line.Project[..1].ToUpperInvariant()} else if (line.IsAgent) {<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.5-6 8-6s8 2 8 6"/></svg>} else {<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" focusable="false"><path d="M4 4h16v12h-9l-4 4v-4H4z"/></svg>}</span>
+    <span class="gf-text">
+        <span class="gf-l1">@if (line.Exchange is { } number) {<span class="gf-ref">@line.Project<b>#@number.ToString(System.Globalization.CultureInfo.InvariantCulture)</b></span><span class="visually-hidden">, </span><span class="gf-name">@line.Name</span>} else {<span class="gf-ref">@line.Name</span>}</span><span class="visually-hidden">, </span>
+        <span class="gf-l2">@(line.Exchange is null ? $"{line.Project} · {line.About}" : line.About)</span>
+        @if (line.Words.Length > 0)
+        {
+            <span class="gf-l3">@foreach (var (text, match) in FindWords.Pieces(line.Words, line.Matching)) {if (match) {<mark>@text</mark>} else {@text}}</span>
+        }
+    </span>
+    <span class="gf-right">
+        @if (line.Chip is { } chip)
+        {
+            <span class="state-tag @chip.Css">@if (chip.Icon is { } icon) {<svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="@icon" /></svg>} else {<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h16v12h-9l-4 4v-4H4z"/><path d="M10 8.6a2 2 0 1 1 2.6 1.9c-.4.2-.6.4-.6.9"/><path d="M12 13.4v.01"/></svg>}<span>@chip.Word</span></span>
+        }
+        @if (line.Archived)
+        {
+            <span class="state-tag plain"><span>Archived</span></span>
+        }
+        @if (Model.InList && line.Marked)
+        {
+            <span class="gf-key" aria-hidden="true">Enter opens it</span>
+        }
+    </span>
+</a>

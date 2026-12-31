@@ -1647,6 +1647,62 @@ public sealed class OperatorsService : Wire.Operators.OperatorsBase
     }
 
     /// <inheritdoc/>
+    public override async Task<Wire.FindReply> Find(Wire.FindRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var ask = new FindAsk(request.ExchangeId == 0 ? null : request.ExchangeId, request.Words, request.Before, request.Brief);
+        FindPage page;
+
+        try
+        {
+            page = await Console((console, _, ct) => console.FindAsync(ask, ct), context).ConfigureAwait(false);
+        }
+        catch (ArgumentException refused)
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, refused.Message, refused));
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException stopped)
+            when (stopped.SqliteErrorCode == 9 && context.CancellationToken.IsCancellationRequested)
+        {
+            // The scan was interrupted because whoever asked went away: a new word was typed, or the page was left.
+            throw new RpcException(new Status(StatusCode.Cancelled, "The search was given up.", stopped));
+        }
+
+        return new Wire.FindReply
+        {
+            Lines = { page.Lines.Select(line => new Wire.FoundLine
+            {
+                ExchangeId = line.ExchangeId,
+                MessageId = line.MessageId,
+                ConversationId = line.ConversationId,
+                From = line.From.Value,
+                To = line.To.Value,
+                AtUtc = line.AtUtc.ToString("O", CultureInfo.InvariantCulture),
+                Snippet = line.Snippet,
+                State = line.State == ExchangeState.Open ? Wire.ExchangeState.Open : Wire.ExchangeState.Closed,
+                Outcome = Conversions.Out(line.Outcome),
+                SettledBy = line.SettledBy ?? 0,
+                WaitsOnPerson = line.WaitsOnPerson,
+                Archived = line.Archived,
+            }) },
+            Conversations = { page.Conversations.Select(found => new Wire.FoundConversation
+            {
+                ConversationId = found.Id,
+                Participants = { found.Participants.Select(agent => agent.Value) },
+                AtUtc = found.AtUtc.ToString("O", CultureInfo.InvariantCulture),
+                WaitsOnPerson = found.WaitsOnPerson,
+                HasOpenExchange = found.HasOpenExchange,
+                Archived = found.Archived,
+            }) },
+            ConversationsNotShown = page.ConversationsNotShown,
+            NextBefore = page.NextBefore,
+            ReadBackToUtc = page.ReadBackToUtc?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty,
+        };
+    }
+
+    /// <inheritdoc/>
     public override async Task<Wire.WaitingReply> DescribeWaiting(Wire.Empty request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

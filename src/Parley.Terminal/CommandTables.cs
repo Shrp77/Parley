@@ -37,6 +37,7 @@ internal static class CommandTables
         Listed<StillOpenView>(),
         Listed<InboxWindow>(),
         Listed<ExchangeView>(),
+        Listed<FindWindow>(),
         Listed<BackgroundWorkView>(),
         Listed<RunnerHelpView>(),
         Listed<MoveView>(),

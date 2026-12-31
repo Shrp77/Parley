@@ -217,7 +217,7 @@ public sealed class ExchangeChipTests
         var rules = Regex.Matches(
             Stylesheet(),
             "(?<selector>[^{};/]*(?:\\.msg-(?:from|to|sub|who)\\b|\\.nm\\b|\\.msg-info dd\\b)[^{};]*)\\{(?<body>[^}]*)\\}",
-            RegexOptions.None,
+            RegexOptions.NonBacktracking,
             TimeSpan.FromSeconds(2));
 
         Assert.NotEmpty(rules);

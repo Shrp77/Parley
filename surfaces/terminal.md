@@ -116,6 +116,13 @@ its own thread in the same breath: call the handler and `await shell.Settled`.
   and its shadow take three lines, so measure a change on the drawn screen.
 - **Who is stopping or stopped is said on the message line only while nothing else is.** What an act came to, and any refusal, takes its place.
 
+## Find in all projects
+
+- **`F9` opens `FindWindow` from any view** (`specs/084-find/`). It looks on Enter and not while typing, with the console's reader, order and sentences
+  (`Parley.Client/Finding`). What is said of a search is lines of the same list, which the cursor passes over.
+- **A search holds the surface's queue**, so it is cancelled when another begins or the window closes.
+- **Going to a line goes into its project first** (`Shell.GoTo`), and asks before it leaves unsent words.
+
 ## Reads, screens and text
 
 - **A read can land after the person has moved on.** Enter and Escape read a project off the work queue, so

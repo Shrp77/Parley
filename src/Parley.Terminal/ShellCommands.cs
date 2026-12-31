@@ -516,6 +516,17 @@ internal sealed partial class Shell : IKeyTable<Shell>
             Category: ActionCategory.Project,
             Order: 95),
 
+        // **Over every project**, so it is live wherever the person is, a project in view or not (feature 084).
+        new(
+            KeyContext.Everywhere,
+            default,
+            Parley.Client.Finding.FindWords.Title,
+            s => s.OpenFind(),
+            KeyCommand.Always,
+            Chord: FindKey,
+            Category: ActionCategory.View,
+            Order: 1),
+
         new(KeyContext.Everywhere, ActionsKey, KeysTitle, s => s.Offer(), KeyCommand.Always, Category: ActionCategory.Help, Order: 1),
         new(KeyContext.Everywhere, default, AboutTitle, s => s.About(), KeyCommand.Always, Chord: Key.F1, Category: ActionCategory.Help, Order: 2),
     ];

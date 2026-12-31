@@ -110,6 +110,16 @@ public interface IParleyBrokerClient
     /// </remarks>
     Task<string?> LocateExchangeAsync(long exchangeId, CancellationToken cancellationToken = default);
 
+    /// <summary>Finds an exchange by its number, or conversations and messages by words (§10.2 <c>find()</c>).</summary>
+    /// <param name="ask">What is looked for.</param>
+    /// <param name="cancellationToken">Cancels the call, and stops the scan.</param>
+    /// <returns>What this project has, and how far back it was read.</returns>
+    /// <remarks>
+    /// It changes nothing and is recorded nowhere. Finds whoever's exchange it is, which is what makes it an operator
+    /// operation; an agent has a search of its own (§10.1), which is recorded.
+    /// </remarks>
+    Task<FindPage> FindAsync(FindAsk ask, CancellationToken cancellationToken = default);
+
     /// <summary>What the size cap refused, per agent and message type.</summary>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The counts.</returns>

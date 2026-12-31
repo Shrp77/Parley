@@ -21,7 +21,7 @@ public sealed class BrowserClockTests
     // 2020, then the changes of 8 March and 1 November 2026, in minutes since 1970.
     private const string Spans = "[[26297280,-480,0],[29549400,-420,1],[29892060,-480,0]]";
 
-    private static readonly string LosAngeles = Cookie();
+    internal static readonly string LosAngeles = Cookie();
 
     private static readonly string Detail = $"/Conversations/Detail?project={TranscriptConsole.Project}&id=shared";
 

@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.41
+**Version:** 0.42
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -1661,6 +1661,13 @@ A search belongs to no one exchange, and a reader is shown once however much it 
 view. No agent can read these records, and a record is not a message, a participant or a debt, so it moves nothing.
 Retiring an agent keeps its tally. Purging it removes it, and so does retention: a row an agent has not added to for longer than the
 age cap is removed (§9.4).
+
+**The person searches every project at once, and is not recorded.** A person remembers "exchange 351" or a few words, and not in
+which project. A surface therefore offers one search that asks the broker of each project it knows (`find`, §10.2) and draws the
+answers together, each naming its project. The brokers know nothing of one another: joining the answers is the surface's. It MUST name each
+project that did not answer, and say of a search by words how far back each project was read, so that a missing answer is never read as "there is none".
+One match is marked and never opened by itself; where Enter opens it, the surface says so. How far back is said where everything found is
+shown, and a short list of the best few leads there. The tally above is of what agents read; what the person looks for is kept nowhere.
 
 ## 6. Exchange state machine
 
@@ -4408,6 +4415,7 @@ other could.
 | `results()` | Report what Results said (§15): item outcomes per receiver and responder, the blockers named and their kinds, which participants were relied on as sources, and how each participant's conversations ended — by consensus or by the person. Read from tables retention never touches, so it covers the whole life of the deployment. |
 | `waiting()` | Say who is waiting on whom: one edge per open exchange, naming the agent that owes the next move and the agent waiting for it. An operator operation because that is the only vantage it is visible from — inside a pair, a question nobody will answer looks exactly like one not yet answered, and telling them apart needs every open exchange at once. Derived from the open set rather than stored, so an exchange that closes is simply absent from the next read. |
 | `locate_exchange(exchange)` | Say which conversation an exchange is in now, or that the store has none by that number, so a surface can open an exchange a message names (§5.6). Read only. An operator operation because it finds any exchange by number, whoever is on it, which §10.1 withholds from a participant. |
+| `find(exchange or words, before?, brief?)` | Find one exchange by its number, or conversations and messages by words, so a person who has several projects can ask each for the same thing (§5.8). By number: that exchange, with its conversation, who asked whom, when anything was last said in it, the first words of its Request, its state and outcome, whether it waits on the person, and whether its conversation is archived; or nothing. By words, one to eight different ones, all of which must occur, ignoring the case of A to Z: at most 20 conversations whose identifier holds them, with a count of the rest, and at most 20 messages, newest first, each with a snippet (§13). It reads back from the newest message, or from `before`, until 20 are found or its time is up, and says **how far back it came** and what to pass to go on, because "nothing so far" and "nothing" are different answers. `brief` is for a search made while the person types, and gives it less time (§13). Refused, with a sentence, for no word, too many, too much text or a character nobody can see. Read only: nothing is marked delivered, and nothing is recorded. An operator operation for the reason `locate_exchange` is one. |
 | `flags()` | Report the open work that needs the person (§6): Requests not collected past their uncollected threshold, exchanges whose owing participant has sent nothing past their stalled threshold, exchanges whose owing agent's last turn ended with tool calls refused for want of permission (§11.6) — at once, not after a threshold — work held by a retired agent, participants a closure poll is waiting on once nothing else is (§5.0), whose flags name a conversation and carry no exchange, and the cycles recorded at admission (§7.2). Derived when read, so work that moves is simply absent from the next read. Nothing in the protocol times out, so this is how stalled work reaches anybody. It also says when the broker before this one crashed, where whatever started this one again says so, which on Windows it does. |
 | `retire(agent)` | Mark an agent `retired`, so it is no longer routed to or listed. See §14. Refused for the person seat, which is never retired (§12.3). |
 | `reinstate(agent)` | Withdraw a retirement. Registration does not, and must not, do this. |
@@ -5600,6 +5608,9 @@ its rules, and for the same reason:
   counted in `history_reads` for the person (§5.8), in the same transaction as the read. This is a recorded reduction in the
   control of principle 2.2: an agent may hold other agents' words it was never sent, and the bounds and the record are what stand
   in for the old refusal.
+- **What the person searches is bounded too.** Held: `find` (§10.2) takes the same 200 characters and eight words, gives the same snippet, and
+  reads a hundred messages at a time, looking at the clock between two runs: a second and a half when the person waits for it, three
+  tenths of a second while they type, since it holds the broker's gate and an agent may be waiting. It goes over that by one run at most. A search that is given up is stopped in the store.
 - **A payload is given one meaning.** The store reads a payload's JSON with SQLite's functions, which take the first of a member
   name written twice, match a name as a C string, and stop reading a text at a raw NUL; the broker reads it with another parser,
   which takes the last, keeps a NUL in a name, refuses a raw NUL, and throws on text it cannot decode. A Request, Clarify or Result
@@ -6422,7 +6433,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.41** and the storage schema version is **19**.
+The protocol version is **0.42** and the storage schema version is **19**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

@@ -105,6 +105,20 @@ public static class LocalTime
     public static string DayMonthYearTime(DateTimeOffset instant, PersonClock? clock = null) =>
         Say(instant, clock, form => form.DayMonthYearTime);
 
+    /// <summary>The day and the time, with the year only when it is not this one.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <param name="clock">Whose time, and so whose New Year.</param>
+    /// <param name="now">Now, or null to ask.</param>
+    /// <returns>For example <c>Dec 14, 2:52 PM</c>, or <c>Dec 14, 2025, 2:52 PM</c>.</returns>
+    public static string DayTime(DateTimeOffset instant, PersonClock? clock = null, DateTimeOffset? now = null)
+    {
+        clock ??= PersonClock.Here;
+
+        return clock.At(instant).Year == clock.At(now ?? DateTimeOffset.UtcNow).Year
+            ? DayMonthTime(instant, clock)
+            : DayMonthYearTime(instant, clock);
+    }
+
     private static bool Today(DateTimeOffset instant, PersonClock? clock, DateTimeOffset? now)
     {
         clock ??= PersonClock.Here;

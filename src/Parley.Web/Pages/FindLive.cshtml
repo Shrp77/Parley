@@ -1,0 +1,19 @@
+@page "/Find/Live"
+@model Parley.Web.Pages.FindLiveModel
+@using Parley.Web.Finding
+@{
+    Layout = null;
+    // Kept nowhere, and sent on as it is written.
+    Response.Headers.CacheControl = "no-store";
+}
+@if (Model.Query.Empty)
+{
+    <partial name="_FindHelp" />
+    return;
+}
+@await foreach (var result in Model.Results)
+{
+    <partial name="_FindResult" model="new FindShown(result, !Model.Whole, Model.Older)" />
+    WriteLiteral(FindShown.Ends);
+    await FlushAsync();
+}

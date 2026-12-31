@@ -966,12 +966,7 @@ public sealed class DetailModel(
             return new ExchangeChip(id, ChipKind.Unknown, string.Empty, null);
         }
 
-        if (snapshot.State == ExchangeState.Open)
-        {
-            return new ExchangeChip(id, ChipKind.Open, "Open", ChipIcons.Open);
-        }
-
-        if (ResultTodos.IsTodo(snapshot.RequestGroup) && Endings.TryGetValue(id, out var ending))
+        if (snapshot.State != ExchangeState.Open && ResultTodos.IsTodo(snapshot.RequestGroup) && Endings.TryGetValue(id, out var ending))
         {
             return ending.Kind switch
             {
@@ -979,35 +974,11 @@ public sealed class DetailModel(
                     new ExchangeChip(id, ChipKind.Done, TodoEndings.Label(ending), TodoIcons.For(TodoEndKind.Done)),
                 TodoEndKind.Closed => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
                 TodoEndKind.ClosedWithConversation => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.For(ending.Kind)),
-                TodoEndKind.Settled => Settled(id, ending.SettledBy),
-                TodoEndKind.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
-                TodoEndKind.Withdrawn => Withdrawn(id),
-                _ => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
+                _ => ExchangeChip.Of(id, ExchangeStanding.Of(snapshot.State, snapshot.Outcome, snapshot.SettledBy)),
             };
         }
 
-        return snapshot.Outcome switch
-        {
-            ExchangeOutcome.Complete => new ExchangeChip(id, ChipKind.Done, "Done", TodoIcons.Done),
-            ExchangeOutcome.Blocked => new ExchangeChip(id, ChipKind.Blocked, "Blocked", ChipIcons.Blocked),
-            ExchangeOutcome.Closed or null => new ExchangeChip(id, ChipKind.Closed, "Closed", TodoIcons.Closed),
-            ExchangeOutcome.Settled => Settled(id, snapshot.SettledBy),
-            // The agent's own request, closed by its note after the person's reply (SPEC.md §5.6): it came to an end, so it
-            // takes Done's colour and icon, and the person's word for it, Closed (exchange #379).
-            ExchangeOutcome.Accepted => new ExchangeChip(id, ChipKind.Done, "Closed", TodoIcons.Done),
-            ExchangeOutcome.Withdrawn => Withdrawn(id),
-            _ => throw new ArgumentOutOfRangeException(nameof(message), snapshot.Outcome, "Not an outcome."),
-        };
-
-        // Taken back by the agent that asked (SPEC.md §5.6): the neutral colour of settled, since nobody answered it, and the
-        // tick, since nothing is owed on it any more.
-        static ExchangeChip Withdrawn(long id) => new(id, ChipKind.Settled, "Withdrawn", TodoIcons.Done);
-
-        static ExchangeChip Settled(long id, long? by) => new(
-            id,
-            ChipKind.Settled,
-            by is { } other ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Settled in #{other}") : "Settled",
-            ChipIcons.Settled);
+        return ExchangeChip.Of(id, ExchangeStanding.Of(snapshot.State, snapshot.Outcome, snapshot.SettledBy));
     }
 
     /// <summary>Who wrote a message, as its header says it at a glance: a role, You, or Parley.</summary>

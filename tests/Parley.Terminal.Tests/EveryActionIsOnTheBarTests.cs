@@ -211,7 +211,13 @@ public sealed class EveryActionIsOnTheBarTests
 
         driving.Show(shell);
 
-        var help = shell.Global();
+        // Finding in all projects is the third: it is about every project, so about no region, and it stands under View.
+        var everywhere = shell.Global();
+        var find = Assert.Single(everywhere, action => action.Category != ActionCategory.Help);
+
+        Assert.Equal((Parley.Client.Finding.FindWords.Title, ActionCategory.View), (find.Label, find.Category));
+
+        var help = everywhere.Where(action => action != find).ToList();
 
         Assert.NotEmpty(help);
         Assert.All(help, action => Assert.Equal(ActionCategory.Help, action.Category));

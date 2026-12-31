@@ -397,16 +397,7 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
             e.State == Wire.ExchangeState.Open ? ExchangeState.Open : ExchangeState.Closed,
             Read(e.OpenedUtc) ?? DateTimeOffset.MinValue,
             Read(e.ClosedUtc),
-            e.Outcome switch
-            {
-                Wire.ExchangeOutcome.Complete => ExchangeOutcome.Complete,
-                Wire.ExchangeOutcome.Blocked => ExchangeOutcome.Blocked,
-                Wire.ExchangeOutcome.Closed => ExchangeOutcome.Closed,
-                Wire.ExchangeOutcome.Settled => ExchangeOutcome.Settled,
-                Wire.ExchangeOutcome.Accepted => ExchangeOutcome.Accepted,
-                Wire.ExchangeOutcome.Withdrawn => ExchangeOutcome.Withdrawn,
-                _ => null
-            },
+            EndedAs(e.Outcome),
             e.SettledBy == 0 ? null : e.SettledBy,
             string.IsNullOrEmpty(e.RequestGroup) ? null : e.RequestGroup,
             string.IsNullOrEmpty(e.Requester) ? null : Named(e.Requester))
@@ -453,6 +444,55 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
 
         return reply.ConversationId is { Length: > 0 } conversation ? conversation : null;
     }
+
+    /// <inheritdoc/>
+    public async Task<FindPage> FindAsync(FindAsk ask, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+
+        var reply = await _operators.FindAsync(
+            new Wire.FindRequest { ExchangeId = ask.ExchangeId ?? 0, Words = { ask.Words }, Before = ask.Before, Brief = ask.Brief },
+            cancellationToken: cancellationToken);
+
+        return new FindPage(
+            [.. reply.Lines.Select(line => new FoundLine(
+                line.ExchangeId,
+                line.MessageId,
+                line.ConversationId,
+                Named(line.From),
+                Named(line.To),
+                When(line.AtUtc, DateTimeStyles.RoundtripKind),
+                HistoryText.Neutralised(line.Snippet),
+                line.State == Wire.ExchangeState.Open ? ExchangeState.Open : ExchangeState.Closed,
+                EndedAs(line.Outcome),
+                line.SettledBy == 0 ? null : line.SettledBy,
+                line.WaitsOnPerson,
+                line.Archived))],
+            [.. reply.Conversations.Select(found => new FoundConversation(
+                found.ConversationId,
+                [.. found.Participants.Select(Named)],
+                When(found.AtUtc, DateTimeStyles.RoundtripKind),
+                found.WaitsOnPerson,
+                found.HasOpenExchange,
+                found.Archived))],
+            reply.ConversationsNotShown,
+            reply.NextBefore,
+            Read(reply.ReadBackToUtc));
+    }
+
+    /// <summary>Reads how an exchange ended.</summary>
+    /// <param name="outcome">The wire value.</param>
+    /// <returns>The outcome, or <see langword="null"/> while it is open or when this build does not know it.</returns>
+    private static ExchangeOutcome? EndedAs(Wire.ExchangeOutcome outcome) => outcome switch
+    {
+        Wire.ExchangeOutcome.Complete => ExchangeOutcome.Complete,
+        Wire.ExchangeOutcome.Blocked => ExchangeOutcome.Blocked,
+        Wire.ExchangeOutcome.Closed => ExchangeOutcome.Closed,
+        Wire.ExchangeOutcome.Settled => ExchangeOutcome.Settled,
+        Wire.ExchangeOutcome.Accepted => ExchangeOutcome.Accepted,
+        Wire.ExchangeOutcome.Withdrawn => ExchangeOutcome.Withdrawn,
+        _ => null
+    };
 
     /// <inheritdoc/>
     public async Task<IReadOnlyList<WaitingEdge>> WaitingAsync(CancellationToken cancellationToken = default)

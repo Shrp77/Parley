@@ -108,6 +108,9 @@ public sealed class DriftTests
         // One computer is reached through every project that has an agent on it: Computers asks them all and puts the answers together.
         ["DescribeMemoryAsync"] = "ReadMemoryAsync",
         ["ForgetMemoryAsync"] = "ForgetKindAsync",
+
+        // A search asks every project at once, and FindReading puts the answers together (SPEC.md §5.8).
+        ["FindAsync"] = "AskProjectsAsync",
     };
 
     /// <summary>What only the command line does: the safe restart holds every agent and lets go of them (SPEC.md §14).</summary>

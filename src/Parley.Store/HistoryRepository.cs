@@ -56,7 +56,7 @@ public sealed record SearchSlice(IReadOnlyList<HistoryMatch> Matches, int NotSho
 public sealed class HistoryRepository(SqliteConnection connection)
 {
     /// <summary>The most words one search takes: the statement has this many slots.</summary>
-    public const int MaxWords = 8;
+    public const int MaxWords = FindLimits.Words;
 
 
     /// <summary>The most messages one read of an exchange loads before it applies the reply's character bound.</summary>
@@ -387,8 +387,8 @@ public sealed class HistoryRepository(SqliteConnection connection)
         return [.. rows.Select(r => r.ToDomain())];
     }
 
-    /// <summary>The condition a search applies. A constant, with a fixed number of word slots.</summary>
-    private const string WhereTemplate =
+    /// <summary>What a word matches: a constant with a fixed number of word slots, for this search and the person's (<see cref="FindRepository"/>).</summary>
+    internal const string HasEveryWord =
         """
         (@W1 IS NULL OR EXISTS (SELECT 1 FROM json_tree(payload_json) AS t WHERE t.type = 'text' AND instr(lower(t.atom), @W1) > 0))
         AND (@W2 IS NULL OR EXISTS (SELECT 1 FROM json_tree(payload_json) AS t WHERE t.type = 'text' AND instr(lower(t.atom), @W2) > 0))
@@ -398,6 +398,13 @@ public sealed class HistoryRepository(SqliteConnection connection)
         AND (@W6 IS NULL OR EXISTS (SELECT 1 FROM json_tree(payload_json) AS t WHERE t.type = 'text' AND instr(lower(t.atom), @W6) > 0))
         AND (@W7 IS NULL OR EXISTS (SELECT 1 FROM json_tree(payload_json) AS t WHERE t.type = 'text' AND instr(lower(t.atom), @W7) > 0))
         AND (@W8 IS NULL OR EXISTS (SELECT 1 FROM json_tree(payload_json) AS t WHERE t.type = 'text' AND instr(lower(t.atom), @W8) > 0))
+        """;
+
+    /// <summary>The condition a search applies.</summary>
+    private const string WhereTemplate =
+        HasEveryWord +
+        """
+
         {AgentTerm}
         {ConversationTerm}
         AND (@Type IS NULL OR type = @Type)

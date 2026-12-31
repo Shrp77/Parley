@@ -222,7 +222,7 @@ Open a project and its own pages appear under its name:
 
 **Settings** at the foot of the menu (under *More* on a phone) is Parley's own. It holds the console's theme (light, dark
 or the system's), its colors (one of the ready-made palettes, or your own from a color you pick),
-its density, where a page puts its commands and what Enter does in a box you type in, kept in this browser only. It also holds how many days the Inbox's
+its density, where a page puts its commands, what Enter does in a box you type in and whether / goes to the search, kept in this browser only. It also holds how many days the Inbox's
 *Closed* view covers, which the terminal reads too. And it holds which folders a phone or tablet may browse when you add a repository from it (see
 [Opening the web console from your phone or tablet](remote-access.md#7-choose-which-folders-your-phone-can-see)).
 
@@ -403,12 +403,42 @@ clipboard, ready to paste. If your browser doesn't allow that, the code is selec
 to copy it.
 
 When an agent writes `exchange #351`, or `exchanges #349 and #351`, each number is a button that
-opens that exchange under the line it is on.
+opens that exchange under the line it is on. In a row of the Inbox it opens after the whole row.
 
 Each project has its own numbers, so exchange 351 in one project is not exchange 351 in another. To name one in another
 project, write that project's name and the number with nothing between them: `alpha#351`. That is a button too, and it
 opens the exchange from that project. You can write it yourself, and so can an agent. If a number isn't found, the panel
 says which project it looked in.
+
+### Finding something in any project
+
+**Find in all projects** is in the bar at the top of every page. Say an agent told you last month that something was settled in
+"exchange 351", and you no longer know which project that was in. Type `351`, and you see every exchange 351 you have, each with its
+project, its conversation, who asked whom, when, and whether it is still open.
+
+You can type:
+
+- **A number**: `351`, `#351` or `exchange 351` looks in every project. `alpha#351` looks only in the project alpha. For several at
+  once, give each its `#`: `#349, #351`.
+- **Words**, such as `checkout rounding`: from a message, a conversation's name or an agent's name. All the words must be there, in any order.
+
+What you find comes as you type, from the third letter on (a number is looked for at once). The arrow keys go through it and **Enter** opens the line you are on, at that message. When only one
+thing matches, it is marked, and Enter opens it; it is never opened by itself. **All results**, or Enter with nothing marked, opens a page with everything found, where you can
+look in one project only.
+
+Press **/** to go to the field from anywhere on a page, or **Ctrl+K** (**Cmd+K** on a Mac) even while you are writing. If you'd rather keep / for
+something else, turn it off in **Settings**, under *Appearance*, in the *Find key* card. On a phone, tap the magnifying glass
+beside the bell; inside a conversation it is the first line under *More*, and there is a line that leads to it under the conversation's own *Find* too.
+
+A few things to know:
+
+- **How far back it looked.** A project with very many messages is looked through from the newest, for a second or two. The page then says how far it came,
+  such as *back to Nov 12, 2026*, and **Look further back** goes on from there.
+- **A project that isn't running can't be asked.** The page names it, so you know something may be missing.
+- **A conversation you deleted can't be found**, and neither can its exchanges.
+- **Only you see what you look for.** Parley keeps no record of it. (It does keep one of what *agents* look up: see [Conversations](#conversations).)
+
+*Find* inside a conversation still searches that conversation alone.
 
 **What Enter does in a message box.** You choose it on **Settings**, under *Appearance*, in the
 *Enter key* card:
@@ -466,14 +496,19 @@ where each agent stands, in these words: *never run yet, can be started* means i
 startable and has not registered yet, and *not running, and only runs when somebody opens it* means
 nothing will start it for you.
 
-**Every action is Alt and a letter, or a function key** (F1, F3, F4, F5, F7, F8; F10 opens the menus), in dialogs too (for example `Alt+a` and `Alt+n` to tick all
+**Every action is Alt and a letter, or a function key** (F1, F3, F4, F5, F7, F8, F9; F10 opens the menus), in dialogs too (for example `Alt+a` and `Alt+n` to tick all
 or none, `Alt+c`, `Alt+e` and `Alt+d` on a proposed roadmap). A few keys act alone where they say so: `Enter`
 opens or does what the highlighted row is for (and sends from the box), `Space` ticks a row or includes a
 participant in the room, `Esc` goes back or closes a dialog, and in a list of ticks the page and arrow keys
 turn its pages. No key that types a character is an action, except `Space` where nothing is typed, so
 typing can never set one off by accident. Press `Alt+?` for a list of everything the current view can do, `F10` opens the menu
-bar, and `F8` opens the web console on whatever is in front of you. In a conversation, `Alt+c`
+bar, `F9` looks in all your projects at once, and `F8` opens the web console on whatever is in front of you. In a conversation, `Alt+c`
 copies the whole conversation and `Alt+m` copies the message the cursor is on.
+
+**Finding something in any project.** `F9` opens *Find in all projects* from any view. Type a number, such as `351` or `alpha#351`, or words, and press Enter.
+It is the web console's search ([Finding something in any project](#finding-something-in-any-project)), and shows the same lines in the same order. When only one thing matches,
+Enter opens it; otherwise Enter goes to the list, and Enter there opens the line. `Alt+o` looks further back, `Alt+a` asks again a project that did not answer, and
+`Alt+m` looks for a number in the messages. If you have unsent words in the box, it asks before it leaves them. Escape closes it.
 
 **Files in a conversation.** The terminal cannot draw images. Where a file was placed, the
 transcript has a line saying who placed it, its name, whether it is an image or text, its size and

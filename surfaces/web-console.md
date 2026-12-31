@@ -255,6 +255,18 @@ Read this before adding or changing a page, a box or a handler in the web consol
   agent stopped, because the broker takes a person's start as the end of a stop.
 - **A project that could not be read may hold a stop**, so *Start it* and *Restart* are not offered in the graph and on a held-up card while there is one.
 
+## Find in all projects
+
+- **One search over every project** (`specs/084-find/`): the field in the top bar (`_Find`, `_FindScript`), the page `/Find`, and `/Find/Live`, which streams whole
+  drawings to the script, one after each project's answer, ended by `FindShown.Ends`. The field is a form that leads to `/Find`, so it works with no script.
+- **What was typed, who is asked, the order and every sentence are `Parley.Client/Finding`'s**, and the terminal's window uses the same. The script only
+  shows what the server drew: it sorts nothing and writes no sentence of its own.
+- **One match is marked (`gf-only`), never opened.** Only a click or Enter goes anywhere.
+- **`/Find` and `/Find/Live` are GETs that change nothing**, and a search is not recorded, by the broker or here.
+- **`/Find` sets `ViewData["Deferred"]`**, as the home page does, so its frame waits for no broker. `_DeferredFrame` asks for what the frame left out: the banners, the file problems,
+  the count on the Inbox entry and *Not connected*.
+- `_FindScript` is drawn at the end of the body, because it needs the page's `<main>`. While its panel is open the page is not reloaded for news.
+
 ## Somebody else's text
 
 - **Anything drawing somebody else's text** (a payload, a broker detail, a path, a log line)

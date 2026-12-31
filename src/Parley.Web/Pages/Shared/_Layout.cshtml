@@ -78,6 +78,9 @@
     Func<object?, Microsoft.AspNetCore.Html.IHtmlContent> connection = @<text>@if (notConnected || deferred)
         {<span class="not-connected" role="status" data-not-connected><span hidden="@(!notConnected)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 3 20h18zM12 10v4M12 17v.01" /></svg> Not connected</span></span>}</text>;
 
+    // Find in all projects is in the top bar of every page that has one, but not beside the page Find's own field (feature 084).
+    var finds = !embedded && ViewData["Finds"] is not true;
+
     // What the bell counts. In a conversation on a phone it is counted on More instead.
     var unread = Notices.Unread();
 
@@ -102,6 +105,8 @@
                 if (density === "compact") { document.documentElement.setAttribute("data-density", "compact"); }
                 // What Enter does in a message box (feature 051): it sends unless the person chose otherwise on Settings.
                 if (localStorage.getItem("parley.enter") === "newline") { document.documentElement.setAttribute("data-enter", "newline"); }
+                // Whether "/" goes to Find in all projects (feature 084): it does unless the person turned it off on Settings.
+                if (localStorage.getItem("parley.slash") === "off") { document.documentElement.setAttribute("data-slash", "off"); }
             } catch (e) { }
             // Where a page puts its commands (feature 050): Main + More unless the person chose another on Settings. Set
             // here so the side menu's copy is hidden before it is drawn; the placer after the page moves it. With no
@@ -239,7 +244,7 @@
 
                 (function tick() {
                     setTimeout(function () {
-                        if (document.querySelector("dialog[open], details.rail-act[open], details.pc-more[open], details.filters-fold[open]")) { tick(); } else { keep(); location.replace(m.getAttribute("data-url")); }
+                        if (document.querySelector("dialog[open], details.rail-act[open], details.pc-more[open], details.filters-fold[open], [data-find].on")) { tick(); } else { keep(); location.replace(m.getAttribute("data-url")); }
                     }, every);
                 })();
             })();
@@ -379,6 +384,11 @@
             <div class="rail-more-list">
                 @if (conversation is not null)
                 {
+                    @* A phone's top bar has no room for it here: the conversation's own buttons are there (feature 084). *@
+                    <a href="/Find" data-gf-open>
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+                        <span>@Parley.Client.Finding.FindWords.Title</span>
+                    </a>
                     @* The bell's place in a conversation on a phone, whose top bar has the conversation's own buttons (feature 080). *@
                     <a href="/Notifications" data-more-bell>
                         <span class="icon" aria-hidden="true">notifications</span>
@@ -499,6 +509,10 @@
                 @* The conversation's state, which the page draws. It takes no room while it is empty, and gives way to Not connected. *@
                 @await RenderSectionAsync("State", required: false)
             </span>
+            if (finds)
+            {
+                <partial name="_Find" />
+            }
         }
         else
         {
@@ -512,6 +526,10 @@
                     <span class="build-under" title="The web console build">Web @Parley.Web.WebBuild.Version</span>
                     @connection(null)
                 </span>
+            }
+            if (finds)
+            {
+                <partial name="_Find" />
             }
             @* Which build is running and when the page's facts were read, stacked at the right of the top bar, small and out of
                the way (the person's feedback on feature 042). The build is how a person tells an install has taken. A page whose
@@ -547,6 +565,10 @@
             @{
                 var recent = Notices.Latest(8);
                 var bellLabel = unread > 0 ? $"Notifications, {unread} new" : "Notifications";
+            }
+            @if (finds)
+            {
+                <a class="gfi" href="/Find" title="@Parley.Client.Finding.FindWords.Title" aria-label="@Parley.Client.Finding.FindWords.Title" data-gf-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></a>
             }
             @* What the console told you after you sent something, kept so it can be read again. Opens with no script. *@
             <details class="bell">
@@ -648,12 +670,7 @@
             </script>
         }
 
-        @foreach (var (problemProject, problemCount) in problems)
-        {
-            <p class="file-problems-banner">
-                <a href="@Parley.Web.FileProblemBanner.Page?project=@Uri.EscapeDataString(problemProject)">@Parley.Client.Files.FileProblemSaid.Says(problemCount) in @problemProject. See them.</a>
-            </p>
-        }
+        @if (deferred) {<div data-file-problems></div>} else {<partial name="_FileProblems" model="problems" />}
 
         @* What a start, a stop or a restart did, on the page it was asked from (feature 079). A conversation opens at its end, so
            it says it there. *@
@@ -2172,6 +2189,10 @@
         </script>
     }
     <partial name="_CopyCode" />
+    @if (!embedded)
+    {
+        <partial name="_FindScript" />
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

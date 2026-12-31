@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Text;
 using Parley.Client;
 using Parley.Client.Files;
+using Parley.Client.Finding;
 using Parley.Client.Rendering;
 using Parley.Client.Seating;
 using Parley.Client.Views;
@@ -5633,6 +5634,133 @@ internal sealed partial class Shell : Window
 
     /// <summary>Said when a follow-up is asked for with no seat to send it from.</summary>
     private const string NoSeatToFollowUp = "A follow-up goes out as you, and you are not seated in this project.";
+
+    /// <summary>The key that finds in all projects.</summary>
+    internal static Key FindKey => Key.F9;
+
+    /// <summary>The window that finds in all projects, once opened.</summary>
+    internal FindWindow? FindShown { get; private set; }
+
+    /// <summary>Opens <i>Find in all projects</i> (feature 084).</summary>
+    /// <returns>When it is open.</returns>
+    /// <remarks>Only operator reads: nothing the person looks for or finds is marked as read, and no search is recorded.</remarks>
+    private Task OpenFind()
+    {
+        if (App is not { } app)
+        {
+            return Task.CompletedTask;
+        }
+
+        var (view, session) = FindWindow.Open(app);
+        CancellationTokenSource? asking = null;
+
+        FindShown = view;
+
+        // A search still under way gives up when another begins or the window closes: it holds up the brokers it asks, and
+        // every other read of this surface waits behind it.
+        void Leave()
+        {
+            asking?.Cancel();
+            Prompting.Close(app, session);
+        }
+
+        view.Closing += (_, _) => Leave();
+        view.Chosen += (_, target) =>
+        {
+            Leave();
+            GoTo(app, target);
+        };
+        view.Asking += (_, asked) =>
+        {
+            asking?.Cancel();
+
+            var mine = asking = new CancellationTokenSource();
+
+            Queue(async token =>
+            {
+                using var either = CancellationTokenSource.CreateLinkedTokenSource(token, mine.Token);
+
+                try
+                {
+                    var query = FindQuery.Read(asked.Typed, _directory.NamesForOneMessage(), asWords: asked.AsWords);
+
+                    await foreach (var result in FindReading.AskProjectsAsync(_directory, query, asked.Older, cancellationToken: either.Token).ConfigureAwait(false))
+                    {
+                        view.Show(asked, result);
+                    }
+                }
+                catch (OperationCanceledException) when (mine.IsCancellationRequested)
+                {
+                    // The person looked for something else, or left.
+                }
+                catch
+                {
+                    view.Failed(asked);
+                    throw;
+                }
+            });
+        };
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Goes to what was found, in whichever project it is.</summary>
+    /// <param name="app">The application.</param>
+    /// <param name="target">Where to.</param>
+    private void GoTo(IApplication app, FindTarget target)
+    {
+        if (_directory.Find(target.Project) is not { } project)
+        {
+            Said = $"This machine no longer has the project {target.Project}.";
+
+            return;
+        }
+
+        void Go() => Queue(async _ =>
+        {
+            // Into the project first, so the panes beside the conversation are that project's, and Escape goes back to it.
+            await GoAsync(ViewPlace.Into(project.Name)).ConfigureAwait(false);
+
+            if (target.Conversation is { } conversation)
+            {
+                await GoAsync(ViewPlace.Into(project.Name).Into(conversation)).ConfigureAwait(false);
+
+                if (target.Message > 0 && Transcript.Reach(target.Message))
+                {
+                    Focus(Panes.ToList().IndexOf(Transcript));
+                }
+            }
+            else if (target.Agent is { } agent)
+            {
+                Agents.Pick(agent.Value);
+                Focus(Panes.ToList().IndexOf(Agents));
+            }
+        });
+
+        // A line being written is not thrown away unasked, unless it is for the conversation that is gone to.
+        if (_place.Viewing == Viewing.Conversation
+            && !(_place.Project == project.Name && _place.Title == target.Conversation)
+            && !string.IsNullOrWhiteSpace(Line.Written))
+        {
+            var asked = Prompting.Choose(DiscardTitle, DiscardDescription, [KeepWriting, Discard]);
+            var token = Prompting.Open(app, asked);
+
+            asked.Done += (_, chosen) =>
+            {
+                Prompting.Close(app, token);
+
+                if (chosen == Discard)
+                {
+                    Line.Written = string.Empty;
+                    Go();
+                }
+            };
+
+            return;
+        }
+
+        Go();
+    }
 
     /// <summary>Opens the exchanges the message under the cursor names (spec 036, FR-025).</summary>
     /// <returns>When the read has been queued.</returns>

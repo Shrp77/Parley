@@ -1,0 +1,34 @@
+@page
+@model Parley.Web.Pages.FindModel
+@using Parley.Client.Finding
+@using Parley.Web.Finding
+@{
+    ViewData["Title"] = Model.Query.Empty ? FindWords.Title : $"{Model.Query.Text} – {FindWords.Title}";
+    // The page has the field itself, so the top bar has none.
+    ViewData["Finds"] = true;
+    // The page is there at once with what has answered, so its frame does not wait for a project either: a script asks afterwards.
+    // Without scripts nothing would, so the frame waits as on every page, but not for a project that has not answered already.
+    ViewData["Deferred"] = Parley.Web.BrowserClock.Known(HttpContext) || Model.Result is { } drawn && (drawn.Waiting.Count > 0 || drawn.Missing.Count > 0);
+}
+<div class="gf-page">
+    <h1>@FindWords.Title</h1>
+    @* One form for the three: words, the project, and the button. It sends its fields in the address. *@
+    <form class="gf-ask" role="search" action="/Find" method="get">
+        <span class="gf"><svg class="gf-glass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input type="search" name="q" value="@Model.Query.Text" placeholder="@FindWords.Hint" aria-label="@FindWords.Title" maxlength="200" autocomplete="off" spellcheck="false" enterkeyhint="search" data-gf-field autofocus="@Model.Query.Empty" /></span>
+        <label class="gf-in">Look in
+            <select name="in">
+                <option value="">All projects</option>
+                @foreach (var project in Model.Projects) {<option value="@project" selected="@(project == Model.Query.Within)">@project</option>}
+            </select>
+        </label>
+        <button type="submit">Find</button>
+    </form>
+    <p class="gf-how">@FindWords.Help</p>
+    <div data-gf-results data-live="@(Model.Result is { Waiting.Count: > 0 } ? $"/Find/Live{HttpContext.Request.QueryString}&whole=true" : null)">
+        @if (Model.Result is { } result)
+        {
+            <partial name="_FindResult" model="new FindShown(result, false, Model.Older)" />
+        }
+    </div>
+</div>
+<partial name="_DeferredFrame" model="@("/")" />

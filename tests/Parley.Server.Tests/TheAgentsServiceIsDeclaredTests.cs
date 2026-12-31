@@ -76,6 +76,7 @@ public sealed class TheAgentsServiceIsDeclaredTests
         Assert.Contains("Restart", operators);
         Assert.Contains("Kill", operators);
         Assert.Contains("LocateExchange", operators);
+        Assert.Contains("Find", operators);
         Assert.Contains("ReadSharedFile", operators);
         Assert.Contains("CarryOn", operators);
         Assert.Contains("Hold", operators);

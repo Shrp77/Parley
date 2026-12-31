@@ -126,6 +126,13 @@
             <p class="composer-note">What Enter does in a box you write a message in. The Send button always sends. A phone keyboard has no Shift+Enter, so on a phone you may prefer Enter starts a new line and the Send button. The terminal always sends on Enter.</p>
         </fieldset>
 
+        @* A shortcut of one key has to be one a person can turn off (feature 084). *@
+        <fieldset class="choice choice-card">
+            <legend>Find key</legend>
+            <label><input type="checkbox" name="slash" checked /> The / key goes to Find in all projects</label>
+            <p class="composer-note">Only while you are not typing somewhere. Ctrl+K, or Cmd+K on a Mac, always goes there, also from a message box.</p>
+        </fieldset>
+
         <p id="appearance-saved" class="composer-note" role="status" aria-live="polite"></p>
     </form>
 
@@ -439,6 +446,7 @@
         var commands = read("parley.commands"), layouts = ["toolbar", "pinned", "filters", "rail"];
         form.querySelector("input[name=commands][value=" + (layouts.indexOf(commands) >= 0 ? commands : "main-more") + "]").checked = true;
         form.querySelector("input[name=enter][value=" + (read("parley.enter") === "newline" ? "newline" : "send") + "]").checked = true;
+        form.querySelector("input[name=slash]").checked = read("parley.slash") !== "off";
         form.hidden = false;
 
         form.addEventListener("change", function (e) {
@@ -465,6 +473,10 @@
                 var breaks = input.value === "newline";
                 if (breaks) { root.setAttribute("data-enter", "newline"); } else { root.removeAttribute("data-enter"); }
                 kept = write("parley.enter", breaks ? "newline" : null);
+            } else if (input.name === "slash") {
+                if (input.checked) { root.removeAttribute("data-slash"); } else { root.setAttribute("data-slash", "off"); }
+                document.querySelectorAll("[data-gf-slash]").forEach(function (sign) { sign.hidden = !input.checked; });
+                kept = write("parley.slash", input.checked ? null : "off");
             } else {
                 return;
             }
