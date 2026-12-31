@@ -232,7 +232,7 @@ approve the `parley` server if it asks, and allow its tools again as `mcp__parle
 [Launch configuration](docs/launch-configuration.md) walks through it.
 
 A machine that only runs agents, with its projects on another one, installs with
-`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own. Then `parley connect you@devbox` connects it to
+`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own. If that machine has projects of its own too, install Parley there as usual. Then `parley connect you@devbox` connects it to
 the computer called `devbox`, over SSH, and Parley keeps that open. *Add a computer* on the console's *Computers* page gives every
 command for this, step by step.
 

@@ -175,7 +175,10 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             .. choices.Agents.Contains(AgentType.Claude) ? [AllowClaude()] : Array.Empty<Part>(),
             new Part(
                 "Install Parley",
-                ["This fetches Parley and builds it. It takes a few minutes. It installs only what a computer with agents needs."],
+                [
+                    "**Is Parley on that computer already?** Then leave this part out and go on with the next one, which looks at its version.",
+                    "This fetches Parley and builds it. It takes a few minutes. It installs only what a computer with agents needs.",
+                ],
                 [
                     New("install Parley", choices.System == ComputerSystem.Windows
                         ? ["git clone https://github.com/Shrp77/Parley", "cd Parley", "Set-ExecutionPolicy -Scope Process RemoteSigned -Force", "./install.ps1 -AgentOnly"]
@@ -193,6 +196,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                 new Trouble("fatal: destination path 'Parley' already exists", "It was fetched before", choices.System == ComputerSystem.Windows
                     ? "Type `cd Parley`, then `git pull`, and then the last two lines above again."
                     : "Type `cd Parley && git pull && ./install.sh --agent-only`."),
+                new Trouble("This machine has a broker of its own", "Parley is there already, with a part that serves projects of its own", "Leave this install out: nothing was changed. If the version is too old, install Parley the way you did it there before."),
                 new Trouble("parley is not found, or not recognized", "This window was open before the install", "Close it, open a new one and paste the line again."
                     + (choices.System == ComputerSystem.Windows ? string.Empty : " If that does not help, your terminal uses another shell: add `~/.dotnet/tools` to its PATH.")),
             ]),
