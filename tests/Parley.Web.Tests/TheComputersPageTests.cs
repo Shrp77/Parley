@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using Parley.Client;
+using Parley.Client.Views;
 using Xunit;
 using Wire = Parley.Transport;
 
@@ -116,6 +119,30 @@ public sealed partial class TheComputersPageTests
         Assert.Equal(("devbox", "orders", "dotnet test"), (forgot.Machine, forgot.Repository, forgot.Kind));
         Assert.Equal("/Computers?name=devbox&range=day", response.RequestMessage!.RequestUri!.PathAndQuery);
         Assert.Contains("devbox forgot what dotnet test takes in orders.", after, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_each_project_was_told_of_its_own_repositories_is_put_together_and_forgotten_where_it_is_known()
+    {
+        using var console = new MemoryConsole();
+        _ = console.Reports[(MemoryConsole.Storefront, "devbox")].Kinds.Remove(
+            console.Reports[(MemoryConsole.Storefront, "devbox")].Kinds.Single(kind => kind.Repository == "billing"));
+        _ = console.Reports[(MemoryConsole.Catalogue, "devbox")].Kinds.Remove(
+            console.Reports[(MemoryConsole.Catalogue, "devbox")].Kinds.Single(kind => kind.Repository == "orders"));
+
+        using var services = console.CreateClient();
+        var directory = console.Services.GetRequiredService<BrokerDirectory>();
+        var (all, _) = await Computers.ReadMemoryAsync(directory, TimeSpan.FromHours(1), Ct);
+        var kinds = all.Single(one => one.Name == "devbox").Report!.Kinds;
+
+        Assert.Equal(["orders", "billing"], kinds.Select(kind => kind.Repository));
+        
+        foreach (var kind in kinds)
+        {
+            Assert.Contains(" forgot what ", await Computers.ForgetKindAsync(directory, "devbox", kind, Ct), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(2, console.Forgot.Count);
     }
 
     [Fact]

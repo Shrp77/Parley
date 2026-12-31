@@ -122,8 +122,9 @@ internal sealed class MemoryGate
     /// <param name="over">How far back its readings go.</param>
     /// <param name="agents">The processes of the agents this node runs.</param>
     /// <param name="project">The project whose broker asks, or null. What waits for another is counted and not named.</param>
+    /// <param name="repositories">The agents of that project here, by role. What was learnt in another repository is left out: the broker may be another machine's.</param>
     /// <returns>The report. Where memory cannot be read it says so, and what waits is empty because nothing is held there.</returns>
-    internal MemoryReport Report(TimeSpan over, IReadOnlyCollection<int> agents, string? project)
+    internal MemoryReport Report(TimeSpan over, IReadOnlyCollection<int> agents, string? project, IReadOnlySet<string> repositories)
     {
         var now = DateTimeOffset.UtcNow;
 
@@ -155,6 +156,7 @@ internal sealed class MemoryGate
             Kinds =
             [
                 .. Learnt.Kinds
+                    .Where(kind => repositories.Contains(kind.Repository))
                     .Select(kind => new MemoryKind(
                         kind.Kind, kind.Repository, Learnt.Expected(kind.Kind, kind.Repository, memory.TotalBytes).Bytes, kind.Runs.Count, kind.Known))
                     .OrderByDescending(kind => kind.Known)
@@ -164,6 +166,14 @@ internal sealed class MemoryGate
             ],
         };
     }
+
+    /// <summary>Drops what was learnt of a kind, for a broker that is told of it.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="repository">The repository.</param>
+    /// <param name="repositories">As <see cref="Report"/> takes them.</param>
+    /// <returns>Whether anything was known that this broker is told of.</returns>
+    internal bool Forget(string kind, string repository, IReadOnlySet<string> repositories) =>
+        repositories.Contains(repository) && Learnt.Forget(kind, repository);
 
     // Far more than a person reads, and far under what one message of the wire carries.
     private const int MostKinds = 100;

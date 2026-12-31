@@ -271,14 +271,15 @@ public sealed class MemoryConsole : WebApplicationFactory<Program>
                         return report is null ? new Wire.DescribeMemoryReply() : new Wire.DescribeMemoryReply { Answered = true, Report = report };
                     case "/parley.v1.Operators/ForgetMemory":
                         var forget = Wire.ForgetMemoryRequest.Parser.ParseFrom(asked);
-                        var known = console.Reports.ContainsKey((port, forget.Machine));
+                        var its = console.Reports.GetValueOrDefault((port, forget.Machine));
+                        var known = its?.Kinds.Any(kind => kind.Kind == forget.Kind && kind.Repository == forget.Repository) == true;
 
                         if (known)
                         {
                             console.Forgot.Add(forget);
                         }
 
-                        return new Wire.ForgetMemoryReply { Answered = known, Forgot = known };
+                        return new Wire.ForgetMemoryReply { Answered = its is not null, Forgot = known };
                     default:
                         return null;
                 }
