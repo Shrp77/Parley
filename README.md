@@ -194,8 +194,9 @@ parley enroll --move [--apply]                   bring repositories set up by an
 parley repair [<agent>...]                       put an agent's setup right when Parley refuses it; no name lists them
 parley up [--keep-trying]                        run this machine's agents for every project they are in
                                                  (--keep-trying waits for a broker or a readable registry)
-parley up --project <name> --broker <address>    run them for one project another machine's broker serves
+parley up --project <name> --broker <address>    run them for one project, over an SSH tunnel of your own
 parley autostart install --agent-only            on a machine with no broker: start its agents at logon
+parley connect <account>@<computer>              reach the projects of another computer from this one, over SSH
 parley broker start | stop | restart             the broker on this machine; add --safe to stop or restart
                                                  and every agent finishes its turn first
 parley broker status | log                       whether it runs and who is in a turn; the end of its log
@@ -230,8 +231,9 @@ the plan, and `parley enroll --move --apply` to do it. Then restart each Claude 
 approve the `parley` server if it asks, and allow its tools again as `mcp__parley__*`.
 [Launch configuration](docs/launch-configuration.md) walks through it.
 
-A machine that only runs agents, and reaches its brokers through a tunnel, installs with
-`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own.
+A machine that only runs agents, with its projects on another one, installs with
+`-AgentOnly` (`--agent-only`): the tools it needs and no broker of its own. Then `parley connect you@devbox` connects it to
+the computer called `devbox`, over SSH, and Parley keeps that open.
 
 ## Read more
 

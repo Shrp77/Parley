@@ -232,6 +232,30 @@ public static class EnrollCommand
 
         ProjectSettings? project = null;
 
+        // A project of another computer that this one connects to needs no address: the connection holds it.
+        if (into is not null && broker is null && !(projects ?? []).Any(one => string.Equals(one.Name.Value, into, StringComparison.Ordinal)))
+        {
+            if (!Connections.TryRead(Connections.Beside(ResolveNodeConfig(nodeConfig.Value)), out var connections, out var unread))
+            {
+                await error.WriteLineAsync(unread).ConfigureAwait(false);
+
+                return Config;
+            }
+
+            var at = connections.SelectMany(one => one.Projects.Where(there => there.Name == into).Select(there => (one.Computer, there.Address))).ToList();
+
+            if (at.Count > 1)
+            {
+                await error.WriteLineAsync(
+                    $"{string.Join(" and ", at.Select(one => one.Computer))} each have a project called '{into}'. Say which one with --broker: "
+                    + $"{string.Join(", ", at.Select(one => $"{one.Address} is on {one.Computer}"))}. All agents of this computer must be in the same one.").ConfigureAwait(false);
+
+                return Config;
+            }
+
+            broker = at.Count == 1 ? at[0].Address : null;
+        }
+
         if (broker is not null)
         {
             if (ByAddress(into, broker, projects ?? []) is not { } reached)
@@ -266,7 +290,7 @@ public static class EnrollCommand
     /// <returns>The project at that address, or null.</returns>
     /// <remarks>
     /// A project this machine describes is never reached by address: its own file says where it is, and a second address
-    /// for it would leave two answers to one question (the node joins neither, <c>MachineNode</c>).
+    /// for it would leave two answers to one question (the node keeps to its own, <c>MachineNode</c>).
     /// </remarks>
     private static ProjectSettings? ByAddress(string? into, string broker, IReadOnlyList<ProjectSettings> projects)
     {
@@ -286,6 +310,17 @@ public static class EnrollCommand
             return null;
         }
     }
+
+    /// <summary>What to do when the broker at the end of a connection does not answer.</summary>
+    /// <param name="registry">This machine's Agents registry, beside which the connections are.</param>
+    /// <param name="address">The address the project is reached at.</param>
+    /// <returns>What to do, or null when no connection has that address.</returns>
+    private static string? ByConnection(string registry, string address) =>
+        Connections.ComputerAt(registry, address) is { } there
+            ? $"It is on {there}: the connection to it is not open, or Parley there is not running. Parley on this computer keeps the "
+                + "connection open. If it is not running, start it with `parley broker start`, or on a computer that has no broker with "
+                + "`parley autostart install --agent-only --hidden`."
+            : null;
 
     /// <summary>Says why an address cannot be enrolled into, and refuses.</summary>
     /// <param name="into">The project named with <c>--into</c>.</param>
@@ -615,7 +650,10 @@ public static class EnrollCommand
                 identity,
                 registry.NameOf(identity),
                 [.. registry.ProjectsOf(identity).Keys.Order(StringComparer.Ordinal)],
-                workspace is { Length: > 0 } ? null : "It names no folder to start it in."));
+                workspace is { Length: > 0 } ? null : "It names no folder to start it in.")
+            {
+                Elsewhere = [.. registry.ProjectsOf(identity).Where(each => each.Value.Broker is not null).Select(each => each.Key)],
+            });
         }
 
         foreach (var unusable in registry.Announceable(null).Unread)
@@ -633,7 +671,7 @@ public static class EnrollCommand
             .ThenBy(row => row.Name ?? row.Identity.ToString(), StringComparer.Ordinal)];
     }
 
-    /// <summary>The agents on this machine a project can include: usable, and not in it already.</summary>
+    /// <summary>The agents on this machine a project of its own can include: usable, and not in it already.</summary>
     /// <param name="registered">This machine's registry, as <see cref="Registered"/> reads it.</param>
     /// <param name="project">The project's name.</param>
     /// <returns>The rows to offer, in the registry's order, each with whether its name is the only one of its kind.</returns>
@@ -647,7 +685,7 @@ public static class EnrollCommand
         ArgumentNullException.ThrowIfNull(registered);
 
         return [.. registered
-            .Where(agent => agent.Row is not null && !agent.Projects.Contains(project, StringComparer.Ordinal))
+            .Where(agent => agent.Row is not null && !agent.IsInOwn(project))
             .Select(agent => new OfferedAgent(agent, NameIsUnique(registered, agent.Name)))];
     }
 
@@ -886,9 +924,10 @@ public static class EnrollCommand
     /// <summary>Starts each agent just included in a project, so that it registers itself there.</summary>
     /// <param name="project">The project they were included in, or null when none was named.</param>
     /// <param name="enrolled">The roles written, in the order they were written.</param>
+    /// <param name="waiting">Roles an earlier run wrote that are started now too. Printed, and not recorded: the caller did not ask for them.</param>
     /// <param name="already">When none was named, the projects of each role that was in some before this run.</param>
     /// <param name="output">Where to report.</param>
-    /// <param name="recorded">Where to record who registered, or null.</param>
+    /// <param name="asked">Where to record who registered, or null.</param>
     /// <param name="cancellationToken">Stops the starts.</param>
     /// <returns>How many were seen to register.</returns>
     /// <remarks>
@@ -905,14 +944,15 @@ public static class EnrollCommand
     private static async Task<int> SettleAsync(
         ProjectSettings? project,
         IReadOnlyList<string> enrolled,
+        IReadOnlyList<string> waiting,
         IReadOnlyDictionary<string, IReadOnlyList<string>> already,
         TextWriter output,
-        EnrolmentOutcome? recorded,
+        EnrolmentOutcome? asked,
         CancellationToken cancellationToken)
     {
         foreach (var role in enrolled)
         {
-            recorded?.Enrolled(role);
+            asked?.Enrolled(role);
         }
 
         if (enrolled.Count == 0)
@@ -956,7 +996,7 @@ public static class EnrollCommand
 
             foreach (var role in enrolled)
             {
-                recorded?.NotRegistered(
+                asked?.NotRegistered(
                     role,
                     project is null
                         ? "nothing was started, because no project was named"
@@ -968,10 +1008,18 @@ public static class EnrollCommand
 
         await output.WriteLineAsync("\nStarting each one so it registers itself:").ConfigureAwait(false);
 
+        if (waiting.Count > 0)
+        {
+            await output.WriteLineAsync(
+                $"  (Also {string.Join(", ", waiting.Select(Quoting.Flat))}: in {project.Name.Value} on this computer already, and not registered there.)").ConfigureAwait(false);
+        }
+
         var registered = 0;
 
-        foreach (var role in enrolled)
+        foreach (var role in enrolled.Concat(waiting))
         {
+            var recorded = enrolled.Contains(role) ? asked : null;
+
             recorded?.Say(role, EnrolmentOutcome.Starting);
 
             if (!AgentName.TryCreate($"{role}@{MachineName.Current}", out var agent))
@@ -1131,7 +1179,8 @@ public static class EnrollCommand
             && project is { } target
             && !string.IsNullOrWhiteSpace(target.Endpoint)
             && await Registering.UnreachableAsync(
-                target.Endpoint, target.Name.Value, cancellationToken, confirm: byAddress is not null).ConfigureAwait(false)
+                target.Endpoint, target.Name.Value, cancellationToken, confirm: byAddress is not null,
+                elsewhere: byAddress is null ? null : ByConnection(ResolveNodeConfig(nodeConfig.Value), byAddress)).ConfigureAwait(false)
                 is { } unreachableBroker)
         {
             problems.Add(unreachableBroker);
@@ -1282,6 +1331,10 @@ public static class EnrollCommand
 
             return Config;
         }
+
+        // Whether this run ends a time at two addresses, which kept agents from being started. Only then are others started with these: at any other time an
+        // agent that the broker does not know may be one that the person purged there.
+        var apartBefore = project is not null && byAddress is not null && AtAnotherAddress(nodePath, project.Name.Value, byAddress).Count > 0;
 
         var nodeChanged = false;
         var written = 0;
@@ -1493,6 +1546,15 @@ public static class EnrollCommand
                     "    tracked file shared with the checkout it belongs to.").ConfigureAwait(false);
             }
 
+            var moves = false;
+
+            if (project is not null && byAddress is null
+                && MovesHere(listed, plan.Identity, project.Name, project.Endpoint, write) is { } moving)
+            {
+                moves = true;
+                said = [.. said, moving];
+            }
+
             foreach (var note in plan.Notes.Concat(said))
             {
                 await output.WriteLineAsync($"  {note}").ConfigureAwait(false);
@@ -1501,7 +1563,7 @@ public static class EnrollCommand
             if (project is not null)
             {
                 await output.WriteLineAsync(
-                    $"  node.json: {(InProject(listed, plan.Identity, project.Name) ? "already in" : "include in")} "
+                    $"  node.json: {(moves ? "move to this computer's own" : InProject(listed, plan.Identity, project.Name) ? "already in" : "include in")} "
                     + $"{Quoting.Quoted(project.Name.Value)}").ConfigureAwait(false);
             }
 
@@ -1526,7 +1588,10 @@ public static class EnrollCommand
             enrolled.Add(entry.Agent);
 
             // Enrol has just written the entry, so this cannot find it missing unless the two disagree.
-            if (project is not null && !AgentsRegistry.Include(listed, plan.Identity, project.Name, byAddress))
+            if (project is not null
+                && !(byAddress is null
+                    ? AgentsRegistry.IncludeHere(listed, plan.Identity, project.Name)
+                    : AgentsRegistry.Include(listed, plan.Identity, project.Name, byAddress)))
             {
                 throw new InvalidOperationException($"{entry.Agent}: enrolled but not included in {project.Name}");
             }
@@ -1583,11 +1648,54 @@ public static class EnrollCommand
         nodeLock.Dispose();
         gate?.Dispose();
 
+        var apart = enrolled.Count > 0 && project is not null ? AtAnotherAddress(nodePath, project.Name.Value, byAddress) : [];
+
+        // Nothing is started while agents here are in another computer's project at two addresses: the node has left both, so a start would be refused for a
+        // reason that is not this one. A project of this computer goes on, because every node here joins it before one elsewhere.
+        if (apart.Count > 0 && byAddress is not null)
+        {
+            await output.WriteLineAsync(
+                $"\nRecorded, and not started: {string.Join(", ", enrolled.Select(Quoting.Flat))}. "
+                + $"This computer runs no agent in {project!.Name.Value} until all of them are in it at one address. "
+                + $"Still at another one: {string.Join(", ", apart)}.\n"
+                + $"Run this for each of those: parley enroll <folder> --into {project.Name.Value} --broker {byAddress}"
+                + (olderPeers ? $"\nLast, run /parley:write-peers in each one {OlderPeersWhere}." : string.Empty)).ConfigureAwait(false);
+
+            return 0;
+        }
+
         // **Including is not finished until each agent has registered**, and it cannot register itself without
         // running once: §12.3 makes registration the adapter's own act on attach. Last, after the registry: a start
         // asks the broker to launch a role, and the node cannot launch what its registry does not include.
+        // The ones that an earlier run recorded and could not start, because others were at another address then, are started with it. At any other time they
+        // are named: that run may have been stopped or refused before it started them.
+        var missing = project is not null && byAddress is not null && enrolled.Count > 0
+            ? (await Registering.MissingAsync(byAddress, AtAddress(nodePath, project.Name.Value, byAddress), cancellationToken).ConfigureAwait(false))
+                .Except(enrolled, StringComparer.Ordinal).ToList()
+            : [];
+        var waiting = apartBefore ? missing : [];
+
         var registered = await SettleAsync(
-            project, enrolled, already, output, outcome, cancellationToken).ConfigureAwait(false);
+            project, enrolled, waiting, already, output, outcome, cancellationToken).ConfigureAwait(false);
+
+        if (missing.Count > waiting.Count)
+        {
+            await output.WriteLineAsync(
+                $"\nNot registered in {project!.Name.Value}, and not started now: {string.Join(", ", missing.Select(Quoting.Flat))}. Leave out any that you purged there. "
+                + $"To start one of the others, enrol its folder again: parley enroll <folder> --into {project.Name.Value} --broker {byAddress}").ConfigureAwait(false);
+        }
+
+        if (apart.Count > 0)
+        {
+            var name = project!.Name.Value;
+            var left = $"This computer has a project called {name} of its own, so Parley here no longer runs these in the {name} at another address: "
+                + $"{string.Join(", ", apart)}. To have them in this one, add each of them to it: `parley enroll <folder> --into {name}`, or in the terminal or the web console.";
+
+            await output.WriteLineAsync("\n" + left).ConfigureAwait(false);
+
+            // Once, because it is of the project. The terminal and the web console show no standard output.
+            outcome?.Noticed(enrolled[0], left);
+        }
 
         // Every one was in its projects already, so there is no project to include it in and no roster that changed.
         if (enrolled.Count > 0 && enrolled.TrueForAll(already.ContainsKey))
@@ -1610,14 +1718,19 @@ public static class EnrollCommand
         var start = named is null
             ? $"  1. Include {(already.Count > 0 ? "each of the others" : "each")} in a project, by picking it in the terminal or the web console, or with:\n" +
               "       parley enroll <folder> --into <project>\n"
+            : byAddress is not null
+                ? $"  1. This machine's node, which starts the agent when work for it arrives in {named}.\n"
+                  + "     One that runs already picks this up within seconds. `parley autostart status` says whether Parley starts at every logon.\n"
+                  + "     If not: `parley autostart install --hidden`, with `--agent-only` too on a machine with no projects of its own.\n"
             : $"  1. A broker{(nodeChanged ? " and this machine's node" : string.Empty)} for {named}.\n" + Serve;
 
         // Including starts each agent, so the only step for the person is chasing whichever did not come up.
-        var unsettled = named is null ? 0 : enrolled.Count - registered;
+        var started = enrolled.Count + waiting.Count;
+        var unsettled = named is null ? 0 : started - registered;
 
         var chase = unsettled > 0
-            ? $"  2. {unsettled} of {enrolled.Count} did not register above. Open those repositories,\n"
-              + "     or re-run this — enrolling a repository twice changes nothing the second time.\n"
+            ? $"  2. {unsettled} of {started} did not register above. Open those repositories,\n"
+              + "     or enrol each of them again: enrolling a repository twice changes nothing the second time.\n"
             : string.Empty;
 
         await output.WriteLineAsync(
@@ -1632,6 +1745,24 @@ public static class EnrollCommand
 
         return 0;
     }
+
+    // The agents here that are in a project at another address than this one, or than this machine's own project when it is null.
+    // A node joins a project at one (MachineNode).
+    private static List<string> AtAnotherAddress(string registry, string project, string? address) =>
+        NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
+            ? Included(catalogue, project, broker => broker is not null && !string.Equals(broker, address, StringComparison.Ordinal))
+            : [];
+
+    // The agents here that are in a project at this address.
+    private static List<string> AtAddress(string registry, string project, string address) =>
+        NodeCatalogue.TryReadFrom(registry, out var catalogue, out _)
+            ? Included(catalogue, project, broker => string.Equals(broker, address, StringComparison.Ordinal))
+            : [];
+
+    private static List<string> Included(NodeCatalogue catalogue, string project, Func<string?, bool> at) =>
+        [.. catalogue.Identities
+            .Where(agent => catalogue.ProjectsOf(agent).TryGetValue(project, out var inclusion) && at(inclusion.Broker))
+            .Select(agent => catalogue.NameOf(agent) ?? agent.ToString()).Order(StringComparer.Ordinal)];
 
     /// <summary>Why the registry these rows would make is too large for any reader, or null when it fits.</summary>
     /// <param name="node">The registry as read.</param>
@@ -1697,6 +1828,72 @@ public static class EnrollCommand
         && agents[identity.ToString()] is JsonObject agent
         && agent["projects"] is JsonObject projects
         && projects.ContainsKey(project.Value);
+
+    /// <summary>What a surface says, before it includes agents in this computer's own project, of those that leave another computer's one.</summary>
+    /// <param name="agents">The agents to include.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The sentences, or null when none of them leaves one.</returns>
+    public static string? Leaving(IReadOnlyList<RegisteredAgent> agents, string project)
+    {
+        ArgumentNullException.ThrowIfNull(agents);
+
+        return Leaving(agents, project, alone: agents.Count == 1);
+    }
+
+    /// <summary>As <see cref="Leaving(IReadOnlyList{RegisteredAgent}, string)"/>, for repositories picked by their folders.</summary>
+    /// <param name="workspaces">The folders to enrol.</param>
+    /// <param name="registered">This machine's registry, as <see cref="Registered"/> reads it.</param>
+    /// <param name="project">The project.</param>
+    /// <returns>The sentences, or null when none of them holds an agent that leaves one.</returns>
+    /// <remarks>Which agent a folder holds is read as the enrolment reads it: by the identity in its launch configuration.</remarks>
+    public static string? LeavingFrom(IReadOnlyList<string> workspaces, IReadOnlyList<RegisteredAgent> registered, string project)
+    {
+        ArgumentNullException.ThrowIfNull(workspaces);
+        ArgumentNullException.ThrowIfNull(registered);
+
+        var held = workspaces
+            .Select(workspace => EnrollmentPlan.IdentityIn(Enrolment.ReadLaunchText(workspace)))
+            .Where(identity => identity.Known)
+            .ToHashSet();
+
+        return Leaving([.. registered.Where(agent => held.Contains(agent.Identity))], project, alone: workspaces.Count == 1);
+    }
+
+    private static string? Leaving(IReadOnlyList<RegisteredAgent> agents, string project, bool alone)
+    {
+
+        var leaving = agents.Where(agent => agent.Elsewhere.Contains(project, StringComparer.Ordinal)).Select(agent => agent.Name).ToList();
+
+        return leaving switch
+        {
+            [] => null,
+            [var one] => $"{(alone ? "It" : one)} is in the {project} of another computer now, and leaves that one. "
+                + $"What it owes there stays there. It cannot go back while this computer has a project of that name.",
+            [.. var first, var last] => $"{string.Join(", ", first)} and {last} are in the {project} of another computer now, and leave that one. "
+                + "What they owe there stays there. They cannot go back while this computer has a project of that name.",
+        };
+    }
+
+    /// <summary>That an agent leaves another computer's project for this computer's own one of the same name.</summary>
+    /// <param name="agents">The registry's agents, before the change.</param>
+    /// <param name="identity">The agent.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="own">Where this computer's own project is, or null when that is not known.</param>
+    /// <param name="done">Whether it is being done, rather than described.</param>
+    /// <returns>What to say, or null when it moves from nowhere.</returns>
+    internal static string? MovesHere(JsonObject agents, AgentIdentity identity, ProjectName project, string? own, bool done) =>
+        AddressIn(agents, identity, project) is { } from && !string.Equals(from, own, StringComparison.Ordinal)
+            ? $"It {(done ? "was" : "is")} in the {project.Value} at {Quoting.Flat(from)}. It moves to this computer's own project of that name. "
+                + "What it owes there stays there. It cannot go back while this computer has a project of that name."
+            : null;
+
+    private static string? AddressIn(JsonObject agents, AgentIdentity identity, ProjectName project) =>
+        InProject(agents, identity, project)
+        && agents[identity.ToString()]!["projects"]![project.Value] is JsonObject inclusion
+        && inclusion["broker"] is JsonValue broker
+        && broker.TryGetValue<string>(out var address)
+            ? address
+            : null;
 
     /// <summary>Takes this machine's agent out of one project, and changes nothing else.</summary>
     /// <param name="folder">The checkout.</param>
@@ -2077,7 +2274,17 @@ public sealed record RegisteredAgent(
     AgentIdentity Identity,
     string? Name,
     IReadOnlyList<string> Projects,
-    string? Problem);
+    string? Problem)
+{
+    /// <summary>Those of <see cref="Projects"/> that it reaches at an address: another computer's.</summary>
+    public IReadOnlyList<string> Elsewhere { get; init; } = [];
+
+    /// <summary>Whether it is in this machine's own project of a name, and not in another computer's.</summary>
+    /// <param name="project">The name.</param>
+    /// <returns>True when including it there would change nothing.</returns>
+    public bool IsInOwn(string project) =>
+        Projects.Contains(project, StringComparer.Ordinal) && !Elsewhere.Contains(project, StringComparer.Ordinal);
+}
 
 /// <summary>One agent on this machine a project can include, as <see cref="EnrollCommand.Offered"/> offers it.</summary>
 /// <param name="Agent">Its row in this machine's registry.</param>

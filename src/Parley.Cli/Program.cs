@@ -166,6 +166,16 @@ const string Help = """
                     [--apply]                          listed here; --name keeps that name when its
                                                        entries named it differently
 
+      parley connect <account>@<computer>              reach the projects of another computer from
+                                                       this one, over SSH, from now on. It asks for
+                                                       that account's password. Run it again when a
+                                                       project was added there
+      parley connect --list                            the computers this one connects to, and
+                                                       those that were given access to it
+      parley connect --remove <computer>               end that, on whichever of the two you are.
+                                                       One that is open on the computer that gave
+                                                       access stays open until that one restarts
+
       parley registry                                  every registered agent, with its workspace
       parley files list [--conversation <id>]          the files placed: name, size, sha256,
                         [--full]                       who placed each, totals and placements
@@ -418,6 +428,7 @@ var stray = forwarding
         && !(arguments.Count > 0 && arguments[0] == "files" && FilesCommand.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "broker" && BrokerCommand.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "enroll" && EnrollCommand.OwnOptions.Contains(a))
+        && !(arguments.Count > 0 && arguments[0] == "connect" && AccessHere.OwnOptions.Contains(a))
         && !(arguments.Count > 0 && arguments[0] == "room" && RoomHere.OwnOptions.Contains(a)));
 
 if (stray is not null)
@@ -920,7 +931,7 @@ if (verb == "serve" && rest.Length == 0)
             // restarted the entry. A deliberate stop cancels `stopping`, which every retry checks first.
             return await NodeCommand.RunAsync(
                 channel, addresses[0], from, reporting, project.Name.Value, residents, stopping,
-                keepTrying: true)
+                keepTrying: true, onlyAt: addresses[0], ownAddress: addresses[0])
                 .ConfigureAwait(false);
         }
 
@@ -1294,7 +1305,7 @@ if (verb == "serve" && rest.Length == 0)
             // The same file the node reads, so an accepted line is written where this machine's adapters look for it.
             registry: Path.GetFullPath(machineCatalogue),
             running: () => NodeCommand.Hosted(residents),
-            gone: project => NodeCommand.ForgetProject(project, residents),
+            gone: project => NodeCommand.ForgetProject(project, residents, ownOnly: true),
             cancellationToken: token);
         }).ConfigureAwait(false);
     }
@@ -1667,6 +1678,69 @@ if (verb == "enroll")
         ClientState()).ConfigureAwait(false);
 }
 
+// **`connect` needs no project either** (feature 082): it gives this machine every project of another one, or on that other
+// one gives a machine access to all of its own.
+if (verb == "connect")
+{
+    if (!string.IsNullOrWhiteSpace(projectName) || !string.IsNullOrWhiteSpace(brokerAddress))
+    {
+        await Console.Error.WriteLineAsync("`parley connect` reaches every project of the other computer. It takes no --project or --broker.")
+            .ConfigureAwait(false);
+
+        return Usage;
+    }
+
+    if (resolvedNodeConfig.Value is not { } beside)
+    {
+        await Console.Error.WriteLineAsync(ProjectResolution.NoRegistry).ConfigureAwait(false);
+
+        return Config;
+    }
+
+    return await UntilInterrupted(async token =>
+    {
+        var keys = KeysFile.OfThisAccount();
+        var changing = Path.GetFullPath(beside) + ".access.lock";
+        var connect = new ConnectCommand(
+            Ssh.Find(), beside, () => ProjectManifest.TryRead(manifestPath, out var now, out _) ? now : configuredProjects, Console.Out, Console.Error);
+
+        switch (rest)
+        {
+            case [AccessHere.AcceptFlag]:
+                return await AccessHere.AcceptAsync(Console.In, keys, changing, configuredProjects, Console.Out, Console.Error, token)
+                    .ConfigureAwait(false);
+
+            case [AccessHere.ListFlag]:
+                _ = await connect.ListAsync().ConfigureAwait(false);
+
+                return await AccessHere.ListAsync(keys, configuredProjects, Console.Out, Console.Error).ConfigureAwait(false);
+
+            case [AccessHere.RemoveFlag, var named]:
+                // The way it was typed to connect is taken too.
+                var computer = named[(named.LastIndexOf('@') + 1)..];
+
+                // Two computers may connect to each other. Then both are ended, and each is said. One that fails does not keep the other from it.
+                var removed = await connect.RemoveAsync(computer, token).ConfigureAwait(false);
+
+                if (removed is null || AccessHere.Has(keys, computer))
+                {
+                    var taken = await AccessHere.RemoveAsync(computer, keys, changing, Console.Out, Console.Error, token).ConfigureAwait(false);
+                    removed = removed is null or 0 ? taken : removed;
+                }
+
+                return removed.Value;
+
+            case [var typed] when !typed.StartsWith('-'):
+                return await connect.ConnectAsync(typed, token).ConfigureAwait(false);
+
+            default:
+                await Console.Error.WriteLineAsync("Usage: " + ConnectCommand.Grammar).ConfigureAwait(false);
+
+                return Usage;
+        }
+    }).ConfigureAwait(false);
+}
+
 // **`parley up` with no project named is this machine's one node** (SPEC.md §4.1.2): a loop for every project its Agents
 // registry includes an agent in, each at its own broker, sharing one table of running agents, so a checkout in two projects
 // is one process with one launch token. Answered before a project is chosen, because there is none to choose: a machine
@@ -1822,7 +1896,7 @@ if (upProjectByAddress is null
         // Each command is told the way on it can take (review, lens 3, round 2, PR #122). `up` can join by address; a
         // client given an address already has where to connect, and --project only names what this machine lacks.
         var wayOn = verb == "up"
-            ? " " + ProjectResolution.ByAddress
+            ? " " + ProjectResolution.UpByAddress
             : explicitBroker && !string.IsNullOrWhiteSpace(projectName)
                 ? " --broker already says where to connect: leave out --project, which names a project this machine does not describe."
                 : string.Empty;
@@ -2037,7 +2111,8 @@ async Task<int> UpAsync()
             // Narrowed whenever a person names a project and gives an address, described here or not (SPEC.md §4.1.2;
             // review, round 4, PR #122). An inclusion recording no address is reached at this machine's own address for
             // the project, when it describes one.
-            onlyAt: addressGiven && !string.IsNullOrWhiteSpace(namedForUp) ? endpoint : null,
+            // Its own project, named without an address, is offered only the agents in it here, as every node does (§4.1.3).
+            onlyAt: string.IsNullOrWhiteSpace(namedForUp) ? null : addressGiven ? endpoint : OwnAddress(project),
             ownAddress: OwnAddress(project))).ConfigureAwait(false);
 }
 

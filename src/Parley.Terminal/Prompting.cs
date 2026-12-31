@@ -429,7 +429,12 @@ internal sealed class ChoiceDialog : TableDialog<ChoiceDialog>, IKeyTable<Choice
         // built: it is evaluated at layout time, by which point the dialog is running in
         // something.
         Height = Dim.Func(
-            view => Math.Min(wants + choices.Count + Edges, Room(view)), this);
+            view => Math.Min(Wants(view) + choices.Count + Edges, Room(view)), this);
+
+        // Wrapped at the width it is drawn at, once a screen is known: on a narrow one the estimate is too few, and the end is lost.
+        int Wants(View? view) => wants > 0 && view?.App?.Screen.Width is > 0 and var across
+            ? Math.Max(wants, Prompting.WrappedRows(description, Math.Max(1, (across * 70 / 100) - 5)))
+            : wants;
 
         var said = new Plain
         {
@@ -447,7 +452,7 @@ internal sealed class ChoiceDialog : TableDialog<ChoiceDialog>, IKeyTable<Choice
             // readable is the ideal; only one of them can be guaranteed.
             // `view` here is the dialog, so its own viewport is the content area the label and the
             // list share, not the screen.
-            Height = Dim.Func(view => Math.Min(wants, Math.Max(1, Content(view) - 1)), this),
+            Height = Dim.Func(view => Math.Min(Wants(view), Math.Max(1, Content(view) - 1)), this),
         };
 
         said.TextFormatter.WordWrap = true;

@@ -206,6 +206,18 @@ internal static class Onboarding
         return entry.Owns is { Length: > 0 } owns ? Safe.Text(owns) : string.Empty;
     }
 
+    /// <summary>What is asked before the repositories ticked are enrolled.</summary>
+    /// <param name="wanted">The repositories.</param>
+    /// <param name="project">The project they join, or null.</param>
+    /// <param name="registry">This machine's registry, or null when there is none to read.</param>
+    /// <returns>The question, with who leaves another computer's project of that name.</returns>
+    internal static string Asked(IReadOnlyList<EnrollmentEntry> wanted, ProjectSettings? project, string? registry) =>
+        EnrolmentConsent.Says(wanted.Count, project?.Name)
+        + (project is not null && registry is not null
+            && EnrollCommand.LeavingFrom([.. wanted.Select(entry => entry.Workspace)], EnrollCommand.Registered(registry), project.Name.Value) is { } leaving
+                ? $"{Environment.NewLine}{Environment.NewLine}{Safe.Text(leaving)}"
+                : string.Empty);
+
     /// <summary>States what enrolling costs, then does it.</summary>
     private static void Confirm(
         IApplication app,
@@ -223,7 +235,7 @@ internal static class Onboarding
         // The sentence is `EnrolmentConsent`'s, shared with `parley enroll`, so the two surfaces cannot drift.
         var asking = Prompting.Choose(
             Apply,
-            EnrolmentConsent.Says(wanted.Count, project?.Name),
+            Asked(wanted, project, ProjectResolution.NodeConfig(null, Environment.GetEnvironmentVariable, manifestPath).Value),
             ["Not now", Apply]);
 
         var token = Prompting.Open(app, asking);

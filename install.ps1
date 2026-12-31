@@ -113,7 +113,7 @@
     passed to reset.ps1 as its own -Repositories.
 
 .PARAMETER AgentOnly
-    For a machine that only runs agents and reaches its brokers by a tunnel: parley, parley-mcp and
+    For a machine that only runs agents and joins the projects of another: parley, parley-mcp and
     the terminal, and no broker and no broker entry. This machine's node, if
     `parley autostart install --agent-only` registered it, is stopped while the tools are replaced
     and started again afterwards. It joins every project this machine's agents are in, each at the
@@ -1191,7 +1191,7 @@ elseif ($installingParley) {
 # listen on a port, and has no store. There is nothing to configure and nothing to prove.
 #
 # **A machine that only runs agents gets no broker entry**, and its node is started again if it has one. What a person runs
-# next is said, because nothing here can know the tunnel's address or the project's name.
+# next is said, because nothing here can know the other machine or the project's name.
 if ($AgentOnly) {
     Start-Node
 
@@ -1206,9 +1206,10 @@ if ($AgentOnly) {
         Write-Host "Its node ($nodeTask) is running again, and joins every project its agents are in."
     }
     else {
-        Write-Host 'With a tunnel to the broker up:'
-        Write-Host '  parley enroll <folder> --into <project> --broker <its address>'
+        Write-Host 'Next, with the account and the name of the computer that has the projects:'
+        Write-Host '  parley connect <account>@<computer>'
         Write-Host '  parley autostart install --agent-only'
+        Write-Host '  parley enroll <folder> --into <project>'
     }
 
     exit 0

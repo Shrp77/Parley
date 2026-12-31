@@ -48,9 +48,9 @@ implementation detail, and needs to be argued.
   credential today (SPEC §12); this is the rule for when something does.
 - **No network bind; tunnel only.** All three gRPC services share one port, so a reachable
   port is the control plane (`Export`, `Purge`, `Start`) with no authentication
-  on the wire (§16). Brokers bind loopback. The supported remote path is an SSH port-forward:
-  an agent on the far machine is included by the tunnel's local address (`parley enroll <folder>
-  --into <project> --broker <address>`, kept in that machine's Agents registry), and
+  on the wire (§16). Brokers bind loopback. The supported remote path is an SSH port-forward, which `parley connect` makes
+  and the far machine's node keeps open (SPEC §4.1.3). An agent there is included by the forward's local address, kept in that machine's
+  Agents registry: `parley enroll <folder> --into <project>` finds it, and `--broker <address>` gives one of another tunnel.
   `PARLEY_BROKER` points the terminal and the web console at it. A hand-edited non-loopback endpoint in
   `project.json` is permitted by §16 and warned about on every broker start.
 - **A store has one broker.** `StoreLock` is taken before anything else touches the store; a

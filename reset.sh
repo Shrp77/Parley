@@ -19,7 +19,7 @@
 #      keep in step.
 #   4. With --repositories, takes the Parley launch entries out of each checkout's .mcp.json.
 #
-# What it KEEPS without --everything: node.json, ports.json and projects/. Each is named in the
+# What it KEEPS without --everything: node.json, ports.json, projects/, and connections.json with keys/. Each is named in the
 # output.
 #
 #   ./reset.sh --dry-run          say what would be removed and remove nothing; run this first
@@ -233,7 +233,7 @@ if [ "$everything" -eq 1 ]; then
 
     remove "$root"
 else
-    for kept in node.json ports.json projects; do
+    for kept in node.json ports.json connections.json keys projects; do
         [ -e "$root/$kept" ] && note "keeping $root/$kept"
     done
 fi

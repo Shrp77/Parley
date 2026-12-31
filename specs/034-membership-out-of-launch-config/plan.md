@@ -57,6 +57,7 @@ decided by hand:
   nothing is built for it.
 - **Two addresses for one project, or an address beside an inclusion this machine's own project answers, join neither.**
   The node says so once and joins the rest. Nothing in SPEC settles which address would be right.
+  (Changed by 082: beside this machine's own project, the node joins the own one. SPEC.md §4.1.3.)
 - **`serve --with-node` joins only the projects it does not serve itself**, by name. A project this machine describes and
   some agent also reaches by address is the case above.
 - **One `parley-node` entry**, installed by `parley autostart install --agent-only`, removed by `autostart remove

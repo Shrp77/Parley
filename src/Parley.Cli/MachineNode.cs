@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
+using Grpc.Core;
 using Grpc.Net.Client;
 using Parley.Configuration;
 using Parley.Core;
 using Parley.Headless;
+using Parley.Setup;
 
 namespace Parley.Cli;
 
@@ -25,14 +27,15 @@ namespace Parley.Cli;
 /// </para>
 /// <para>
 /// <b>Where a project is</b>: the address its inclusions give, or else the project this machine describes. Two addresses
-/// for one project, or an address beside an inclusion this machine's own project answers, is said and that project is
-/// not joined: a node offers a project's agents to one broker, and choosing between two would be a guess about which one
-/// is that project.
+/// for one project are said and that project is not joined: a node offers a project's agents to one broker, and choosing
+/// between two would be a guess about which one is that project. An address beside an inclusion that this machine's own
+/// project answers is no guess: the own project is joined, with only the agents that are in it, as <c>serve --with-node</c> does.
 /// </para>
 /// </remarks>
 public static class MachineNode
 {
     private const int Config = 78; // EX_CONFIG
+    private const int Protocol = 76; // EX_PROTOCOL
 
     /// <summary>Where one project's loop joins, or why it does not.</summary>
     /// <param name="Project">The project.</param>
@@ -58,19 +61,14 @@ public static class MachineNode
 
             reached.Add(reach switch
             {
+                { Local: true } when here is not null => new Reach(project, here.Endpoint, false, null),
+
                 { Addresses.Count: > 1 } => new Reach(
                     project, null, true,
                     $"{project}: agents here reach it at different addresses ({string.Join(", ", reach.Addresses)}), so this "
                     + "node joins none of them. Include each agent in it at the same address."),
 
-                { Addresses.Count: 1, Local: true } when here is not null => new Reach(
-                    project, null, true,
-                    $"{project}: some agents here reach it at {reach.Addresses[0]} and others at this machine's own project, "
-                    + "so this node joins neither. Include each agent in it the same way."),
-
                 { Addresses.Count: 1 } => new Reach(project, reach.Addresses[0], true, null),
-
-                _ when here is not null => new Reach(project, here.Endpoint, false, null),
 
                 _ => new Reach(
                     project, null, false,
@@ -181,10 +179,23 @@ public static class MachineNode
         var ended = new Dictionary<string, string>(StringComparer.Ordinal);
         var said = new HashSet<string>(StringComparer.Ordinal);
         var joinedOnce = new HashSet<string>(StringComparer.Ordinal);
+        var ownOnce = new HashSet<string>(StringComparer.Ordinal);
         var code = 0;
+
+        var keeper = new ConnectionKeeper(Ssh.Find(), Connections.Beside(catalogueFile), output) { NodeStops = cancellationToken };
+
+        // Not with the node's own end: its agents are stopped first, and what they still send goes over these.
+        using var letGo = new CancellationTokenSource();
+        var connections = keeper.RunAsync(letGo.Token);
 
         try
         {
+            if (!keepTrying)
+            {
+                // A loop that does not wait for its broker would end before the connection to it is open.
+                await keeper.OpenAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            }
+
             while (true)
             {
                 var reached = Projects(catalogue, local());
@@ -204,6 +215,7 @@ public static class MachineNode
                 var joinable = wanted
                     .Where(reach => reach.Endpoint is not null)
                     .ToDictionary(reach => reach.Project, reach => reach.Endpoint!, StringComparer.Ordinal);
+                var own = wanted.Where(reach => !reach.ByAddress).Select(reach => reach.Project).ToHashSet(StringComparer.Ordinal);
 
                 // A loop that ended by itself keeps its code and leaves the table; its project is joined again only at a
                 // new address.
@@ -236,6 +248,13 @@ public static class MachineNode
                     _ = joinedOnce.Remove(project);
                 }
 
+                // This machine's own one has gone, and one of the name elsewhere is joined now: what the own broker said is over too.
+                foreach (var project in ownOnce.Where(project => !own.Contains(project)).ToList())
+                {
+                    NodeCommand.ForgetProject(project, residents, ownOnly: true);
+                    _ = ownOnce.Remove(project);
+                }
+
                 foreach (var (project, endpoint) in joinable)
                 {
                     if (running.ContainsKey(project)
@@ -246,8 +265,14 @@ public static class MachineNode
 
                     ended.Remove(project);
                     _ = joinedOnce.Add(project);
+
+                    if (own.Contains(project))
+                    {
+                        _ = ownOnce.Add(project);
+                    }
+
                     running[project] = Joined.Start(
-                        project, endpoint, catalogueFile, output, residents, keepTrying, cancellationToken);
+                        project, endpoint, own.Contains(project), catalogueFile, output, residents, keepTrying, cancellationToken);
                 }
 
                 if (running.Count == 0 && !keepTrying)
@@ -287,16 +312,24 @@ public static class MachineNode
         }
         finally
         {
-            foreach (var joined in running.Values)
+            try
             {
-                var finished = await joined.StopAsync().ConfigureAwait(false);
+                foreach (var joined in running.Values)
+                {
+                    var finished = await joined.StopAsync().ConfigureAwait(false);
 
-                code = code == 0 ? finished : code;
+                    code = code == 0 ? finished : code;
+                }
+
+                if (ours)
+                {
+                    await NodeCommand.StopEveryoneAsync(residents, output).ConfigureAwait(false);
+                }
             }
-
-            if (ours)
+            finally
             {
-                await NodeCommand.StopEveryoneAsync(residents, output).ConfigureAwait(false);
+                await letGo.CancelAsync().ConfigureAwait(false);
+                await connections.ConfigureAwait(false);
             }
         }
 
@@ -330,6 +363,7 @@ public static class MachineNode
         /// <summary>Starts one project's loop.</summary>
         /// <param name="project">The project.</param>
         /// <param name="endpoint">Its broker.</param>
+        /// <param name="own">Whether it is this machine's own project, which is offered only the agents that are in it here.</param>
         /// <param name="catalogueFile">This machine's registry.</param>
         /// <param name="output">Where to report.</param>
         /// <param name="residents">The shared table.</param>
@@ -339,6 +373,7 @@ public static class MachineNode
         public static Joined Start(
             string project,
             string endpoint,
+            bool own,
             string catalogueFile,
             TextWriter output,
             ConcurrentDictionary<AgentIdentity, ResidentAgent> residents,
@@ -355,10 +390,22 @@ public static class MachineNode
 
                 // Never ends because the registry is unreadable: a loop restarted while the file is broken waits for it,
                 // rather than returning a code that would leave its project in `ended` for good (review, round 7).
-                return await NodeCommand.RunAsync(
-                        channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
-                        waitForRegistry: true)
-                    .ConfigureAwait(false);
+                try
+                {
+                    return await NodeCommand.RunAsync(
+                            channel, endpoint, catalogueFile, output, project, residents, stopping.Token, keepTrying,
+                            onlyAt: endpoint, ownAddress: own ? endpoint : null, waitForRegistry: true)
+                        .ConfigureAwait(false);
+                }
+                catch (RpcException refused)
+                {
+                    // One broker's answer, which may be another computer's, must not end the loops of the other projects.
+                    await output.WriteLineAsync(
+                        $"{project}: the broker at {endpoint} refused this node ({refused.StatusCode}): {Inert.Line(refused.Status.Detail)} "
+                        + "It is not joined again until this node starts again or the project's address changes.").ConfigureAwait(false);
+
+                    return Protocol;
+                }
             }
 
             return new Joined(endpoint, System.Threading.Tasks.Task.Run(LoopAsync, CancellationToken.None), stopping);

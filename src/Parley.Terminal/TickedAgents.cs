@@ -335,6 +335,7 @@ internal sealed partial class Shell
             Safe.Text($"{AgentActs.Joined([.. can.Select(pick => pick.Agent!.Name!)])} {(can.Count == 1 ? "joins" : "join")} '{into.Name.Value}' under the "
                 + $"{(can.Count == 1 ? "name it has" : "names they have")} on this machine, and {(can.Count == 1 ? "is" : "are")} started there. The repositories "
                 + "change only where Parley's own files are missing.")
+                + (EnrollCommand.Leaving([.. can.Select(pick => pick.Agent!)], into.Name.Value) is { } leaving ? "\n\n" + Safe.Text(leaving) : string.Empty)
                 + (cannot.Length > 0 ? "\n\n" + Safe.Text("Left alone: " + cannot) : string.Empty),
             [Adding.NotNow, AddThem]);
         var opened = Prompting.Open(app, asking);

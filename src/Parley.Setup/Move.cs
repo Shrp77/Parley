@@ -828,8 +828,8 @@ internal static partial class Move
     /// <param name="broker">The address to record, or null when this machine's own project says where it is.</param>
     /// <returns>Null, or why the address cannot be carried.</returns>
     /// <remarks>
-    /// <b>A project this machine describes is reached at its own address, and a second one is refused.</b> The node joins
-    /// neither of two answers to one question (<c>MachineNode</c>), so carrying a second would leave the agent reached
+    /// <b>A project this machine describes is reached at its own address, and a second one is refused.</b> The node keeps
+    /// to this machine's own (<c>MachineNode</c>), so carrying a second would leave the agent reached
     /// nowhere; the same address as this machine's is simply dropped.
     /// </remarks>
     private static string? Reached(

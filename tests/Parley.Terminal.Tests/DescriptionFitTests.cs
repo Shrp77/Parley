@@ -32,6 +32,18 @@ public sealed class DescriptionFitTests
         Assert.True(Prompting.Rows("short\n" + new string('x', 200)) > Prompting.Rows(new string('x', 200)));
     }
 
+    [Fact]
+    public void The_end_of_a_description_is_drawn_on_a_narrow_screen_too()
+    {
+        // Counted at sixty columns and drawn at fifty-one, it lost its last line (review, lens 3 round 16).
+        using var driving = Driving.Open(width: 80, height: 24);
+        var described = string.Join(' ', Enumerable.Repeat("What they owe there stays there.", 11)) + " It cannot go back.";
+
+        driving.Show(new ChoiceDialog("Add to acme", described, [Adding.NotNow, Adding.Write]));
+
+        Assert.Contains("go back.", driving.Text(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(24)]
     [InlineData(40)]

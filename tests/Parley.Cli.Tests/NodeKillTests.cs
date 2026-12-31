@@ -153,6 +153,17 @@ public sealed class NodeKillTests : IDisposable
     }
 
     [Fact]
+    public async Task The_name_a_broker_gives_cannot_draw_on_the_screen()
+    {
+        var said = new StringWriter();
+
+        await NodeCommand.KillAsync(
+            new Wire.KillProcess { Agent = "docs\u001b[2J\n@alpha", ProcessId = Environment.ProcessId, Because = "stuck" }, new(), said);
+
+        Assert.DoesNotContain(said.ToString().TrimEnd(), char.IsControl);
+    }
+
+    [Fact]
     public async Task A_process_named_for_the_agents_own_kind_is_ended()
     {
         using var left = Sleeper("claude");

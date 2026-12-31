@@ -59,7 +59,7 @@ internal static class MemoryAnswer
 
     private static string Name(string said) => HistoryText.Neutralised(HistoryText.Cut(said, LongestName));
 
-    // Within a year or so of the ends of what a date can hold, taking a day off it or showing it in the person's zone would fail.
+    // Near the ends of what a date can hold, taking a day off it or showing it in the person's zone would fail.
     private static DateTimeOffset? Time(string said) =>
         DateTimeOffset.TryParse(said, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) && at.Year is > 2000 and < 9000 ? at : null;
 }

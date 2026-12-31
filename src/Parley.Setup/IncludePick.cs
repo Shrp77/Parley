@@ -39,7 +39,7 @@ public sealed record IncludePick(string Name, RegisteredAgent? Agent, string? Wh
             [] => new IncludePick(name, null, "This machine's agent list has no agent of that name."),
             [{ Problem: { } problem }] => new IncludePick(name, null, $"This machine cannot use its entry: {problem}"),
             [{ Row: null }] => new IncludePick(name, null, "This machine cannot use its entry."),
-            [var one] when project is not null && one.Projects.Contains(project, StringComparer.Ordinal) =>
+            [var one] when project is not null && one.IsInOwn(project) =>
                 new IncludePick(name, one, $"It is already in {project}."),
             [var one] => new IncludePick(name, one, null),
             _ => new IncludePick(name, null, SharedName),

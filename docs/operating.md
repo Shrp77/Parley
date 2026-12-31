@@ -1241,6 +1241,9 @@ parley agents ...                   list, start, stop or restart agents (below)
 parley use [<project>]              the project this terminal's commands act on
 parley project list                 the projects this machine names, and who is answering
 parley enroll ...                   enrol repositories and add them to projects (below)
+parley connect <account>@<computer> reach the projects of another computer over SSH (below)
+parley connect --list               the computers this one connects to, and those it gave access to
+parley connect --remove <computer>  end that, on either of the two computers (an open connection may last until a restart)
 parley registry                     every agent, what it owns, and its workspace
 parley open                         every conversation with an exchange still open
 parley waiting [<agent|role>]       how much is waiting for an agent (below)
@@ -1295,7 +1298,7 @@ restart anyway.
 The command asks the broker itself which agents it is running and which of them are in the middle of
 something. So it also waits for an agent you retired, purged or took out of a project while it was
 working, and for one that works on this computer for a project on another machine (included with
-`parley enroll <folder> --into <project> --broker <address>`). These are not held, so a message that
+`parley enroll <folder> --into <project>`). These are not held, so a message that
 reaches one in the last moment before the broker stops can still be cut off.
 
 An agent open in your own editor is named and not waited for: Parley cannot stop it, and it connects
@@ -1341,8 +1344,9 @@ For example, you have changed the permissions of two agents and want them to pic
 - **One agent, all its projects.** An agent runs once however many projects it is in, so it is listed
   once, and anything you do reaches it in all of this machine's projects.
 - **Projects on another machine's broker are named, not listed.** An agent here may also be in one
-  (added with `parley enroll <folder> --into <project> --broker <address>`). A stop made here
-  keeps it from starting for them too. A stop you made on that machine ends only when you start the agent there.
+  (added with `parley enroll <folder> --into <project>`). A stop made here
+  keeps it from starting for them too. A stop you made on that machine ends when you start the agent there,
+  take it out of that project, or move it to another project of that name.
 - **A stop or a restart lets the current turn finish**, however long that takes, as *Stopping and
   restarting an agent* above describes. The command returns as soon as it has asked. What the agent owes stays owed. To cut off an agent
   that is stuck, use the terminal or the web console, and turn off *Let agents finish first*.
@@ -1437,11 +1441,14 @@ that is there) if it has no Peers section.
 
 ### A machine that only runs agents
 
+`parley connect you@devbox` gives such a machine the projects of `devbox`, and the node below keeps that connection
+open ([Configuration](configuration.md#reaching-a-broker-from-another-machine) has the steps).
+
 A machine with no broker of its own runs its agents with `parley up`. With no project named, it
 is this machine's one node: it joins every project its agents are in, each at its own broker, as
 one process, so a checkout in two projects is still one running agent. `--project` joins one
-project this machine describes, alone. For a project another machine's broker serves, name it and
-give the address: `parley up --project <name> --broker <address>`. That offers only the agents
+project this machine describes, alone. With an SSH tunnel of your own to another machine's broker, one
+of its projects can run alone too, by name and address: `parley up --project <name> --broker <address>`. That offers only the agents
 whose inclusion in that project records the same address, and names the ones it leaves out.
 `--keep-trying` waits for a broker it cannot reach yet, such as one behind a tunnel that comes up
 later, and for an Agents registry it cannot read, offering nothing until the file reads. Without it,
@@ -1527,7 +1534,7 @@ Both install scripts take the same choices, spelled their own way.
 | `-Only` | `--only` | Install exactly the tools named, such as `parley-terminal`, and leave every other one alone, so the broker keeps running |
 | `-Reset` | `--reset` | Wipe this machine's Parley first, every project, store and `node.json`, then install. Never use it to upgrade |
 | `-Repositories` | `--repositories` | With reset only: also take the Parley entries out of every checkout's `.mcp.json` under this folder |
-| `-AgentOnly` | `--agent-only` | For a machine that only runs agents and reaches its brokers by a tunnel: `parley`, `parley-mcp` and the terminal, with no broker. Its node, if `parley autostart install --agent-only` registered one, is stopped while the tools are replaced and started again |
+| `-AgentOnly` | `--agent-only` | For a machine that only runs agents and joins the projects of another: `parley`, `parley-mcp` and the terminal, with no broker. Its node, if `parley autostart install --agent-only` registered one, is stopped while the tools are replaced and started again |
 | `-Migrate` | `--migrate` | Move this machine's repositories from before the Agents registry as part of the install (below) |
 | `-Yes` | `--yes` | With migrate only: answer the move's question in advance, so it applies the plan without asking |
 

@@ -63,8 +63,8 @@
 #   ./install.sh --reset --repositories <dir>
 #                                also take the Parley entries out of every checkout's
 #                                .mcp.json under <dir>, as reset.sh --repositories does.
-#   ./install.sh --agent-only    for a machine that only runs agents and reaches its brokers
-#                                by a tunnel: parley, parley-mcp and the terminal, and no
+#   ./install.sh --agent-only    for a machine that only runs agents and joins the projects
+#                                of another: parley, parley-mcp and the terminal, and no
 #                                broker and no broker entry. This machine's node, if
 #                                `parley autostart install --agent-only` registered it, is
 #                                stopped while the tools are replaced and started again. It
@@ -1038,7 +1038,7 @@ fi
 # listen on a port, and has no store. There is nothing to configure and nothing to prove.
 #
 # **A machine that only runs agents gets no broker entry**, and its node is started again if it has one. What a person runs
-# next is said, because nothing here can know the tunnel's address or the project's name.
+# next is said, because nothing here can know the other machine or the project's name.
 if [ "$agent_only" = "1" ]; then
     start_node
 
@@ -1052,9 +1052,10 @@ if [ "$agent_only" = "1" ]; then
     if has_entry "$node_task"; then
         echo "Its node ($node_task) is running again, and joins every project its agents are in."
     else
-        echo "With a tunnel to the broker up:"
-        echo "  parley enroll <folder> --into <project> --broker <its address>"
+        echo "Next, with the account and the name of the computer that has the projects:"
+        echo "  parley connect <account>@<computer>"
         echo "  parley autostart install --agent-only"
+        echo "  parley enroll <folder> --into <project>"
     fi
 
     exit 0
