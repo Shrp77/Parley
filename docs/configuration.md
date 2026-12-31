@@ -419,6 +419,8 @@ parley enroll ~/src/orders --into acme
   The agents on `laptop` go on working.
 - **You want to see who is connected?** `parley connect --list`, on either computer. On Windows, if your account is an
   administrator, use *Terminal (Admin)* for `--list` and `--remove`: only there can Parley see and change who may connect.
+  **If your account is a standard one, use an ordinary window.** *Terminal (Admin)* then runs as another account, and says that no
+  computer has access although one still has it in yours.
 - **You no longer use `laptop`, or lost it?** On `devbox`, run `parley connect --remove laptop`, and wait for it to say
   that `laptop` *can no longer connect*. From then on its key no longer signs in. A connection that is open at that moment stays open until `devbox` restarts, so if you lost
   `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough. If a Mac or Linux says that `parley` is not
