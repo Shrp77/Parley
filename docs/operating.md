@@ -1578,7 +1578,7 @@ Both install scripts take the same choices, spelled their own way.
 | `-Only` | `--only` | Install exactly the tools named, such as `parley-terminal`, and leave every other one alone, so the broker keeps running |
 | `-Reset` | `--reset` | Wipe this machine's Parley first, every project, store and `node.json`, then install. Never use it to upgrade |
 | `-Repositories` | `--repositories` | With reset only: also take the Parley entries out of every checkout's `.mcp.json` under this folder |
-| `-AgentOnly` | `--agent-only` | For a machine that only runs agents and joins the projects of another: `parley`, `parley-mcp` and the terminal, with no broker. Its node, if `parley autostart install --agent-only` registered one, is stopped while the tools are replaced and started again |
+| `-AgentOnly` | `--agent-only` | For a machine that only runs agents and joins the projects of another: `parley`, `parley-mcp` and the terminal, with no broker. Its node, if `parley autostart install --agent-only` registered one, is stopped while the tools are replaced and started again. Refused on a machine whose own broker starts at logon, because its projects would be left with no broker; `-Force` goes on all the same |
 | `-Migrate` | `--migrate` | Move this machine's repositories from before the Agents registry as part of the install (below) |
 | `-Yes` | `--yes` | With migrate only: answer the move's question in advance, so it applies the plan without asking |
 

@@ -119,6 +119,8 @@
     and started again afterwards. It joins every project this machine's agents are in, each at the
     address enrolment recorded. -Surfaces still says which surface.
 
+    Refused on a machine that has a broker entry, because its own projects would be left with no broker. -Force goes on.
+
 .PARAMETER Migrate
     Moves this machine's repositories from before the Agents registry as part of the install: after the new tools are
     installed and before the broker and node start again, so agents attach right after the restart with no time spent
@@ -592,6 +594,12 @@ if ($Migrate -and ($Uninstall -or $Reset -or ($Only -and $Only -notcontains 'par
 if (-not $AgentOnly -and -not $Force -and -not $Only -and -not $Reset -and -not $Uninstall -and (Get-NodeEntry) -and
     -not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
     Write-Error "This machine runs its node with no broker of its own ($nodeTask). Run this with -AgentOnly to keep it that way, or -Force to add a broker here. Nothing has been changed."
+}
+
+# And the other way round: this stops the broker and does not start it again, so a machine with projects of its own would be
+# left with nobody serving them.
+if ($AgentOnly -and -not $Force -and -not $Uninstall -and (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
+    Write-Error "This machine has a broker of its own ($task), and -AgentOnly would stop it and leave its projects with none. To update Parley here, run this without -AgentOnly. If it has no projects of its own, first: parley broker stop, then: parley autostart remove, then this again. Or -Force to go on all the same. Nothing has been changed."
 }
 
 if ($Repositories -and -not $Reset) {

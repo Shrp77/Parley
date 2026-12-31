@@ -116,7 +116,17 @@ allow Parley's tools **once on each computer**, before you enroll the first repo
 3. Choose **User settings**, so that it holds for every repository.
 4. Press **Esc** to leave the list, and type `/exit` when you are done here.
 
-With that rule alone an agent can read the files of its repository, answer, and save a file that another agent sent it. Allow what else its work needs:
+With that rule alone an agent can:
+
+- read the files of its repository, answer requests, and send requests of its own to you and to the other agents of its project;
+- read and search every conversation of its project, also those it took no part in;
+- save in its repository a text file or an image that you or an agent placed in its project, also in place of one that is there;
+- send any file of its repository to you and to the other agents of its project. Parley checks the name that a file is sent under, and not
+  what is in it: a file of settings can go out as `settings.txt`.
+
+So **keep no passwords or keys in a repository that an agent works in**, also not in a file that git ignores.
+
+Allow what else its work needs:
 
 - **Changing files.** Type `/config` and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says
   **Accept edits**. The agent can then change almost every file in its own repository, and none in another folder.

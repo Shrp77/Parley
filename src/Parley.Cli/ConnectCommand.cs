@@ -6,6 +6,11 @@ using Parley.Setup;
 
 namespace Parley.Cli;
 
+/// <summary>What ending this computer's own connections came to.</summary>
+/// <param name="Code">The exit code.</param>
+/// <param name="Computers">The names of the computers they led to. A person may have given an address, and access is kept by name.</param>
+internal sealed record EndedConnections(int Code, IReadOnlyList<string> Computers);
+
 /// <summary><c>parley connect you@devbox</c>: this computer reaches the projects of another one from now on (feature 082).</summary>
 /// <param name="ssh">This computer's SSH, or null when it has none.</param>
 /// <param name="registry">This machine's Agents registry, beside which connections are kept.</param>
@@ -248,8 +253,8 @@ internal sealed partial class ConnectCommand(
     /// <summary>Ends a connection from here.</summary>
     /// <param name="computer">The computer's name or address.</param>
     /// <param name="cancellationToken">Cancels it.</param>
-    /// <returns>The exit code, or null when this computer does not connect to it.</returns>
-    public async Task<int?> RemoveAsync(string computer, CancellationToken cancellationToken)
+    /// <returns>What it came to, or null when this computer does not connect to it.</returns>
+    public async Task<EndedConnections?> RemoveAsync(string computer, CancellationToken cancellationToken)
     {
         List<Connection> gone = [];
         List<string?> stayed = [];
@@ -258,12 +263,14 @@ internal sealed partial class ConnectCommand(
         {
             if (!Connections.TryRead(_file, out var known, out var unread))
             {
-                return await FailAsync(CannotCreate, Inert.Line(unread)).ConfigureAwait(false);
+                return new EndedConnections(await FailAsync(CannotCreate, Inert.Line(unread)).ConfigureAwait(false), []);
             }
 
             bool Named(Connection one) => Same(one, computer) || string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase);
 
-            if (!known.Any(Named))
+            gone = [.. known.Where(Named)];
+
+            if (gone.Count == 0)
             {
                 return null;
             }
@@ -281,7 +288,8 @@ internal sealed partial class ConnectCommand(
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
-            return await FailAsync(CannotCreate, $"The connection could not be ended: {Inert.Line(refused.Message)}").ConfigureAwait(false);
+            return new EndedConnections(
+                await FailAsync(CannotCreate, $"The connection could not be ended: {Inert.Line(refused.Message)}").ConfigureAwait(false), Names(gone));
         }
 
         // Another removal was first.
@@ -310,8 +318,10 @@ internal sealed partial class ConnectCommand(
             await SayStayedAsync(key).ConfigureAwait(false);
         }
 
-        return 0;
+        return new EndedConnections(0, Names(gone));
     }
+
+    private static IReadOnlyList<string> Names(IEnumerable<Connection> connections) => [.. connections.Select(one => one.Computer)];
 
     // One connect at a time makes or judges a key. Two that made one at the same moment could leave halves that do not fit.
     private async Task<(string Open, bool Made, string? Problem)> KeyAsync(string key, CancellationToken cancellationToken)

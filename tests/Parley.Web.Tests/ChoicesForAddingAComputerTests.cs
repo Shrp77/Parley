@@ -184,6 +184,16 @@ public sealed class ChoicesForAddingAComputerTests
         Assert.All(why, one => Assert.Equal(AddChoices.Install, one.Show));
     }
 
+    [Theory]
+    [InlineData(4, "claude")]
+    [InlineData(7, "agy")]
+    public void Where_an_agent_is_allowed_parleys_tools_it_says_that_files_can_be_sent(int step, string agent) =>
+        Assert.Contains(
+            "any file of its repository, to you and to the other agents of its project. So keep no passwords or keys in a repository",
+            string.Join(' ', Everything($"?step={step}&os=windows&into=storefront&had=devbox&folder=C%3A%5Csrc%5Corders&agent={agent}")
+                .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)),
+            StringComparison.Ordinal);
+
     [Fact]
     public void Only_a_computer_with_Claude_Code_is_told_what_to_allow_in_it()
     {

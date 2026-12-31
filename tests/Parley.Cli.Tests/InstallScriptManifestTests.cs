@@ -26,6 +26,21 @@ public sealed class InstallScriptManifestTests
         Assert.Contains("serving every project in", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("install.ps1", "if ($AgentOnly -and -not $Force -and -not $Uninstall -and (Get-ScheduledTask -TaskName $task", "    Stop-Broker\n")]
+    [InlineData("install.sh", "if [ \"$agent_only\" = \"1\" ] && [ \"$force\" = \"0\" ] && [ \"$uninstall\" = \"0\" ] && has_entry \"$task\"; then", "    stop_broker\n")]
+    public void An_agent_only_install_is_refused_before_it_stops_a_broker_that_serves_projects_here(string script, string guard, string stops)
+    {
+        var text = RepositoryFile.Read(script).ReplaceLineEndings("\n");
+        var refused = text.IndexOf(guard, StringComparison.Ordinal);
+
+        Assert.InRange(refused, 0, text.IndexOf(stops, StringComparison.Ordinal));
+        Assert.Contains("This machine has a broker of its own", text[refused..(refused + 400)], StringComparison.Ordinal);
+
+        // Taking the entry out first leaves the broker running with nothing to stop it by (review of 24082045).
+        Assert.Contains("first: parley broker stop, then: parley autostart remove", text[refused..(refused + 600)], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_words_the_scripts_read_are_the_words_the_command_writes()
     {

@@ -128,6 +128,9 @@ These rules hold for every Antigravity session on the machine, not for one agent
 `command(*)` or `--dangerously-skip-permissions`: either lets an agent run anything, with nobody there
 to see it.
 
+**Keep no passwords or keys in a repository that an agent works in.** Parley's own tools let an agent send any file of its repository to
+the other agents of its project: [what they allow](claude-code.md#what-an-agent-may-do-by-itself).
+
 **After every change to `settings.json`, check it.** One typing mistake, such as a missing comma, makes Antigravity ignore
 the whole file: your rules, and the line that chooses request review. So does a comment, or a comma after the last item of a list,
 or saving it as UTF-16, which `>` does in Windows PowerShell. It then goes back to its defaults, which can be `auto`, and an agent

@@ -143,7 +143,7 @@ internal sealed class Ssh : ISsh
     {
         MakeFolderOf(file);
 
-        using var made = Start(_keygen, ["-q", "-t", "ed25519", "-N", string.Empty, "-C", "connection", "-f", file]);
+        using var made = Start(_keygen, ["-q", .. GivenAccess.KeyOptions, "-N", string.Empty, "-C", "connection", "-f", file]);
         made.StandardInput.Close();
 
         var said = await SaidAsync(made, null, cancellationToken).ConfigureAwait(false);

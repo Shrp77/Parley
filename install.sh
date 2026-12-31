@@ -68,7 +68,8 @@
 #                                broker and no broker entry. This machine's node, if
 #                                `parley autostart install --agent-only` registered it, is
 #                                stopped while the tools are replaced and started again. It
-#                                joins every project this machine's agents are in.
+#                                joins every project this machine's agents are in. Refused on
+#                                a machine that has a broker entry, unless --force is given.
 #   ./install.sh --migrate       move this machine's repositories from before the Agents
 #                                registry as part of the install: after the new tools are
 #                                installed and before the broker and node start again, so
@@ -312,6 +313,13 @@ start_node() {
 if [ "$agent_only" = "0" ] && [ "$force" = "0" ] && [ -z "$only" ] && [ "$reset" = "0" ] && [ "$uninstall" = "0" ] \
     && has_entry "$node_task" && ! has_entry "$task"; then
     echo "This machine runs its node with no broker of its own ($node_task). Run this with --agent-only to keep it that way, or --force to add a broker here. Nothing has been changed." >&2
+    exit 64
+fi
+
+# And the other way round: this stops the broker and does not start it again, so a machine with projects of its own would be
+# left with nobody serving them.
+if [ "$agent_only" = "1" ] && [ "$force" = "0" ] && [ "$uninstall" = "0" ] && has_entry "$task"; then
+    echo "This machine has a broker of its own ($task), and --agent-only would stop it and leave its projects with none. To update Parley here, run this without --agent-only. If it has no projects of its own, first: parley broker stop, then: parley autostart remove, then this again. Or --force to go on all the same. Nothing has been changed." >&2
     exit 64
 fi
 

@@ -148,20 +148,55 @@ internal static class AccessHere
         return 0;
     }
 
-    /// <summary>Whether a computer has access here.</summary>
+    /// <summary>Takes a computer's access back, once this computer's own connection to it was looked at.</summary>
+    /// <param name="ended">What ending that connection came to, or null when there was none.</param>
+    /// <param name="typed">What the person typed: its name, or its address.</param>
     /// <param name="keys">Where keys are kept.</param>
-    /// <param name="computer">Its name.</param>
-    /// <returns>Whether it has. False too when that cannot be read.</returns>
-    internal static bool Has(KeysFile keys, string computer)
+    /// <param name="lockFile">What is held while they change.</param>
+    /// <param name="output">Where to say it.</param>
+    /// <param name="error">Where to say what is wrong.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The exit code. Never 0 while access was found and not taken back, or could not be looked up.</returns>
+    /// <remarks>
+    /// Two computers may connect to each other. Then both are ended, and each is said. One that fails does not keep the other from it.
+    /// <b>Access that cannot be looked up is never taken for none</b>: somebody who lost the other computer would think it shut out.
+    /// The command that is said then has its name, because its address leads nowhere once the connection is gone.
+    /// </remarks>
+    internal static async Task<int> RemoveAsWellAsync(
+        EndedConnections? ended, string typed, KeysFile keys, string lockFile, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
+        if (ended is null)
+        {
+            return await RemoveAsync(typed, keys, lockFile, output, error, cancellationToken).ConfigureAwait(false);
+        }
+
+        var names = ended.Computers.Append(typed).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var code = ended.Code;
+
         try
         {
-            return GivenAccess.List(keys.Read()).Any(one => string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase));
+            var given = GivenAccess.List(keys.Read()).Select(one => one.Computer).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            names = [.. names.Where(given.Contains)];
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
-            return false;
+            foreach (var name in ended.Computers.DefaultIfEmpty(typed).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                await error.WriteLineAsync(
+                    $"{Inert.Line(name)} may still be able to connect to this computer. {Refused(keys, refused)} "
+                    + $"To take its access back: parley connect --remove {Inert.Line(name)}").ConfigureAwait(false);
+            }
+
+            return code == 0 ? CannotCreate : code;
         }
+
+        foreach (var name in names)
+        {
+            var taken = await RemoveAsync(name, keys, lockFile, output, error, cancellationToken).ConfigureAwait(false);
+            code = code == 0 ? taken : code;
+        }
+
+        return code;
     }
 
     /// <summary>Takes a computer's access back.</summary>
@@ -187,7 +222,7 @@ internal static class AccessHere
 
         if (taken == 0)
         {
-            await error.WriteLineAsync($"{Inert.Line(computer)} has no access here. `parley connect --list` says who has.").ConfigureAwait(false);
+            await error.WriteLineAsync($"No computer called {Inert.Line(computer)} has access here. `parley connect --list` says who has.").ConfigureAwait(false);
 
             return 1;
         }

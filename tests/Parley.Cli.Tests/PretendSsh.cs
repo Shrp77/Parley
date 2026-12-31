@@ -37,11 +37,11 @@ internal sealed class PretendSsh : ISsh
 
     /// <summary>The closed half of every key it makes, as <c>ssh-keygen</c> writes one as far as Parley reads it.</summary>
     public static string ClosedHalf { get; } =
-        $"-----BEGIN OPENSSH PRIVATE KEY-----\n{Convert.ToBase64String([.. "openssh-key-v1\0"u8, 0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. new byte[32], 0, 0, 0, 4, 1, 2, 3, 4])}\n-----END OPENSSH PRIVATE KEY-----\n";
+        $"-----BEGIN OPENSSH PRIVATE KEY-----\n{Convert.ToBase64String([.. "openssh-key-v1\0"u8, 0, 0, 0, 19, .. "ecdsa-sha2-nistp384"u8, 0, 0, 0, 8, .. "nistp384"u8, 0, 0, 0, 97, 4, .. new byte[96], 0, 0, 0, 4, 1, 2, 3, 4])}\n-----END OPENSSH PRIVATE KEY-----\n";
 
     /// <summary>The open half of every key it makes.</summary>
     public static string OpenHalf { get; } =
-        $"ssh-ed25519 {Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. new byte[32]])} parley";
+        $"ecdsa-sha2-nistp384 {Convert.ToBase64String([0, 0, 0, 19, .. "ecdsa-sha2-nistp384"u8, 0, 0, 0, 8, .. "nistp384"u8, 0, 0, 0, 97, 4, .. new byte[96]])} parley";
 
     /// <summary>How many keys were made.</summary>
     public int Made => _made;

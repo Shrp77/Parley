@@ -36,8 +36,9 @@ public readonly record struct ExpectedMemory(long Bytes, TimeSpan For, bool Lear
 /// <para>
 /// <b>What needs less may pass what needs more</b>, or a large build with no room for it would hold a small test that has room.
 /// For every other <see cref="Passed"/> nothing passes, so that a row of small ones cannot keep it waiting for ever, and one that
-/// never gets its room cannot stop the machine. The turns are the whole queue's, counted from what has waited longest: were each
-/// to have its own, two that began at other times could leave no moment for anything else.
+/// never gets its room cannot stop the machine. The turns are the whole queue's, counted from when it last began to fill: were each
+/// to have its own, two that began at other times could leave no moment for anything else, and were they counted from the oldest
+/// that waits, one that leaves would move them.
 /// </para>
 /// </remarks>
 public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Func<long, MemoryLimits>? limits = null)
@@ -49,6 +50,9 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
     private readonly List<(WaitingWork Work, Func<Task> Go, ExpectedMemory Expects, Func<bool>? Wanted)> _waiting = [];
     private readonly List<(DateTimeOffset Until, ExpectedMemory Work)> _counted = [];
     private readonly Func<long, MemoryLimits> _limits = limits ?? MemoryLimits.For;
+
+    // When the first of those that wait came to an empty queue. It may have left since.
+    private DateTimeOffset _filledSince;
 
     /// <summary>What waits, in the order it is looked at: a small one may go before a large one that has no room.</summary>
     public IReadOnlyList<WaitingWork> Waiting
@@ -107,7 +111,9 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
 
             if (!HasRoom(expected, left, goingOn: _waiting.Count > 0) || !MayPassAll(expected, left))
             {
-                _waiting.Add((new WaitingWork(key, clock.GetUtcNow(), fromPerson), go, expected, wanted));
+                var since = clock.GetUtcNow();
+                _filledSince = _waiting.Count == 0 ? since : _filledSince;
+                _waiting.Add((new WaitingWork(key, since, fromPerson), go, expected, wanted));
 
                 return false;
             }
@@ -257,7 +263,7 @@ public sealed class WorkQueue(Func<MachineMemory?> read, TimeProvider clock, Fun
                 Math.Max(limits.HoldBelow, totalBytes / 5 * 2)));
     }
 
-    private bool MayPass() => _waiting.Count == 0 || (long)((clock.GetUtcNow() - _waiting.Min(entry => entry.Work.SinceUtc)) / Passed) % 2 == 0;
+    private bool MayPass() => _waiting.Count == 0 || (long)((clock.GetUtcNow() - _filledSince) / Passed) % 2 == 0;
 
     // Only what needs less than each that waits: of two that need the same, the one that asked first goes first.
     private bool MayPassAll(ExpectedMemory work, MachineMemory? left) => left is not { } memory || (MayPass() && _waiting.All(entry =>
