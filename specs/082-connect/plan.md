@@ -36,7 +36,7 @@ keeping every other line byte for byte.
 
 **D7. What is checked.** Account and computer: letters, digits, dot, hyphen, underscore, and a domain before the account; never a hyphen first, because SSH would take it for an option.
 The answer: at most 64 KB, one JSON line after whatever a sign-in prints, names that are project names, ports from 1024 to 65535, at most 100. The key given to `--accept`: one line,
-`ecdsa-sha2-nistp384`, its base64 exact, nothing else. The key was `ssh-ed25519` until 0.90.1: NIST disallows it after 2027, and SSH has no post-quantum key yet.
+`ecdsa-sha2-nistp384`, its base64 exact, nothing else. The key was `ssh-ed25519` until 0.90.1: NIST disallows it after 2027, and SSH's post-quantum keys (OpenSSH 10.6) are too new to count on.
 
 **D8. SSH is the system's own `ssh`**, started with an argument list and never through a shell. Its own questions, the fingerprint and the password, go straight to the person's terminal. The node's
 runs with `BatchMode=yes`, `ExitOnForwardFailure=yes`, `ServerAliveInterval=15`, only that key, and no configuration of the person's that could add a port.
