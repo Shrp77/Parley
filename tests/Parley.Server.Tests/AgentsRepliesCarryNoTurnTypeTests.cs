@@ -19,7 +19,10 @@ public sealed class AgentsRepliesCarryNoTurnTypeTests
 {
     // RunningTask, TaskKind and BackgroundTaskRow since 043 named each background task (SPEC.md §11.6).
     private static readonly string[] Forbidden =
-        ["turn", "permission_denial", "permission_refus", "background", "working", "busy", "runningtask", "taskkind"];
+        ["turn", "permission_denial", "permission_refus", "background", "working", "busy", "runningtask", "taskkind",
+
+        // How a machine's memory stands names the programs a person runs (feature 081). MemoryWait alone is an agent's: its own.
+        "memoryreport", "memoryholder", "memorywaiter", "memorypoint", "memorykind", "memorycount"];
 
     [Fact]
     public void No_reply_the_Agents_service_gives_holds_a_turn_type()
@@ -45,6 +48,16 @@ public sealed class AgentsRepliesCarryNoTurnTypeTests
 
         Assert.Contains(found, where => where.EndsWith(":TurnStarted", StringComparison.Ordinal));
         Assert.Contains(found, where => where.EndsWith(":BackgroundWork", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_persons_own_read_of_a_machines_memory_does_hold_its_types()
+    {
+        var found = new List<string>();
+
+        Walk(Wire.DescribeMemoryReply.Descriptor, "DescribeMemory", new HashSet<string>(StringComparer.Ordinal), found);
+
+        Assert.Equal(["MemoryReport", "MemoryCount", "MemoryWaiter", "MemoryHolder", "MemoryPoint", "MemoryKind"], found.Select(where => where[(where.IndexOf(':', StringComparison.Ordinal) + 1)..]));
     }
 
     private static void Walk(MessageDescriptor message, string path, HashSet<string> seen, List<string> found)

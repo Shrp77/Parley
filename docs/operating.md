@@ -157,7 +157,7 @@ window narrower than 1200 pixels, pressing the handle opens the whole menu over 
 instead, and that is not remembered.
 
 On a phone the menu is a bar along the bottom of the screen, with your main places on it
-(three, or four inside a project) and *More* holding the rest.
+(four) and *More* holding the rest.
 
 **Times are yours.** Every date and time is in the time zone of the device you are using, written the way its browser
 writes them, with a 12-hour or a 24-hour clock. The computer running Parley may be somewhere else; that makes no
@@ -189,6 +189,8 @@ script, the commands stay in the side menu.
 - **Projects** is where the console opens: a grid of your projects. Each row says whether its
   broker is answering, how many agents it has and how many are running, and how many
   conversations. Open a row for its address and any warnings. You can create a project here.
+- **Computers** shows how the memory of each computer stands and what waits for it. See
+  [When the computer is short of memory](#when-the-computer-is-short-of-memory).
 - **All Agents** lists every agent in every project, one line each. Its *Held-up work* view
   lists every stalled agent and each exchange it owes: where it is, who asked, what, and how long
   ago. Some work may no longer matter, so each piece offers its conversation, moving it, or
@@ -823,23 +825,34 @@ Parley starts nothing new. It says so where you see the agent:
 > orders is waiting for memory since 19:20. 2.0 GB is left for new work and it needs 8.0 GB.
 
 **You do not have to do anything.** What already runs keeps running and is never paused. As work finishes and memory comes back,
-Parley starts what waits, one at a time, and what you asked for goes first.
+Parley starts what waits, one at a time, and what you asked for goes first. Small work may go ahead of large work that has no room yet, but
+not for more than ten minutes at a stretch.
 
 For example, three agents are each running tests and you send a fourth one a request. The fourth waits. When one of the
 test runs ends, the fourth starts by itself.
 
+- **Want to see why?** Open **Computers** in the web console's menu, or press **See memory** where it stands beside the wait. It shows how much memory is
+  left, what waits and in which order, which programs have reserved the most, and the last hour or day as a graph. It also lists
+  what each kind of work usually takes. If one has changed a lot, such as a test suite you split in two, press **Forget** beside it and
+  Parley measures it again. In the terminal, press Enter on the agent's row and choose *See memory* for the amounts and what waits. Its
+  *What work usually takes* lists the kinds, and choosing one forgets it.
 - **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
 - **Agents ask before heavy work as well.** Before a build, a test run, a container or a helper agent, an agent's session asks
   Parley whether there is room. If there is not, it is told to do something else, and Parley wakes it when there is, and keeps a place for it for ten minutes. Its helper agents cannot use that place. A session you
   opened yourself cannot be woken, so it tries again later. This needs the Parley plugin.
+- **Parley learns what each kind of command takes.** At first it sets 3 GB aside for every build or test run. After a kind has run
+  three times in a repository, such as `go test` or `dotnet build`, it goes by what those runs really took. So a small test
+  soon starts where a large build still waits. It keeps the kind and the amounts, never the command itself, in `memory-use.json`
+  beside the node's settings. To have it learn everything again, delete that file and start Parley again.
 - **If it waits though nothing else runs**, other programs hold the memory. Close some, or lower the amount below.
 - **On Windows, what is left is what Windows can still promise to programs**, which can be far less than the free memory that Task
   Manager shows first. It is under *Committed* on Task Manager's Performance page. What Parley has just started counts as
   taken for up to a minute.
 - **On a Mac, Parley cannot read this yet**, so nothing waits there.
-- **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. To choose it
+- **How much is kept free** is a tenth of the computer's memory, at least 4 GB and never more than a quarter. Work that Parley
+  has measured can wait at another amount: a small test goes at less, and a large build needs more. To choose the amount
   yourself, set `PARLEY_HOLD_BELOW_GB` to a number of gigabytes, or to `0` to turn this off, and start Parley again. A number
   above half the computer's memory counts as half. On Linux, run `systemctl --user edit parley-broker`, add these two lines, and save (on a
   machine set up with `--agent-only` the name is `parley-node`):
@@ -977,6 +990,8 @@ timezone, sortable either way.
   working. The count of what is hidden stays on screen,
   because an archived conversation goes on receiving messages, and a message does not un-archive
   it.
+  **Archiving doesn't keep a conversation.** The messages of one with no open work are deleted after three quiet days,
+  archived or not. [Retention](configuration.md#retention) says how to keep them longer.
 - **Several at once**, in the web console's conversation list. Tick the rows you mean, then:
   - *Archive selected* or *Bring back selected*. One click each, because one undoes the other.
   - *Archive all closed* files every conversation in the project with no tag that

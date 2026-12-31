@@ -24,8 +24,16 @@ internal sealed class MemoryGate
     private readonly WorkQueue _queue;
     private readonly Lock _releasing = new();
     private readonly Dictionary<string, Told> _told = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, long> _rooms = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Room> _rooms = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<CommandWatch, int> _watched = new();
     private bool _runs;
+    private int _kept;
+
+    // Not 0 once work has begun to wait since the last reading: a wait shorter than the time between two still shows.
+    private int _heldSince;
+
+    // Why what was learnt could not be kept, as it was last said, or null.
+    private string? _unkept;
 
     // From the clock, so a node that starts again is never behind what the one before it said.
     private long _sequence = DateTimeOffset.UtcNow.Ticks;
@@ -57,7 +65,132 @@ internal sealed class MemoryGate
     /// <summary>How long an agent told that there is room has to start its command before it must ask again.</summary>
     internal TimeSpan RoomKept { get; set; } = TimeSpan.FromMinutes(10);
 
-    /// <summary>What waits, in the order it will go.</summary>
+    /// <summary>What each kind of command was measured to take here.</summary>
+    internal LearntMemory Learnt { get; set; } = new();
+
+    /// <summary>Keeps what is learnt in a file beside the node's own configuration, and reads what is there. Once: one machine has one.</summary>
+    /// <param name="configuration">The node's configuration file.</param>
+    internal void KeepLearntBeside(string configuration)
+    {
+        if (Interlocked.Exchange(ref _kept, 1) == 0)
+        {
+            Learnt = new LearntMemory(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(configuration))!, "memory-use.json"));
+            _ = RememberAsync(new WeakReference<MemoryGate>(this));
+        }
+    }
+
+    /// <summary>What this machine's memory was, for a person to see.</summary>
+    internal MemoryHistory History { get; } = new();
+
+    // It ends with the gate, which ends with the agents it is for: no one project may end it, because the machine's node goes on.
+    private static async Task RememberAsync(WeakReference<MemoryGate> of)
+    {
+        while (Note(of))
+        {
+            await Task.Delay(MemoryHistory.Every).ConfigureAwait(false);
+        }
+
+        // Its own method, so that nothing here holds the gate while it waits.
+        static bool Note(WeakReference<MemoryGate> of)
+        {
+            if (!of.TryGetTarget(out var gate))
+            {
+                return false;
+            }
+
+            gate.Remember();
+
+            return true;
+        }
+    }
+
+    /// <summary>Takes one reading into <see cref="History"/>. Where memory cannot be read there is none, and so a gap.</summary>
+    internal void Remember()
+    {
+        if (_queue.Left() is { } memory)
+        {
+            History.Add(new MemoryPoint(
+                DateTimeOffset.UtcNow, memory.FreeBytes, memory.AvailableRamBytes, Volatile.Read(ref _heldSince) > 0 || _queue.Waiting.Count > 0));
+            Volatile.Write(ref _heldSince, 0);
+        }
+    }
+
+    /// <summary>The most points a report carries.</summary>
+    internal const int MostPoints = 180;
+
+    /// <summary>This machine's memory as it is now, for the person who asked (feature 081).</summary>
+    /// <param name="over">How far back its readings go.</param>
+    /// <param name="agents">The processes of the agents this node runs.</param>
+    /// <param name="project">The project whose broker asks, or null. What waits for another is counted and not named.</param>
+    /// <returns>The report. Where memory cannot be read it says so, and what waits is empty because nothing is held there.</returns>
+    internal MemoryReport Report(TimeSpan over, IReadOnlyCollection<int> agents, string? project)
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        if (Read() is not { } memory)
+        {
+            return new MemoryReport(now, MemoryCount.NotRead, 0, 0, 0, 0, 0, 0, 0, ExpectedMemory.Command.Bytes, LearntMemory.RunsNeeded);
+        }
+
+        // Of the same reading, or what programs took between two would show as set aside.
+        var left = _queue.Left(memory);
+        var limits = _limits(memory.TotalBytes);
+
+        return new MemoryReport(
+            now,
+            OperatingSystem.IsWindows() ? MemoryCount.Promised : MemoryCount.AvailableAndSwap,
+            memory.TotalBytes,
+            left.FreeBytes,
+            Math.Max(0, memory.FreeBytes - left.FreeBytes),
+            memory.RamBytes,
+            memory.AvailableRamBytes,
+            limits.HoldBelow,
+            limits.ReleaseAt,
+            ExpectedMemory.Command.Bytes,
+            LearntMemory.RunsNeeded)
+        {
+            Waiting = [.. _queue.Waiting.Select(work => WaiterOf(work, memory.TotalBytes, project)).OfType<MemoryWaiter>()],
+            Holders = MemoryHolders.Largest(ProcessTree.List(), ProcessTree.Reserved, agents),
+            Points = History.Over(now, over, MostPoints),
+            Kinds =
+            [
+                .. Learnt.Kinds
+                    .Select(kind => new MemoryKind(
+                        kind.Kind, kind.Repository, Learnt.Expected(kind.Kind, kind.Repository, memory.TotalBytes).Bytes, kind.Runs.Count, kind.Known))
+                    .OrderByDescending(kind => kind.Known)
+                    .ThenByDescending(kind => kind.SetsAsideBytes)
+                    .ThenBy(kind => kind.Kind, StringComparer.Ordinal)
+                    .Take(MostKinds),
+            ],
+        };
+    }
+
+    // Far more than a person reads, and far under what one message of the wire carries.
+    private const int MostKinds = 100;
+
+    // Null when it went while the list was read.
+    private MemoryWaiter? WaiterOf(WaitingWork work, long totalBytes, string? project)
+    {
+        if (_queue.ExpectedFor(work.Key) is not { } expects)
+        {
+            return null;
+        }
+
+        var of = OfAgent(work.Key);
+        var its = Key(string.Empty, project);
+
+        return new MemoryWaiter(
+            of.StartsWith(its, StringComparison.Ordinal) ? of[its.Length..] : string.Empty, work.SinceUtc, _queue.NeededFor(work.Key, totalBytes), expects.Kind ?? string.Empty, expects.Bytes, expects.Learnt,
+            Command: of != work.Key);
+    }
+
+    /// <summary>How a command is watched. Tests replace it.</summary>
+    internal Func<CommandWatch> Watching { get; set; } = static () => new CommandWatch();
+
+    /// <summary>How often a command that runs is looked at.</summary>
+    internal TimeSpan LooksEvery { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>What waits, in the order it is looked at: a small one may go before a large one that has no room.</summary>
     internal IReadOnlyList<WaitingWork> Waiting => _queue.Waiting;
 
     /// <summary>The gate for a table of running agents.</summary>
@@ -95,16 +228,25 @@ internal sealed class MemoryGate
     /// <param name="opened">Whether a session a person opened asks: it waits beside the agent's own process, never in its place.</param>
     /// <param name="helper">Whether a sub-agent asks. It waits as its agent does, and never takes the place kept for its agent, which was
     /// told to run its own command and would find the place gone.</param>
+    /// <param name="kind">The kind of command, such as <c>dotnet test</c>, or null when the hook did not say.</param>
+    /// <param name="process">The agent's process, whose next command is measured, or 0 when this node does not run it.</param>
     /// <returns>Null when it may start now, or how much there is and how much it needs.</returns>
     internal async Task<MemoryWait?> AskRoomAsync(
         string agent, string? project, Func<Task> wake, Func<MemoryWait?, long, Task> tell, TextWriter output,
-        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false, bool helper = false)
+        CancellationToken cancellationToken, Func<bool>? wanted = null, bool opened = false, bool helper = false, string? kind = null, int process = 0)
     {
         var key = Key(agent, project) + (opened ? OpenedSuffix : CommandSuffix);
 
-        // It waited its turn already, so it does not wait a second time for the same command.
-        if (!helper && _rooms.TryRemove(key, out var kept) && Environment.TickCount64 < kept)
+        var watch = Watching();
+        var expected = Learnt.Expected(kind, RoleOf(agent), Read()?.TotalBytes ?? 0) with { Taken = () => watch.Taken, Kind = kind };
+
+        // It waited its turn already, so it does not wait a second time for the same command, or for one that takes no more. A larger
+        // one was never given that room, and leaves the place for the command it was kept for.
+        if (!helper && _rooms.TryGetValue(key, out var kept) && (kept.For.Kind == kind || expected.Bytes <= kept.For.Bytes)
+            && _rooms.TryRemove(KeyValuePair.Create(key, kept)) && Environment.TickCount64 < kept.Until)
         {
+            Measure(kept.Watch, agent, kind, process, output);
+
             return null;
         }
 
@@ -114,11 +256,11 @@ internal sealed class MemoryGate
             person: false,
             () =>
             {
-                _rooms[key] = Environment.TickCount64 + (long)RoomKept.TotalMilliseconds;
+                _rooms[key] = new Room(Environment.TickCount64 + (long)RoomKept.TotalMilliseconds, watch, expected);
 
                 return wake();
             },
-            ExpectedMemory.Command,
+            expected,
 
             // Let through as it asks: it is told by the answer, and a turn for it would be one too many.
             now: static () => Task.CompletedTask,
@@ -126,6 +268,8 @@ internal sealed class MemoryGate
 
         if (may)
         {
+            Measure(watch, agent, kind, process, output);
+
             return null;
         }
 
@@ -133,6 +277,51 @@ internal sealed class MemoryGate
 
         // Gone from the queue already: there was room meanwhile, and asking again finds it kept.
         return work is not null ? WaitOf(work) : null;
+    }
+
+    // One agent is one repository on a machine, and its role is the name that stays the same in every project.
+    private static string RoleOf(string agent) => agent.Split('@')[0];
+
+    // Never waited for: the command runs while it is watched, and a watch that fails must stop nothing.
+    private void Measure(CommandWatch watch, string agent, string? kind, int process, TextWriter output)
+    {
+        if (kind is null || !watch.Begin(process))
+        {
+            return;
+        }
+
+        _watched[watch] = process;
+        _ = WatchAsync();
+
+        async Task WatchAsync()
+        {
+            try
+            {
+                do
+                {
+                    await Task.Delay(LooksEvery).ConfigureAwait(false);
+                }
+                while (watch.Look([.. _watched.Where(one => one.Value == process && one.Key != watch).Select(one => one.Key.Command)]));
+
+                Learnt.Ran(kind, RoleOf(agent), watch.Most);
+
+                // Once, and again only when it was put right in between.
+                if (Learnt.Problem is var unkept && Interlocked.Exchange(ref _unkept, unkept) != unkept && unkept is not null)
+                {
+                    await output.WriteLineAsync($"  {unkept}").ConfigureAwait(false);
+                }
+            }
+#pragma warning disable CA1031 // What cannot be measured is not learnt, and the command goes on.
+            catch (Exception)
+            {
+                // The first guess stands.
+            }
+#pragma warning restore CA1031
+            finally
+            {
+                _ = _watched.TryRemove(watch, out _);
+            }
+        }
     }
 
     private async Task<bool> AskAsync(
@@ -145,6 +334,8 @@ internal sealed class MemoryGate
         {
             return true;
         }
+
+        Volatile.Write(ref _heldSince, 1);
 
         lock (_told)
         {
@@ -166,7 +357,7 @@ internal sealed class MemoryGate
 
         if (!waited)
         {
-            await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said()}").ConfigureAwait(false);
+            await output.WriteLineAsync($"  {Inert.Line(agent)}: {state}. {Said(key)}").ConfigureAwait(false);
         }
 
         return false;
@@ -302,7 +493,7 @@ internal sealed class MemoryGate
     private static string Named(string key) => Inert.Line(OfAgent(key)[(key.IndexOf('/', StringComparison.Ordinal) + 1)..]);
 
     private MemoryWait? WaitOf(WaitingWork work) => _queue.Left() is { } memory
-        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _limits(memory.TotalBytes).ReleaseAt, IsOpened(work.Key))
+        ? new MemoryWait(work.SinceUtc, memory.FreeBytes, _queue.NeededFor(work.Key, memory.TotalBytes), IsOpened(work.Key))
         : null;
 
     /// <summary>Tells a broker how one piece of work stands now.</summary>
@@ -363,19 +554,18 @@ internal sealed class MemoryGate
 
     private static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture);
 
+    /// <summary>The place kept for a command that waited: until when, what watches it, and what it was let through for.</summary>
+    private sealed record Room(long Until, CommandWatch Watch, ExpectedMemory For);
+
     /// <summary>How to tell one piece of work's broker, and what it was last told.</summary>
     private sealed record Told(
         Func<MemoryWait?, long, Task> Tell, TextWriter Output, CancellationToken Ends, MemoryWait? Wait = null, long At = 0);
 
-    private string Said()
-    {
-        if (_queue.Left() is not { } memory)
-        {
-            return string.Empty;
-        }
-
-        return $"{Gigabytes(memory.FreeBytes)} GB is left for new work, and it goes on at {Gigabytes(_limits(memory.TotalBytes).ReleaseAt)} GB.";
-    }
+    /// <summary>What is left, for the log.</summary>
+    /// <param name="waits">What waits, so that the amount it goes on at is said too, or null for work that goes on.</param>
+    private string Said(string? waits = null) => _queue.Left() is not { } memory ? string.Empty
+        : $"{Gigabytes(memory.FreeBytes)} GB is left for new work"
+            + (waits is null ? "." : $", and it goes on at {Gigabytes(_queue.NeededFor(waits, memory.TotalBytes))} GB.");
 
     /// <summary>Lets work go, one at a time, until nothing waits.</summary>
     /// <remarks><b>It ends with the queue and with no project</b>: the queue is the machine's, and one project ending must not leave

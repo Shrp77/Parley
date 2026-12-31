@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Parley.Web.Tests;
 
-/// <summary>On a phone the rail is a bar along the bottom: four places and More inside a project, three outside.</summary>
+/// <summary>On a phone the rail is a bar along the bottom: four places and More, inside a project and outside.</summary>
 /// <remarks>
 /// <b>Feature 042, the UI contract's compact class.</b> Every place the rail offers must be reachable on a phone, on the
 /// bar or under More, and exactly one of the two, or a place is lost or offered twice. The bar keeps the page's order, so
@@ -19,16 +19,16 @@ public sealed class TheBottomBarTests
 
         Assert.Equal(["/", "/Inbox", "/Projects/Agents?project=alpha", "/?tab=agents&project=alpha"], OnTheBar(page));
         Assert.Equal(
-            ["/?tab=agents", "/Roadmaps?project=alpha", "/Projects/Files?project=alpha", "/Projects/Health?project=alpha", "/Projects/Settings?project=alpha", "/Settings"],
+            ["/?tab=agents", "/Computers", "/Roadmaps?project=alpha", "/Projects/Files?project=alpha", "/Projects/Health?project=alpha", "/Projects/Settings?project=alpha", "/Settings"],
             UnderMore(page));
     }
 
     [Fact]
-    public async Task Outside_a_project_the_bar_holds_three_places_and_more_holds_the_settings()
+    public async Task Outside_a_project_the_bar_holds_four_places_and_more_holds_the_settings()
     {
         var page = await PageAsync("/Inbox");
 
-        Assert.Equal(["/", "/?tab=agents", "/Inbox"], OnTheBar(page));
+        Assert.Equal(["/", "/?tab=agents", "/Inbox", "/Computers"], OnTheBar(page));
         Assert.Equal(["/Settings"], UnderMore(page));
     }
 

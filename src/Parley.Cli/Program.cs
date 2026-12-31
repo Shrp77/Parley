@@ -1745,11 +1745,11 @@ if (verb == "waiting" && rest.Length == 0)
 }
 
 // Asked by the plugin's hook before a heavy command. Silent whenever the command may run.
-if (verb == "room" && (rest.Length == 0 || rest is [RoomHere.SubAgentFlag]))
+if (verb == "room" && RoomHere.TryRead(rest, out var fromSubAgent, out var kindOfCommand))
 {
     return await RoomHere.RunAsync(
         RepositoryAgent.Read(Environment.CurrentDirectory, resolvedNodeConfig.Value, configuredProjects, out _), Console.Out,
-        Environment.GetEnvironmentVariable(LaunchToken.Variable), subAgent: rest.Length == 1).ConfigureAwait(false);
+        Environment.GetEnvironmentVariable(LaunchToken.Variable), fromSubAgent, kindOfCommand).ConfigureAwait(false);
 }
 
 // **The project a command acts on comes from its context**, in this order: --project; PARLEY_PROJECT, which `parley use`

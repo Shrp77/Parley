@@ -15,6 +15,8 @@ public sealed class TheToolTakesWhatTheHookAsksTests : IDisposable
     [Theory]
     [InlineData(0, "room")]
     [InlineData(0, "room", "--sub-agent")]
+    [InlineData(0, "room", "--kind", "dotnet test")]
+    [InlineData(0, "room", "--sub-agent", "--kind", "dotnet test")]
     [InlineData(64, "room", "--sub-agents")]
     [InlineData(64, "waiting", "--sub-agent")]
     public async Task The_question_of_a_sub_agent_is_taken_and_anything_else_is_refused(int exit, params string[] words)

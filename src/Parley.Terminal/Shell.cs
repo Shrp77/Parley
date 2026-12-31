@@ -2664,6 +2664,7 @@ internal sealed partial class Shell : Window
             if (Agents.SelectedStanding is { Retired: false } && !Facilitation.Is(name))
             {
                 entries.Add((CoordinatorTitle, CoordinateSelected));
+                entries.Add((MemoryHolds.See, () => ShowMemory(name.Machine)));
             }
 
             if (Agents.SelectedStanding is { Retired: false } active)
@@ -2755,6 +2756,78 @@ internal sealed partial class Shell : Window
                 Room.Address(draft.Recipients);
             }
         });
+    }
+
+    /// <summary>Says how the memory of a computer stands and what waits for it, as the web console's Computers page does.</summary>
+    /// <param name="machine">The computer.</param>
+    /// <returns>When it is being asked.</returns>
+    private Task ShowMemory(string machine)
+    {
+        if (App is not { } app)
+        {
+            return Task.CompletedTask;
+        }
+
+        Said = $"Asking {machine}...";
+
+        Queue(async token =>
+        {
+            // Every project that shares the computer, because a node names to each broker only that project's own work.
+            var (all, _) = await Computers.ReadMemoryAsync(_directory, TimeSpan.FromHours(1), token).ConfigureAwait(false);
+
+            if (all.FirstOrDefault(one => string.Equals(one.Name, machine, StringComparison.OrdinalIgnoreCase)) is not { } computer)
+            {
+                Said = $"{machine} could not be read.";
+
+                return;
+            }
+
+            const string Learnt = "What work usually takes";
+            IReadOnlyList<MemoryKind> kinds = computer.Report is { Count: not MemoryCount.NotRead } report ? report.Kinds : [];
+            var says = Prompting.Choose(
+                $"Memory on {computer.Name}",
+                string.Join('\n', MemoryWords.Lines(computer).Select(line => Safe.Text(line))),
+                kinds.Count > 0 ? ["Close", Learnt] : ["Close"]);
+
+            Said = string.Empty;
+
+            var opened = Prompting.Open(app, says);
+
+            says.Done += (_, chosen) =>
+            {
+                Prompting.Close(app, opened);
+
+                if (chosen == Learnt)
+                {
+                    ShowKinds(app, computer.Name, kinds, computer.Report!.RunsNeeded);
+                }
+            };
+        });
+
+        return Task.CompletedTask;
+    }
+
+    // Choosing one has the computer forget it, as Forget on the web console's page does. Nothing is lost by it but the measuring.
+    private void ShowKinds(IApplication app, string machine, IReadOnlyList<MemoryKind> kinds, int needed)
+    {
+        var offered = kinds.DistinctBy(Says).ToDictionary(Says, StringComparer.Ordinal);
+        var menu = Prompting.Choose(
+            $"What work usually takes on {machine}",
+            "Choose one to have it forgotten, when it has changed a lot. Parley then measures it again.",
+            [Prompting.Cancel, .. offered.Keys]);
+        var opened = Prompting.Open(app, menu);
+
+        menu.Done += (_, chosen) =>
+        {
+            Prompting.Close(app, opened);
+
+            if (chosen is not null && offered.TryGetValue(chosen, out var kind))
+            {
+                Queue(async token => Said = Safe.Text(await Computers.ForgetKindAsync(_directory, machine, kind, token).ConfigureAwait(false)));
+            }
+        };
+
+        string Says(MemoryKind kind) => Safe.Text(MemoryWords.Takes(kind, needed));
     }
 
     /// <summary>Lets this agent's work go on though its machine is short of memory, once the person has read what that comes to.</summary>

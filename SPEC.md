@@ -1,6 +1,6 @@
 ﻿# Parley Protocol Specification
 
-**Version:** 0.40
+**Version:** 0.41
 **Status:** Unstable. Breaking changes expected before 1.0.
 **License:** Apache-2.0
 
@@ -4387,6 +4387,8 @@ other could.
 | `start(agent, broker_run?, anyway?, end_stop_only?)` | End the person's stop of the agent, or a safe restart's hold on it (§14), and ask a node that can resolve this agent's name to a checkout in its Agents registry (§12) to launch it now, rather than waiting for a question to arrive. Returns whether a node accepted the request, and, where the node read the agent's checkout and found it not set up (§11.6), why: then nothing was launched. The broker waits up to five seconds for that reading, and answers without it after that. The agent registers itself on attaching, exactly as §12.3 permits — this operation causes a launch and never a registration. Refused for the person seat: nothing starts a person. Refused for an agent open outside Parley (§11.7): a second process in one checkout is two models editing it. Refused while the agent's repository is being moved (§14). Where it ended a stop it says so, even where nothing could be launched: an agent open outside Parley goes on as it is, and is no longer stopped. With `end_stop_only` it ends the stop and asks for a launch only if work or mail waits: a surface asks that of every project but one, because one process serves them all (§11.6) and each launch asked for buys a turn. `registry()` says which run of the broker answered, a value new at each start of it, and a caller that acted on that answer may name the run here: any other run refuses, since an agent that outlived the last broker reads as not running until it attaches to this one. A broker that has begun to stop refuses both, because it no longer knows who is attached. Where the start waits for memory (§11.6) it says so, with the amounts. With `anyway` it starts nothing new and ends no stop or hold: it lets through what already waits for memory for the agent, and says whether anything did. That is allowed for an agent open outside Parley, since only a command of its own session can be waiting, and `broker_run` is not looked at, because a broker that started again holds no such wait until the node tells it of one that still stands. |
 | `stop(agent, now?)` | Stop the agent until the person starts it (§14). Recorded first, in the agent's row (`held_for`, §9), and then its node is asked to end its process: once its current turn is over, however long that takes, or with `now` at once, giving it about ten seconds to go (§11.1). Nothing but `start` starts it again: not work, not a message, not a start of the broker. What it owes stays owed, and a message for it is stored and its sender told that it is stopped. Returns whether it was newly stopped, and what became of its process: asked to end, not running, open outside Parley (§11.7), left running by a node that is gone (which only `kill` ends), or no node joined; the stop stands in each. Asked again it is sent to the node again, so one that was waited for can be cut off. A start that waited for memory is taken back (§11.6). One whose process is in a turn with no session attached is asked too. Refused for the person seat and the facilitator, and for a name nothing has registered under. **A stop is the agent's, not a project's**, and a broker records it in its own project, so a surface stops the agent in each project that lists the same repository identifier on the same machine (§4.1.1), under that project's name for it, and names any it could not reach. The node starts the agent for no project while one of the brokers it has reached says that it is stopped. The person's alone: the `Agents` service carries no such operation. |
 | `carry_on(agent)` | Take back a stop of an agent that is still working: the stop ends and its node lets the turn, and the process, go on. False when it is not stopped, or when nothing of it runs any more: that is `start`'s. Where the turn ended as this arrived the process goes all the same, and the agent is started again if anything waits for it. |
+| `describe_memory(machine, minutes?)` | How a machine's memory stands, asked of its node now (§11.6), with its readings of the last hour, or of up to a day. Says that nothing answered when no node is joined from there or none did within five seconds. Changes nothing, and nothing of the answer is kept. |
+| `forget_memory(machine, kind, repository)` | Have a machine forget what it learnt of a kind of command in a repository (§11.6), so that the first guess is set aside for it until it has been measured again. Returns whether anything was known, and says apart that nothing answered. Changes nothing that runs or waits now. |
 | `hold(agent)` | Keep an agent from being started until the broker next starts, which is what a safe restart of the broker does to every agent first (§14). Its node is asked to end its process once its turn is over. It is not the person's stop, never replaces one, and is not shown as one. Answers as `stop` does. |
 | `release(agent)` | End a `hold` of a safe restart that was given up. Returns whether one stood; the person's stop is left as it was. The agent is asked to start if it owes open work and the resume policy allows (§14), or if anything waits for it that it has not collected. |
 | `restart(agent, now?)` | End the process as `stop` does, with `now` too, and start it again with its launch configuration read afresh. False, and nothing started, when it is not running: that is `start`'s. The agent is not stopped by it. Refused for the person seat and the facilitator, for an agent open outside Parley or left running by a node that is gone, for one whose machine has no node joined that can start it, and for a stopped one, or one that is held or being moved (§14): a stopped agent is started instead. Not made, with the reason returned as `start` returns it, when the checkout is no longer set up (§11.6). |
@@ -5020,10 +5022,13 @@ its node counts before it adds.
 - **Only new work waits.** A start, a turn, and a heavy command that an agent is about to run wait. Work that already runs is
   never paused or ended for memory.
 - **One queue for the machine**, however many projects its node is in. What a person asked for goes first, then by when it asked.
+  **What needs less may pass what needs more**, when there is room for the one and not for the other: a small test does not wait
+  behind a large build. For ten minutes work may pass, then for ten minutes nothing does, and so on by
+  turns, one turn for the whole queue, counted from what has waited longest: so a row of small ones cannot keep it waiting for ever, and one that never gets its room cannot stop the machine.
   One is let through at a time, and each counts for what it is expected to take until a reading can show it, so that several do
   not pass on one reading.
 - **Held below an amount, and let through only when there is clearly more.** The amount is a tenth of the machine's memory, at
-  least 4 GB and at most a quarter of it, and the first in the queue goes once a quarter more than that is free. A person may set
+  least 4 GB and at most a quarter of it, and work that waits goes once a quarter more than that is free. A person may set
   the amount for a machine, or turn this off. On Windows what counts is what the system can still promise, not what is unused.
   Where the memory cannot be read, nothing waits.
 - **Waiting is said, and is not a problem.** The node reports it with since when, how much is left and how much it needs, and
@@ -5040,12 +5045,33 @@ its node counts before it adds.
   surface does not call it free, because on Windows it can be far less than the memory that no program uses.
 - **A heavy command asks before it starts.** The runner's hook decides by name whether a command is heavy (a build, a test run,
   a container, a sub-agent), and only then asks its broker (`AskRoom`), which asks the node of that machine. The command is
-  refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes.
+  refused with the reason. When there is room its node gives the agent a turn that says so, and keeps its place for ten minutes,
+  for a command of the same kind or one that is expected to take no more: a larger one was never given that room, and asks as new work.
   **Only the agent takes that place, never a sub-agent of it**: the hook says when a sub-agent asks (`sub_agent`), or one would use
   the place up before the agent it was promised to had its turn. What a sub-agent is refused waits as the agent's own does.
   A session that a person opened cannot be given a turn, and is told to try again. It may be open beside the process the node runs, so
   the one that asks sends the launch token it was started with (§11.7), and only the node's own process is promised a turn. While only
   the opened session's command waits, the agent is shown as it would be without it, and *Start anyway* is still offered.
+- **What a kind of command takes is measured, and stands in place of the first guess.** The hook says the kind (`kind`), such as
+  `dotnet test`: a few words of its own, and never the command, which may hold a password. A node that runs the agent's process
+  watches the first process that agent itself starts next, with all it starts, and notes the most they had reserved together. After
+  three runs in one repository the highest of the last ten, and a tenth more, is what is set aside for that kind there: never less than
+  a quarter of a GB, nor more than a quarter of what the machine can give out. It also
+  decides when it goes: a small command waits for less and a large one for more, at least half the machine's amount always
+  stays, and nothing waits for more than half the machine to be left, unless a person's own amount is higher. What a command is seen to have taken already is not set aside a
+  second time. A kind is not learnt where a node cannot see what it takes: a container, a sub-agent, a session somebody opened,
+  a command over at once, or two let through so close together that they cannot be told apart. What ran before the command is
+  never counted as its. What was learnt is kept on the machine, and no agent is told of it.
+  A person can have a kind forgotten (§10.2 `forget_memory`).
+- **Only the person can ask a machine how its memory stands** (§10.2 `describe_memory`). The broker asks the node, which reads it
+  then: the most the machine can give out, what is left, the RAM in use, the amounts at which work waits and goes on, what waits
+  and for what, what was learnt of each kind in every repository on the machine, of whichever project (at most a hundred, the largest first), and the ten programs that have
+  reserved the most. A program is given by its file name, and never by a command line or a window's title. What waits for another broker's deployment on the same machine is counted in its
+  place and not named: only its own broker is told whose it is. The node also keeps its readings of the last day, one every 30 seconds, only
+  while it runs. Where one point stands for several readings it is the lowest, and says work was held if it was in any. Nobody is told of
+  this unasked, and the broker keeps none of it. A surface that shows it asks every project that has an agent on the machine, and names what
+  waits by the broker that was told whose it is; a time nobody read is a gap, never a line. Where the machine cannot be read or has no
+  node, the surface says that and shows no amount.
 - **A check that fails holds nothing.** No agent, no node, an older broker or no answer within three seconds: the command runs.
 
 **A runner that cannot take turns at all says why, and the node reports it.** Such a turn ends
@@ -6351,7 +6377,7 @@ decided is removed and its number is not reused, so the list has gaps.
 
 ## 18. Protocol version
 
-The protocol version is **0.40** and the storage schema version is **19**.
+The protocol version is **0.41** and the storage schema version is **19**.
 
 The version is `major.minor` and has no patch level, because a protocol change is either visible
 across the boundary or is not a protocol change at all. **While the major is zero, the minor

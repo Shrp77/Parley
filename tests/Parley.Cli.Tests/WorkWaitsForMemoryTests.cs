@@ -51,6 +51,65 @@ public sealed class WorkWaitsForMemoryTests
             return Task.CompletedTask;
         }, _said, Ct);
 
+    [Fact]
+    public async Task A_person_is_told_what_waits_what_it_takes_and_what_was_learnt()
+    {
+        foreach (var run in new[] { 1, 1, 1 })
+        {
+            _gate.Learnt.Ran("go test", "billing", run * Gibibyte / 2);
+        }
+
+        _gate.Learnt.Ran("npm test", "orders", Gibibyte);
+
+        await Pass("orders@devbox");
+        Assert.NotNull(await _gate.AskRoomAsync(
+            "billing@devbox", "beta", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: "go test"));
+
+        var report = _gate.Report(TimeSpan.FromHours(1), [], "beta");
+
+        Assert.Equal((64 * Gibibyte, 2 * Gibibyte, 0L), (report.LimitBytes, report.LeftBytes, report.SetAsideBytes));
+        Assert.Equal(MemoryLimits.For(64 * Gibibyte).HoldBelow, report.HoldBelowBytes);
+
+        // The one of another project is there, in its place, and is not named.
+        Assert.Equal(
+            [("", "", false, false), ("billing@devbox", "go test", true, true)],
+            report.Waiting.Select(one => (one.Agent, one.Kind, one.Learnt, one.Command)));
+        Assert.Equal(["orders@devbox", ""], _gate.Report(TimeSpan.FromHours(1), [], "alpha").Waiting.Select(one => one.Agent));
+
+        // A known small command waits for less than what nobody measured, and says what it takes.
+        Assert.True(report.Waiting[1].NeedsBytes < report.Waiting[0].NeedsBytes);
+        Assert.InRange(report.Waiting[1].ExpectsBytes, Gibibyte / 2, Gibibyte * 6 / 10);
+
+        Assert.Equal([("go test", "billing", 3, true), ("npm test", "orders", 1, false)], report.Kinds.Select(one => (one.Kind, one.Repository, one.Runs, one.Known)));
+        Assert.Equal(report.GuessBytes, report.Kinds[1].SetsAsideBytes);
+    }
+
+    [Fact]
+    public async Task A_wait_that_ended_before_the_next_reading_still_shows_in_the_hour()
+    {
+        await Pass("orders@devbox");
+        Assert.True(_gate.Remove("orders@devbox", "alpha"));
+        Assert.Empty(_gate.Waiting);
+
+        _gate.Remember();
+        _gate.Remember();
+
+        Assert.Equal([true, false], _gate.Report(TimeSpan.FromHours(1), [], null).Points.Select(point => point.Held));
+    }
+
+    [Fact]
+    public void A_machine_whose_memory_cannot_be_read_says_so_and_has_a_gap_in_its_hour()
+    {
+        _gate.Read = () => null;
+        _gate.Remember();
+
+        var report = _gate.Report(TimeSpan.FromHours(1), [], null);
+
+        Assert.Equal(MemoryCount.NotRead, report.Count);
+        Assert.Empty(report.Points);
+        Assert.Empty(report.Holders);
+    }
+
     private async Task UntilAsync(Func<bool> true_)
     {
         for (var look = 0; look < 500 && !true_(); look++)
@@ -196,6 +255,75 @@ public sealed class WorkWaitsForMemoryTests
     }
 
     [Fact]
+    public async Task What_a_kind_took_three_times_decides_when_the_next_one_goes()
+    {
+        var runs = new List<ListedProcess> { new(10, 1, "agent") };
+        _gate.LooksEvery = TimeSpan.FromMilliseconds(20);
+        _gate.Watching = () => new CommandWatch(() => { lock (runs) { return [.. runs]; } }, _ => Gibibyte / 2);
+
+        Task<MemoryWait?> Asks(string kind) => _gate.AskRoomAsync(
+            "orders@test", "alpha", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: kind, process: 10);
+
+        for (var run = 1; run <= 3; run++)
+        {
+            _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
+            Assert.Null(await Asks("go test"));
+
+            lock (runs)
+            {
+                runs.Add(new ListedProcess(100 + run, 10, "go"));
+            }
+
+            await UntilAsync(() => _gate.Report(TimeSpan.FromHours(1), [], "alpha").LeftBytes < 40 * Gibibyte);
+            await Task.Delay(200, Ct);
+
+            lock (runs)
+            {
+                runs.RemoveAt(1);
+            }
+
+            await UntilAsync(() => _gate.Learnt.Kinds is [var kind] && kind.Runs.Count == run);
+        }
+
+        // Too little for one that nobody knows, and enough for this one.
+        _ = Interlocked.Exchange(ref _free, 5 * Gibibyte);
+        Assert.Null(await Asks("go test"));
+        Assert.NotNull(await Asks("dotnet test"));
+    }
+
+    [Theory]
+    [InlineData(9216, 9)]
+    [InlineData(512, 2)]
+    public async Task The_log_says_the_amount_that_a_measured_kind_waits_for(int mebibytes, int free)
+    {
+        for (var run = 0; run < 3; run++)
+        {
+            _gate.Learnt.Ran("go test", "orders", (long)mebibytes << 20);
+        }
+
+        _ = Interlocked.Exchange(ref _free, free * Gibibyte);
+        var wait = await _gate.AskRoomAsync(
+            "orders@test", "alpha", () => Task.CompletedTask, (_, _) => Task.CompletedTask, _said, Ct, kind: "go test");
+
+        Assert.NotNull(wait);
+        Assert.NotEqual(MemoryLimits.For(64 * Gibibyte).ReleaseAt, wait.NeedsBytes);
+        Assert.Contains(FormattableString.Invariant($"and it goes on at {wait.NeedsBytes / (double)Gibibyte:0.0} GB."), Written(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(new string[0], true, false, null)]
+    [InlineData(new[] { "--sub-agent", "--kind", "dotnet build + dotnet test" }, true, true, "dotnet build + dotnet test")]
+    [InlineData(new[] { "--kind", "curl -H 'token: x'" }, true, false, null)]
+    [InlineData(new[] { "--kind", "go test\n" }, true, false, null)]
+    [InlineData(new[] { "--kind" }, false, false, null)]
+    [InlineData(new[] { "--other" }, false, false, null)]
+    public void The_hooks_words_are_read_and_a_kind_that_is_none_is_left_out(string[] words, bool read, bool subAgent, string? kind)
+    {
+        Assert.Equal(read, RoomHere.TryRead(words, out var from, out var said));
+        Assert.Equal((subAgent, kind), (from, said));
+    }
+
+    [Fact]
     public async Task A_sub_agent_starts_at_once_when_there_is_room()
     {
         _ = Interlocked.Exchange(ref _free, 40 * Gibibyte);
@@ -219,6 +347,38 @@ public sealed class WorkWaitsForMemoryTests
         Assert.Null(await Room("orders@test"));
         Assert.NotNull(await Room("orders@test"));
         Assert.Contains("orders@test: its command is waiting for memory.", Written(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_place_kept_for_a_small_command_is_not_taken_by_a_larger_one()
+    {
+        foreach (var _ in new[] { 1, 2, 3 })
+        {
+            _gate.Learnt.Ran("go test", "orders", Gibibyte / 2);
+        }
+
+        Task<MemoryWait?> Asks(string kind) => _gate.AskRoomAsync("orders@test", "alpha", () =>
+        {
+            _done.Enqueue(kind + " told");
+
+            return Task.CompletedTask;
+        }, (_, _) => Task.CompletedTask, _said, Ct, kind: kind);
+
+        Assert.NotNull(await Asks("go test"));
+        _ = Interlocked.Exchange(ref _free, 6 * Gibibyte);
+        await UntilAsync(() => !_done.IsEmpty);
+
+        // 3 GB is the guess for one that nobody knows, and it was never given that room.
+        Assert.NotNull(await Asks("dotnet build"));
+        Assert.Null(await Asks("go test"));
+    }
+
+    [Fact]
+    public void What_programs_take_while_the_report_is_made_is_not_said_to_be_set_aside()
+    {
+        _gate.Read = () => new MachineMemory(Interlocked.Add(ref _free, -Gibibyte / 4), 64 * Gibibyte);
+
+        Assert.Equal(0, _gate.Report(TimeSpan.FromHours(1), [], null).SetAsideBytes);
     }
 
     // A stop during a turn, a crash and a restart all end the process that was told to wait.

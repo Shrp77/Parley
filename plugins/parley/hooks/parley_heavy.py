@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 TIMEOUT = 4
@@ -55,6 +56,8 @@ VALUED = {"env": {"-u", "-C"}, "sudo": {"-u", "-g"}, "xargs": {"-n", "-P", "-I",
 TESTS = re.compile(r"((^|[\\/_.-])(run)?[Tt]ests?|Tests?)\.(exe|ps1)$")
 # What `python -m` and `uv run -m` start that takes a lot of memory.
 MODULES = frozenset({"pytest", "unittest", "tox"})
+# What takes its memory outside the agent's own processes, or in the agent itself, so that nothing measured there would be true.
+UNMEASURED = frozenset({"sub-agent", "docker", "podman", "docker-compose", "podman-compose"})
 # Skipped before the word that says what the program is asked to do.
 BETWEEN = frozenset({"run", "compose"})
 # A command longer than this is looked at only this far: the check must cost nothing beside the command.
@@ -151,8 +154,11 @@ def program(word: str) -> str:
     return re.sub(r"\.(exe|cmd|bat)$", "", name)
 
 
-def starts_heavy(words: list[str]) -> bool:
-    """Whether one simple command starts a heavy program. Goes over its words once."""
+def heavy_kind(words: list[str]) -> str:
+    """What kind of heavy program one simple command starts, or nothing. Goes over its words once.
+
+    Made of this script's own words and never of the command's: what comes out is kept on disk, and a command may hold a password.
+    """
     at = 0
 
     while at < len(words):
@@ -166,14 +172,14 @@ def starts_heavy(words: list[str]) -> bool:
             at += 1
             # `command -v make` asks where a program is, and starts none.
             if word == "command" and words[at : at + 1] in (["-v"], ["-V"]):
-                return False
+                return ""
             while at < len(words) and words[at].startswith("-"):
                 at += 2 if words[at] in VALUED.get(word, ()) else 1
         elif (word in ("uv", "poetry")) and words[at + 1 : at + 2] == ["run"]:
             at += 2
             while at < len(words) and words[at].startswith("-"):
                 if words[at] in ("-m", "--module"):
-                    return words[at + 1 : at + 2] != [] and words[at + 1] in MODULES
+                    return words[at + 1] if words[at + 1 : at + 2] and words[at + 1] in MODULES else ""
                 at += 2 if words[at] in VALUED["uv"] else 1
         elif word in LEAD_WITH_VALUE:
             at += 1
@@ -182,18 +188,24 @@ def starts_heavy(words: list[str]) -> bool:
         else:
             break
     else:
-        return False
+        return ""
 
     name, rest = program(words[at]), [word.lower() for word in words[at + 1 :]]
 
     if "--version" in rest or "--help" in rest or rest[:1] in (["-v"], ["-h"]):
-        return False
+        return ""
 
-    if name in ALWAYS or (name == "yarn" and not rest) or TESTS.search(words[at]):
-        return True
+    if name in ALWAYS:
+        return name
+
+    if name == "yarn" and not rest:
+        return "yarn install"
+
+    if TESTS.search(words[at]):
+        return "tests"
 
     if name in RUNNERS:
-        return any(word in ALWAYS or word in ("next", "vite") for word in rest)
+        return next((word for word in rest if word in ALWAYS or word in ("next", "vite")), "")
 
     if name in SUBCOMMANDS:
         asks = SUBCOMMANDS[name]
@@ -201,38 +213,41 @@ def starts_heavy(words: list[str]) -> bool:
         option = False
         for word in rest[:8]:
             if word.split(":")[0] in asks:
-                return True
+                return f"{name} {word.split(':')[0]}"
             if not word.startswith("-") and not option and word not in BETWEEN:
-                return False
+                return ""
             option = word.startswith("-")
-        return False
+        return ""
 
     if name == "cmake":
-        return "--build" in rest
+        return "cmake build" if "--build" in rest else ""
 
     if re.fullmatch(r"python[\d.]*|py", name):
-        return rest[:1] == ["-m"] and rest[1:2] and rest[1] in MODULES
+        return rest[1] if rest[:1] == ["-m"] and rest[1:2] and rest[1] in MODULES else ""
 
     if name in ("pwsh", "powershell"):
         # The words after -Command are a program of their own, in one word when quoted: only one that starts with the script runs it.
         given = [("_" not in re.split(r"[\\/]", word.lstrip("_"))[0] or before not in ("-c", "-command"), word)
                  for before, word in zip([""] + rest, words[at + 1 :])]
-        return any(runs and TESTS.search(word) for runs, word in given)
+        return "tests" if any(runs and TESTS.search(word) for runs, word in given) else ""
 
-    return False
+    return ""
 
 
-def is_heavy(tool: str, given: dict) -> bool:
-    """Whether a tool call starts something that takes a lot of memory."""
+def kind_of(tool: str, given: dict) -> str:
+    """What kind of thing that takes a lot of memory a tool call starts, or nothing."""
     if tool in SUBAGENTS:
-        return True
+        return "sub-agent"
 
     command = given.get("command") if tool in SHELLS else None
 
     if not isinstance(command, str):
-        return False
+        return ""
 
-    return any(starts_heavy(part.split()) for part in SPLIT.split(commands_only(command[:LOOKED_AT].replace("\\\n", " "))))
+    kinds = (heavy_kind(part.split()) for part in SPLIT.split(commands_only(command[:LOOKED_AT].replace("\\\n", " "))))
+
+    # Each once, in the order they come: `dotnet build && dotnet test` is a kind of its own.
+    return " + ".join(list(dict.fromkeys(kind for kind in kinds if kind))[:3])
 
 
 def reason(woken: bool, free: int, needs: int, helper: bool) -> str:
@@ -263,7 +278,9 @@ def main() -> int:
 
     given = payload.get("tool_input")
 
-    if not is_heavy(payload.get("tool_name") or "", given if isinstance(given, dict) else {}):
+    kind = kind_of(payload.get("tool_name") or "", given if isinstance(given, dict) else {})
+
+    if not kind:
         return 0
 
     from parley_waiting import enrolled, the_tool
@@ -274,13 +291,24 @@ def main() -> int:
     if tool is None:
         return 0
 
-    def ask(*more: str) -> subprocess.CompletedProcess:
-        return subprocess.run([tool, "room", *more], capture_output=True, text=True, timeout=TIMEOUT, check=False, cwd=str(folder))
+    # One budget, however many times it is asked, so a retry never takes the hook past its own timeout in hooks.json.
+    deadline = time.monotonic() + TIMEOUT
 
-    # A sub-agent must not take the place kept for its agent. A tool older than the flag refuses it, and is asked as before.
+    def ask(*more: str) -> subprocess.CompletedProcess:
+        left = deadline - time.monotonic()
+
+        if left <= 0:
+            raise TimeoutError
+
+        return subprocess.run([tool, "room", *more], capture_output=True, text=True, timeout=left, check=False, cwd=str(folder))
+
+    # A sub-agent must not take the place kept for its agent. A tool older than these flags refuses them, and is asked as before.
     helper = bool(payload.get("agent_id"))
-    asked = ask("--sub-agent") if helper else ask()
-    if helper and asked.returncode == REFUSED_OPTION:
+    who = ["--sub-agent"] if helper else []
+    asked = ask(*who, *(["--kind", kind] if UNMEASURED.isdisjoint(kind.split()) else []))
+    if asked.returncode == REFUSED_OPTION and helper:
+        asked = ask(*who)
+    if asked.returncode == REFUSED_OPTION:
         asked = ask()
 
     words = asked.stdout.split()

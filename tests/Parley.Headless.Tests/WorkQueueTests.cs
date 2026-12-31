@@ -23,6 +23,49 @@ public sealed class WorkQueueTests
         return Task.CompletedTask;
     });
 
+    private static ExpectedMemory Learnt(long bytes, Func<long>? taken = null) => new(bytes, TimeSpan.FromMinutes(1), Learnt: true, taken);
+
+    [Theory]
+    [InlineData(4, 0.5, true)]
+    [InlineData(3, 0.5, false)]
+    [InlineData(12, 9, false)]
+    [InlineData(13, 9, true)]
+    public async Task A_measured_kind_waits_for_what_it_takes_and_not_for_the_first_guess(long free, double takes, bool goes)
+    {
+        _free = free * Gibibyte;
+
+        Assert.Equal(goes, await Queue().AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt((long)(takes * Gibibyte))));
+    }
+
+    [Fact]
+    public async Task Nothing_waits_for_more_than_half_the_machine_and_one_that_waits_says_what_it_needs()
+    {
+        var queue = Queue();
+        Assert.False(await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt(200 * Gibibyte)));
+        Assert.False(await Ask(queue, "billing"));
+
+        Assert.InRange(queue.NeededFor("orders", 64 * Gibibyte), 31 * Gibibyte, 32 * Gibibyte);
+        Assert.Equal(MemoryLimits.For(64 * Gibibyte).ReleaseAt, queue.NeededFor("billing", 64 * Gibibyte));
+    }
+
+    [Fact]
+    public async Task What_a_command_has_taken_already_is_not_counted_twice()
+    {
+        var taken = 0L;
+        _free = 20 * Gibibyte;
+        var queue = Queue();
+        Assert.True(await queue.AskAsync("orders", fromPerson: false, () => Task.CompletedTask, Learnt(6 * Gibibyte, () => taken)));
+        Assert.Equal(14 * Gibibyte, queue.Left()?.FreeBytes);
+
+        // It grew, and the reading shows that.
+        (taken, _free) = (4 * Gibibyte, 16 * Gibibyte);
+        Assert.Equal(14 * Gibibyte, queue.Left()?.FreeBytes);
+
+        // It ended, or took more than it ever did before.
+        (taken, _free) = (long.MaxValue, 20 * Gibibyte);
+        Assert.Equal(20 * Gibibyte, queue.Left()?.FreeBytes);
+    }
+
     [Fact]
     public async Task Low_memory_holds_work_and_starts_none()
     {
@@ -179,6 +222,78 @@ public sealed class WorkQueueTests
         Assert.Equal(["orders", "billing"], queue.Waiting.Select(work => work.Key));
     }
 
+    private Task<bool> AskKnown(WorkQueue queue, string key, long takes) => queue.AskAsync(key, fromPerson: false, () =>
+    {
+        _done.Add(key);
+
+        return Task.CompletedTask;
+    }, Learnt(takes * Gibibyte));
+
+    [Fact]
+    public async Task A_small_one_goes_past_a_large_one_that_has_no_room_whether_it_asks_or_waits()
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "orders", 20));
+        Assert.False(await AskKnown(queue, "billing", 1));
+
+        _free = 12 * Gibibyte;
+        Assert.True(await AskKnown(queue, "inventory", 1) is false, "one that needs the same waits behind it");
+        Assert.Equal("billing", (await queue.ReleaseAsync())?.Key);
+        Assert.Equal("inventory", (await queue.ReleaseAsync())?.Key);
+        Assert.Null(await queue.ReleaseAsync());
+        Assert.True(await AskKnown(queue, "catalogue", 1));
+
+        // With room for it the large one goes first, for it asked first.
+        _clock.Now += TimeSpan.FromMinutes(2);
+        Assert.False(await AskKnown(queue, "storefront", 25));
+        _free = 60 * Gibibyte;
+        Assert.Equal("orders", (await queue.ReleaseAsync())?.Key);
+    }
+
+    [Fact]
+    public async Task A_large_one_is_not_passed_for_ever_and_does_not_stop_the_rest_for_ever()
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "orders", 20));
+        _free = 12 * Gibibyte;
+
+        _clock.Now += WorkQueue.Passed;
+        Assert.False(await AskKnown(queue, "billing", 1));
+        Assert.Null(await queue.ReleaseAsync());
+
+        _clock.Now += WorkQueue.Passed;
+        Assert.Equal("billing", (await queue.ReleaseAsync())?.Key);
+        Assert.Equal("orders", Assert.Single(queue.Waiting).Key);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(10)]
+    [InlineData(15)]
+    public async Task Two_large_ones_that_began_at_other_times_leave_small_ones_a_turn(int minutesApart)
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "orders", 20));
+        _clock.Now += TimeSpan.FromMinutes(minutesApart);
+        Assert.False(await AskKnown(queue, "billing", 20));
+        Assert.False(await AskKnown(queue, "inventory", 1));
+        _free = 12 * Gibibyte;
+
+        var waited = 0;
+
+        while (await queue.ReleaseAsync() is null && waited < 60)
+        {
+            // While nothing may pass, it says what it really waits for.
+            Assert.Equal(queue.NeededFor("orders", 64 * Gibibyte), queue.NeededFor("inventory", 64 * Gibibyte));
+            _clock.Now += TimeSpan.FromMinutes(1);
+            waited++;
+        }
+
+        Assert.InRange(waited, 0, 10);
+        Assert.Equal(["inventory"], _done);
+    }
+
     [Fact]
     public async Task One_key_waits_once_and_keeps_its_place_and_its_latest_act()
     {
@@ -236,7 +351,7 @@ public sealed class WorkQueueTests
         var read = MachineMemory.ParseLinux(
             ["MemTotal:       1000 kB", "MemFree: 5 kB", "MemAvailable:    400 kB", "SwapTotal: 200 kB", "SwapFree: 50 kB"]);
 
-        Assert.Equal(new MachineMemory(450 * 1024, 1200 * 1024), read);
+        Assert.Equal(new MachineMemory(450 * 1024, 1200 * 1024) { RamBytes = 1000 * 1024, AvailableRamBytes = 400 * 1024 }, read);
         Assert.Null(MachineMemory.ParseLinux(["MemTotal: 1000 kB"]));
     }
 

@@ -119,6 +119,9 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     // Agents that a session somebody opened asked for room for: its command may wait, though no node has said so yet.
     private readonly ConcurrentDictionary<AgentName, bool> _openedAsked = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<RoomReply>> _roomAsked = new(StringComparer.Ordinal);
+
+    // The same for how a machine's memory stands.
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<Wire.MemoryAnswer>> _memoryAsked = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<AgentName, TaskCompletionSource> _setupHeard = new();
 
     // Agents whose setup was wrong when their node left: asked to start at its next join, since it may have been put right, or the
@@ -2246,9 +2249,10 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="agent">The agent.</param>
     /// <param name="launchToken">The launch token of the session that asks, or empty for one a person opened.</param>
     /// <param name="subAgent">Whether a sub-agent of that session asks.</param>
+    /// <param name="kind">The kind of command, or empty when the hook did not say.</param>
     /// <param name="cancellationToken">Ends with the call.</param>
     /// <returns>The node's answer, or that it may where no node answers in time.</returns>
-    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, bool subAgent, CancellationToken cancellationToken)
+    public async Task<RoomReply> AskRoomAsync(AgentName agent, string launchToken, bool subAgent, string kind, CancellationToken cancellationToken)
     {
         _ = _unwanted.TryRemove(agent, out _);
 
@@ -2264,7 +2268,7 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
 
         try
         {
-            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken, subAgent)
+            return _nodes.TryGetValue(agent.Machine, out var node) && node.AskRoom(agent, IdentityOf(agent), token, launchToken, subAgent, kind)
                 ? await answer.Task.WaitAsync(RoomPatience, cancellationToken).ConfigureAwait(false)
                 : default;
         }
@@ -3272,6 +3276,61 @@ public sealed partial class BrokerRuntime : IAsyncDisposable
     /// <param name="Sequence">When the node read it; a later reading from the same node is higher.</param>
     /// <param name="Problem">Why its tools would have no name, or null when they would.</param>
     private sealed record HeldSetup(JoinedNode Node, long Sequence, SetupProblem? Problem);
+
+    /// <summary>How long a node has to say how its memory stands. A person waits for the page.</summary>
+    internal static readonly TimeSpan MemoryPatience = TimeSpan.FromSeconds(5);
+
+    /// <summary>Asks a machine's node how its memory stands, for the person (SPEC.md §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="over">How far back its readings go.</param>
+    /// <param name="cancellationToken">Ends with the call.</param>
+    /// <returns>What it said, or null when no node is joined from there or it did not answer in time.</returns>
+    /// <remarks>Handed on and kept nowhere: it names the programs a person runs, and it is old as soon as it is read.</remarks>
+    public async Task<Wire.MemoryReport?> DescribeMemoryAsync(string machine, TimeSpan over, CancellationToken cancellationToken) =>
+        (await AskMemoryAsync(machine, (node, token) => node.TellMemory(token, over), cancellationToken).ConfigureAwait(false))?.Report;
+
+    /// <summary>Has a machine's node forget what it learnt of a kind of command, for the person (SPEC.md §11.6).</summary>
+    /// <param name="machine">The machine.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="repository">The repository it was learnt in.</param>
+    /// <param name="cancellationToken">Ends with the call.</param>
+    /// <returns>Whether it was known, or null when no node is joined from there or it did not answer in time.</returns>
+    public async Task<bool?> ForgetMemoryAsync(string machine, string kind, string repository, CancellationToken cancellationToken) =>
+        (await AskMemoryAsync(machine, (node, token) => node.ForgetMemory(token, kind, repository), cancellationToken).ConfigureAwait(false))?.Forgot;
+
+    private async Task<Wire.MemoryAnswer?> AskMemoryAsync(string machine, Func<JoinedNode, string, bool> ask, CancellationToken cancellationToken)
+    {
+        var token = Guid.NewGuid().ToString("N");
+        var answer = new TaskCompletionSource<Wire.MemoryAnswer>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _memoryAsked[token] = answer;
+
+        try
+        {
+            return _nodes.TryGetValue(machine, out var node) && ask(node, token)
+                ? await answer.Task.WaitAsync(MemoryPatience, cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+        finally
+        {
+            _ = _memoryAsked.TryRemove(token, out _);
+        }
+    }
+
+    /// <summary>Takes a node's answer to <see cref="DescribeMemoryAsync"/> or <see cref="ForgetMemoryAsync"/>.</summary>
+    /// <param name="answer">The answer, with the question's token. One nobody waits for any more is ignored.</param>
+    public void MemoryAnswered(Wire.MemoryAnswer answer)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+
+        if (_memoryAsked.TryRemove(answer.Token, out var asked))
+        {
+            _ = asked.TrySetResult(answer);
+        }
+    }
 
     /// <summary>A node's answer to whether an agent may start a heavy command.</summary>
     /// <param name="Wait">What it waits for, or null when it may start now.</param>

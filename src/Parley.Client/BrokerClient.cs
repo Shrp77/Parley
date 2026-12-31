@@ -250,6 +250,26 @@ public sealed class BrokerClient(Wire.Operators.OperatorsClient operators) : IPa
         return reply.Changed;
     }
 
+    /// <inheritdoc/>
+    public async Task<bool?> ForgetMemoryAsync(string machine, MemoryKind kind, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+
+        var reply = await _operators.ForgetMemoryAsync(
+            new Wire.ForgetMemoryRequest { Machine = machine, Kind = kind.Kind, Repository = kind.Repository }, cancellationToken: cancellationToken);
+
+        return reply.Answered ? reply.Forgot : null;
+    }
+
+    /// <inheritdoc/>
+    public async Task<MemoryReport?> DescribeMemoryAsync(string machine, TimeSpan over, CancellationToken cancellationToken = default)
+    {
+        var reply = await _operators.DescribeMemoryAsync(
+            new Wire.DescribeMemoryRequest { Machine = machine, Minutes = (int)over.TotalMinutes }, cancellationToken: cancellationToken);
+
+        return MemoryAnswer.Read(reply.Report);
+    }
+
     /// <summary>Reads a wait for memory.</summary>
     /// <param name="wait">The wire value.</param>
     /// <returns>The wait, or null when there is none, or none with a time.</returns>

@@ -100,6 +100,26 @@ internal sealed class JoinedNode : IAsyncDisposable
     public Task<IDisposable> LeftRunningAsync(string agent, long processId, CancellationToken cancellationToken) =>
         AttachAsync(agent, "from-a-node-that-is-gone", processId, cancellationToken);
 
+    /// <summary>Answers the broker's next question about this machine's memory.</summary>
+    /// <param name="report">The reading, or null to say that the kind it was told to forget is forgotten.</param>
+    /// <param name="within">How long to wait for the question.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>What was asked.</returns>
+    public async Task<Wire.NodeCommand> AnswersMemoryAsync(Wire.MemoryReport? report, TimeSpan within, CancellationToken cancellationToken)
+    {
+        var asked = await NextAsync(within, cancellationToken);
+        var answer = new Wire.MemoryAnswer { Token = asked.TellMemory?.Token ?? asked.ForgetMemory.Token, Forgot = report is null };
+
+        if (report is not null)
+        {
+            answer.Report = report;
+        }
+
+        _ = await _nodes.AnswerMemoryAsync(answer, cancellationToken: cancellationToken);
+
+        return asked;
+    }
+
     /// <summary>The next command the broker sent, in the order it sent them, but for its word of whom the person has stopped.</summary>
     public async Task<Wire.NodeCommand> NextAsync(TimeSpan within, CancellationToken cancellationToken)
     {

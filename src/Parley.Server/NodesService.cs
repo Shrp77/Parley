@@ -122,6 +122,16 @@ public sealed class NodesService : Wire.Nodes.NodesBase
     }
 
     /// <inheritdoc/>
+    public override Task<Wire.Empty> AnswerMemory(Wire.MemoryAnswer request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        _runtime.MemoryAnswered(request);
+
+        return Task.FromResult(new Wire.Empty());
+    }
+
+    /// <inheritdoc/>
     /// <remarks>
     /// <b>Ignored rather than refused when it does not check out</b> (SPEC.md §11.6): an agent on another machine, a node
     /// not joined, an agent this broker does not know, a time that does not parse. A node never fails a turn over a
@@ -576,12 +586,28 @@ public sealed class JoinedNode : IAsyncDisposable
     /// <param name="token">What its answer gives back.</param>
     /// <param name="launchToken">The launch token of the session that asks, or empty.</param>
     /// <param name="subAgent">Whether a sub-agent of that session asks.</param>
+    /// <param name="kind">The kind of command, or empty.</param>
     /// <returns><see langword="true"/> if the command was queued.</returns>
-    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token, string launchToken, bool subAgent) =>
+    internal bool AskRoom(AgentName agent, AgentIdentity identity, string token, string launchToken, bool subAgent, string kind) =>
         _commands.Writer.TryWrite(new Wire.NodeCommand
         {
-            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken, SubAgent = subAgent },
+            AskRoom = new Wire.AskRoom { Token = token, Agent = agent.Value, Identity = IdentityText(identity), LaunchToken = launchToken, SubAgent = subAgent, Kind = kind },
         });
+
+    /// <summary>Asks the node how its machine's memory stands.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <param name="over">How far back its readings go.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool TellMemory(string token, TimeSpan over) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { TellMemory = new Wire.TellMemory { Token = token, Minutes = (int)over.TotalMinutes } });
+
+    /// <summary>Has the node forget what it learnt of a kind of command.</summary>
+    /// <param name="token">What its answer gives back.</param>
+    /// <param name="kind">The kind.</param>
+    /// <param name="repository">The repository it was learnt in.</param>
+    /// <returns><see langword="true"/> if the command was queued.</returns>
+    internal bool ForgetMemory(string token, string kind, string repository) =>
+        _commands.Writer.TryWrite(new Wire.NodeCommand { ForgetMemory = new Wire.ForgetMemory { Token = token, Kind = kind, Repository = repository } });
 
     /// <summary>Tells the node to do now what waits for memory for an agent, because the person asked for it anyway.</summary>
     /// <param name="agent">The agent.</param>

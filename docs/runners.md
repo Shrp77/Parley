@@ -71,20 +71,33 @@ This example is for Windows and an agent that works in `C:\src\orders`:
     "allow": [
       "mcp(parley/*)",
       "write_file(C:\\src\\orders)",
-      "command(regex:(git status|Get-ChildItem|dotnet (build|test))( [^;|&<>$()`\\r\\n]*)?)"
+      "command(regex:(git status|Get-ChildItem)( [^;|&<>$()`\\r\\n]*)?)"
     ]
   }
 }
 ```
 
 - `write_file` lets the agent read and change every file in that folder, and in the folders inside it.
-- The `command` rule allows the four commands it names, with ordinary arguments. It allows no
+- The `command` rule allows the two commands it names, with ordinary arguments. It allows no
   `;`, `|`, `&`, `<`, `>`, `$`, parenthesis or backtick, and no second line. So another command can't be
   added behind an allowed one. Keep that part when you change the names.
-- Name only commands you would let the agent run without asking you. `dotnet build` and `dotnet test`
-  run the code in the repository, so whoever can change that code can run a program with them. The rule
+- **Add the commands that build and test your repository**, each after another `|` inside the first brackets.
+  Which ones depends on what it is written in:
+
+  | It is written in | Add |
+  |---|---|
+  | JavaScript or TypeScript | `npm test\|npm run build` |
+  | Python | `pytest\|python -m pytest` |
+  | Go | `go (build\|test)` |
+  | Rust | `cargo (build\|test)` |
+  | Java | `mvn test\|gradle test` |
+  | .NET | `dotnet (build\|test)` |
+
+  With Go, the line reads ``"command(regex:(git status|Get-ChildItem|go (build|test))( [^;|&<>$()`\\r\\n]*)?)"``.
+- Name only commands you would let the agent run without asking you. A build or a test runs
+  the code in the repository, so whoever can change that code can run a program with it. The rule
   doesn't limit the arguments either: a command it allows can be pointed at a project or a folder outside
-  the repository, or on another computer, and `dotnet build` can be told to run a program. Some
+  the repository, or on another computer, and some build tools can be told to run any program. Some
   commands that look as if they only read can write a file too, such as `git diff --output`.
 - On Windows, a `command` rule without `regex:` must match the whole line. `command(git status)` allows
   `git status` and not `git status --short`. On macOS and Linux the rules match in another way:
@@ -344,7 +357,8 @@ These were seen in a short run of `agy` 1.6.4 on Windows, signed in:
 
 - An agent did two whole pieces of work through Parley: it answered a question about a file, and it changed a file and
   reported it done. It had rules for Parley's tools, for a few commands that read, and for writing in its repository.
-- The example rules above, with the folder changed: `Get-ChildItem -Name`, `git status --short` and a file edit were
+- The example rules above, with `dotnet (build|test)` added and the folder changed:
+  `Get-ChildItem -Name`, `git status --short` and a file edit were
   allowed, and `git status; whoami` was refused.
 - A refused call ended the turn with an empty answer, in every run that had one. The other calls of the
   same step were cancelled.
