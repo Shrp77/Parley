@@ -11,7 +11,11 @@ public sealed class WhatAnotherComputerIsLetDoHereTests
     private static readonly DateOnly Day = new(2026, 12, 29);
 
     private static string Key(byte seed) =>
-        "ssh-ed25519 " + Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. Enumerable.Repeat(seed, 32)]);
+        "ecdsa-sha2-nistp384 " + Convert.ToBase64String([0, 0, 0, 19, .. "ecdsa-sha2-nistp384"u8, 0, 0, 0, 8, .. "nistp384"u8, 0, 0, 0, 97, 4, .. Enumerable.Repeat(seed, 96)]);
+
+    /// <summary>A key of a type Parley does not make.</summary>
+    private static readonly string Older =
+        "ssh-ed25519 " + Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. new byte[32]]);
 
     private static string Text(byte[] file) => Encoding.Latin1.GetString(file);
 
@@ -73,6 +77,16 @@ public sealed class WhatAnotherComputerIsLetDoHereTests
     }
 
     [Fact]
+    public void Access_given_with_another_type_of_key_is_still_listed_and_taken_back()
+    {
+        var file = Encoding.Latin1.GetBytes(Text(GivenAccess.Give([], Key(1), "laptop", [19100], Day)).Replace(Key(1), Older, StringComparison.Ordinal));
+
+        Assert.Equal("laptop", Assert.Single(GivenAccess.List(file)).Computer);
+        Assert.Empty(GivenAccess.Take(file, "laptop", out var taken));
+        Assert.Equal(1, taken);
+    }
+
+    [Fact]
     public void A_key_is_read_whole_or_not_at_all()
     {
         Assert.True(GivenAccess.TryReadKey(Key(1) + " you@laptop\r\n", out var key));
@@ -80,9 +94,9 @@ public sealed class WhatAnotherComputerIsLetDoHereTests
 
         string?[] refused =
         [
-            null, "", "ssh-ed25519", "ssh-ed25519 ", Key(1) + "\n" + Key(2), "command=\"x\" " + Key(1), " " + Key(1), "ssh-rsa " + Key(1)[12..],
-            Key(1)[..^4], Key(1) + "AAAA", Key(1).Replace("AAAAC3", "AAAAD3", StringComparison.Ordinal), Key(1) + "\0", Key(1) + " \u00e9",
-            Key(1) + new string(' ', 2000), "ssh-ed25519  " + Key(1)[12..],
+            null, "", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp384 ", Key(1) + "\n" + Key(2), "command=\"x\" " + Key(1), " " + Key(1), "ssh-rsa " + Key(1)[20..], Older,
+            Key(1)[..^4], Key(1) + "AAAA", Key(1).Replace("AAAAE2", "AAAAF2", StringComparison.Ordinal), Key(1) + "\0", Key(1) + " \u00e9",
+            Key(1) + new string(' ', 2000), "ecdsa-sha2-nistp384  " + Key(1)[20..],
         ];
 
         Assert.All(refused, text => Assert.False(GivenAccess.TryReadKey(text, out _), text));

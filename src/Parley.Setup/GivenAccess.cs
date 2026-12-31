@@ -30,11 +30,18 @@ public static partial class GivenAccess
     /// <summary>The most ports one line names.</summary>
     public const int MostPorts = 100;
 
-    private const string KeyType = "ssh-ed25519";
+    /// <summary>What <c>ssh-keygen</c> is told, to make a key as Parley uses one. With <see cref="KeyType"/> and <see cref="KeyStart"/> the one place that says which.</summary>
+    /// <remarks>P-384, because NIST disallows Ed25519 and P-256 after 2027 and SSH has no key yet that a quantum computer cannot break.</remarks>
+    public static IReadOnlyList<string> KeyOptions { get; } = ["-t", "ecdsa", "-b", "384"];
+
+    private const string KeyType = "ecdsa-sha2-nistp384";
     private const string Mark = "parley:";
 
-    // The length of the type, the type, the length of the key and its 32 bytes, as RFC 8709 writes them.
-    private const int KeyBytes = 4 + 11 + 4 + 32;
+    // What each key begins with, as RFC 5656 writes it: the type, the curve, and a point of 97 bytes that is written out whole (4).
+    private static readonly byte[] KeyStart = [0, 0, 0, 19, .. "ecdsa-sha2-nistp384"u8, 0, 0, 0, 8, .. "nistp384"u8, 0, 0, 0, 97, 4];
+
+    // The start, and the two numbers of 48 bytes that say where the point is.
+    private static readonly int KeyBytes = KeyStart.Length + 48 + 48;
 
     /// <summary>Whether text is the open half of a key as Parley makes one.</summary>
     /// <param name="text">What was sent, with or without a comment.</param>
@@ -61,7 +68,7 @@ public static partial class GivenAccess
         var bytes = Convert.FromBase64String(words[1]);
 
         // One key has one spelling, or the same key could stand in two lines.
-        if (!bytes.AsSpan(0, 19).SequenceEqual((ReadOnlySpan<byte>)[0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32])
+        if (!bytes.AsSpan().StartsWith(KeyStart)
             || Convert.ToBase64String(bytes) != words[1])
         {
             return false;
@@ -209,8 +216,9 @@ public static partial class GivenAccess
     [GeneratedRegex(@"[^\n]*\n|[^\n]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex LineOf();
 
+    // Of any type of key, so that access given with a type Parley no longer makes is still listed and taken back.
     [GeneratedRegex(
-        """\Arestrict,port-forwarding,(?:permitopen="127\.0\.0\.1:(?<port>[0-9]{1,5})",)+permitlisten="127\.0\.0\.1:1",command="exit" ssh-ed25519 [A-Za-z0-9+/=]+ parley:(?<computer>[A-Za-z0-9_][A-Za-z0-9._-]{0,63})(?: (?<since>[0-9-]{10}))?\r?\n?\z""",
+        """\Arestrict,port-forwarding,(?:permitopen="127\.0\.0\.1:(?<port>[0-9]{1,5})",)+permitlisten="127\.0\.0\.1:1",command="exit" [a-z0-9@.-]+ [A-Za-z0-9+/=]+ parley:(?<computer>[A-Za-z0-9_][A-Za-z0-9._-]{0,63})(?: (?<since>[0-9-]{10}))?\r?\n?\z""",
         RegexOptions.CultureInvariant)]
     private static partial Regex OwnLine();
 }

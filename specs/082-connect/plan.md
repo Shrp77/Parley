@@ -11,7 +11,7 @@ that is not a sign-in one, so the known place of .NET's tools is tried next, by 
 
 **D2. The key can only reach Parley.** Its line on devbox is
 
-    restrict,port-forwarding,permitopen="127.0.0.1:19100",permitopen="127.0.0.1:19101",permitlisten="127.0.0.1:1",command="exit" ssh-ed25519 ... parley:laptop
+    restrict,port-forwarding,permitopen="127.0.0.1:19100",permitopen="127.0.0.1:19101",permitlisten="127.0.0.1:1",command="exit" ecdsa-sha2-nistp384 ... parley:laptop
 
 `restrict` alone still lets a command run, so a fixed one takes its place. A project made later has a port that is not on the line: `connect`
 run again adds it, and asks for the password again. Said by `enroll` when it finds a project missing.
@@ -36,7 +36,7 @@ keeping every other line byte for byte.
 
 **D7. What is checked.** Account and computer: letters, digits, dot, hyphen, underscore, and a domain before the account; never a hyphen first, because SSH would take it for an option.
 The answer: at most 64 KB, one JSON line after whatever a sign-in prints, names that are project names, ports from 1024 to 65535, at most 100. The key given to `--accept`: one line,
-`ssh-ed25519`, its base64 exact, nothing else.
+`ecdsa-sha2-nistp384`, its base64 exact, nothing else. The key was `ssh-ed25519` until 0.90.1: NIST disallows it after 2027, and SSH has no post-quantum key yet.
 
 **D8. SSH is the system's own `ssh`**, started with an argument list and never through a shell. Its own questions, the fingerprint and the password, go straight to the person's terminal. The node's
 runs with `BatchMode=yes`, `ExitOnForwardFailure=yes`, `ServerAliveInterval=15`, only that key, and no configuration of the person's that could add a port.

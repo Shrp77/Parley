@@ -755,6 +755,19 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
     }
 
     [Fact]
+    public async Task What_this_computers_ssh_makes_is_a_key_that_parley_takes()
+    {
+        Assert.SkipWhen(Ssh.Find() is null, "This computer has no SSH.");
+
+        var file = Path.Combine(Path.GetDirectoryName(Kept)!, "made", "key");
+        Assert.Null(await Ssh.Find()!.MakeKeyAsync(file, Ct));
+
+        var open = await File.ReadAllTextAsync(file + ".pub", Ct);
+        Assert.StartsWith("ecdsa-sha2-nistp384 ", open, StringComparison.Ordinal);
+        Assert.True(GivenAccess.IsPair(await File.ReadAllTextAsync(file, Ct), open));
+    }
+
+    [Fact]
     public void A_half_that_was_cut_short_is_no_pair()
     {
         var body = PretendSsh.ClosedHalf.Split('\n')[1];

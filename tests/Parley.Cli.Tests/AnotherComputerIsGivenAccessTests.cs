@@ -11,7 +11,7 @@ namespace Parley.Cli.Tests;
 public sealed class AnotherComputerIsGivenAccessTests : IDisposable
 {
     private static readonly string Key =
-        "ssh-ed25519 " + Convert.ToBase64String([0, 0, 0, 11, .. "ssh-ed25519"u8, 0, 0, 0, 32, .. Enumerable.Repeat((byte)7, 32)]);
+        "ecdsa-sha2-nistp384 " + Convert.ToBase64String([0, 0, 0, 19, .. "ecdsa-sha2-nistp384"u8, 0, 0, 0, 8, .. "nistp384"u8, 0, 0, 0, 97, 4, .. Enumerable.Repeat((byte)7, 96)]);
 
     private readonly string _folder = Directory.CreateTempSubdirectory("parley-access-").FullName;
     private readonly StringWriter _output = new();
