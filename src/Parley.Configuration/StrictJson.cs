@@ -125,18 +125,20 @@ public static class StrictJson
     /// </remarks>
     public static string Read(Stream stream)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-
-        using var buffer = Bounded(stream);
-        var chunk = new byte[81920];
-        int read;
-
-        while ((read = stream.Read(chunk)) > 0)
-        {
-            Append(buffer, chunk, read);
-        }
+        using var buffer = Whole(stream);
 
         return Decoded(buffer);
+    }
+
+    /// <summary>Reads a stream's bytes as <see cref="Read"/> reads its text, for a caller that asks how they are encoded.</summary>
+    /// <param name="stream">The stream, left open.</param>
+    /// <returns>Its bytes.</returns>
+    /// <exception cref="JsonException">More than <see cref="MostBytes"/> remain.</exception>
+    public static byte[] ReadBytes(Stream stream)
+    {
+        using var buffer = Whole(stream);
+
+        return buffer.ToArray();
     }
 
     /// <summary>Reads a stream's text from where it stands, refusing more than <see cref="MostBytes"/>.</summary>
@@ -179,6 +181,22 @@ public static class StrictJson
         }
 
         return new MemoryStream();
+    }
+
+    private static MemoryStream Whole(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+
+        var buffer = Bounded(stream);
+        var chunk = new byte[81920];
+        int read;
+
+        while ((read = stream.Read(chunk)) > 0)
+        {
+            Append(buffer, chunk, read);
+        }
+
+        return buffer;
     }
 
     private static void Append(MemoryStream buffer, byte[] chunk, int read)

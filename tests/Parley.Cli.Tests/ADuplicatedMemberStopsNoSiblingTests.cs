@@ -120,11 +120,13 @@ public sealed class ADuplicatedMemberStopsNoSiblingTests : IDisposable
         // carried, and the broker's reading (PayloadShape) and the surfaces' must stay one algorithm, which they are,
         // so neither crashes and both answer the same copy of a repeated member. So is the resident agent's pump: it reads
         // a runner's output, not a file, takes every field at the parse, and must never refuse a result line, or its turn
-        // and every turn after fall out of step (lens 1 run 132).
+        // and every turn after fall out of step (lens 1 run 132). And so is the reader of a runner's own settings: the runner
+        // takes a member named twice, so refusing one would hold agents for nothing, and that reader catches what this one refuses.
         // Named by path from the repository root, so a file of the same name in another project is not exempt.
         string[] allowed =
         [
             "src/Parley.Configuration/StrictJson.cs",
+            "src/Parley.Configuration/RunnerSettings.cs",
             "src/Parley.Core/PayloadShape.cs",
             "src/Parley.Client/Rendering/Payload.cs",
             "src/Parley.Client/Rendering/Reading.cs",

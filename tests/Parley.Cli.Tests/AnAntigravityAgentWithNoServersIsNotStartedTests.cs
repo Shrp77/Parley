@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using Parley.Configuration;
 using Parley.Core;
@@ -23,6 +24,9 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     {
         Directory.CreateDirectory(Checkout);
         WriteLaunch("""{ "parley": { "command": "parley-mcp" } }""");
+
+        // Never this machine's own.
+        NodeCommand.SetupsOf(_residents).Home = () => _root;
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -32,6 +36,8 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     private string Checkout => Path.Combine(_root, "billing");
 
     private string Registry => Path.Combine(_root, NodeCatalogue.DefaultFileName);
+
+    private string Settings => Path.Combine(_root, ".gemini", "antigravity-cli", "settings.json");
 
     private string Servers => Path.Combine(Checkout, ".agents", "mcp_config.json");
 
@@ -93,6 +99,171 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
         {
             await EndedAsync();
         }
+    }
+
+    [Fact]
+    public async Task It_is_held_while_its_runner_would_drop_the_persons_rules_and_started_once_the_file_is_right()
+    {
+        Enrol(AgyStub.Command(_root, AgyStub.Answers));
+        AgyStub.WriteServers(Checkout);
+        await WriteSettingsAsync("""
+            {
+              "agentMode": ""
+              "permissions": { "allow": ["mcp(parley/*)"] }
+            }
+            """);
+
+        try
+        {
+            var said = await StartAsync();
+
+            Assert.Contains("not started: Antigravity’s settings file can’t be used", said, StringComparison.Ordinal);
+            Assert.Contains("settings.json", said, StringComparison.Ordinal);
+            Assert.Empty(_residents);
+
+            await WriteSettingsAsync("""{ "agentMode": "", "permissions": { "allow": ["mcp(parley/*)"] } }""");
+
+            said = await StartAsync();
+
+            Assert.Contains(": started (", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("without asking", said, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await EndedAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{}")]
+    [InlineData("""{ "agentMode": "auto" }""")]
+    [InlineData("""{ "agentMode": "", "agentMode": "auto" }""")]
+    [InlineData("""{ "AgentMode": "" }""")]
+    [InlineData("""{ "agentMode": "\uD800" }""")]
+    public async Task One_whose_settings_do_not_choose_request_review_starts_and_that_is_said(string? settings)
+    {
+        Enrol(AgyStub.Command(_root, AgyStub.Answers));
+        AgyStub.WriteServers(Checkout);
+
+        if (settings is not null)
+        {
+            await WriteSettingsAsync(settings);
+        }
+
+        try
+        {
+            var said = await StartAsync();
+
+            Assert.Contains(": started (", said, StringComparison.Ordinal);
+            Assert.Contains("so it may run commands without asking", said, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await EndedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task One_that_Claude_Code_runs_is_started_whatever_Antigravitys_settings_hold()
+    {
+        Enrol(StandingAgent.Recording(Path.Combine(_root, "launched.txt"), 1));
+        await WriteSettingsAsync("{ not json");
+
+        try
+        {
+            Assert.Contains(": started (", await StartAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await EndedAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("{\n  \"agentMode\": \"\"\n  \"permissions\": {}\n}", "line 3")]
+    [InlineData("{ \"permissions\": { \"allow\": [\"write_file(C:\\src\\orders)\"] } }", "line 1")]
+    [InlineData("", "line 1")]
+    [InlineData("[]", "no settings")]
+    [InlineData("""{ "permis\uD800ns1": {}, "agentMode": "" }""", "not valid Unicode")]
+    [InlineData("{ // mine\n  \"agentMode\": \"\"\n}", "line 1")]
+    [InlineData("""{ "permissions": { "allow": ["mcp(parley/*)",] } }""", "line 1")]
+    [InlineData("""{ "agentMode": "", "permissions": "all" }""", "\"permissions\" has to be a group")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": "all", "deny": ["command(rm)"] } }""", "\"allow\" under")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "deny": "all" } }""", "\"deny\" under")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "ask": "all" } }""", "\"ask\" under")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": ["mcp(parley/*)", 5] } }""", "\"allow\" under")]
+    [InlineData("""{ "agentMode": "", "Permissions": { "deny": ["command(rm)"] } }""", "small letters")]
+    [InlineData("""{ "permissions": { "allow": [] }, "Permissions": { "deny": ["command(rm)"] } }""", "small letters")]
+    [InlineData("""{ "Permissions": { "deny": ["command(rm)"] }, "permissions": { "allow": [] } }""", "small letters")]
+    [InlineData("""{ "agentMode": "", "permissions": { "allow": [], "Deny": "all" } }""", "\"deny\" under")]
+    public async Task What_is_wrong_with_the_settings_is_said_by_its_line(string held, string where)
+    {
+        await WriteSettingsAsync(held);
+
+        var (problem, may) = RunnerSettings.Read(Settings, "agy", "billing");
+
+        Assert.Equal(SetupProblemKind.RunnerSettingsUnreadable, problem?.Kind);
+        Assert.Equal("billing", problem?.CalledThere);
+        Assert.Contains(where, problem?.Detail, StringComparison.Ordinal);
+        Assert.False(may);
+    }
+
+    [Theory]
+    [InlineData("agy", true)]
+    [InlineData("agy --mode default", false)]
+    [InlineData("agy --mode=default", false)]
+    [InlineData("agy --settings C:/rules.json", false)]
+    public async Task A_command_that_chooses_for_itself_is_not_judged_by_the_file(string command, bool may)
+    {
+        Assert.Equal((null, may), RunnerSettings.Read(Settings, command));
+
+        await WriteSettingsAsync("{}");
+
+        Assert.Equal((null, may), RunnerSettings.Read(Settings, command));
+    }
+
+    [Fact]
+    public async Task Settings_saved_with_a_byte_order_mark_are_read_and_ones_another_program_holds_are_not_said_to_be_wrong()
+    {
+        await WriteSettingsAsync("\uFEFF{ \"agentMode\": \"\" }");
+
+        Assert.Equal((null, false), RunnerSettings.Read(Settings));
+
+        foreach (var wide in new[] { Encoding.Unicode, Encoding.BigEndianUnicode })
+        {
+            await File.WriteAllTextAsync(Settings, "{ \"agentMode\": \"\" }", wide, TestContext.Current.CancellationToken);
+            Assert.Contains("not saved as UTF-8", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
+        }
+
+        foreach (var losesNoRule in new[]
+        {
+            """{ "agentMode": "", "permissions": null }""",
+            """{ "agentMode": "", "Permissions": null }""",
+            """{ "agentMode": "", "Permissions": {} }""",
+            """{ "agentMode": "", "permissions": { "allow": null, "Deny": ["command(rm)"] } }""",
+        })
+        {
+            await File.WriteAllTextAsync(Settings, losesNoRule, TestContext.Current.CancellationToken);
+            Assert.True(RunnerSettings.Read(Settings) == (null, false), losesNoRule);
+        }
+
+        await File.WriteAllTextAsync(Settings, new string(' ', StrictJson.MostBytes + 1), TestContext.Current.CancellationToken);
+        Assert.Contains("1 MiB", RunnerSettings.Read(Settings).Problem?.Detail, StringComparison.Ordinal);
+
+        using (new FileStream(Settings, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(SetupProblemKind.FileHeld, RunnerSettings.Read(Settings).Problem?.Kind);
+        }
+    }
+
+    [Fact]
+    public void Only_Antigravitys_settings_are_looked_for()
+    {
+        Assert.Equal(Settings, RunnerSettings.FileOf("agy", _root));
+        Assert.Null(RunnerSettings.FileOf("claude", _root));
+        Assert.Null(RunnerSettings.FileOf(null, _root));
+        Assert.Null(RunnerSettings.FileOf("agy", null));
     }
 
     [Fact]
@@ -163,6 +334,12 @@ public sealed class AnAntigravityAgentWithNoServersIsNotStartedTests : IDisposab
     private void WriteLaunch(string servers) => File.WriteAllText(
         Path.Combine(Checkout, LaunchConfiguration.FileName),
         $$"""{ "mcpServers": {{servers}}, "{{LaunchConfiguration.IdentityMember}}": "{{_identity}}" }""");
+
+    private async Task WriteSettingsAsync(string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Settings)!);
+        await File.WriteAllTextAsync(Settings, text, Ct);
+    }
 
     private void Enrol(string command) => File.WriteAllText(
         Registry,

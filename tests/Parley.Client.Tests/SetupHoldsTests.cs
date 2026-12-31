@@ -156,7 +156,8 @@ public sealed class SetupHoldsTests
                 Assert.DoesNotContain("  ", words, StringComparison.Ordinal);
                 Assert.DoesNotContain("..", words, StringComparison.Ordinal);
             });
-            Assert.Equal(kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.FileHeld, command is null);
+            Assert.Equal(
+                kind is SetupProblemKind.RegistryUnreadable or SetupProblemKind.RunnerSettingsUnreadable or SetupProblemKind.FileHeld, command is null);
             Assert.Equal(SetupHolds.Mends(kind), hold.Keep is not null);
             Assert.Equal(SetupHolds.Mends(kind), SetupHolds.Brief(hold) is not null);
         }
@@ -273,6 +274,35 @@ public sealed class SetupHoldsTests
 
         Assert.StartsWith($"billing was not restarted: {SetupHolds.Reason(kind)}, so it could not have worked again.", said, StringComparison.Ordinal);
         Assert.Contains(act, said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Settings_that_Antigravity_would_drop_are_one_file_to_fix_for_every_agent_there()
+    {
+        const string Settings = "C:/Users/someone/.gemini/antigravity-cli/settings.json";
+        SetupProblem Dropped() => SetupProblem.Create(
+            SetupProblemKind.RunnerSettingsUnreadable, Settings, "the mistake is on line 3 or just before it", since: Since);
+        var hold = Assert.Single(SetupHolds.From(
+            [("shop", [Agent("orders@devbox", Dropped()), Agent("billing@devbox", Dropped())], [Edge("billing@devbox", 1)])]));
+        var (steps, command) = hold.Steps(PersonClock.Utc);
+
+        Assert.Equal("Antigravity’s settings file on devbox can’t be used", hold.Title);
+        Assert.Equal(
+            "billing and orders can’t work until this is fixed. 1 message is waiting for them. Nothing is lost. "
+            + "Put one file right on devbox, and Parley starts the work again.",
+            hold.Body(PersonClock.Utc));
+        Assert.Equal(
+            $"The file {Settings} can’t be used (the mistake is on line 3 or just before it). Antigravity would ignore your "
+            + "permission rules and say nothing, so Parley does not start billing and orders.",
+            hold.Why);
+        Assert.Null(command);
+        Assert.Contains("one \\ where a Windows path needs two", steps[0], StringComparison.Ordinal);
+        Assert.Contains("offers to overwrite the file, say no", steps[0], StringComparison.Ordinal);
+        Assert.Equal(
+            "billing was not started: Antigravity’s settings file can’t be used.",
+            SetupHolds.NotStarted(AgentName.Create("billing@devbox"), Dropped()));
+        Assert.Contains(
+            "so it would have worked without your permission rules", SetupHolds.NotRestarted(AgentName.Create("billing@devbox"), Dropped()), StringComparison.Ordinal);
     }
 
     [Theory]

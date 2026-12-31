@@ -49,6 +49,7 @@ namespace Parley.Core;
 /// worked on. Archiving takes several conversations or every closed one, leaves those an agent is at work on and says which. A node
 /// says when no turn is still to read what an agent's background work came to.
 /// A question whether a heavy command may start says when a sub-agent asks, which never takes the place kept for its agent.
+/// A node says when the settings a person keeps for an agent's runner cannot be read, which the runner would drop.
 /// </para>
 /// <para>
 /// Kept here rather than read from the document at run time, so an implementation that ships without
@@ -58,5 +59,5 @@ namespace Parley.Core;
 public static class ProtocolVersion
 {
     /// <summary>The protocol version, as SPEC.md declares it.</summary>
-    public const string Current = "0.39";
+    public const string Current = "0.40";
 }

@@ -43,6 +43,9 @@ public enum SetupProblemKind
 
     /// <summary>The checkout's folder cannot be opened from this machine, or leads to another: not known to be gone.</summary>
     FolderUnreadable,
+
+    /// <summary>The settings the person keeps for the agent's runner, one file for the machine, cannot be read, so the runner would drop them all.</summary>
+    RunnerSettingsUnreadable,
 }
 
 /// <summary>What is wrong with an agent's setup on its machine, as its node read it (SPEC.md §11.6).</summary>

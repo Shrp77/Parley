@@ -2494,7 +2494,7 @@ public static class NodeCommand
         ConcurrentDictionary<AgentIdentity, ResidentAgent>, SetupWatch> Setups = new();
 
     /// <summary>The one watch over the checkouts a table's nodes start, whichever project asked (feature 065).</summary>
-    private static SetupWatch SetupsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
+    internal static SetupWatch SetupsOf(ConcurrentDictionary<AgentIdentity, ResidentAgent> residents) =>
         Setups.GetValue(residents, static table => new SetupWatch(
             TimeProvider.System,
             (identity, standing) => TellSetupAsync(table, identity, null, standing),
@@ -2533,11 +2533,18 @@ public static class NodeCommand
         {
             // Told once, not at every message: the reason stands on every screen until it is put right, unless a session of it is attached.
             await asker.Output.WriteLineAsync(
-                $"  {asker.Agent.Value}: {(goesOn ? "was moved, and goes on as it is because of its new folder" : "not started")}: "
+                $"  {asker.Agent.Value}: {(goesOn ? "was moved, and goes on as it is, since it cannot be started again yet" : "not started")}: "
                 + $"{Inert.Line(SetupHolds.Reason(standing.Problem!.Kind))} ({Inert.Line(standing.Problem.Path)}). It is read again "
                 + $"every {SetupWatch.LookEvery.TotalSeconds:0} seconds, and "
                 + (goesOn ? "the agent is started there" : "starts by itself for what is waiting")
                 + " once that is put right.").ConfigureAwait(false);
+        }
+
+        if (standing.MayApproveItself && !running && !goesOn)
+        {
+            await asker.Output.WriteLineAsync(
+                $"  {asker.Agent.Value}: Antigravity's settings do not choose request review, so it may run commands without asking "
+                + "(docs/runners.md in Parley's repository).").ConfigureAwait(false);
         }
 
         if (!goesOn || standing.Problem is null)
