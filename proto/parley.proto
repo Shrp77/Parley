@@ -1159,7 +1159,7 @@ message ForgetMemory {
 message MemoryAnswer {
   string token = 1;
   MemoryReport report = 2;         // absent in the answer to forget_memory
-  bool forgot = 3;                 // whether forget_memory found the kind
+  bool forgot = 3;                 // whether forget_memory found the kind, in a repository of the project that asks
 }
 
 // A machine's memory as its node reads it when a person asks (section 11.6). For the person only: no agent operation carries any
@@ -1179,7 +1179,7 @@ message MemoryReport {
   repeated MemoryWaiter waiting = 12;  // in the order they are looked at: a small one may go before a large one that has no room
   repeated MemoryHolder holders = 13;  // the largest first, at most 10
   repeated MemoryPoint points = 14;    // the oldest first, at most 180; a time nobody read has none
-  repeated MemoryKind kinds = 15;      // at most 100
+  repeated MemoryKind kinds = 15;      // at most 100, and only of repositories in the project that asks
 }
 
 enum MemoryCount {

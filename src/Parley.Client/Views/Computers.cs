@@ -101,7 +101,7 @@ public static class Computers
         ArgumentNullException.ThrowIfNull(directory);
         ArgumentNullException.ThrowIfNull(kind);
 
-        bool? forgot = null;
+        var (forgot, denied, silent) = (false, false, false);
 
         // Every project that reaches the computer reaches the same node, which forgets only what is of the project that asks.
         foreach (var project in directory.Projects)
@@ -109,19 +109,23 @@ public static class Computers
             var read = await BrokerDirectory.ReadAsync(() => new BrokerClient(directory.ClientFor(project))
                 .ForgetMemoryAsync(computer, kind, cancellationToken)).ConfigureAwait(false);
 
-            forgot = read.Value ?? forgot;
-
-            if (forgot is true)
+            if (forgot = read.Value is true)
             {
                 break;
             }
+
+            denied |= read.Value is false;
+            silent |= read.Value is null;
         }
 
-        return forgot switch
+        return (forgot, denied, silent) switch
         {
-            true => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
-            false => $"{computer} had already forgotten that.",
-            null => $"{computer} did not answer. If the kind is still listed, try again when Parley runs there.",
+            (true, _, _) => $"{computer} forgot what {kind.Kind} takes in {kind.Repository}. It measures it again from the next run.",
+            (_, true, false) => $"{computer} had already forgotten that.",
+
+            // The one that said no may not have the repository, and the one that has it may be silent.
+            (_, true, true) => $"{computer} forgot nothing. It may have forgotten that already, or the project of {kind.Repository} did not answer. If the kind is still listed, try again.",
+            _ => $"{computer} did not answer. If the kind is still listed, try again when Parley runs there.",
         };
     }
 

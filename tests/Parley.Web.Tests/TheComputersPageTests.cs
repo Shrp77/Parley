@@ -143,6 +143,10 @@ public sealed partial class TheComputersPageTests
         }
 
         Assert.Equal(2, console.Forgot.Count);
+
+        // The project that has the repository is silent, and the other one's no says nothing of it.
+        _ = console.Reports.Remove((MemoryConsole.Catalogue, "devbox"));
+        Assert.StartsWith("devbox forgot nothing. It may", await Computers.ForgetKindAsync(directory, "devbox", kinds[1], Ct), StringComparison.Ordinal);
     }
 
     [Fact]
