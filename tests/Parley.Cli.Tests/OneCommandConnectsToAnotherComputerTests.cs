@@ -368,7 +368,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
 
         // The node is gone before it has looked.
         await node.DisposeAsync();
-        Assert.Equal(0, await removes);
+        Assert.Equal(0, (await removes)?.Code);
         Assert.True(left.Ended);
         Assert.DoesNotContain("has not closed", _output.ToString(), StringComparison.Ordinal);
     }
@@ -395,7 +395,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         await using var node = new FileStream(Connections.KeyOf(Kept, "devbox") + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         var removal = new ConnectCommand(_ssh, Registry, () => [], _output, _error) { LetsGoWithin = TimeSpan.FromMilliseconds(100) };
 
-        Assert.Equal(0, await removal.RemoveAsync("devbox", Ct));
+        Assert.Equal(0, (await removal.RemoveAsync("devbox", Ct))?.Code);
 
         Assert.Contains("has not closed the connection to devbox yet", _output.ToString(), StringComparison.Ordinal);
     }
@@ -592,11 +592,50 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         Assert.True(File.Exists(key));
 
         Assert.Null(await Command().RemoveAsync("buildbox", Ct));
-        Assert.Equal(0, await Command().RemoveAsync("DevBox", Ct));
+        Assert.Equal(0, (await Command().RemoveAsync("DevBox", Ct))?.Code);
 
         Assert.Empty(Read());
         Assert.False(File.Exists(key) || File.Exists(key + ".pub"));
         Assert.Contains($"run this on devbox: parley connect --remove {MachineName.Current}", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Removed_by_its_address_a_computer_that_connects_here_too_loses_its_access_or_it_is_said(bool canBeRead)
+    {
+        var keys = new KeysFile(Path.Combine(_folder, "authorized_keys"), OfAdministrators: false);
+        var changing = Path.Combine(_folder, "lock");
+        var acme = new ProjectSettings(ProjectName.Create("acme"), "parley.db", $"http://127.0.0.1:{_two}", null);
+        Assert.Equal(0, await AccessHere.AcceptAsync(new StringReader($"devbox\n{PretendSsh.OpenHalf}\n"), keys, changing, [acme], _output, _error, Ct));
+        Assert.Equal("devbox", Assert.Single(GivenAccess.List(keys.Read())).Computer);
+        Assert.Equal(0, await Command().ConnectAsync("you@192.0.2.20", Ct));
+
+        if (!canBeRead)
+        {
+            // Too large to be a file of keys, which is refused on every system.
+            await using var file = File.OpenWrite(keys.Path);
+            file.SetLength(5 * 1024 * 1024);
+        }
+
+        var ended = await Command().RemoveAsync("192.0.2.20", Ct);
+        var code = await AccessHere.RemoveAsWellAsync(ended, "192.0.2.20", keys, changing, _output, _error, Ct);
+
+        Assert.Empty(Read());
+
+        if (canBeRead)
+        {
+            Assert.Equal(0, code);
+            Assert.Empty(GivenAccess.List(keys.Read()));
+            Assert.Contains("devbox can no longer connect.", _output.ToString(), StringComparison.Ordinal);
+        }
+        else
+        {
+            // The connection is gone by now, so its address would find nobody the next time.
+            Assert.Equal(73, code);
+            Assert.StartsWith("devbox may still be able to connect to this computer. ", _error.ToString(), StringComparison.Ordinal);
+            Assert.EndsWith($"parley connect --remove devbox{Environment.NewLine}", _error.ToString(), StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -687,7 +726,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         var ends = new Thread(() => { Thread.Sleep(milliseconds); reads.Dispose(); });
         ends.Start();
 
-        Assert.Equal(0, await Command().RemoveAsync("devbox", Ct));
+        Assert.Equal(0, (await Command().RemoveAsync("devbox", Ct))?.Code);
         Assert.Empty(Read());
         Assert.Contains("no longer connects to devbox", _output.ToString(), StringComparison.Ordinal);
         Assert.Equal(stays, _error.ToString().Contains($"Delete it yourself: {key}", StringComparison.Ordinal));

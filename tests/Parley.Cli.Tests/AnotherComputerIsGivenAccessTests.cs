@@ -193,8 +193,10 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         Assert.StartsWith("No other computer", _output.ToString(), StringComparison.Ordinal);
     }
 
-    private Task<int> RemoveAsWell(int? ended) =>
-        AccessHere.RemoveAsWellAsync(ended, "laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct);
+    private Task<int> RemoveAsWell(int? ended) => RemoveAsWell(ended is { } code ? new EndedConnections(code, ["laptop"]) : null, "laptop");
+
+    private Task<int> RemoveAsWell(EndedConnections? ended, string typed) =>
+        AccessHere.RemoveAsWellAsync(ended, typed, _keys, Path.Combine(_folder, "lock"), _output, _error, Ct);
 
     [Fact]
     public async Task Of_two_that_connect_to_each_other_both_are_ended()
