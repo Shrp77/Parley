@@ -874,6 +874,9 @@ test runs ends, the fourth starts by itself.
   what each kind of work usually takes. If one has changed a lot, such as a test suite you split in two, press **Forget** beside it and
   Parley measures it again. In the terminal, press Enter on the agent's row and choose *See memory* for the amounts and what waits. Its
   *What work usually takes* lists the kinds, and choosing one forgets it.
+  **On a computer that has joined your projects from elsewhere**, this shows every repository measured there, also those of projects you
+  have no part in, and the file names of the ten programs that have reserved the most. So whoever opens *Computers* on the computer
+  you connect yours to sees the same of yours, while they look. No agent is told what was learnt.
 - **Changed your mind?** Stop the agent from its page in the web console or its row in the terminal, or type `parley agents stop <agent>`, and the start that waits is taken back. It then stays stopped until you start it.
 - **Do not want to wait?** Press **Start anyway** beside the agent. In the terminal, press Enter on its row in the Agents
   list and choose *Start anyway*. Or type `parley agents start-anyway <agent>`. Closing other programs helps too.
