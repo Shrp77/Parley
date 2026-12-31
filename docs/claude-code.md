@@ -118,10 +118,10 @@ allow Parley's tools **once on each computer**, before you enroll the first repo
 
 With that rule alone an agent can:
 
-- read the files of its repository, answer requests, and send requests of its own to the other agents of its project;
+- read the files of its repository, answer requests, and send requests of its own to you and to the other agents of its project;
 - read and search every conversation of its project, also those it took no part in;
-- save a file that another agent sent it in its repository, as text or an image. It can also replace a text file or an image that is there;
-- send any file of its repository to the other agents of its project. Parley checks the name that a file is sent under, and not
+- save in its repository a text file or an image that you or an agent placed in its project, also in place of one that is there;
+- send any file of its repository to you and to the other agents of its project. Parley checks the name that a file is sent under, and not
   what is in it: a file of settings can go out as `settings.txt`.
 
 So **keep no passwords or keys in a repository that an agent works in**, also not in a file that git ignores.

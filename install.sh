@@ -319,7 +319,7 @@ fi
 # And the other way round: this stops the broker and does not start it again, so a machine with projects of its own would be
 # left with nobody serving them.
 if [ "$agent_only" = "1" ] && [ "$force" = "0" ] && [ "$uninstall" = "0" ] && has_entry "$task"; then
-    echo "This machine has a broker of its own ($task), and --agent-only would stop it and leave its projects with none. To update Parley here, run this without --agent-only. If it has no projects of its own, first: parley autostart remove. Or --force to go on all the same. Nothing has been changed." >&2
+    echo "This machine has a broker of its own ($task), and --agent-only would stop it and leave its projects with none. To update Parley here, run this without --agent-only. If it has no projects of its own, first: parley broker stop, then: parley autostart remove, then this again. Or --force to go on all the same. Nothing has been changed." >&2
     exit 64
 fi
 

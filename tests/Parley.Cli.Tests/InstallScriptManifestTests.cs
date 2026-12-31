@@ -36,6 +36,9 @@ public sealed class InstallScriptManifestTests
 
         Assert.InRange(refused, 0, text.IndexOf(stops, StringComparison.Ordinal));
         Assert.Contains("This machine has a broker of its own", text[refused..(refused + 400)], StringComparison.Ordinal);
+
+        // Taking the entry out first leaves the broker running with nothing to stop it by (review of 24082045).
+        Assert.Contains("first: parley broker stop, then: parley autostart remove", text[refused..(refused + 600)], StringComparison.Ordinal);
     }
 
     [Fact]

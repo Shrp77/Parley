@@ -176,7 +176,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             new Part(
                 "Install Parley",
                 [
-                    "**Is Parley on that computer already?** Then leave this part out and go on with the next one, which looks at its version.",
+                    "**Is Parley on that computer already?** Then leave this part out and look at its version, as the next part says. Only if the two cannot work together, install it again: **It does not work**, below, says how.",
                     "This fetches Parley and builds it. It takes a few minutes. It installs only what a computer with agents needs.",
                 ],
                 [
@@ -193,7 +193,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                     [New("let new windows find Parley", [Findable]), New("say Parley's version", ["parley --version"]), SameProtocol()]),
         ], [
             new Folded("It does not work", [
-                new Trouble("fatal: destination path 'Parley' already exists", "It was fetched before", choices.System == ComputerSystem.Windows
+                new Trouble("fatal: destination path 'Parley' already exists, or Parley is there and is too old", "It was fetched before", choices.System == ComputerSystem.Windows
                     ? "Type `cd Parley`, then `git pull`, and then the last two lines above again."
                     : "Type `cd Parley && git pull && ./install.sh --agent-only`."),
                 new Trouble("This machine has a broker of its own", "Parley is there already, with a part that serves projects of its own", "Leave this install out: nothing was changed. If the version is too old, install Parley the way you did it there before."),
@@ -215,7 +215,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             New("start Claude Code", ["claude"]),
             new Typed(false, AgentType.Claude.Name, "allow Parley's tools", [ParleysTools]),
             new RightWhen($"the list under **Allow** has `{ParleysTools}`."),
-            new Says($"With this alone an agent can read the files of its repository and every conversation of its project. {FilesCanBeSent} It can also save a text file or an image that another agent sent it in its repository, and replace one that is there."),
+            new Says($"With this alone an agent can read the files of its repository and every conversation of its project. {FilesCanBeSent} It can also save text files and images that were placed in its project, and replace such a file in its repository with one of them."),
             new Says("**May it change files too?** Press **Esc** to leave the list. Type **/config** and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says **Accept edits**. It can then change almost every file of the repository it works in, and none outside it."),
             new Says("**A command needs a rule of its own,** such as the one that builds or tests. Add it as you did the first: `Bash(npm test *)`, for example. [Claude Code’s page on permissions](https://code.claude.com/docs/en/permissions) says how. A command you allow may be used with anything after it, also with a folder outside the repository, and some options run other code. And a build or a test runs code from the repository, so whoever can change that code can then run a program on the new computer."),
             new Says($"**Then close Claude Code:** press **Esc**, type **/exit** and press Enter. The next lines are for {Program} again."),
@@ -227,7 +227,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
     /// <summary>What allowing Parley's tools means for the files of a repository, whatever the type of the agent.</summary>
     /// <remarks>A placed file is checked by the name it is placed under, never by what is in it, so any file can go out (SPEC.md §9.5).</remarks>
     private const string FilesCanBeSent =
-        "Parley’s tools let an agent send messages, and any file of its repository, to the other agents of its project. So **keep no passwords or keys in a repository that an agent works in.**";
+        "Parley’s tools let an agent send messages, and any file of its repository, to you and to the other agents of its project. So **keep no passwords or keys in a repository that an agent works in.**";
 
     private const string LetClaude = "Say what Claude Code may do by itself";
 
@@ -505,7 +505,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
     private Typed New(string what, IReadOnlyList<string> lines) => new(false, Program, what, lines);
 
     private RightWhen SameProtocol() =>
-        new($"it says **protocol {ProtocolVersion.Current}**, as {here.Name} does. With another number the two cannot work together: install the newest Parley on both.");
+        new($"it says **protocol {ProtocolVersion.Current}**, as {here.Name} does. With another number the two cannot work together: install the newest Parley on both, the way you did it there before.");
 
     private IEnumerable<Block> Lines()
     {

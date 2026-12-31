@@ -599,7 +599,7 @@ if (-not $AgentOnly -and -not $Force -and -not $Only -and -not $Reset -and -not 
 # And the other way round: this stops the broker and does not start it again, so a machine with projects of its own would be
 # left with nobody serving them.
 if ($AgentOnly -and -not $Force -and -not $Uninstall -and (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
-    Write-Error "This machine has a broker of its own ($task), and -AgentOnly would stop it and leave its projects with none. To update Parley here, run this without -AgentOnly. If it has no projects of its own, first: parley autostart remove. Or -Force to go on all the same. Nothing has been changed."
+    Write-Error "This machine has a broker of its own ($task), and -AgentOnly would stop it and leave its projects with none. To update Parley here, run this without -AgentOnly. If it has no projects of its own, first: parley broker stop, then: parley autostart remove, then this again. Or -Force to go on all the same. Nothing has been changed."
 }
 
 if ($Repositories -and -not $Reset) {
