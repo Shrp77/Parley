@@ -211,13 +211,19 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
             New("start Claude Code", ["claude"]),
             new Typed(false, AgentType.Claude.Name, "allow Parley's tools", [ParleysTools]),
             new RightWhen($"the list under **Allow** has `{ParleysTools}`."),
-            new Says("With this alone it can read files, answer, and save a file that another agent sent it in its repository. **May it change files too?** Press **Esc** to leave the list. Type **/config** and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says **Accept edits**. It can then change almost every file of the repository it works in, and none outside it."),
+            new Says($"With this alone an agent can read the files of its repository and every conversation of its project. {FilesCanBeSent} It can also save a text file or an image that another agent sent it in its repository, and replace one that is there."),
+            new Says("**May it change files too?** Press **Esc** to leave the list. Type **/config** and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says **Accept edits**. It can then change almost every file of the repository it works in, and none outside it."),
             new Says("**A command needs a rule of its own,** such as the one that builds or tests. Add it as you did the first: `Bash(npm test *)`, for example. [Claude Code’s page on permissions](https://code.claude.com/docs/en/permissions) says how. A command you allow may be used with anything after it, also with a folder outside the repository, and some options run other code. And a build or a test runs code from the repository, so whoever can change that code can then run a program on the new computer."),
             new Says($"**Then close Claude Code:** press **Esc**, type **/exit** and press Enter. The next lines are for {Program} again."),
         ]);
 
     /// <summary>The rule that allows every tool of Parley in Claude Code.</summary>
     internal const string ParleysTools = "mcp__parley__*";
+
+    /// <summary>What allowing Parley's tools means for the files of a repository, whatever the type of the agent.</summary>
+    /// <remarks>A placed file is checked by the name it is placed under, never by what is in it, so any file can go out (SPEC.md §9.5).</remarks>
+    private const string FilesCanBeSent =
+        "Parley’s tools let an agent send messages, and any file of its repository, to the other agents of its project. So **keep no passwords or keys in a repository that an agent works in.**";
 
     private const string LetClaude = "Say what Claude Code may do by itself";
 
@@ -358,6 +364,7 @@ public sealed class StepWords(AddChoices choices, ThisComputer here, string vers
                         "This opens Antigravity’s settings on the new computer. The file is yours: **Parley never changes it.**",
                         "Keep what is in it, and add the lines that fit your file. Then save.",
                         "They hold for every Antigravity agent on that computer.",
+                        FilesCanBeSent,
                     ],
                     [New("open Antigravity's settings", [file]), .. Lines()]),
             new Part(
