@@ -675,6 +675,7 @@ connection made with that key alone.
   (`AllowStreamLocalForwarding no`).
 - **The machine that was connected to keeps the say.** It lists the machines it gave access to and takes access back, without the other one.
   Taking it back refuses the next sign-in; a connection that is open then lasts until that machine restarts, and the person is told so.
+  Where it cannot be looked up whether a machine has access, taking it back fails and says so: it is never reported as done.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second or two at first and at most every 30 seconds,
@@ -5077,7 +5078,7 @@ its node counts before it adds.
 - **One queue for the machine**, however many projects its node is in. What a person asked for goes first, then by when it asked.
   **What needs less may pass what needs more**, when there is room for the one and not for the other: a small test does not wait
   behind a large build. For ten minutes work may pass, then for ten minutes nothing does, and so on by
-  turns, one turn for the whole queue, counted from what has waited longest: so a row of small ones cannot keep it waiting for ever, and one that never gets its room cannot stop the machine.
+  turns, one turn for the whole queue, counted from when the queue last began to fill, so nothing that leaves it moves them: so a row of small ones cannot keep it waiting for ever, and one that never gets its room cannot stop the machine.
   One is let through at a time, and each counts for what it is expected to take until a reading can show it, so that several do
   not pass on one reading.
 - **Held below an amount, and let through only when there is clearly more.** The amount is a tenth of the machine's memory, at

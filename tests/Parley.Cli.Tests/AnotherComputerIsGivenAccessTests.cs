@@ -192,4 +192,38 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         Assert.Equal(0, await AccessHere.ListAsync(_keys, Projects, _output, _error));
         Assert.StartsWith("No other computer", _output.ToString(), StringComparison.Ordinal);
     }
+
+    private Task<int> RemoveAsWell(int? ended) =>
+        AccessHere.RemoveAsWellAsync(ended, "laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct);
+
+    [Fact]
+    public async Task Of_two_that_connect_to_each_other_both_are_ended()
+    {
+        _ = await Accept($"laptop\n{Key}\n", Projects);
+
+        Assert.Equal(0, await RemoveAsWell(0));
+        Assert.Contains("laptop can no longer connect.", _output.ToString(), StringComparison.Ordinal);
+
+        // One that never had access here is not made a failure of ending the connection to it.
+        Assert.Equal(0, await RemoveAsWell(0));
+        Assert.Equal(73, await RemoveAsWell(73));
+        Assert.Empty(_error.ToString());
+        Assert.Equal(1, await RemoveAsWell(null));
+    }
+
+    [Theory]
+    [InlineData(0, 73)]
+    [InlineData(65, 65)]
+    public async Task Access_that_cannot_be_looked_up_is_said_and_never_taken_for_none(int ended, int code)
+    {
+        // Too large to be a file of keys, which is refused on every system as a file of somebody else is.
+        await using (var file = File.Create(_keys.Path))
+        {
+            file.SetLength(5 * 1024 * 1024);
+        }
+
+        Assert.Equal(code, await RemoveAsWell(ended));
+        Assert.StartsWith("laptop may still be able to connect to this computer. ", _error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("can no longer connect", _output.ToString(), StringComparison.Ordinal);
+    }
 }

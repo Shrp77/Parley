@@ -266,6 +266,30 @@ public sealed class WorkQueueTests
         Assert.Equal("orders", Assert.Single(queue.Waiting).Key);
     }
 
+    [Fact]
+    public async Task What_leaves_the_queue_does_not_give_small_ones_a_longer_turn()
+    {
+        var queue = Queue();
+        Assert.False(await AskKnown(queue, "billing", 1));
+        _clock.Now += TimeSpan.FromMinutes(9);
+        Assert.False(await AskKnown(queue, "orders", 20));
+
+        // The oldest leaves near the end of a turn in which work may pass, and that turn still ends when it would have.
+        _clock.Now += TimeSpan.FromMinutes(20);
+        Assert.True(queue.Remove("billing"));
+        _free = 12 * Gibibyte;
+        _clock.Now += TimeSpan.FromMinutes(1);
+        Assert.False(await AskKnown(queue, "inventory", 1));
+
+        // A queue that was empty begins its turns again.
+        Assert.True(queue.Remove("inventory"));
+        Assert.True(queue.Remove("orders"));
+        _free = 2 * Gibibyte;
+        Assert.False(await AskKnown(queue, "orders", 20));
+        _free = 12 * Gibibyte;
+        Assert.True(await AskKnown(queue, "inventory", 1));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(5)]

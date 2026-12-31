@@ -148,20 +148,43 @@ internal static class AccessHere
         return 0;
     }
 
-    /// <summary>Whether a computer has access here.</summary>
-    /// <param name="keys">Where keys are kept.</param>
+    /// <summary>Takes a computer's access back, once this computer's own connection to it was looked at.</summary>
+    /// <param name="ended">What ending that connection came to, or null when there was none.</param>
     /// <param name="computer">Its name.</param>
-    /// <returns>Whether it has. False too when that cannot be read.</returns>
-    internal static bool Has(KeysFile keys, string computer)
+    /// <param name="keys">Where keys are kept.</param>
+    /// <param name="lockFile">What is held while they change.</param>
+    /// <param name="output">Where to say it.</param>
+    /// <param name="error">Where to say what is wrong.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>The exit code. 0 only when it is known that the computer has no access here.</returns>
+    /// <remarks>
+    /// Two computers may connect to each other. Then both are ended, and each is said. One that fails does not keep the other from it.
+    /// <b>Access that cannot be looked up is never taken for none</b>: somebody who lost the other computer would think it shut out.
+    /// </remarks>
+    internal static async Task<int> RemoveAsWellAsync(
+        int? ended, string computer, KeysFile keys, string lockFile, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
-        try
+        if (ended is { } already)
         {
-            return GivenAccess.List(keys.Read()).Any(one => string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase));
+            try
+            {
+                if (!GivenAccess.List(keys.Read()).Any(one => string.Equals(one.Computer, computer, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return already;
+                }
+            }
+            catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+            {
+                await error.WriteLineAsync(
+                    $"{Inert.Line(computer)} may still be able to connect to this computer. {Refused(keys, refused)}").ConfigureAwait(false);
+
+                return already == 0 ? CannotCreate : already;
+            }
         }
-        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+
+        var taken = await RemoveAsync(computer, keys, lockFile, output, error, cancellationToken).ConfigureAwait(false);
+
+        return ended is null or 0 ? taken : ended.Value;
     }
 
     /// <summary>Takes a computer's access back.</summary>

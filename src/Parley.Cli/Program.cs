@@ -1719,16 +1719,10 @@ if (verb == "connect")
                 // The way it was typed to connect is taken too.
                 var computer = named[(named.LastIndexOf('@') + 1)..];
 
-                // Two computers may connect to each other. Then both are ended, and each is said. One that fails does not keep the other from it.
-                var removed = await connect.RemoveAsync(computer, token).ConfigureAwait(false);
+                var ended = await connect.RemoveAsync(computer, token).ConfigureAwait(false);
 
-                if (removed is null || AccessHere.Has(keys, computer))
-                {
-                    var taken = await AccessHere.RemoveAsync(computer, keys, changing, Console.Out, Console.Error, token).ConfigureAwait(false);
-                    removed = removed is null or 0 ? taken : removed;
-                }
-
-                return removed.Value;
+                return await AccessHere.RemoveAsWellAsync(ended, computer, keys, changing, Console.Out, Console.Error, token)
+                    .ConfigureAwait(false);
 
             case [var typed] when !typed.StartsWith('-'):
                 return await connect.ConnectAsync(typed, token).ConfigureAwait(false);
