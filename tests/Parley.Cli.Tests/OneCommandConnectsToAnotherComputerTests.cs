@@ -765,6 +765,9 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         var open = await File.ReadAllTextAsync(file + ".pub", Ct);
         Assert.StartsWith("ecdsa-sha2-nistp384 ", open, StringComparison.Ordinal);
         Assert.True(GivenAccess.IsPair(await File.ReadAllTextAsync(file, Ct), open));
+
+        // An OpenSSH before 7.8 writes another form without it, which is taken for half a key and made again each time.
+        Assert.Contains("-o", GivenAccess.KeyOptions);
     }
 
     [Fact]

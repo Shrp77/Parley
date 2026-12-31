@@ -31,8 +31,9 @@ public static partial class GivenAccess
     public const int MostPorts = 100;
 
     /// <summary>What <c>ssh-keygen</c> is told, to make a key as Parley uses one. With <see cref="KeyType"/> and <see cref="KeyStart"/> the one place that says which.</summary>
-    /// <remarks>P-384, because NIST disallows Ed25519 and P-256 after 2027 and SSH has no key yet that a quantum computer cannot break.</remarks>
-    public static IReadOnlyList<string> KeyOptions { get; } = ["-t", "ecdsa", "-b", "384"];
+    /// <remarks>P-384, because NIST disallows Ed25519 and P-256 after 2027, and the post-quantum types came with OpenSSH 10.6, which few computers have
+    /// yet. <c>-o</c> has an OpenSSH before 7.8 write the form that <see cref="IsPair"/> reads, and a newer one always does.</remarks>
+    public static IReadOnlyList<string> KeyOptions { get; } = ["-t", "ecdsa", "-b", "384", "-o"];
 
     private const string KeyType = "ecdsa-sha2-nistp384";
     private const string Mark = "parley:";

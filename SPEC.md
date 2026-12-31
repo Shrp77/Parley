@@ -677,8 +677,8 @@ connection made with that key alone.
   Taking it back refuses the next sign-in; a connection that is open then lasts until that machine restarts, and the person is told so.
   Where it cannot be looked up whether a machine has access, taking it back fails and says so: it is never reported as done.
   Its line in the file of keys carries the machine's name and the day, and every other line of that file stays as it was.
-- **The key is of a type that is not on its way out**: ECDSA with P-384, and no key on a curve of fewer than 384 bits, Ed25519 included. No agent
-  and no message depends on the type, so it can change once SSH has a post-quantum one. A line with another type is still listed and taken back.
+- **The key is ECDSA with P-384**, and never on a curve of fewer than 384 bits, Ed25519 included, which NIST disallows after 2027. No agent and no
+  message depends on the type, so it can change once the SSH versions in use share a post-quantum one, and before P-384 is disallowed too (planned after 2032). A line with another type is still listed and taken back.
 - **What the other machine says is data from outside**: an answer with a name, a port or a version that cannot be one is no answer, and nothing of it is kept.
 - **The added machine's node keeps the connection open** while it runs, opens it again when it ends, after a second or two at first and at most every 30 seconds,
   and ends it with itself. One node of a machine does so at a time, and another one takes over when it ends. What a node that was ended by force left open is ended by the next one, also when its connection was removed. `connections.json`, beside the Agents registry, holds each connection's machine, address and account, and
