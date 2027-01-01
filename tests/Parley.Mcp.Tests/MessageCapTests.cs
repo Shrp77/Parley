@@ -235,8 +235,7 @@ public sealed class MessageCapTests
         Assert.False((bool)refused["ok"]!);
         Assert.Equal("toolong", (string?)refused["refused"]);
 
-        var connection = fixture.Connection;
-        var only = Assert.Single(await new SizeRefusalRepository(connection).GetAllAsync(ct));
+        var only = Assert.Single(await fixture.AloneAsync(store => new SizeRefusalRepository(store).GetAllAsync(ct)));
 
         Assert.Equal("orders@test", only.Agent.Value);
         Assert.Equal(MessageType.Request, only.Type);
@@ -245,7 +244,7 @@ public sealed class MessageCapTests
         Assert.Equal(MessageLimits.MaxPayloadCharacters, only.Cap);
 
         // Nothing of what was sent survives anywhere.
-        Assert.Equal(0, connection.ExecuteScalar<long>("SELECT count(*) FROM messages;"));
+        Assert.Equal(0, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM messages;")));
     }
 
     [Fact]
@@ -261,7 +260,7 @@ public sealed class MessageCapTests
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);
         await fixture.LaunchAsync("billing@test", ct);
 
-        fixture.Connection.Execute("PRAGMA foreign_keys = ON; DELETE FROM agents WHERE name = 'orders@test';");
+        fixture.Alone(store => store.Execute("PRAGMA foreign_keys = ON; DELETE FROM agents WHERE name = 'orders@test';"));
 
         var refused = await RequestAsync(orders, Long(MessageLimits.MaxPayloadCharacters + 500), ct)
             .WaitAsync(TimeSpan.FromSeconds(15), ct);
@@ -270,7 +269,7 @@ public sealed class MessageCapTests
         Assert.Equal("toolong", (string?)refused["refused"]);
 
         // And the write really did fail, so this is not a check that passes while testing nothing.
-        Assert.Equal(0, fixture.Connection.ExecuteScalar<long>("SELECT count(*) FROM size_refusals;"));
+        Assert.Equal(0, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM size_refusals;")));
     }
 
     [Fact]

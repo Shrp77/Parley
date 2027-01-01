@@ -84,7 +84,7 @@ public sealed class RequestFramingTests
         // And it is stored under the one spelling §5.3 reserves, rather than an identifier invented here.
         Assert.Equal(
             "request",
-            fixture.Connection.ExecuteScalar<string>("SELECT item FROM result_items;"));
+            fixture.Alone(store => store.ExecuteScalar<string>("SELECT item FROM result_items;")));
     }
 
     [Fact]

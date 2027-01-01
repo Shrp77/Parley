@@ -52,10 +52,12 @@ internal sealed class ServerFixture : IAsyncDisposable
     private readonly List<GrpcChannel> _channels = [];
     private readonly SqliteConnection _connection;
     private readonly ParleyServer _server;
+    private readonly DateTimeOffset _start;
     private bool _stopped;
 
     public ServerFixture(DateTimeOffset start)
     {
+        _start = start;
         Clock = new StubClock(start);
 
         _connection = ParleyDatabase.OpenInMemory();
@@ -74,15 +76,39 @@ internal sealed class ServerFixture : IAsyncDisposable
     /// <summary>The clock the broker stamps operations from.</summary>
     public StubClock Clock { get; }
 
-    /// <summary>
-    /// The broker's connection, for a test that needs to look behind the wire.
-    /// </summary>
+    /// <summary>Looks at, or seeds, the store behind the wire, with the broker kept out of it meanwhile.</summary>
+    /// <typeparam name="T">What is read.</typeparam>
+    /// <param name="act">The read. It must not call this fixture again: the gate is taken once.</param>
+    /// <returns>What was read.</returns>
     /// <remarks>
     /// Reaching around the transport is exactly what production code may not do, and a test that
-    /// checks what was stored has to. Kept to reads and seeding: a test that drove the protocol
-    /// from here would be testing the broker, which its own suite already does.
+    /// checks what was stored has to. The connection itself is never handed out. The broker uses it
+    /// from its own threads, also after a call has answered, and two users at once break it: the
+    /// failure shows in some later, unrelated place, such as closing it.
     /// </remarks>
-    public SqliteConnection Connection => _connection;
+    public T Alone<T>(Func<SqliteConnection, T> act) =>
+        AloneAsync(store => Task.FromResult(act(store))).GetAwaiter().GetResult();
+
+    /// <summary>The same for an act that is awaited.</summary>
+    /// <typeparam name="T">What it returns.</typeparam>
+    /// <param name="act">The act. It must not call this fixture again: the gate is taken once.</param>
+    /// <returns>What it returned.</returns>
+    public Task<T> AloneAsync<T>(Func<SqliteConnection, Task<T>> act) =>
+        _server.Runtime.UseConnectionAsync((store, _, _) => act(store), CancellationToken.None);
+
+    /// <summary>Acts as a participant no adapter may speak for, the person above all, behind the wire.</summary>
+    /// <typeparam name="T">What the act returns.</typeparam>
+    /// <param name="act">The act. It must not call this fixture again: the gate is taken once.</param>
+    /// <returns>What it returned.</returns>
+    public Task<T> BehindAsync<T>(Func<Broker.Broker, Task<T>> act) =>
+        AloneAsync(store =>
+        {
+            var broker = new Broker.Broker(store, BrokerOptions.Default);
+
+            broker.ServeFrom(_start);
+
+            return act(broker);
+        });
 
     /// <summary>The broker itself, for a test that has to hold its gate or run a store act through it.</summary>
     public BrokerRuntime Runtime => _server.Runtime;

@@ -44,18 +44,16 @@ public sealed class RefusalIntegrityTests
         await orders.RequestAsync(
             "billing@test", new string('x', MessageLimits.MaxPayloadCharacters + 1000), cancellationToken: ct);
 
-        var connection = fixture.Connection;
-
-        Assert.Equal(0, connection.ExecuteScalar<long>("SELECT count(*) FROM exchanges;"));
-        Assert.Equal(0, connection.ExecuteScalar<long>("SELECT count(*) FROM messages;"));
-        Assert.Equal(0, connection.ExecuteScalar<long>("SELECT count(*) FROM conversations;"));
+        Assert.Equal(0, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM exchanges;")));
+        Assert.Equal(0, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM messages;")));
+        Assert.Equal(0, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM conversations;")));
 
         // One exception, and it is deliberate: a refusal for length is counted. That is not
         // protocol state — no exchange, no message, no conversation, nothing another agent can
         // observe — and it is the only record anyone will ever have of whether the cap is set
         // anywhere near right. The row holds how long the payload was and never the payload.
-        Assert.Equal(1, connection.ExecuteScalar<long>("SELECT count(*) FROM size_refusals;"));
-        Assert.Equal(0, connection.ExecuteScalar<long>("SELECT count(*) FROM size_refusals WHERE type <> 'request';"));
+        Assert.Equal(1, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM size_refusals;")));
+        Assert.Equal(0, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM size_refusals WHERE type <> 'request';")));
     }
 
     [Fact]

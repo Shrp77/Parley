@@ -176,8 +176,7 @@ public sealed class OwnershipRoutingTests
         await using var fixture = new ServerFixture(T0);
 
         {
-            var connection = fixture.Connection;
-            await new AgentRepository(connection).UpsertAsync(
+            await fixture.AloneAsync(store => new AgentRepository(store).UpsertAsync(
                 new AgentRecord(
                     AgentName.Create("billing@test"),
                     "vendor-api",
@@ -186,7 +185,7 @@ public sealed class OwnershipRoutingTests
                     "session-7",
                     """{"model":"some-model-9","endpoint":"https://api.example.invalid"}""", false, AgentStatus.Active,
                     BillingOwns),
-                ct);
+                ct));
         }
 
         var (_, orders) = await fixture.LaunchAsync("orders@test", ct);

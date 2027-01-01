@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Dapper;
-using Parley.Broker;
 using Parley.Core;
 using Xunit;
 
@@ -39,13 +38,9 @@ public sealed class SettlesToolTests
 
     private static async Task<long> PersonWritesAsync(ServerFixture fixture, AgentName to, string ask, int minute)
     {
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-
-        broker.ServeFrom(T0);
-
-        var sent = await broker.RequestAsync(
+        var sent = await fixture.BehindAsync(broker => broker.RequestAsync(
             Person, to, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(minute),
-            Conversation, Ct);
+            Conversation, Ct));
 
         Assert.True(sent.Exchange is not null, $"refused: {sent.Admission.Rejection}");
 
@@ -92,10 +87,10 @@ public sealed class SettlesToolTests
         Assert.True((bool)said["ok"]!, said.ToJsonString());
         Assert.Equal([first], said["settled"]!.AsArray().Select(id => (long)id!));
 
-        Assert.Equal("settled", fixture.Connection.ExecuteScalar<string>(
-            "SELECT outcome FROM exchanges WHERE id = @X;", new { X = first }));
-        Assert.Null(fixture.Connection.ExecuteScalar<string?>(
-            "SELECT outcome FROM exchanges WHERE id = @X;", new { X = second }));
+        Assert.Equal("settled", fixture.Alone(store => store.ExecuteScalar<string>(
+            "SELECT outcome FROM exchanges WHERE id = @X;", new { X = first })));
+        Assert.Null(fixture.Alone(store => store.ExecuteScalar<string?>(
+            "SELECT outcome FROM exchanges WHERE id = @X;", new { X = second })));
     }
 
     [Fact]
@@ -118,8 +113,8 @@ public sealed class SettlesToolTests
         Assert.Equal(line, (long)refused["exchange_id"]!);
         Assert.Contains("does not owe the next move", (string?)refused["why"], StringComparison.Ordinal);
 
-        Assert.Equal(0L, fixture.Connection.ExecuteScalar<long>(
-            "SELECT count(*) FROM messages WHERE exchange_id = @X AND type = 'result';", new { X = line }));
+        Assert.Equal(0L, fixture.Alone(store => store.ExecuteScalar<long>(
+            "SELECT count(*) FROM messages WHERE exchange_id = @X AND type = 'result';", new { X = line })));
     }
 
     [Fact]
