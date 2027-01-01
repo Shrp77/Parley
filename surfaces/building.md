@@ -17,6 +17,11 @@ Read this before changing any C# file or test, a build file or a package, or whe
   environment at the bottom of a call stack; a test that inherits the developer's
   `PARLEY_NODE_CONFIG` writes into the live catalogue.
 
+- **A test never makes Windows ask the person anything.** Listening on any address but loopback raises a Windows Security
+  prompt, once for every copy of the test program, so each worktree asks again. Listen on `IPAddress.Loopback`, also in a
+  tool, a script, a probe or a program a test starts. `NoTestRaisesAFirewallPromptTests` reads `tests`, `tools` and
+  `scripts` for it; it cannot see an address given to a program at run time, so check that yourself.
+
 ## Running the tests
 
 Every test class is `[Unit]` or `[Integration]` (`tests/TestCategories.cs`), and `[Slow]` leaves an integration test out of the

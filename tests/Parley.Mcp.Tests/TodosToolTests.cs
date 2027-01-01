@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Dapper;
-using Parley.Broker;
 using Parley.Core;
 using Xunit;
 
@@ -25,19 +24,10 @@ public sealed class TodosToolTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static Broker.Broker Behind(ServerFixture fixture)
-    {
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-
-        broker.ServeFrom(T0);
-
-        return broker;
-    }
-
     private static async Task<long> PersonAsksAsync(ServerFixture fixture, string ask)
     {
-        var sent = await Behind(fixture).RequestAsync(
-            Person, Billing, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(1), Conversation, Ct);
+        var sent = await fixture.BehindAsync(broker => broker.RequestAsync(
+            Person, Billing, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(1), Conversation, Ct));
 
         Assert.True(sent.Exchange is not null, $"refused: {sent.Admission.Rejection}");
 
@@ -63,13 +53,13 @@ public sealed class TodosToolTests
         Assert.Contains("mark one done", (string?)said["todos_note"], StringComparison.Ordinal);
 
         var todoExchange = (long)todo["exchange_id"]!;
-        var done = await Behind(fixture).ResultAsync(
+        var done = await fixture.BehindAsync(broker => broker.ResultAsync(
             todoExchange, Person, "human:human-user",
             new JsonObject
             {
                 ["outcomes"] = new JsonArray(new JsonObject { ["id"] = PayloadShape.WholeRequest, ["outcome"] = "done", ["text"] = ResultTodos.DoneWords })
             }.ToJsonString(),
-            T0.AddMinutes(5), Ct);
+            T0.AddMinutes(5), Ct));
 
         Assert.True(done.Succeeded, $"refused: {done.Error}");
 
@@ -114,7 +104,7 @@ public sealed class TodosToolTests
         _ = await billing.InboxAsync(cancellationToken: Ct);
 
         // Retired while its session runs, which retiring does not end.
-        fixture.Connection.Execute("UPDATE agents SET status = 'retired' WHERE name = @N;", new { N = Billing.Value });
+        fixture.Alone(store => store.Execute("UPDATE agents SET status = 'retired' WHERE name = @N;", new { N = Billing.Value }));
 
         var said = await billing.ResultAsync(asked, "done", "Fixed.", todos: ["Merge billing PR #152"], cancellationToken: Ct);
 

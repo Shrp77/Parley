@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Dapper;
-using Parley.Broker;
 using Parley.Core;
 using Xunit;
 
@@ -26,28 +25,20 @@ public sealed class WithdrawToolTests
     private static async Task<long> AsksThePersonAsync(ParleyTools tools, string ask) =>
         (long)(await tools.RequestAsync(Person.Value, ask, Conversation, cancellationToken: Ct))["exchange_id"]!;
 
-    private static Broker.Broker BehindTheWire(ServerFixture fixture)
-    {
-        // The person's words are seeded behind the wire: an agent's adapter may not attach as the person (§12.3).
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-        broker.ServeFrom(T0);
-
-        return broker;
-    }
-
+    // The person's words are seeded behind the wire: an agent's adapter may not attach as the person (§12.3).
     private static async Task PersonRepliesAsync(ServerFixture fixture, long exchange, string text)
     {
-        var said = await BehindTheWire(fixture).ClarifyAsync(
-            exchange, Person, "human:human-user", new JsonObject { ["text"] = text }.ToJsonString(), T0.AddMinutes(5), Ct);
+        var said = await fixture.BehindAsync(broker => broker.ClarifyAsync(
+            exchange, Person, "human:human-user", new JsonObject { ["text"] = text }.ToJsonString(), T0.AddMinutes(5), Ct));
 
         Assert.True(said.Succeeded, $"refused: {said.Error}");
     }
 
     private static async Task<long> PersonAsksAsync(ServerFixture fixture, string to, string ask)
     {
-        var sent = await BehindTheWire(fixture).RequestAsync(
+        var sent = await fixture.BehindAsync(broker => broker.RequestAsync(
             Person, AgentName.Create(to), "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(),
-            T0.AddMinutes(6), Conversation, Ct);
+            T0.AddMinutes(6), Conversation, Ct));
 
         Assert.True(sent.Succeeded, $"refused: {sent.Rejection}");
 
@@ -55,7 +46,7 @@ public sealed class WithdrawToolTests
     }
 
     private static string? OutcomeOf(ServerFixture fixture, long exchange) =>
-        fixture.Connection.ExecuteScalar<string?>("SELECT outcome FROM exchanges WHERE id = @X;", new { X = exchange });
+        fixture.Alone(store => store.ExecuteScalar<string?>("SELECT outcome FROM exchanges WHERE id = @X;", new { X = exchange }));
 
     private static long[] Exchanges(JsonNode? list) => [.. list!.AsArray().Select(entry => (long)entry!["exchange_id"]!)];
 

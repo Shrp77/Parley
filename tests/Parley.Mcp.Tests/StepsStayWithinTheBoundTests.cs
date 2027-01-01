@@ -27,11 +27,8 @@ public sealed class StepsStayWithinTheBoundTests
 
     private static async Task<long> PersonAsksAsync(ServerFixture fixture, string ask)
     {
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-        broker.ServeFrom(T0);
-
-        var sent = await broker.RequestAsync(
-            Person, Billing, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(1), Conversation, Ct);
+        var sent = await fixture.BehindAsync(broker => broker.RequestAsync(
+            Person, Billing, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(1), Conversation, Ct));
 
         Assert.True(sent.Exchange is not null, $"refused: {sent.Admission.Rejection}");
 
@@ -64,7 +61,7 @@ public sealed class StepsStayWithinTheBoundTests
     {
         foreach (var todo in todos)
         {
-            _ = await new OperatorConsole(fixture.Connection).CloseRequestAsync(todo, reason, T0.AddMinutes(5), cancellationToken: Ct);
+            _ = await fixture.AloneAsync(store => new OperatorConsole(store).CloseRequestAsync(todo, reason, T0.AddMinutes(5), cancellationToken: Ct));
         }
     }
 
@@ -256,12 +253,10 @@ public sealed class StepsStayWithinTheBoundTests
         _ = await billing.InboxAsync(cancellationToken: Ct);
 
         var words = new string('y', 58_000);
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-        broker.ServeFrom(T0);
-        Assert.True((await broker.ResultAsync(
+        Assert.True((await fixture.BehindAsync(broker => broker.ResultAsync(
             open[0], Person, "human:human-user",
             $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"blocked","blocker":"conflict","text":"{{words}}"}]}""",
-            T0.AddMinutes(5), Ct)).Succeeded);
+            T0.AddMinutes(5), Ct))).Succeeded);
 
         var inbox = await billing.InboxAsync(cancellationToken: Ct);
         Measured("parley_inbox long ending", letter, inbox);

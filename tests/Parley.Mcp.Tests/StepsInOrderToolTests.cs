@@ -26,19 +26,10 @@ public sealed class StepsInOrderToolTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static Broker.Broker Behind(ServerFixture fixture)
-    {
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-
-        broker.ServeFrom(T0);
-
-        return broker;
-    }
-
     private static async Task<long> PersonAsksAsync(ServerFixture fixture, string ask)
     {
-        var sent = await Behind(fixture).RequestAsync(
-            Person, Billing, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(1), Conversation, Ct);
+        var sent = await fixture.BehindAsync(broker => broker.RequestAsync(
+            Person, Billing, "human:human-user", new JsonObject { ["ask"] = ask }.ToJsonString(), T0.AddMinutes(1), Conversation, Ct));
 
         Assert.True(sent.Exchange is not null, $"refused: {sent.Admission.Rejection}");
 
@@ -93,9 +84,9 @@ public sealed class StepsInOrderToolTests
         await using var fixture = new ServerFixture(T0);
         var (billing, first, _) = await HandOverAsync(fixture);
 
-        var done = await Behind(fixture).ResultAsync(
+        var done = await fixture.BehindAsync(broker => broker.ResultAsync(
             first, Person, "human:human-user", $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""",
-            T0.AddMinutes(5), Ct);
+            T0.AddMinutes(5), Ct));
         Assert.True(done.Succeeded, $"refused: {done.Error}");
 
         var mail = Assert.Single((await billing.InboxAsync(cancellationToken: Ct))["messages"]!.AsArray())!;
@@ -111,7 +102,7 @@ public sealed class StepsInOrderToolTests
         await using var fixture = new ServerFixture(T0);
         var (billing, first, _) = await HandOverAsync(fixture);
 
-        _ = await new OperatorConsole(fixture.Connection).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct);
+        _ = await fixture.AloneAsync(store => new OperatorConsole(store).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct));
 
         var mail = Assert.Single((await billing.InboxAsync(cancellationToken: Ct))["messages"]!.AsArray())!;
 
@@ -273,7 +264,7 @@ public sealed class StepsInOrderToolTests
         var (billing, first, _) = await HandOverAsync(fixture);
         await AsksAsync(billing, Third);
 
-        _ = await new OperatorConsole(fixture.Connection).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct);
+        _ = await fixture.AloneAsync(store => new OperatorConsole(store).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct));
 
         var mail = Assert.Single((await billing.InboxAsync(cancellationToken: Ct))["messages"]!.AsArray())!;
         var note = (string)mail["not_handed_over_note"]!;
@@ -369,7 +360,7 @@ public sealed class StepsInOrderToolTests
             await PersonAsksAsync(fixture, "Turn on the spring prices."), "done", "Ready.",
             todos: ["Merge pull request 152", .. steps], todos_in_order: true, cancellationToken: Ct);
         var first = (long)handed["todos_for_the_person"]![0]!["exchange_id"]!;
-        _ = await new OperatorConsole(fixture.Connection).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct);
+        _ = await fixture.AloneAsync(store => new OperatorConsole(store).CloseRequestAsync(first, null, T0.AddMinutes(5), cancellationToken: Ct));
 
         var seen = OpenSteps(fixture).Select(open => open.Id).ToHashSet();
         var done = new HashSet<string>(StringComparer.Ordinal);
@@ -377,7 +368,7 @@ public sealed class StepsInOrderToolTests
         if (comesTwice)
         {
             // Handed over by a call that ended before it was acknowledged, and acted on.
-            var (lost, _) = await Behind(fixture).CollectInboxAsync(Billing, new InboxHolds(), cancellationToken: Ct);
+            var (lost, _) = await fixture.BehindAsync(broker => broker.CollectInboxAsync(Billing, new InboxHolds(), cancellationToken: Ct));
             await FollowAsync(Assert.Single(lost.Messages, m => m.Steps is not null).Steps!.NotHandedOver);
         }
 
@@ -393,9 +384,9 @@ public sealed class StepsInOrderToolTests
             var next = personTakesTheAskedFirst && open.Any(one => one.Ask == asked[0])
                 ? open.First(one => one.Ask == asked[0])
                 : open.MinBy(one => Array.IndexOf(steps, Act(one.Ask)) is var at and >= 0 ? at : steps.Length);
-            var ended = await Behind(fixture).ResultAsync(
+            var ended = await fixture.BehindAsync(broker => broker.ResultAsync(
                 next.Id, Person, "human:human-user",
-                $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""", T0.AddMinutes(5), Ct);
+                $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""", T0.AddMinutes(5), Ct));
             Assert.True(ended.Succeeded, $"refused: {ended.Error}");
             _ = done.Add(Act(next.Ask));
             NothingOpenedEarly();
@@ -492,9 +483,10 @@ public sealed class StepsInOrderToolTests
 
         async Task MarkAsync(string step)
         {
-            var ended = await Behind(fixture).ResultAsync(
-                OpenSteps(fixture).Single(one => one.Ask == step).Id, Person, "human:human-user",
-                $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""", T0.AddMinutes(5), Ct);
+            var id = OpenSteps(fixture).Single(one => one.Ask == step).Id;
+            var ended = await fixture.BehindAsync(broker => broker.ResultAsync(
+                id, Person, "human:human-user",
+                $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""", T0.AddMinutes(5), Ct));
             Assert.True(ended.Succeeded, $"refused: {ended.Error}");
         }
     }
@@ -510,8 +502,8 @@ public sealed class StepsInOrderToolTests
         var (_, billing) = await fixture.LaunchAsync(Billing.Value, Ct);
         await AsksAsync(billing, OtherWords + Third);
         var other = Assert.Single(OpenSteps(fixture)).Id;
-        var asks = await Behind(fixture).ClarifyAsync(
-            other, Person, "human:human-user", """{"text":"Which prices?"}""", T0.AddMinutes(5), cancellationToken: Ct);
+        var asks = await fixture.BehindAsync(broker => broker.ClarifyAsync(
+            other, Person, "human:human-user", """{"text":"Which prices?"}""", T0.AddMinutes(5), cancellationToken: Ct));
         Assert.True(asks.Succeeded, $"refused: {asks.Error}");
 
         var refused = await billing.ClarifyAsync(other, "It comes in its place in the order.", withdraw: true, cancellationToken: Ct);
@@ -534,7 +526,7 @@ public sealed class StepsInOrderToolTests
         await using var fixture = new ServerFixture(T0);
         var (_, billing) = await fixture.LaunchAsync(Billing.Value, Ct);
         var asked = await PersonAsksAsync(fixture, "Turn on the spring prices.");
-        fixture.Connection.Execute("UPDATE agents SET status = 'retired' WHERE name = @N;", new { N = Billing.Value });
+        fixture.Alone(store => store.Execute("UPDATE agents SET status = 'retired' WHERE name = @N;", new { N = Billing.Value }));
 
         var said = await billing.ResultAsync(asked, "done", "Ready.", todos: [Second, Third], todos_in_order: true, cancellationToken: Ct);
 
@@ -548,8 +540,8 @@ public sealed class StepsInOrderToolTests
     {
         await using var fixture = new ServerFixture(T0);
         var (billing, first, _) = await HandOverAsync(fixture);
-        var no = await Behind(fixture).ClarifyAsync(
-            first, Person, "human:human-user", """{"text":"No, leave 152 out."}""", T0.AddMinutes(5), cancellationToken: Ct);
+        var no = await fixture.BehindAsync(broker => broker.ClarifyAsync(
+            first, Person, "human:human-user", """{"text":"No, leave 152 out."}""", T0.AddMinutes(5), cancellationToken: Ct));
         Assert.True(no.Succeeded, $"refused: {no.Error}");
 
         var told = typeof(ParleyTools).GetMethod(nameof(ParleyTools.ClarifyAsync))!.GetParameters()
@@ -578,13 +570,13 @@ public sealed class StepsInOrderToolTests
     /// <summary>What waits on the person from the agent now.</summary>
     private static List<(long Id, string Ask)> OpenSteps(ServerFixture fixture) =>
     [
-        .. fixture.Connection.Query<(long, string)>(
+        .. fixture.Alone(store => store.Query<(long, string)>(
             """
             SELECT e.id, json_extract(m.payload_json, '$.ask') FROM exchanges e
             JOIN messages m ON m.exchange_id = e.id AND m.type = 'request'
             WHERE e.state <> 'CLOSED' AND e.requester = @Agent AND e.receiver = @Person ORDER BY e.id;
             """,
-            new { Agent = Billing.Value, Person = Person.Value })
+            new { Agent = Billing.Value, Person = Person.Value }))
     ];
 
     /// <summary>The person marks this step done, which must be the only one open.</summary>
@@ -593,9 +585,9 @@ public sealed class StepsInOrderToolTests
         var (id, ask) = Assert.Single(OpenSteps(fixture));
         Assert.Equal(step, ask);
 
-        var done = await Behind(fixture).ResultAsync(
+        var done = await fixture.BehindAsync(broker => broker.ResultAsync(
             id, Person, "human:human-user", $$"""{"outcomes":[{"id":"{{PayloadShape.WholeRequest}}","outcome":"done","text":"Done."}]}""",
-            T0.AddMinutes(5), Ct);
+            T0.AddMinutes(5), Ct));
         Assert.True(done.Succeeded, $"refused: {done.Error}");
     }
 

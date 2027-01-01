@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Dapper;
-using Parley.Broker;
 using Parley.Core;
 using Xunit;
 
@@ -28,12 +27,8 @@ public sealed class AcceptReplyToolTests
     // The person's reply is seeded behind the wire: an agent's adapter may not attach as the person (§12.3).
     private static async Task PersonRepliesAsync(ServerFixture fixture, long exchange, string text, int minute)
     {
-        var broker = new Broker.Broker(fixture.Connection, BrokerOptions.Default);
-
-        broker.ServeFrom(T0);
-
-        var said = await broker.ClarifyAsync(
-            exchange, Person, "human:human-user", new JsonObject { ["text"] = text }.ToJsonString(), T0.AddMinutes(minute), Ct);
+        var said = await fixture.BehindAsync(broker => broker.ClarifyAsync(
+            exchange, Person, "human:human-user", new JsonObject { ["text"] = text }.ToJsonString(), T0.AddMinutes(minute), Ct));
 
         Assert.True(said.Succeeded, $"refused: {said.Error}");
     }
@@ -52,8 +47,8 @@ public sealed class AcceptReplyToolTests
         Assert.True((bool)said["ok"]!, said.ToJsonString());
         Assert.Equal("closed", (string?)said["exchange"]);
         Assert.Null(said["turn_is_now_with"]);
-        Assert.Equal("accepted", fixture.Connection.ExecuteScalar<string>(
-            "SELECT outcome FROM exchanges WHERE id = @X;", new { X = asked }));
+        Assert.Equal("accepted", fixture.Alone(store => store.ExecuteScalar<string>(
+            "SELECT outcome FROM exchanges WHERE id = @X;", new { X = asked })));
 
         // A closing note sent again, as after a lost reply, is told it is already closed, not that a Result was sent.
         var again = await orders.ClarifyAsync(asked, "Thanks, that's what I needed.", accept_reply: true, cancellationToken: Ct);
@@ -121,7 +116,7 @@ public sealed class AcceptReplyToolTests
         Assert.Equal(Words, (string?)said["why"]);
 
         // Gate round 4: a read on the agent's behalf would show the person "Read by orders" for a read it never made.
-        Assert.Equal(0L, fixture.Connection.ExecuteScalar<long>("SELECT count(*) FROM history_reads;"));
+        Assert.Equal(0L, fixture.Alone(store => store.ExecuteScalar<long>("SELECT count(*) FROM history_reads;")));
     }
 
     [Fact]
