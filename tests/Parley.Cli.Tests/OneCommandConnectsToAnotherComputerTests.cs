@@ -627,7 +627,7 @@ public sealed class OneCommandConnectsToAnotherComputerTests : IDisposable
         {
             Assert.Equal(0, code);
             Assert.Empty(GivenAccess.List(keys.Read()));
-            Assert.Contains("devbox can no longer connect.", _output.ToString(), StringComparison.Ordinal);
+            Assert.Contains("devbox can no longer connect with the key that Parley made.", _output.ToString(), StringComparison.Ordinal);
         }
         else
         {

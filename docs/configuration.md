@@ -425,6 +425,11 @@ parley enroll ~/src/orders --into acme
   that `laptop` *can no longer connect*. From then on its key no longer signs in. A connection that is open at that moment stays open until `devbox` restarts, so if you lost
   `laptop`, restart `devbox` as well. Restarting only its SSH server is not enough. If a Mac or Linux says that `parley` is not
   found, type `~/.dotnet/tools/parley` in its place.
+  **Does the lost `laptop` also have an SSH key of your own that signs in to `devbox`?** `--remove` takes away only the key that Parley
+  made. Whoever has `laptop` could still sign in with yours, to your whole account. So take the line of that key out too, before you
+  restart `devbox`. `--remove` says in which file it is: `authorized_keys` in the folder `.ssh` of your account, or, for an
+  administrator on Windows, `C:\ProgramData\ssh\administrators_authorized_keys`. Each key is one line, which often ends with the
+  account and computer it was made on, such as `you@laptop`. Leave the lines of computers you still have.
 - **You stopped `parley connect` halfway?** Run it again. If you no longer want the connection, run `parley connect --list` on
   both. Where `devbox` names `laptop`, run `parley connect --remove laptop` there. Where `laptop` names `devbox`, run
   `parley connect --remove devbox` there.

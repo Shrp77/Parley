@@ -178,6 +178,10 @@ at the top of the repository. Parley does not copy them for you: enrolling only 
 
 ### 3. Enrol the repository
 
+**Enrol only repositories whose authors you trust.** A repository can bring a server of its own in `.agents/mcp_config.json`. When
+`agy` 1.6.4 was tried on Windows, it started that server in a folder that was never marked as trusted, and the server runs as you. Other
+files in `.agents` may start programs too, so finding nothing in that one does not make a repository safe.
+
 Use `--command agy`, and name the project it joins, here `acme`:
 
 ```text
@@ -416,7 +420,7 @@ A new runner touches these places, and they change together:
 5. **The other places that ask whether an agent runs on Antigravity**. Each needs an answer for the new runner:
    `Move.Repair.cs` and `RepairCommand.cs` in `src/Parley.Setup` (Claude Code's own settings hold back a repair, and say nothing about
    another runner), `src/Parley.Configuration/RunnerSettings.cs` (the check of the settings file before a start), and
-   `src/Parley.Terminal/Adding.cs` (what the person is told after adding). To find them all, search `src` for `IsAntigravityCommand`.
+   `src/Parley.Terminal/Adding.cs` (what the person is told before they confirm adding an agent). To find them all, search `src` for `IsAntigravityCommand`.
 6. **Tests**: `tests/Parley.Headless.Tests/AntigravityRunnerTests.cs` and
    `tests/Parley.Cli.Tests/EnrollingAnAntigravityAgentTests.cs` show the set to copy.
 7. **Words**: `SPEC.md` (where it names the runners and how a node starts one), this page, `surfaces/runners.md`, and the `--command`
