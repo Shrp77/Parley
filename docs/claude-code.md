@@ -126,6 +126,12 @@ With that rule alone an agent can:
 
 So **keep no passwords or keys in a repository that an agent works in**, also not in a file that git ignores.
 
+**Enroll only repositories whose authors you trust.** The rule above is about what the agent may do. A repository can also bring programs
+of its own: hooks in its `.claude/settings.json`, and servers in its `.mcp.json`. Parley starts Claude Code with `claude -p`, and
+[started that way](https://code.claude.com/docs/en/headless) Claude Code runs them without asking, also in a folder you never trusted. No
+rule is needed, and they run as you. So whoever can change those files can run a program on that computer. Look at both files
+before you enroll a repository that somebody else wrote.
+
 Allow what else its work needs:
 
 - **Changing files.** Type `/config` and press Enter, go down to **Default permission mode**, and press the arrow to the right until it says

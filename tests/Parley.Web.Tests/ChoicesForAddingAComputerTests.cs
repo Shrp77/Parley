@@ -230,6 +230,20 @@ public sealed class ChoicesForAddingAComputerTests
         var lines = words.Connect(Served).After.OfType<Folded>().SelectMany(folded => folded.Inside).OfType<Typed>().Where(typed => typed.Here).SelectMany(typed => typed.Lines);
 
         Assert.Equal([$"{parley} connect --list", $"{parley} connect --remove laptop"], lines);
+
+        // Parley leaves a person's own keys alone, and one of them on the lost computer opens the whole account.
+        Assert.Contains("only the key Parley made", Everything(Whole), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_repositories_of_trusted_authors_are_to_be_added()
+    {
+        // Claude Code asks nobody about a repository's own hooks and servers when Parley starts it, whatever the rules say.
+        var words = new StepWords(Read("?step=4&os=windows&into=storefront&had=devbox&agent=claude"), new MemoryConsole.PretendComputer(), "0.89.0");
+
+        Assert.Contains(
+            words.Install().Parts.SelectMany(part => part.Do).OfType<Says>(),
+            says => says.Text.StartsWith("**Add only repositories whose authors you trust.**", StringComparison.Ordinal));
     }
 
     [Fact]

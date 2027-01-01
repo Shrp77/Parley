@@ -186,7 +186,11 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
 
         Assert.Equal(0, await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
         Assert.Equal("ssh-rsa AAAA you@elsewhere\n", await File.ReadAllTextAsync(_keys.Path, Ct));
-        Assert.Equal(1, await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
+
+        // The line that stays may be a key on the computer that was lost, so the person is told, and where it is.
+        Assert.Contains("Only that key was taken away.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains($"Take the line of that key out of {_keys.Path} too", _output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(1,await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
 
         _ = _output.GetStringBuilder().Clear();
         Assert.Equal(0, await AccessHere.ListAsync(_keys, Projects, _output, _error));
@@ -204,7 +208,7 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         _ = await Accept($"laptop\n{Key}\n", Projects);
 
         Assert.Equal(0, await RemoveAsWell(0));
-        Assert.Contains("laptop can no longer connect.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("laptop can no longer connect with the key that Parley made.", _output.ToString(), StringComparison.Ordinal);
 
         // One that never had access here is not made a failure of ending the connection to it.
         Assert.Equal(0, await RemoveAsWell(0));

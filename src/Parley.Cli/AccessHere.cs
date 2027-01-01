@@ -207,7 +207,8 @@ internal static class AccessHere
     /// <param name="error">Where to say what is wrong.</param>
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <returns>The exit code: 1 when it had none.</returns>
-    /// <remarks>A connection that is open already stays open, because the server looks at a key only as somebody signs in. So it is said.</remarks>
+    /// <remarks>A connection that is open already stays open, because the server looks at a key only as somebody signs in. So it is said. Parley never touches a person's own
+    /// keys, and one of those on the other computer opens the whole account here, so that is said too: somebody who lost it would think it shut out.</remarks>
     internal static async Task<int> RemoveAsync(
         string computer, KeysFile keys, string lockFile, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
@@ -228,7 +229,10 @@ internal static class AccessHere
         }
 
         await output.WriteLineAsync(
-            $"{Inert.Line(computer)} can no longer connect. If it is connected now, it stays connected until this computer restarts. To end that now, restart this computer.").ConfigureAwait(false);
+            $"{Inert.Line(computer)} can no longer connect with the key that Parley made. If it is connected now, it stays connected until this computer restarts. "
+            + "To end that now, restart this computer.\n"
+            + $"Only that key was taken away. Did you lose {Inert.Line(computer)}, and does it have an SSH key of your own that signs in here? Then whoever has it can still sign in "
+            + $"as you. Take the line of that key out of {Inert.Line(keys.Path)} too, before you restart.").ConfigureAwait(false);
 
         return 0;
     }
