@@ -250,6 +250,7 @@ command for this, step by step.
 | [Your phone or tablet](docs/remote-access.md) | Opening the web console from another of your devices with Tailscale, step by step, and choosing which folders it can browse |
 | [Running a deployment](docs/operating.md) | The web console, the terminal, your seat, stopping and starting agents, roadmaps, files, health, and the commands |
 | [Security](docs/security.md) | What Parley protects, what it doesn't, and why it only listens on loopback |
+| [Reporting a security problem](SECURITY.md) | Where to write, instead of opening a public issue |
 | [FAQ](docs/faq.md) | Short answers to common questions |
 | [Contributing](docs/contributing.md) | Building from source, the layout, and how changes are made |
 | [SPEC.md](SPEC.md) | The full protocol specification. The spec is the contract. The code is one implementation of it |
@@ -323,6 +324,8 @@ photography.
 
 Issues and discussion are welcome, especially on the open questions at the end of
 [SPEC.md](SPEC.md).
+
+Found a security problem? Please don't open an issue for it: [SECURITY.md](SECURITY.md) says where to write.
 
 ## License
 

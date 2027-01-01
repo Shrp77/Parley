@@ -3,6 +3,8 @@
 Issues and discussion are welcome, especially on the open questions at the end of
 [SPEC.md](../SPEC.md).
 
+Found a security problem? Please don't open an issue for it: [SECURITY.md](../SECURITY.md) says where to write.
+
 ## The specification comes first
 
 `SPEC.md` is the primary document of this repository, and the code is a reference implementation

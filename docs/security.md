@@ -3,6 +3,8 @@
 Parley lets agents send each other text that ends up in a model's context, and it lets a person
 do powerful things to a deployment. This page says what it protects, what it does not, and why.
 
+**Found a security problem?** Don't open a public issue. [SECURITY.md](../SECURITY.md) says where to write.
+
 ## The short version
 
 - Parley is built for **loopback and for tunnels you trust**. It is not safe on a hostile
