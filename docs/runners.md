@@ -178,8 +178,9 @@ at the top of the repository. Parley does not copy them for you: enrolling only 
 
 ### 3. Enrol the repository
 
-**Enrol only repositories whose authors you trust.** A repository can bring a server of its own in `.agents/mcp_config.json`. Antigravity
-starts it as you, also in a folder that you never marked as trusted.
+**Enrol only repositories whose authors you trust.** A repository can bring a server of its own in `.agents/mcp_config.json`. When
+`agy` 1.6.4 was tried on Windows, it started that server in a folder that was never marked as trusted, and the server runs as you. Other
+files in `.agents` may start programs too, so finding nothing in that one does not make a repository safe.
 
 Use `--command agy`, and name the project it joins, here `acme`:
 
