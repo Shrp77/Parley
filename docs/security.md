@@ -174,7 +174,7 @@ Run `parley connect you@devbox` on the other machine. It is an SSH tunnel that P
 - **It is still a key to all of Parley there.** Whoever can reach a broker's port can read every conversation and start agents.
   Remove a computer that you lost or gave away, and restart this one: a connection that is open stays open until then.
 - **`--remove` takes away only the key Parley made.** If a lost computer also has an SSH key of your own that signs in here, take its
-  line out of `authorized_keys` too, before the restart. That key opens your whole account, not only Parley
+  line out of the file that `--remove` names too, before the restart. That key opens your whole account, not only Parley
   ([how](configuration.md#reaching-a-broker-from-another-machine)).
 - **While it is open, every account of the added machine reaches it too**, as with any tunnel: SSH opens the ports for that
   whole machine. Don't connect from a machine you share with people you don't trust.

@@ -178,6 +178,9 @@ at the top of the repository. Parley does not copy them for you: enrolling only 
 
 ### 3. Enrol the repository
 
+**Enrol only repositories whose authors you trust.** A repository can bring a server of its own in `.agents/mcp_config.json`. Antigravity
+starts it as you, also in a folder that you never marked as trusted.
+
 Use `--command agy`, and name the project it joins, here `acme`:
 
 ```text

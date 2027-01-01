@@ -190,7 +190,7 @@ public sealed class AnotherComputerIsGivenAccessTests : IDisposable
         // The line that stays may be a key on the computer that was lost, so the person is told, and where it is.
         Assert.Contains("Only that key was taken away.", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains($"Take the line of that key out of {_keys.Path} too", _output.ToString(), StringComparison.Ordinal);
-        Assert.Equal(1,await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
+        Assert.Equal(1, await AccessHere.RemoveAsync("laptop", _keys, Path.Combine(_folder, "lock"), _output, _error, Ct));
 
         _ = _output.GetStringBuilder().Clear();
         Assert.Equal(0, await AccessHere.ListAsync(_keys, Projects, _output, _error));
